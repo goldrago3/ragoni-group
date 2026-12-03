@@ -1,11 +1,12 @@
 ---
 // La cornice di ogni pagina: meta tag, intestazione, piede e gli script di menu e moduli.
-import "@fontsource-variable/bodoni-moda/opsz.css";
-import "@fontsource-variable/hanken-grotesk";
-import "@fontsource-variable/cormorant-garamond";
+import "@fontsource-variable/playfair/opsz.css";
+import "@fontsource-variable/playfair/opsz-italic.css";
 import "../styles/global.css";
-// Il carattere alternativo serve solo a «Prova caratteri»: si carica solo lì.
-import instrumentSerif from "@fontsource/instrument-serif/400.css?url";
+// Gli altri caratteri servono solo a «Prova caratteri»: si caricano solo lì.
+import bodoni from "@fontsource-variable/bodoni-moda/opsz.css?url";
+import cormorant from "@fontsource-variable/cormorant-garamond/index.css?url";
+import hanken from "@fontsource-variable/hanken-grotesk/index.css?url";
 
 import Intestazione from "../components/Intestazione.astro";
 import Piede from "../components/Piede.astro";
@@ -71,7 +72,7 @@ const altra = altraLingua(lingua);
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content={sopraFoto ? "#000000" : "#ffffff"} />
-    {PROVA_CARATTERI && <link rel="stylesheet" href={instrumentSerif} />}
+    {PROVA_CARATTERI && [bodoni, cormorant, hanken].map((foglio) => <link rel="stylesheet" href={foglio} />)}
     {
       PROVA_CARATTERI && (
         <script is:inline>
@@ -92,11 +93,11 @@ const altra = altraLingua(lingua);
       PROVA_CARATTERI && (
         <details class="prova-caratteri" data-prova-caratteri>
           <summary aria-label="Prova caratteri">Aa</summary>
-          <div role="group" aria-label="Caratteri dei titoli">
-            <button type="button" data-carattere="">Bodoni</button>
-            <button type="button" data-carattere="cormorant">Cormorant</button>
-            <button type="button" data-carattere="instrument">Instrument</button>
-            <button type="button" data-carattere="grotesk">Grotesk</button>
+          <div role="group" aria-label="Abbinamenti di caratteri">
+            <button type="button" data-carattere="">Playfair</button>
+            <button type="button" data-carattere="playfair-grotesk">Playfair + Grotesk</button>
+            <button type="button" data-carattere="bodoni">Bodoni + Grotesk</button>
+            <button type="button" data-carattere="cormorant">Cormorant + Grotesk</button>
           </div>
         </details>
       )

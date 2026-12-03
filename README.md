@@ -35,7 +35,7 @@ Le due cartelle sono fuori dal repository e si rifanno a ogni modifica: non sono
 | Moduli | `src/pages/api/richiesta.ts`, l'unica funzione sul server |
 | Archivio delle richieste | Supabase (Postgres). In locale, senza Supabase: file `.dati/*.jsonl` |
 | Contenuti | File Markdown in `src/content` (immobili, progetti, articoli) |
-| Caratteri | Cormorant Garamond per il marchio, Bodoni Moda per i titoli, Hanken Grotesk per i testi, serviti dal sito stesso |
+| Caratteri | Playfair per tutto: marchio, titoli e testi. Servito dal sito stesso, senza chiamate a Google |
 | Immagini | 12 immagini illustrative in `src/assets/immagini/`, elencate in `src/lib/immagini.ts`, ridimensionate al build |
 | Pubblicazione | Vercel, regione `fra1` (`vercel.json`) |
 
@@ -46,8 +46,8 @@ Le due cartelle sono fuori dal repository e si rifanno a ogni modifica: non sono
 - **Indicizzazione:** `INDICIZZABILE` in `src/lib/config.ts`. Finché è `false` tutte le pagine sono `noindex` e `robots.txt` è chiuso.
 - **Indirizzi delle pagine nelle due lingue:** `src/lib/percorsi.ts`.
 - **Colori, caratteri, griglia:** `src/styles/global.css`. In cima al file ci sono le variabili: nero, bianco, grigi, carattere e peso dei titoli, margini, spazio tra le sezioni.
-- **Provare un altro carattere per i titoli:** con `npm run dev` e nella copia senza server c'è «Aa» in basso a sinistra (solo su schermo largo): Bodoni, Cormorant, Instrument, Grotesk. Serve a scegliere, nel sito pubblicato non esiste. Per rendere definitiva un'alternativa si copiano i suoi quattro valori da `:root[data-carattere="…"]` dentro `:root`, in `global.css`; per Instrument va anche caricato sempre il carattere in `src/layouts/Base.astro`, dove oggi si carica solo con «Aa».
-- **Marchio:** oggi è il nome in Cormorant Garamond, scritto come testo. Le prove di monogramma sono in `marchio/`.
+- **Provare un altro abbinamento di caratteri:** con `npm run dev`, nella copia senza server e nelle anteprime su Vercel c'è «Aa» in basso a sinistra (solo su schermo largo): Playfair (tutto), Playfair + Grotesk (titoli in Playfair, testi in Hanken Grotesk), Bodoni + Grotesk, Cormorant + Grotesk. Serve a scegliere: nel sito pubblicato il comando non c'è e si carica solo Playfair. Per rendere definitiva un'alternativa si copiano le sue righe da `:root[data-carattere="…"]` dentro `:root` in `src/styles/global.css` e si importa il carattere in `src/layouts/Base.astro`.
+- **Marchio:** oggi è il nome in Playfair, scritto come testo (variabile `--marchio`). Le prove di monogramma, disegnate in Cormorant Garamond, sono in `marchio/`.
 - **Immagini delle pagine:** `src/lib/immagini.ts` dice quale file sta dove (apertura della home, testate dei servizi, chiusura). Vedi «Cambiare un'immagine» qui sotto.
 - **Menu e piede:** `src/components/Intestazione.astro` e `Piede.astro`. «Progetti» e «Journal» compaiono da soli quando hanno almeno un contenuto pubblicato.
 - **Immagini della galleria in home:** basta copiarle in `src/assets/galleria/` (istruzioni nel `LEGGIMI.md` della cartella). Finché la cartella è vuota la galleria mostra quattro delle immagini del sito.
