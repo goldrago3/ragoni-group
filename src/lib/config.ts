@@ -31,6 +31,12 @@ export const CONTATTI = {
 export const INFORMATIVA_VERSIONE = "bozza-2026-12-02";
 
 /**
+ * La sezione «Prezzi» nelle pagine dei servizi. Spenta il 03/12/2026 su richiesta di Luca, «per ora»:
+ * voci e importi restano in `src/lib/contenuti/`. Per rimetterla basta `true`.
+ */
+export const MOSTRA_PREZZI = false;
+
+/**
  * Interruttori per le prove, mai accesi nel sito pubblicato:
  * - PUBLIC_COPIA_LOCALE=1 costruisce la copia da guardare senza server (i moduli fingono l'invio);
  * - PUBLIC_PROVA_CARATTERI=1 mostra il selettore dei caratteri (in `npm run dev` c'è sempre);

@@ -147,7 +147,7 @@ export const it = {
   ristrutturazioni: {
     titoloPagina: "Gestione delle ristrutturazioni",
     descrizione:
-      "Hai comprato casa a Cagliari o in Sardegna e devi ristrutturarla: gestiamo i lavori per tuo conto, dai preventivi alla consegna. Listino chiaro.",
+      "Hai comprato casa a Cagliari o in Sardegna e devi ristrutturarla: gestiamo i lavori per tuo conto, dai preventivi alla consegna.",
     titolo: "Ristrutturazioni",
     intro:
       "Hai comprato casa e devi ristrutturarla. Gestiamo i lavori per tuo conto, dai preventivi alla consegna: tu decidi, noi coordiniamo.",

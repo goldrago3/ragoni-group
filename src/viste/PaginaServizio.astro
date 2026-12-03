@@ -1,8 +1,9 @@
 ---
-// Le quattro pagine dei servizi hanno la stessa forma: passi, chi fa cosa, prezzi, richiamata.
+// Le quattro pagine dei servizi hanno la stessa forma: passi, chi fa cosa, prezzi (se accesi in config), richiamata.
 import FasciaRichiamata from "../components/FasciaRichiamata.astro";
 import Testata from "../components/Testata.astro";
 import Base from "../layouts/Base.astro";
+import { MOSTRA_PREZZI } from "../lib/config";
 import { testi } from "../lib/contenuti";
 import { IMMAGINE_SERVIZIO } from "../lib/immagini";
 import { PERCORSI, type Lingua, type Servizio } from "../lib/percorsi";
@@ -39,39 +40,45 @@ const p = t.paginaServizio;
 
   <section class="sezione">
     <h2 class="t3 sezione__titolo">{p.ruoli}</h2>
-    <div class="sezione__corpo due-elenchi">
-      <div class="elenco">
-        <h3 class="elenco__titolo">{p.facciamo}</h3>
-        <ul>
-          {s.facciamo.map((voce) => <li>{voce}</li>)}
-        </ul>
+    <div class="sezione__corpo">
+      <div class="due-elenchi">
+        <div class="elenco">
+          <h3 class="elenco__titolo">{p.facciamo}</h3>
+          <ul>
+            {s.facciamo.map((voce) => <li>{voce}</li>)}
+          </ul>
+        </div>
+        <div class="elenco">
+          <h3 class="elenco__titolo">{p.nonFacciamo}</h3>
+          <ul>
+            {s.nonFacciamo.map((voce) => <li>{voce}</li>)}
+          </ul>
+        </div>
       </div>
-      <div class="elenco">
-        <h3 class="elenco__titolo">{p.nonFacciamo}</h3>
-        <ul>
-          {s.nonFacciamo.map((voce) => <li>{voce}</li>)}
-        </ul>
-      </div>
+      {/* Senza i prezzi l'avvertenza del servizio resta, qui sotto. */}
+      {!MOSTRA_PREZZI && s.nota && <p class="nota" style="margin-top: 28px">{s.nota}</p>}
     </div>
   </section>
 
-  <section class="sezione">
-    <h2 class="t3 sezione__titolo">{p.prezzi}</h2>
-    <div class="sezione__corpo">
-      <ul class="listino">
-        {
-          s.prezzi.map((riga) => (
-            <li class="listino__riga">
-              <span class="listino__voce t4">{riga.voce}</span>
-              {riga.nota && <span class="listino__nota">{riga.nota}</span>}
-              <span class="listino__prezzo cifre">{riga.prezzo}</span>
-            </li>
-          ))
-        }
-      </ul>
-      {s.nota && <p class="nota" style="margin-top: 22px">{s.nota}</p>}
-    </div>
-  </section>
+  {
+    MOSTRA_PREZZI && (
+      <section class="sezione">
+        <h2 class="t3 sezione__titolo">{p.prezzi}</h2>
+        <div class="sezione__corpo">
+          <ul class="listino">
+            {s.prezzi.map((riga) => (
+              <li class="listino__riga">
+                <span class="listino__voce t4">{riga.voce}</span>
+                {riga.nota && <span class="listino__nota">{riga.nota}</span>}
+                <span class="listino__prezzo cifre">{riga.prezzo}</span>
+              </li>
+            ))}
+          </ul>
+          {s.nota && <p class="nota" style="margin-top: 22px">{s.nota}</p>}
+        </div>
+      </section>
+    )
+  }
 
   <FasciaRichiamata lingua={lingua} titolo={p.richiamata} interesse={servizio} />
 </Base>
