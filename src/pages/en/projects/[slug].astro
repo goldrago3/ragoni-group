@@ -1,0 +1,13 @@
+---
+import ProgettoDettaglio from "../../../viste/ProgettoDettaglio.astro";
+import { progettiVisibili } from "../../../lib/dati";
+
+export async function getStaticPaths() {
+  const voci = await progettiVisibili();
+  return voci.map((progetto) => ({ params: { slug: progetto.id }, props: { progetto } }));
+}
+
+const { progetto } = Astro.props;
+---
+
+<ProgettoDettaglio lingua="en" progetto={progetto} />

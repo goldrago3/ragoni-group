@@ -1,0 +1,43 @@
+---
+// Una fotografia del sito, presa per nome da src/lib/immagini.ts.
+import { Image } from "astro:assets";
+import { IMMAGINI, type NomeImmagine } from "../lib/immagini";
+import type { Lingua } from "../lib/percorsi";
+
+interface Props {
+  nome: NomeImmagine;
+  lingua: Lingua;
+  /** Quanto è larga a schermo, per scegliere il file giusto. */
+  sizes?: string;
+  widths?: number[];
+  /** true = è la prima cosa che si vede: si carica subito. */
+  subito?: boolean;
+  /** true = puramente decorativa: testo alternativo vuoto. */
+  decorativa?: boolean;
+  class?: string;
+}
+
+const {
+  nome,
+  lingua,
+  sizes = "100vw",
+  widths = [480, 800, 1200, 1600],
+  subito = false,
+  decorativa = false,
+  class: classe,
+} = Astro.props;
+const immagine = IMMAGINI[nome];
+const larghezze = widths.filter((larghezza) => larghezza <= immagine.src.width);
+---
+
+<div class:list={["foto", classe]}>
+  <Image
+    src={immagine.src}
+    alt={decorativa ? "" : immagine.alt[lingua]}
+    widths={larghezze.length > 0 ? larghezze : [immagine.src.width]}
+    sizes={sizes}
+    loading={subito ? "eager" : "lazy"}
+    fetchpriority={subito ? "high" : undefined}
+    quality={78}
+  />
+</div>

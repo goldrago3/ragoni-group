@@ -1,0 +1,128 @@
+---
+// La home: fotografia di apertura con il titolo, metodo e richiamata, servizi su nero,
+// galleria, immobili e «Vendi a noi», chiusura con una fotografia a tutta larghezza.
+import Foto from "../components/Foto.astro";
+import Galleria from "../components/Galleria.astro";
+import Modulo from "../components/Modulo.astro";
+import SchedaImmobile from "../components/SchedaImmobile.astro";
+import Servizi from "../components/Servizi.astro";
+import Base from "../layouts/Base.astro";
+import { NOME, SITE_URL } from "../lib/config";
+import { testi } from "../lib/contenuti";
+import { immobiliVisibili } from "../lib/dati";
+import { immaginiGalleria } from "../lib/galleria";
+import { PERCORSI, percorso, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const t = testi(lingua);
+const h = t.home;
+const immobili = (await immobiliVisibili()).filter((immobile) => immobile.data.stato === "disponibile");
+const inEvidenza = immobili.slice(0, 3);
+const galleria = immaginiGalleria(lingua);
+
+const datiStrutturati = {
+  "@context": "https://schema.org",
+  "@type": "RealEstateAgent",
+  name: NOME,
+  url: SITE_URL,
+  description: t.meta.descrizione,
+  areaServed: { "@type": "AdministrativeArea", name: "Sardegna" },
+  address: { "@type": "PostalAddress", addressLocality: "Cagliari", addressCountry: "IT" },
+};
+---
+
+<Base lingua={lingua} titolo={h.titoloPagina} percorsi={PERCORSI.home} home sopraFoto>
+  <script slot="testa" type="application/ld+json" set:html={JSON.stringify(datiStrutturati)} />
+
+  <section class="eroe">
+    <Foto
+      class="eroe__foto"
+      nome="soggiorno"
+      lingua={lingua}
+      subito
+      sizes="100vw"
+      widths={[640, 960, 1280, 1536]}
+    />
+    <div class="eroe__testo">
+      <h1 class="t1">
+        {h.titolo.map((riga) => <span class="riga">{riga} </span>)}
+      </h1>
+      <div class="eroe__sotto">
+        <p class="eroe__intro grande">{h.testo}</p>
+        <div class="eroe__azioni">
+          <a class="bottone bottone--chiaro" href="#richiamata">{h.azione}</a>
+          <a class="link" href="#servizi">{h.vediServizi}</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="metodo">
+    <div class="metodo__testa">
+      <div class="metodo__frase">
+        <h2 class="t2">{h.metodo.titolo}</h2>
+        <p class="grande">{h.metodo.testo}</p>
+      </div>
+      <div class="richiamata" id="richiamata">
+        <h3 class="t4">{h.richiamata}</h3>
+        <Modulo tipo="richiamata" lingua={lingua} />
+      </div>
+    </div>
+    <ol class="passi-riga">
+      {
+        h.metodo.passi.map((passo) => (
+          <li>
+            <span class="nome">{passo.nome}</span>
+            <span class="testo">{passo.testo}</span>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <Servizi lingua={lingua} />
+
+  <div class="galleria-blocco">
+    <Galleria lingua={lingua} immagini={galleria} />
+  </div>
+
+  {
+    inEvidenza.length > 0 && (
+      <section class="sezione" aria-labelledby="immobili-titolo">
+        <h2 class="t2 sezione__largo" id="immobili-titolo">{h.immobili.alcuni}</h2>
+        <div class="sezione__largo schede">
+          {inEvidenza.map((immobile) => <SchedaImmobile immobile={immobile} lingua={lingua} />)}
+        </div>
+        <p class="sezione__largo">
+          <a class="link" href={percorso("immobili", lingua)}>{h.immobili.tutti}</a>
+        </p>
+      </section>
+    )
+  }
+
+  <section class="due-blocchi">
+    <div class="blocco">
+      <h2 class="t2">{inEvidenza.length === 0 ? h.immobili.nessuno : h.immobili.listaTitolo}</h2>
+      <p class="grande">{t.immobili.vuoto.testo}</p>
+      <a class="bottone" href={`${percorso("immobili", lingua)}#lista`}>{h.immobili.lista}</a>
+    </div>
+    <div class="blocco">
+      <Foto nome="prima" lingua={lingua} sizes="(min-width: 900px) 46vw, 92vw" widths={[480, 800, 1200, 1536]} />
+      <h2 class="t3">{h.vendi.titolo}</h2>
+      <p>{h.vendi.testo}</p>
+      <a class="link" href={percorso("vendi", lingua)}>{h.vendi.link}</a>
+    </div>
+  </section>
+
+  <section class="fascia-foto">
+    <Foto nome="tetti" lingua={lingua} sizes="100vw" widths={[640, 960, 1280, 1536]} />
+    <div class="fascia-foto__testo">
+      <h2 class="t2">{h.chiusura.titolo}</h2>
+      <a class="bottone bottone--chiaro" href={percorso("contatti", lingua)}>{t.menu.parlaConNoi}</a>
+    </div>
+  </section>
+</Base>

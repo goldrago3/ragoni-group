@@ -1,0 +1,13 @@
+---
+import ImmobileDettaglio from "../../viste/ImmobileDettaglio.astro";
+import { immobiliVisibili } from "../../lib/dati";
+
+export async function getStaticPaths() {
+  const voci = await immobiliVisibili();
+  return voci.map((immobile) => ({ params: { slug: immobile.id }, props: { immobile } }));
+}
+
+const { immobile } = Astro.props;
+---
+
+<ImmobileDettaglio lingua="it" immobile={immobile} />

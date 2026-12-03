@@ -1,0 +1,13 @@
+---
+import Articolo from "../../../viste/Articolo.astro";
+import { articoliVisibili, slugArticolo } from "../../../lib/dati";
+
+export async function getStaticPaths() {
+  const articoli = await articoliVisibili("en");
+  return articoli.map((articolo) => ({ params: { slug: slugArticolo(articolo) }, props: { articolo } }));
+}
+
+const { articolo } = Astro.props;
+---
+
+<Articolo lingua="en" articolo={articolo} />

@@ -1,0 +1,171 @@
+---
+// Un solo componente per i quattro moduli del sito. Tutti inviano a /api/richiesta.
+// Senza JavaScript il modulo funziona lo stesso: il server risponde con la pagina «Grazie».
+import { INFORMATIVA_VERSIONE } from "../lib/config";
+import { testi } from "../lib/contenuti";
+import { percorso, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  tipo: "richiamata" | "contatto" | "vendita" | "lista";
+  lingua: Lingua;
+  /** riga = campi affiancati con il bottone; due = due colonne; colonna = uno sotto l'altro. */
+  disposizione?: "riga" | "due" | "colonna";
+  /** Servizio da cui parte la richiesta: finisce nel campo «interesse». */
+  interesse?: string;
+  /** Slug dell'immobile, nelle richieste che partono da una scheda. */
+  immobile?: string;
+}
+
+const { tipo, lingua, disposizione = "colonna", interesse, immobile } = Astro.props;
+const m = testi(lingua).moduli;
+const id = `${tipo}-${Math.random().toString(36).slice(2, 8)}`;
+const messaggi = {
+  ok: m.ok[tipo],
+  generico: m.errori.generico,
+  troppe: m.errori.troppe,
+  invio: m.invio,
+  campi: m.errori,
+};
+const interessi = Object.entries(m.interessi);
+const stati = Object.entries(m.statiImmobile);
+const cerco = Object.entries(m.listaInteressi);
+---
+
+<form
+  class:list={["modulo", `modulo--${disposizione}`]}
+  method="post"
+  action="/api/richiesta"
+  novalidate
+  data-modulo
+  data-messaggi={JSON.stringify(messaggi)}
+>
+  <input type="hidden" name="tipo" value={tipo} />
+  <input type="hidden" name="lingua" value={lingua} />
+  <input type="hidden" name="pagina" value={Astro.url.pathname} />
+  <input type="hidden" name="informativa" value={INFORMATIVA_VERSIONE} />
+  <input type="hidden" name="ts" value="" />
+  {interesse && <input type="hidden" name="interesse" value={interesse} />}
+  {immobile && <input type="hidden" name="immobile" value={immobile} />}
+  <div class="trappola" aria-hidden="true">
+    <label for={`${id}-sito`}>Sito web</label>
+    <input id={`${id}-sito`} type="text" name="sito_web" tabindex="-1" autocomplete="off" />
+  </div>
+
+  <div class="modulo__campi">
+    {
+      tipo !== "lista" && (
+        <div class="campo">
+          <label for={`${id}-nome`}>{m.nome}</label>
+          <input id={`${id}-nome`} type="text" name="nome" autocomplete="name" required maxlength="120" aria-describedby={`${id}-nome-errore`} />
+          <p class="errore" id={`${id}-nome-errore`} data-errore-di="nome" hidden />
+        </div>
+      )
+    }
+
+    {
+      tipo === "contatto" && (
+        <div class="campo">
+          <label for={`${id}-email`}>{m.email}</label>
+          <input id={`${id}-email`} type="email" name="email" autocomplete="email" maxlength="254" aria-describedby={`${id}-email-errore`} />
+          <p class="errore" id={`${id}-email-errore`} data-errore-di="email" hidden />
+        </div>
+      )
+    }
+
+    {
+      tipo === "lista" && (
+        <div class="campo">
+          <label for={`${id}-email`}>{m.email}</label>
+          <input id={`${id}-email`} type="email" name="email" autocomplete="email" required maxlength="254" aria-describedby={`${id}-email-errore`} />
+          <p class="errore" id={`${id}-email-errore`} data-errore-di="email" hidden />
+        </div>
+      )
+    }
+
+    {
+      tipo !== "lista" && (
+        <div class="campo">
+          <label for={`${id}-telefono`}>
+            {m.telefono}
+            {tipo === "contatto" && <span class="grigio"> ({m.facoltativo})</span>}
+          </label>
+          <input id={`${id}-telefono`} type="tel" name="telefono" autocomplete="tel" required={tipo !== "contatto"} maxlength="30" aria-describedby={`${id}-telefono-errore`} />
+          <p class="errore" id={`${id}-telefono-errore`} data-errore-di="telefono" hidden />
+        </div>
+      )
+    }
+
+    {
+      tipo === "contatto" && (
+        <div class="campo">
+          <label for={`${id}-interesse`}>{m.interesse}</label>
+          <select id={`${id}-interesse`} name="interesse">
+            <option value="">{m.scegli}</option>
+            {interessi.map(([valore, etichetta]) => <option value={valore} selected={valore === interesse}>{etichetta}</option>)}
+          </select>
+        </div>
+      )
+    }
+
+    {
+      tipo === "contatto" && (
+        <div class="campo campo--largo">
+          <label for={`${id}-messaggio`}>{m.messaggio}</label>
+          <textarea id={`${id}-messaggio`} name="messaggio" required maxlength="4000" aria-describedby={`${id}-messaggio-errore`} />
+          <p class="errore" id={`${id}-messaggio-errore`} data-errore-di="messaggio" hidden />
+        </div>
+      )
+    }
+
+    {
+      tipo === "vendita" && (
+        <>
+          <div class="campo campo--largo">
+            <label for={`${id}-indirizzo`}>{m.indirizzo}</label>
+            <input id={`${id}-indirizzo`} type="text" name="indirizzo" autocomplete="street-address" required maxlength="200" aria-describedby={`${id}-indirizzo-errore`} />
+            <p class="errore" id={`${id}-indirizzo-errore`} data-errore-di="indirizzo" hidden />
+          </div>
+          <div class="campo">
+            <label for={`${id}-stato`}>{m.statoImmobile}</label>
+            <select id={`${id}-stato`} name="stato_immobile">
+              {stati.map(([valore, etichetta]) => <option value={valore}>{etichetta}</option>)}
+            </select>
+          </div>
+          <div class="campo">
+            <label for={`${id}-mq`}>{m.mq}</label>
+            <input id={`${id}-mq`} type="text" inputmode="decimal" name="mq" required maxlength="8" aria-describedby={`${id}-mq-errore`} />
+            <p class="errore" id={`${id}-mq-errore`} data-errore-di="mq" hidden />
+          </div>
+        </>
+      )
+    }
+
+    {
+      tipo === "lista" && (
+        <>
+          <div class="campo">
+            <label for={`${id}-cerco`}>{m.listaInteresse}</label>
+            <select id={`${id}-cerco`} name="cerco">
+              {cerco.map(([valore, etichetta]) => <option value={valore}>{etichetta}</option>)}
+            </select>
+          </div>
+          <div class="campo campo--largo">
+            <div class="campo campo--spunta">
+              <input id={`${id}-consenso`} type="checkbox" name="consenso" value="si" required aria-describedby={`${id}-consenso-errore`} />
+              <label for={`${id}-consenso`}>{m.consensoLista}</label>
+            </div>
+            <p class="errore" id={`${id}-consenso-errore`} data-errore-di="consenso" hidden />
+          </div>
+        </>
+      )
+    }
+
+    <button class="bottone" type="submit">{m.invia[tipo]}</button>
+  </div>
+
+  <p class="modulo__errore" data-errore hidden role="alert"></p>
+  <p class="modulo__nota">
+    {m.informativa}{" "}<a class="link" href={percorso("privacy", lingua)}>{m.informativaLink}</a>
+  </p>
+</form>
+<p class="modulo__esito" data-esito hidden tabindex="-1" role="status"></p>

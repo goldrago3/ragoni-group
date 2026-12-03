@@ -1,0 +1,21 @@
+---
+// Fascia nera di chiusura con il modulo «Ti richiamiamo noi».
+import { testi } from "../lib/contenuti";
+import type { Lingua } from "../lib/percorsi";
+import Modulo from "./Modulo.astro";
+
+interface Props {
+  lingua: Lingua;
+  titolo?: string;
+  /** Servizio da cui parte la richiesta. */
+  interesse?: string;
+}
+
+const { lingua, titolo, interesse } = Astro.props;
+const t = testi(lingua);
+---
+
+<section class="fascia-nera scuro" id="richiamata">
+  <h2 class="t2">{titolo ?? t.home.richiamata}</h2>
+  <Modulo tipo="richiamata" lingua={lingua} disposizione="due" interesse={interesse} />
+</section>

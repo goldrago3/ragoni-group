@@ -1,0 +1,46 @@
+---
+// Elenco degli articoli della lingua corrente. Le bozze si vedono solo in locale.
+import Testata from "../components/Testata.astro";
+import Base from "../layouts/Base.astro";
+import { testi } from "../lib/contenuti";
+import { articoliVisibili, dataLunga, slugArticolo } from "../lib/dati";
+import { PERCORSI, percorsoScheda, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const t = testi(lingua);
+const j = t.journal;
+const articoli = await articoliVisibili(lingua);
+---
+
+<Base lingua={lingua} titolo={j.titoloPagina} descrizione={j.descrizione} percorsi={PERCORSI.journal}>
+  <Testata titolo={j.titolo} intro={j.intro} />
+
+  <section class="sezione sezione--corta">
+    {
+      articoli.length === 0 ? (
+        <div class="sezione__largo vuoto">
+          <h2 class="t2">{j.vuoto.titolo}</h2>
+        </div>
+      ) : (
+        <div class="sezione__largo articoli">
+          {
+            articoli.map((articolo) => (
+              <a class="articolo-riga" href={percorsoScheda("journal", lingua, slugArticolo(articolo))}>
+                <span class="data piccolo grigio">
+                  <time datetime={articolo.data.data.toISOString().slice(0, 10)}>{dataLunga(articolo.data.data, lingua)}</time>
+                  {articolo.data.bozza && <span class="etichetta-locale" style="margin-left: 8px">{j.bozza}</span>}
+                </span>
+                <span class="t3">{articolo.data.titolo}</span>
+                <span class="riassunto">{articolo.data.descrizione}</span>
+              </a>
+            ))
+          }
+        </div>
+      )
+    }
+  </section>
+</Base>

@@ -1,0 +1,72 @@
+---
+// Piede nero: il marchio a tutta larghezza, le pagine in colonne, i dati societari in fondo.
+import { CONTATTI, SOCIETA } from "../lib/config";
+import { testi } from "../lib/contenuti";
+import { articoliVisibili, progettiVisibili } from "../lib/dati";
+import { percorso, SERVIZI, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const t = testi(lingua);
+const haProgetti = (await progettiVisibili()).length > 0;
+const haArticoli = (await articoliVisibili(lingua)).length > 0;
+const immobili = percorso("immobili", lingua);
+
+const colonne = [
+  {
+    titolo: t.menu.servizi,
+    voci: SERVIZI.map((chiave) => ({ href: percorso(chiave, lingua), nome: t.servizi[chiave].nome })),
+  },
+  {
+    titolo: t.menu.immobili,
+    voci: [
+      { href: `${immobili}?contratto=vendita`, nome: t.menu.inVendita },
+      { href: `${immobili}?contratto=affitto`, nome: t.menu.inAffitto },
+      { href: percorso("vendi", lingua), nome: t.menu.vendiANoi },
+    ],
+  },
+  {
+    titolo: "Ragoni Group",
+    voci: [
+      { href: percorso("chiSiamo", lingua), nome: t.menu.chiSiamo },
+      ...(haProgetti ? [{ href: percorso("progetti", lingua), nome: t.menu.progetti }] : []),
+      ...(haArticoli ? [{ href: percorso("journal", lingua), nome: t.menu.journal }] : []),
+      { href: percorso("contatti", lingua), nome: t.menu.contatti },
+    ],
+  },
+];
+---
+
+<footer class="piede scuro">
+  <svg class="piede__marchio" viewBox="0 0 1000 118" role="img" aria-label="Ragoni Group">
+    <text x="0" y="106" textLength="1000" lengthAdjust="spacing">RAGONI GROUP</text>
+  </svg>
+
+  <div class="piede__colonne">
+    {
+      colonne.map((colonna) => (
+        <nav class="piede__colonna" aria-label={colonna.titolo}>
+          <p class="piede__titolo">{colonna.titolo}</p>
+          {colonna.voci.map((voce) => <a href={voce.href}>{voce.nome}</a>)}
+        </nav>
+      ))
+    }
+    <div class="piede__colonna">
+      <p class="piede__titolo">{t.menu.contatti}</p>
+      <p class="piede__riga">{CONTATTI.email}</p>
+      <p class="piede__riga">{CONTATTI.telefono}</p>
+      <p class="piede__riga">{SOCIETA.sede}</p>
+    </div>
+  </div>
+
+  <div class="piede__fondo">
+    <p>{SOCIETA.ragioneSociale}, {t.piede.partitaIva} {SOCIETA.partitaIva}</p>
+    <p class="piede__legali">
+      <a href={percorso("privacy", lingua)}>{t.piede.privacy}</a>
+      <a href={percorso("cookie", lingua)}>{t.piede.cookie}</a>
+    </p>
+  </div>
+</footer>

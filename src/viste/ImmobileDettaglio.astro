@@ -1,0 +1,84 @@
+---
+// La pagina di un immobile: fotografie, dati, descrizione e richiesta di informazioni.
+import { render } from "astro:content";
+import Galleria from "../components/Galleria.astro";
+import Modulo from "../components/Modulo.astro";
+import Testata from "../components/Testata.astro";
+import Base from "../layouts/Base.astro";
+import { testi } from "../lib/contenuti";
+import { daMostrareComeLocale, euro, numero, type Immobile } from "../lib/dati";
+import { percorso, percorsoScheda, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+  immobile: Immobile;
+}
+
+const { lingua, immobile } = Astro.props;
+const dati = immobile.data;
+const t = testi(lingua).immobili;
+const s = t.scheda;
+const { Content } = await render(immobile);
+
+const titolo = lingua === "en" ? (dati.titolo_en ?? dati.titolo) : dati.titolo;
+const sintesi = lingua === "en" ? (dati.sintesi_en ?? dati.sintesi) : dati.sintesi;
+const paragrafiEn = lingua === "en" && dati.testo_en ? dati.testo_en.split(/\n\s*\n/) : null;
+const prezzo = dati.prezzo
+  ? `${euro(dati.prezzo, lingua)}${dati.contratto === "affitto" ? ` ${s.alMese}` : ""}`
+  : s.suRichiesta;
+const immagini = dati.foto.map((foto) => ({
+  src: foto.src,
+  alt: lingua === "en" ? (foto.alt_en ?? foto.alt) : foto.alt,
+  render: dati.render,
+}));
+const righe = [
+  [s.stato, dati.stato === "disponibile" ? s[dati.contratto] : t.stati[dati.stato]],
+  [s.tipo, t.tipi[dati.tipo]],
+  [s.zona, dati.zona ? `${dati.citta}, ${dati.zona}` : dati.citta],
+  [s.mq, `${numero(dati.mq, lingua)} m²`],
+  dati.locali ? [s.locali, String(dati.locali)] : null,
+  dati.bagni ? [s.bagni, String(dati.bagni)] : null,
+  dati.piano ? [s.piano, dati.piano] : null,
+  dati.classe_energetica ? [s.classe, dati.classe_energetica] : null,
+].filter((riga): riga is string[] => riga !== null);
+const percorsi = {
+  it: percorsoScheda("immobili", "it", immobile.id),
+  en: percorsoScheda("immobili", "en", immobile.id),
+};
+---
+
+<Base lingua={lingua} titolo={titolo} descrizione={sintesi} percorsi={percorsi} nonIndicizzare={daMostrareComeLocale(immobile)}>
+  <Testata titolo={titolo} intro={sintesi} misura="t2">
+    <p slot="sopra" class="piccolo">
+      <a class="link" href={percorso("immobili", lingua)}>{s.tornaAllElenco}</a>
+      {daMostrareComeLocale(immobile) && <span class="etichetta-locale" style="margin-left: 12px">{t.esempio}</span>}
+    </p>
+    <p class="t3 cifre">{prezzo}</p>
+  </Testata>
+
+  <div class="galleria-blocco galleria-blocco--stretta">
+    <Galleria lingua={lingua} immagini={immagini} segnaposto={s.fotoSegnaposto} />
+  </div>
+
+  <section class="dettaglio">
+    <dl class="dati dettaglio__dati">
+      {
+        righe.map(([nome, valore]) => (
+          <div>
+            <dt>{nome}</dt>
+            <dd>{valore}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <div class="dettaglio__testo prosa">
+      {paragrafiEn ? paragrafiEn.map((paragrafo) => <p>{paragrafo}</p>) : <Content />}
+      {lingua === "en" && !paragrafiEn && s.soloItaliano && <p class="piccolo grigio">{s.soloItaliano}</p>}
+    </div>
+  </section>
+
+  <section class="fascia-nera scuro">
+    <h2 class="t2">{s.informazioni}</h2>
+    <Modulo tipo="contatto" lingua={lingua} disposizione="due" interesse="immobili" immobile={immobile.id} />
+  </section>
+</Base>

@@ -1,0 +1,14 @@
+---
+// Riquadro grigio al posto di una fotografia che non c'è ancora, con la scritta tra parentesi quadre.
+interface Props {
+  testo: string;
+  tono?: "chiaro" | "medio" | "scuro";
+  class?: string;
+}
+
+const { testo, tono = "chiaro", class: classe } = Astro.props;
+---
+
+<div class:list={["segnaposto", tono !== "chiaro" && `segnaposto--${tono}`, classe]} role="img" aria-label={testo}>
+  <span>{testo}</span>
+</div>

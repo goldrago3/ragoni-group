@@ -1,0 +1,72 @@
+---
+// Elenco dei progetti conclusi, con prima e dopo. Senza progetti: stato vuoto.
+import { Image } from "astro:assets";
+import FasciaRichiamata from "../components/FasciaRichiamata.astro";
+import Foto from "../components/Foto.astro";
+import Segnaposto from "../components/Segnaposto.astro";
+import Testata from "../components/Testata.astro";
+import Base from "../layouts/Base.astro";
+import { componi, testi } from "../lib/contenuti";
+import { daMostrareComeLocale, numero, progettiVisibili } from "../lib/dati";
+import { PERCORSI, percorsoScheda, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const t = testi(lingua);
+const p = t.progetti;
+const progetti = await progettiVisibili();
+---
+
+<Base lingua={lingua} titolo={p.titoloPagina} descrizione={p.descrizione} percorsi={PERCORSI.progetti}>
+  <Testata titolo={p.titolo} intro={progetti.length > 0 ? p.intro : undefined} />
+
+  {
+    progetti.length === 0 ? (
+      <section class="sezione sezione--corta">
+        <div class="sezione__largo vuoto-con-foto">
+          <div class="vuoto">
+            <h2 class="t2">{p.vuoto.titolo}</h2>
+            <p class="grande">{p.vuoto.testo}</p>
+          </div>
+          <Foto nome="ingresso" lingua={lingua} sizes="(min-width: 900px) 38vw, 92vw" widths={[480, 800, 1024]} />
+        </div>
+      </section>
+    ) : (
+      <section class="sezione sezione--corta">
+        <div class="sezione__largo progetti">
+          {
+            progetti.map((progetto) => {
+              const d = progetto.data;
+              const titolo = lingua === "en" ? (d.titolo_en ?? d.titolo) : d.titolo;
+              const durata = d.durata_mesi === 1 ? p.scheda.unMese : componi(p.scheda.mesi, { n: numero(d.durata_mesi, lingua) });
+              return (
+                <a class="progetto" href={percorsoScheda("progetti", lingua, progetto.id)}>
+                  <div class="prima-dopo prima-dopo--stretta">
+                    <figure>
+                      {d.foto_prima ? <div class="foto"><Image src={d.foto_prima} alt="" widths={[480, 800]} sizes="(min-width: 900px) 38vw, 92vw" />{d.render && <span class="etichetta-render">{t.home.galleria.render}</span>}</div> : <Segnaposto testo={p.scheda.fotoPrima} />}
+                      <figcaption class="piccolo">{p.scheda.prima}</figcaption>
+                    </figure>
+                    <figure>
+                      {d.foto_dopo ? <div class="foto"><Image src={d.foto_dopo} alt="" widths={[640, 1200]} sizes="(min-width: 900px) 54vw, 92vw" />{d.render && <span class="etichetta-render">{t.home.galleria.render}</span>}</div> : <Segnaposto testo={p.scheda.fotoDopo} tono="scuro" />}
+                      <figcaption class="piccolo">{p.scheda.dopo}</figcaption>
+                    </figure>
+                  </div>
+                  <h2 class="t3">{titolo}</h2>
+                  <p class="grigio">
+                    {d.citta}, {p.interventi[d.intervento]}, {numero(d.mq, lingua)} m², {durata}
+                  </p>
+                  {daMostrareComeLocale(progetto) && <p class="piccolo"><span class="etichetta-locale">{t.immobili.esempio}</span></p>}
+                </a>
+              );
+            })
+          }
+        </div>
+      </section>
+    )
+  }
+
+  <FasciaRichiamata lingua={lingua} />
+</Base>

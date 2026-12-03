@@ -1,0 +1,27 @@
+# dipendenze
+node_modules/
+
+# build
+dist/
+.astro/
+.vercel/
+
+# variabili d'ambiente: mai nel repository
+.env
+.env.*
+!.env.example
+
+# richieste dei moduli salvate in locale (npm run dev senza Supabase)
+.dati/
+
+# varie
+.DS_Store
+npm-debug.log*
+*.tsbuildinfo
+
+# Copia del sito da guardare senza server (npm run copia)
+copia-locale/
+copia-locale-esempi/
+
+# Schermate delle prove nel browser (npm run prova:browser)
+scripts/prove-browser/schermate/

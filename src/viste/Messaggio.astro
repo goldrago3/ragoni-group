@@ -1,0 +1,23 @@
+---
+// Pagina con un solo messaggio: «Richiesta ricevuta» e «Pagina non trovata».
+import Base from "../layouts/Base.astro";
+import { testi } from "../lib/contenuti";
+import { PERCORSI, percorso, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+  tipo: "grazie" | "nonTrovata";
+}
+
+const { lingua, tipo } = Astro.props;
+const t = testi(lingua)[tipo];
+const percorsi = tipo === "grazie" ? PERCORSI.grazie : PERCORSI.home;
+---
+
+<Base lingua={lingua} titolo={t.titoloPagina} percorsi={percorsi} nonIndicizzare>
+  <section class="testata" style="padding-bottom: var(--sezione)">
+    <h1 class="t1">{t.titolo}</h1>
+    <p class="intro">{t.testo}</p>
+    <p><a class="link" href={percorso("home", lingua)}>{t.home}</a></p>
+  </section>
+</Base>

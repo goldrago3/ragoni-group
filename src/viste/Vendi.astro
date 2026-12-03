@@ -1,0 +1,41 @@
+---
+// «Vendi a noi»: come funziona e il modulo con i dati dell'immobile.
+import Modulo from "../components/Modulo.astro";
+import Testata from "../components/Testata.astro";
+import Base from "../layouts/Base.astro";
+import { testi } from "../lib/contenuti";
+import { PERCORSI, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const t = testi(lingua);
+const v = t.vendi;
+---
+
+<Base lingua={lingua} titolo={v.titoloPagina} descrizione={v.descrizione} percorsi={PERCORSI.vendi}>
+  <Testata titolo={v.titolo} intro={v.intro} foto="prima" lingua={lingua}>
+    <a class="bottone" href="#modulo">{t.moduli.invia.vendita}</a>
+  </Testata>
+
+  <section class="sezione">
+    <h2 class="t3 sezione__titolo">{t.paginaServizio.passi}</h2>
+    <ol class="passi sezione__corpo">
+      {
+        v.passi.map((passo) => (
+          <li class="passo">
+            <span class="passo__nome t4">{passo.nome}</span>
+            <span class="passo__testo">{passo.testo}</span>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+
+  <section class="fascia-nera scuro" id="modulo">
+    <h2 class="t2">{v.modulo}</h2>
+    <Modulo tipo="vendita" lingua={lingua} disposizione="due" />
+  </section>
+</Base>

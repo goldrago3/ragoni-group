@@ -1,0 +1,46 @@
+---
+// «Chi siamo»: apertura, fotografia a tutta larghezza, testo e il metodo in tre punti.
+import FasciaRichiamata from "../components/FasciaRichiamata.astro";
+import Foto from "../components/Foto.astro";
+import Testata from "../components/Testata.astro";
+import Base from "../layouts/Base.astro";
+import { testi } from "../lib/contenuti";
+import { PERCORSI, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const t = testi(lingua);
+const c = t.chiSiamo;
+const [apertura, ...altri] = c.paragrafi;
+---
+
+<Base lingua={lingua} titolo={c.titoloPagina} descrizione={c.descrizione} percorsi={PERCORSI.chiSiamo}>
+  <Testata titolo={c.titolo} intro={apertura} />
+
+  <Foto class="foto-larga" nome="tetti" lingua={lingua} subito sizes="100vw" widths={[640, 960, 1280, 1536]} />
+
+  <section class="due-colonne">
+    <div class="centrale prosa">
+      {altri.map((paragrafo) => <p>{paragrafo}</p>)}
+    </div>
+  </section>
+
+  <section class="sezione">
+    <h2 class="t3 sezione__titolo">{c.metodo.titolo}</h2>
+    <ul class="sezione__corpo punti">
+      {
+        c.metodo.punti.map((punto) => (
+          <li class="punto">
+            <span class="t4">{punto.nome}</span>
+            <span>{punto.testo}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <FasciaRichiamata lingua={lingua} />
+</Base>

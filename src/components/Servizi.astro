@@ -1,0 +1,51 @@
+---
+// I quattro servizi in home, su fondo nero. Su schermo largo sono un elenco con accanto
+// una fotografia che cambia passando da una voce all'altra; su telefono ogni servizio
+// ha la sua fotografia sopra.
+import { testi } from "../lib/contenuti";
+import { IMMAGINE_SERVIZIO } from "../lib/immagini";
+import { percorso, SERVIZI, type Lingua } from "../lib/percorsi";
+import Foto from "./Foto.astro";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const t = testi(lingua);
+---
+
+<section class="servizi scuro" id="servizi" aria-labelledby="servizi-titolo" data-servizi>
+  <h2 class="servizi__titolo" id="servizi-titolo">{t.menu.servizi}</h2>
+  <div class="servizi__elenco">
+    {
+      SERVIZI.map((chiave, indice) => (
+        <a class="servizio" href={percorso(chiave, lingua)} data-servizio={chiave} data-attivo={indice === 0 ? "" : undefined}>
+          <Foto
+            class="servizio__foto"
+            nome={IMMAGINE_SERVIZIO[chiave]}
+            lingua={lingua}
+            decorativa
+            sizes="92vw"
+            widths={[480, 800, 1024]}
+          />
+          <span class="t2">{t.servizi[chiave].nome}</span>
+          <span class="riga">{t.servizi[chiave].riga}</span>
+        </a>
+      ))
+    }
+  </div>
+  <div class="servizi__quadro" aria-hidden="true">
+    {
+      SERVIZI.map((chiave, indice) => (
+        <div class="servizi__strato" data-per={chiave} data-attiva={indice === 0 ? "" : undefined}>
+          <Foto nome={IMMAGINE_SERVIZIO[chiave]} lingua={lingua} decorativa sizes="40vw" widths={[640, 1024, 1536]} />
+        </div>
+      ))
+    }
+  </div>
+</section>
+
+<script>
+  import "../scripts/servizi";
+</script>

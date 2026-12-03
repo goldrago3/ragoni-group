@@ -1,0 +1,40 @@
+---
+// Parte alta delle pagine interne: titolo grande e una frase di apertura.
+// Con `foto` il testo sta a sinistra e l'immagine arriva fino al bordo destro.
+import type { NomeImmagine } from "../lib/immagini";
+import type { Lingua } from "../lib/percorsi";
+import Foto from "./Foto.astro";
+
+interface Props {
+  titolo: string;
+  intro?: string;
+  /** t2 per i titoli lunghi (schede e articoli). */
+  misura?: "t1" | "t2";
+  foto?: NomeImmagine;
+  /** Serve solo con `foto`, per il testo alternativo. */
+  lingua?: Lingua;
+}
+
+const { titolo, intro, misura = "t1", foto, lingua = "it" } = Astro.props;
+---
+
+{
+  foto ? (
+    <header class="testata testata--foto">
+      <div class="testata__testo">
+        <slot name="sopra" />
+        <h1 class={misura}>{titolo}</h1>
+        {intro && <p class="intro">{intro}</p>}
+        <slot />
+      </div>
+      <Foto nome={foto} lingua={lingua} subito sizes="(min-width: 900px) 50vw, 100vw" widths={[640, 960, 1280, 1536]} />
+    </header>
+  ) : (
+    <header class="testata">
+      <slot name="sopra" />
+      <h1 class={misura}>{titolo}</h1>
+      {intro && <p class="intro">{intro}</p>}
+      <slot />
+    </header>
+  )
+}

@@ -1,0 +1,144 @@
+---
+// Elenco degli immobili con i filtri. Senza immobili: stato vuoto e iscrizione alla lista.
+import Foto from "../components/Foto.astro";
+import Modulo from "../components/Modulo.astro";
+import SchedaImmobile from "../components/SchedaImmobile.astro";
+import Testata from "../components/Testata.astro";
+import Base from "../layouts/Base.astro";
+import { testi } from "../lib/contenuti";
+import { immobiliVisibili } from "../lib/dati";
+import { PERCORSI, percorso, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const t = testi(lingua);
+const i = t.immobili;
+const immobili = await immobiliVisibili();
+const citta = [...new Set(immobili.map((immobile) => immobile.data.citta))].sort();
+const tipi = [...new Set(immobili.map((immobile) => immobile.data.tipo))];
+---
+
+<Base lingua={lingua} titolo={i.titoloPagina} descrizione={i.descrizione} percorsi={PERCORSI.immobili}>
+  <Testata titolo={i.titolo} intro={immobili.length > 0 ? i.intro : undefined} />
+
+  {
+    immobili.length === 0 ? (
+      <section class="sezione sezione--corta">
+        <div class="sezione__largo vuoto-con-foto">
+          <div class="vuoto">
+            <h2 class="t2">{i.vuoto.titolo}</h2>
+            <p class="grande">{i.vuoto.testo}</p>
+            <a class="bottone" href="#lista">{t.home.immobili.lista}</a>
+          </div>
+          <Foto nome="scala" lingua={lingua} sizes="(min-width: 900px) 38vw, 92vw" widths={[480, 800, 1024]} />
+        </div>
+      </section>
+    ) : (
+      <section class="sezione sezione--corta">
+        <form class="filtri sezione__largo" data-filtri aria-label={i.filtri.titolo}>
+          <div class="campo">
+            <label for="filtro-contratto">{i.filtri.contratto}</label>
+            <select id="filtro-contratto" name="contratto">
+              <option value="">{i.filtri.tutti}</option>
+              <option value="vendita">{i.filtri.vendita}</option>
+              <option value="affitto">{i.filtri.affitto}</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label for="filtro-citta">{i.filtri.citta}</label>
+            <select id="filtro-citta" name="citta">
+              <option value="">{i.filtri.tutteLeCitta}</option>
+              {citta.map((nome) => <option value={nome}>{nome}</option>)}
+            </select>
+          </div>
+          <div class="campo">
+            <label for="filtro-tipo">{i.filtri.tipo}</label>
+            <select id="filtro-tipo" name="tipo">
+              <option value="">{i.filtri.tuttiITipi}</option>
+              {tipi.map((tipo) => <option value={tipo}>{i.tipi[tipo]}</option>)}
+            </select>
+          </div>
+          <div class="campo">
+            <label for="filtro-mq">{i.filtri.mqMin}</label>
+            <input id="filtro-mq" name="mq" type="text" inputmode="numeric" autocomplete="off" />
+          </div>
+          <div class="campo">
+            <label for="filtro-prezzo">{i.filtri.prezzoMax}</label>
+            <input id="filtro-prezzo" name="prezzo" type="text" inputmode="numeric" autocomplete="off" />
+          </div>
+          <div class="filtri__esito">
+            <p
+              aria-live="polite"
+              data-conteggio
+              data-frase-molti={i.filtri.risultati}
+              data-frase-uno={i.filtri.unRisultato}
+            />
+            <button class="filtri__azzera link" type="reset">{i.filtri.azzera}</button>
+          </div>
+        </form>
+        <div class="schede sezione__largo">
+          {immobili.map((immobile) => <SchedaImmobile immobile={immobile} lingua={lingua} livello={2} />)}
+        </div>
+        <p class="sezione__largo grande" data-nessuno hidden>{i.filtri.nessunRisultato}</p>
+      </section>
+    )
+  }
+
+  <section class="fascia-nera scuro" id="lista">
+    <h2 class="t2">{i.lista.titolo}</h2>
+    <div class="fascia-nera__corpo" style="display: flex; flex-direction: column; gap: 22px">
+      {immobili.length > 0 && <p>{i.vuoto.testo}</p>}
+      <Modulo tipo="lista" lingua={lingua} disposizione="due" />
+      <p><a class="link" href={percorso("vendi", lingua)}>{i.vuoto.vendi}</a></p>
+    </div>
+  </section>
+</Base>
+
+<script>
+  // Filtri: lavorano sugli attributi data-* delle schede, senza ricaricare la pagina.
+  const filtri = document.querySelector<HTMLFormElement>("[data-filtri]");
+  if (filtri) {
+    const schede = Array.from(document.querySelectorAll<HTMLElement>("[data-immobile]"));
+    const conteggio = filtri.querySelector<HTMLElement>("[data-conteggio]");
+    const nessuno = document.querySelector<HTMLElement>("[data-nessuno]");
+    const numero = (testo: FormDataEntryValue | null) => Number(String(testo ?? "").replace(/[^\d]/g, "")) || 0;
+
+    // /immobili?contratto=affitto arriva già filtrato (voci del menu).
+    const iniziale = new URLSearchParams(location.search).get("contratto");
+    const contratto = filtri.elements.namedItem("contratto");
+    if (iniziale && contratto instanceof HTMLSelectElement) contratto.value = iniziale;
+
+    const applica = () => {
+      const dati = new FormData(filtri);
+      const mqMinimi = numero(dati.get("mq"));
+      const prezzoMassimo = numero(dati.get("prezzo"));
+      let visibili = 0;
+      for (const scheda of schede) {
+        const d = scheda.dataset;
+        const passa =
+          (!dati.get("contratto") || d.contratto === dati.get("contratto")) &&
+          (!dati.get("citta") || d.citta === dati.get("citta")) &&
+          (!dati.get("tipo") || d.tipo === dati.get("tipo")) &&
+          (!mqMinimi || Number(d.mq) >= mqMinimi) &&
+          (!prezzoMassimo || (d.prezzo !== "" && Number(d.prezzo) <= prezzoMassimo));
+        scheda.hidden = !passa;
+        if (passa) visibili += 1;
+      }
+      if (conteggio) {
+        conteggio.textContent =
+          visibili === 1
+            ? (conteggio.dataset.fraseUno ?? "")
+            : (conteggio.dataset.fraseMolti ?? "").replace("{n}", String(visibili));
+      }
+      if (nessuno) nessuno.hidden = visibili > 0;
+    };
+
+    filtri.addEventListener("input", applica);
+    filtri.addEventListener("reset", () => setTimeout(applica));
+    filtri.addEventListener("submit", (evento) => evento.preventDefault());
+    applica();
+  }
+</script>

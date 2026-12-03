@@ -1,0 +1,110 @@
+---
+// La cornice di ogni pagina: meta tag, intestazione, piede e gli script di menu e moduli.
+import "@fontsource-variable/bodoni-moda/opsz.css";
+import "@fontsource-variable/hanken-grotesk";
+import "@fontsource-variable/cormorant-garamond";
+import "../styles/global.css";
+// Il carattere alternativo serve solo a «Prova caratteri»: si carica solo lì.
+import instrumentSerif from "@fontsource/instrument-serif/400.css?url";
+
+import Intestazione from "../components/Intestazione.astro";
+import Piede from "../components/Piede.astro";
+import { COPIA_LOCALE, INDICIZZABILE, NOME, PROVA_CARATTERI, SITE_URL } from "../lib/config";
+import { testi } from "../lib/contenuti";
+import { altraLingua, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+  /** Titolo della scheda del browser, senza il nome del sito. */
+  titolo: string;
+  descrizione?: string;
+  /** L'indirizzo di questa pagina nelle due lingue: serve al cambio lingua e agli hreflang. */
+  percorsi: { it: string; en: string };
+  /** true = la pagina resta fuori dai motori di ricerca anche a sito pubblicato. */
+  nonIndicizzare?: boolean;
+  /** true = è la home: il titolo non ripete il nome del sito. */
+  home?: boolean;
+  /** true = la pagina si apre con una fotografia a tutta larghezza: l'intestazione ci sta sopra. */
+  sopraFoto?: boolean;
+}
+
+const {
+  lingua,
+  titolo,
+  descrizione,
+  percorsi,
+  nonIndicizzare = false,
+  home = false,
+  sopraFoto = false,
+} = Astro.props;
+const t = testi(lingua);
+const titoloCompleto = home ? titolo : `${titolo} | ${NOME}`;
+const descrizioneFinale = descrizione ?? t.meta.descrizione;
+const assoluto = (percorso: string) => new URL(percorso, SITE_URL).href;
+const canonico = assoluto(percorsi[lingua]);
+const indicizzabile = INDICIZZABILE && !nonIndicizzare && !COPIA_LOCALE;
+const altra = altraLingua(lingua);
+---
+
+<!doctype html>
+<html lang={lingua} data-senza-server={COPIA_LOCALE ? "" : undefined}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{titoloCompleto}</title>
+    <meta name="description" content={descrizioneFinale} />
+    <meta name="robots" content={indicizzabile ? "index, follow" : "noindex, nofollow"} />
+    <link rel="canonical" href={canonico} />
+    <link rel="alternate" hreflang="it" href={assoluto(percorsi.it)} />
+    <link rel="alternate" hreflang="en" href={assoluto(percorsi.en)} />
+    <link rel="alternate" hreflang="x-default" href={assoluto(percorsi.it)} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={NOME} />
+    <meta property="og:title" content={titoloCompleto} />
+    <meta property="og:description" content={descrizioneFinale} />
+    <meta property="og:url" content={canonico} />
+    <meta property="og:locale" content={lingua === "it" ? "it_IT" : "en_GB"} />
+    <meta property="og:locale:alternate" content={altra === "it" ? "it_IT" : "en_GB"} />
+    <meta property="og:image" content={assoluto("/anteprima.png")} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content={sopraFoto ? "#000000" : "#ffffff"} />
+    {PROVA_CARATTERI && <link rel="stylesheet" href={instrumentSerif} />}
+    {
+      PROVA_CARATTERI && (
+        <script is:inline>
+          {`try { var c = localStorage.getItem("carattere"); if (c) document.documentElement.dataset.carattere = c; } catch (e) {}`}
+        </script>
+      )
+    }
+    <slot name="testa" />
+  </head>
+  <body>
+    <a class="salta" href="#contenuto">{t.menu.saltaAlContenuto}</a>
+    <Intestazione lingua={lingua} percorsi={percorsi} sopraFoto={sopraFoto} />
+    <main id="contenuto">
+      <slot />
+    </main>
+    <Piede lingua={lingua} />
+    {
+      PROVA_CARATTERI && (
+        <details class="prova-caratteri" data-prova-caratteri>
+          <summary aria-label="Prova caratteri">Aa</summary>
+          <div role="group" aria-label="Caratteri dei titoli">
+            <button type="button" data-carattere="">Bodoni</button>
+            <button type="button" data-carattere="cormorant">Cormorant</button>
+            <button type="button" data-carattere="instrument">Instrument</button>
+            <button type="button" data-carattere="grotesk">Grotesk</button>
+          </div>
+        </details>
+      )
+    }
+    <script>
+      import "../scripts/moduli";
+      import "../scripts/menu";
+      import "../scripts/prova-caratteri";
+    </script>
+  </body>
+</html>

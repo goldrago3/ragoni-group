@@ -1,0 +1,45 @@
+---
+// Contatti: recapiti (segnaposto finché non ci sono) e modulo.
+import Modulo from "../components/Modulo.astro";
+import Testata from "../components/Testata.astro";
+import Base from "../layouts/Base.astro";
+import { CONTATTI, SOCIETA } from "../lib/config";
+import { testi } from "../lib/contenuti";
+import { PERCORSI, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const t = testi(lingua);
+const c = t.contatti;
+---
+
+<Base lingua={lingua} titolo={c.titoloPagina} descrizione={c.descrizione} percorsi={PERCORSI.contatti}>
+  <Testata titolo={c.titolo} intro={c.intro} foto="terrazza" lingua={lingua} />
+
+  <section class="due-colonne">
+    <div class="stretta">
+      <h2 class="t3" style="padding-bottom: 16px">{c.recapiti}</h2>
+      <dl class="dati">
+        <div>
+          <dt>{c.email}</dt>
+          <dd>{CONTATTI.email}</dd>
+        </div>
+        <div>
+          <dt>{c.telefono}</dt>
+          <dd>{CONTATTI.telefono}</dd>
+        </div>
+        <div>
+          <dt>{c.sede}</dt>
+          <dd>{SOCIETA.sede}</dd>
+        </div>
+      </dl>
+    </div>
+    <div class="larga">
+      <h2 class="t3" style="padding-bottom: 16px">{c.modulo}</h2>
+      <Modulo tipo="contatto" lingua={lingua} disposizione="due" />
+    </div>
+  </section>
+</Base>

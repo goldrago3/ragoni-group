@@ -1,0 +1,51 @@
+---
+// Un articolo del Journal, scritto in Markdown.
+import { getCollection, render } from "astro:content";
+import FasciaRichiamata from "../components/FasciaRichiamata.astro";
+import Testata from "../components/Testata.astro";
+import Base from "../layouts/Base.astro";
+import { testi } from "../lib/contenuti";
+import { dataLunga, slugArticolo, type Articolo } from "../lib/dati";
+import { altraLingua, percorso, percorsoScheda, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+  articolo: Articolo;
+}
+
+const { lingua, articolo } = Astro.props;
+const j = testi(lingua).journal;
+const { Content } = await render(articolo);
+
+// L'articolo gemello nell'altra lingua, se esiste (stessa «chiave»); altrimenti l'elenco.
+const altra = altraLingua(lingua);
+const gemello = articolo.data.chiave
+  ? (await getCollection("journal")).find(
+      (altro) => altro.id.startsWith(`${altra}/`) && altro.data.chiave === articolo.data.chiave && !altro.data.bozza,
+    )
+  : undefined;
+const qui = percorsoScheda("journal", lingua, slugArticolo(articolo));
+const la = gemello ? percorsoScheda("journal", altra, slugArticolo(gemello)) : percorso("journal", altra);
+const percorsi = lingua === "it" ? { it: qui, en: la } : { it: la, en: qui };
+---
+
+<Base lingua={lingua} titolo={articolo.data.titolo} descrizione={articolo.data.descrizione} percorsi={percorsi} nonIndicizzare={articolo.data.bozza}>
+  <Testata titolo={articolo.data.titolo} intro={articolo.data.descrizione} misura="t2">
+    <p slot="sopra" class="piccolo">
+      <a class="link" href={percorso("journal", lingua)}>{j.tornaAllElenco}</a>
+      {articolo.data.bozza && <span class="etichetta-locale" style="margin-left: 12px">{j.bozza}</span>}
+    </p>
+    <p class="piccolo grigio">
+      {j.pubblicatoIl}{" "}
+      <time datetime={articolo.data.data.toISOString().slice(0, 10)}>{dataLunga(articolo.data.data, lingua)}</time>
+    </p>
+  </Testata>
+
+  <article class="sezione sezione--corta">
+    <div class="sezione__corpo prosa">
+      <Content />
+    </div>
+  </article>
+
+  <FasciaRichiamata lingua={lingua} />
+</Base>

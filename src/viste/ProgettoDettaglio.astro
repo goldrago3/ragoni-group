@@ -1,0 +1,78 @@
+---
+// La pagina di un progetto: prima e dopo, dati dell'intervento e racconto.
+import { Image } from "astro:assets";
+import { render } from "astro:content";
+import FasciaRichiamata from "../components/FasciaRichiamata.astro";
+import Segnaposto from "../components/Segnaposto.astro";
+import Testata from "../components/Testata.astro";
+import Base from "../layouts/Base.astro";
+import { componi, testi } from "../lib/contenuti";
+import { daMostrareComeLocale, numero, type Progetto } from "../lib/dati";
+import { percorso, percorsoScheda, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+  progetto: Progetto;
+}
+
+const { lingua, progetto } = Astro.props;
+const d = progetto.data;
+const t = testi(lingua);
+const p = t.progetti;
+const s = p.scheda;
+const { Content } = await render(progetto);
+
+const titolo = lingua === "en" ? (d.titolo_en ?? d.titolo) : d.titolo;
+const sintesi = lingua === "en" ? (d.sintesi_en ?? d.sintesi) : d.sintesi;
+const paragrafiEn = lingua === "en" && d.testo_en ? d.testo_en.split(/\n\s*\n/) : null;
+const durata = d.durata_mesi === 1 ? s.unMese : componi(s.mesi, { n: numero(d.durata_mesi, lingua) });
+const righe = [
+  [s.intervento, p.interventi[d.intervento]],
+  [s.mq, `${numero(d.mq, lingua)} m²`],
+  d.unita_prima && d.unita_dopo ? [s.unita, componi(s.unitaDaA, { prima: d.unita_prima, dopo: d.unita_dopo })] : null,
+  [s.durata, durata],
+  [s.anno, String(d.anno)],
+].filter((riga): riga is string[] => riga !== null);
+const percorsi = {
+  it: percorsoScheda("progetti", "it", progetto.id),
+  en: percorsoScheda("progetti", "en", progetto.id),
+};
+---
+
+<Base lingua={lingua} titolo={titolo} descrizione={sintesi} percorsi={percorsi} nonIndicizzare={daMostrareComeLocale(progetto)}>
+  <Testata titolo={titolo} intro={sintesi} misura="t2">
+    <p slot="sopra" class="piccolo">
+      <a class="link" href={percorso("progetti", lingua)}>{s.tornaAllElenco}</a>
+      {daMostrareComeLocale(progetto) && <span class="etichetta-locale" style="margin-left: 12px">{t.immobili.esempio}</span>}
+    </p>
+  </Testata>
+
+  <section class="prima-dopo">
+    <figure>
+      {d.foto_prima ? <div class="foto"><Image src={d.foto_prima} alt="" widths={[480, 800, 1200]} sizes="(min-width: 900px) 38vw, 92vw" />{d.render && <span class="etichetta-render">{t.home.galleria.render}</span>}</div> : <Segnaposto testo={s.fotoPrima} />}
+      <figcaption>{s.prima}</figcaption>
+    </figure>
+    <figure>
+      {d.foto_dopo ? <div class="foto"><Image src={d.foto_dopo} alt="" widths={[640, 1200, 1536]} sizes="(min-width: 900px) 54vw, 92vw" />{d.render && <span class="etichetta-render">{t.home.galleria.render}</span>}</div> : <Segnaposto testo={s.fotoDopo} tono="scuro" />}
+      <figcaption>{s.dopo}</figcaption>
+    </figure>
+  </section>
+
+  <section class="dettaglio">
+    <dl class="dati dettaglio__dati">
+      {
+        righe.map(([nome, valore]) => (
+          <div>
+            <dt>{nome}</dt>
+            <dd>{valore}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <div class="dettaglio__testo prosa">
+      {paragrafiEn ? paragrafiEn.map((paragrafo) => <p>{paragrafo}</p>) : <Content />}
+    </div>
+  </section>
+
+  <FasciaRichiamata lingua={lingua} />
+</Base>

@@ -1,0 +1,59 @@
+---
+// La scheda di un immobile negli elenchi. I dati negli attributi data-* servono ai filtri.
+import { Image } from "astro:assets";
+import { testi } from "../lib/contenuti";
+import { daMostrareComeLocale, euro, numero, type Immobile } from "../lib/dati";
+import { percorsoScheda, type Lingua } from "../lib/percorsi";
+import Segnaposto from "./Segnaposto.astro";
+
+interface Props {
+  immobile: Immobile;
+  lingua: Lingua;
+  /** Livello del titolo: 2 negli elenchi, 3 sotto un titolo di sezione. */
+  livello?: 2 | 3;
+}
+
+const { immobile, lingua, livello = 3 } = Astro.props;
+const Titolo = `h${livello}` as "h2" | "h3";
+const dati = immobile.data;
+const t = testi(lingua).immobili;
+const titolo = lingua === "en" ? (dati.titolo_en ?? dati.titolo) : dati.titolo;
+const copertina = dati.copertina ?? dati.foto[0]?.src;
+const righe = [
+  dati.zona ? `${dati.citta}, ${dati.zona}` : dati.citta,
+  `${numero(dati.mq, lingua)} m²`,
+  dati.locali ? `${dati.locali} ${t.scheda.locali.toLowerCase()}` : null,
+].filter(Boolean);
+const prezzo = dati.prezzo
+  ? `${euro(dati.prezzo, lingua)}${dati.contratto === "affitto" ? ` ${t.scheda.alMese}` : ""}`
+  : t.scheda.suRichiesta;
+---
+
+<a
+  class="scheda"
+  href={percorsoScheda("immobili", lingua, immobile.id)}
+  data-immobile
+  data-contratto={dati.contratto}
+  data-citta={dati.citta}
+  data-tipo={dati.tipo}
+  data-mq={dati.mq}
+  data-prezzo={dati.prezzo ?? ""}
+>
+  <div class="scheda__foto">
+    {
+      copertina ? (
+        <Image src={copertina} alt="" widths={[480, 720, 960]} sizes="(min-width: 1100px) 31vw, (min-width: 700px) 46vw, 92vw" />
+      ) : (
+        <Segnaposto testo={t.scheda.fotoSegnaposto} />
+      )
+    }
+    <span class="scheda__stato">
+      {dati.stato === "disponibile" ? t.scheda[dati.contratto] : t.stati[dati.stato]}
+    </span>
+    {copertina && dati.render && <span class="etichetta-render">{testi(lingua).home.galleria.render}</span>}
+  </div>
+  <Titolo class="scheda__titolo t4">{titolo}</Titolo>
+  <p class="scheda__dati">{righe.join(", ")}</p>
+  <p class="scheda__prezzo cifre">{prezzo}</p>
+  {daMostrareComeLocale(immobile) && <p class="piccolo" style="margin-top: 8px"><span class="etichetta-locale">{t.esempio}</span></p>}
+</a>

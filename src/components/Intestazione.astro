@@ -1,0 +1,102 @@
+---
+// Logo a sinistra, menu a destra. «Servizi» e «Immobili» si aprono (elemento <details>:
+// funziona anche senza JavaScript). «Progetti» e «Journal» compaiono solo se hanno contenuti.
+// Resta in alto mentre si scorre; sopra una fotografia parte trasparente (vedi global.css).
+import { testi } from "../lib/contenuti";
+import { articoliVisibili, progettiVisibili } from "../lib/dati";
+import { percorso, SERVIZI, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+  percorsi: { it: string; en: string };
+  /** true = la pagina si apre con una fotografia: l'intestazione parte trasparente, in bianco. */
+  sopraFoto?: boolean;
+}
+
+const { lingua, percorsi, sopraFoto = false } = Astro.props;
+const t = testi(lingua);
+const haProgetti = (await progettiVisibili()).length > 0;
+const haArticoli = (await articoliVisibili(lingua)).length > 0;
+
+const qui = Astro.url.pathname.replace(/\/$/, "") || "/";
+const corrente = (indirizzo: string) => (indirizzo === qui ? "page" : undefined);
+
+const immobili = percorso("immobili", lingua);
+const vociImmobili = [
+  { href: `${immobili}?contratto=vendita`, nome: t.menu.inVendita },
+  { href: `${immobili}?contratto=affitto`, nome: t.menu.inAffitto },
+  { href: percorso("vendi", lingua), nome: t.menu.vendiANoi },
+];
+const altre = [
+  ...(haProgetti ? [{ href: percorso("progetti", lingua), nome: t.menu.progetti }] : []),
+  { href: percorso("chiSiamo", lingua), nome: t.menu.chiSiamo },
+  ...(haArticoli ? [{ href: percorso("journal", lingua), nome: t.menu.journal }] : []),
+];
+const contatti = percorso("contatti", lingua);
+const altra = lingua === "it" ? "en" : "it";
+---
+
+<header class="intestazione" data-sopra={sopraFoto ? "" : undefined}>
+  <a class="marchio" href={percorso("home", lingua)}>RAGONI GROUP</a>
+
+  <nav class="nav" aria-label={t.menu.principale}>
+    <details data-menu>
+      <summary>
+        {t.menu.servizi}
+        <svg aria-hidden="true" width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 1l4 4 4-4"></path></svg>
+      </summary>
+      <div class="pannello">
+        {
+          SERVIZI.map((chiave) => (
+            <a href={percorso(chiave, lingua)}>
+              <span class="t3">{t.servizi[chiave].nome}</span>
+              <span class="riga">{t.servizi[chiave].riga}</span>
+            </a>
+          ))
+        }
+      </div>
+    </details>
+    <details data-menu>
+      <summary>
+        {t.menu.immobili}
+        <svg aria-hidden="true" width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 1l4 4 4-4"></path></svg>
+      </summary>
+      <div class="pannello">
+        {
+          vociImmobili.map((voce) => (
+            <a href={voce.href}>
+              <span class="t3">{voce.nome}</span>
+            </a>
+          ))
+        }
+      </div>
+    </details>
+    {altre.map((voce) => <a href={voce.href} aria-current={corrente(voce.href)}>{voce.nome}</a>)}
+    <span class="lingue">
+      <a href={percorsi.it} hreflang="it" lang="it" aria-current={lingua === "it" ? "true" : undefined} aria-label="Italiano">IT</a>{" / "}<a href={percorsi.en} hreflang="en" lang="en" aria-current={lingua === "en" ? "true" : undefined} aria-label="English">EN</a>
+    </span>
+    <a class="bottone bottone--filo" href={contatti} aria-current={corrente(contatti)}>{t.menu.parlaConNoi}</a>
+  </nav>
+
+  <details class="menu-telefono" data-menu>
+    <summary>
+      <span class="apri">{t.menu.apri}</span>
+      <span class="chiudi">{t.menu.chiudi}</span>
+    </summary>
+    <nav class="foglio" aria-label={t.menu.principale}>
+      <div class="foglio__gruppo">
+        <p class="foglio__titolo">{t.menu.servizi}</p>
+        {SERVIZI.map((chiave) => <a href={percorso(chiave, lingua)}>{t.servizi[chiave].nome}</a>)}
+      </div>
+      <div class="foglio__gruppo">
+        <p class="foglio__titolo">{t.menu.immobili}</p>
+        {vociImmobili.map((voce) => <a href={voce.href}>{voce.nome}</a>)}
+      </div>
+      <div class="foglio__altre">
+        {altre.map((voce) => <a href={voce.href} aria-current={corrente(voce.href)}>{voce.nome}</a>)}
+        <a href={contatti} aria-current={corrente(contatti)}>{t.menu.contatti}</a>
+        <a href={percorsi[altra]} hreflang={altra} lang={altra}>{t.menu.altraLingua}</a>
+      </div>
+    </nav>
+  </details>
+</header>

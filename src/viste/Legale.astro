@@ -1,0 +1,37 @@
+---
+// Privacy e Cookie: bozze in attesa della revisione legale, fuori dai motori di ricerca.
+import Testata from "../components/Testata.astro";
+import Base from "../layouts/Base.astro";
+import { INFORMATIVA_VERSIONE } from "../lib/config";
+import { testi } from "../lib/contenuti";
+import { PERCORSI, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+  pagina: "privacy" | "cookie";
+}
+
+const { lingua, pagina } = Astro.props;
+const l = testi(lingua).legali;
+const testo = l[pagina];
+---
+
+<Base lingua={lingua} titolo={testo.titoloPagina} percorsi={PERCORSI[pagina]} nonIndicizzare>
+  <Testata titolo={testo.titolo} misura="t2">
+    <p slot="sopra"><span class="avviso-bozza">{l.bozza}</span></p>
+  </Testata>
+
+  <section class="sezione sezione--corta">
+    <div class="sezione__corpo prosa">
+      {
+        testo.sezioni.map((sezione) => (
+          <>
+            <h2>{sezione.titolo}</h2>
+            {sezione.testo.map((paragrafo) => <p>{paragrafo}</p>)}
+          </>
+        ))
+      }
+      <p class="piccolo grigio">{l.aggiornata}: {INFORMATIVA_VERSIONE}</p>
+    </div>
+  </section>
+</Base>
