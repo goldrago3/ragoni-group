@@ -117,7 +117,15 @@ Chi visita il sito non può leggere né scrivere le richieste: lo controlla `npm
 
 ## Pubblicare su Vercel
 
-1. Metti il progetto in un repository GitHub e importalo su Vercel (il framework è già indicato in `vercel.json`).
+Il progetto Vercel è già collegato alla repository GitHub: ogni push fa un nuovo build.
+
+- `main` è il ramo che va online.
+- Le modifiche si fanno sul ramo `anteprima`: Vercel lo costruisce a ogni push su un indirizzo di anteprima, dove c'è anche «Aa». Quando l'anteprima va bene, `anteprima` si unisce a `main`.
+- Finché non c'è un dominio, tutti gli indirizzi `vercel.app` chiedono l'accesso a Vercel: il sito non è pubblico.
+
+Che cosa manca per andare online:
+
+1. Il progetto Supabase per i moduli (vedi sopra).
 2. Nelle variabili del progetto Vercel: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (oppure collega Supabase a Vercel, che crea `SUPABASE_SECRET_KEY`: il sito legge entrambi i nomi) e `RICHIESTE_SALE` con un testo casuale lungo.
 3. Collega il dominio `ragonigroup.com`. `www` reindirizza da solo alla radice.
 4. Quando i segnaposto sono stati sostituiti: `INDICIZZABILE = true` in `src/lib/config.ts`.
