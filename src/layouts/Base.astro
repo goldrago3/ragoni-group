@@ -75,9 +75,10 @@ const altra = altraLingua(lingua);
     {PROVA_CARATTERI && [bodoni, cormorant, hanken].map((foglio) => <link rel="stylesheet" href={foglio} />)}
     {
       PROVA_CARATTERI && (
-        <script is:inline>
-          {`try { var c = localStorage.getItem("carattere"); if (c) document.documentElement.dataset.carattere = c; } catch (e) {}`}
-        </script>
+        <script
+          is:inline
+          set:html={`try { var c = localStorage.getItem("abbinamento"); if (c) document.documentElement.dataset.carattere = c; } catch (e) {}`}
+        />
       )
     }
     <slot name="testa" />

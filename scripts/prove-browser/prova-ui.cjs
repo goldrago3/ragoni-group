@@ -80,6 +80,9 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   await p.locator('.prova-caratteri summary').click();
   await p.locator('.prova-caratteri button[data-carattere=bodoni]').click();
   verifica('prova caratteri: Bodoni sui titoli', (await p.locator('h1').evaluate(e => getComputedStyle(e).fontFamily)).includes('Bodoni Moda'));
+  await p.goto(B + '/contatti', { waitUntil: 'networkidle' });
+  verifica('prova caratteri: la scelta resta cambiando pagina', (await p.locator('h1').evaluate(e => getComputedStyle(e).fontFamily)).includes('Bodoni Moda'));
+  await p.locator('.prova-caratteri summary').click();
   await p.locator('.prova-caratteri button[data-carattere=""]').click();
   verifica('prova caratteri: ritorno a Playfair', (await p.locator('h1').evaluate(e => getComputedStyle(e).fontFamily)).includes('Playfair'));
 
