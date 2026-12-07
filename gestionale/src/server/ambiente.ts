@@ -1,0 +1,69 @@
+// Le variabili d'ambiente del gestionale, controllate una volta sola. I nomi sono in
+// .env.example; i valori veri stanno solo su Vercel (mai nel repository).
+import "server-only";
+import { z } from "zod";
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  /** Modalità dimostrativa: PGlite locale e accesso finto. Solo in sviluppo (next.config.ts blocca il build). */
+  GESTIONALE_DEMO: z.enum(["0", "1"]).optional(),
+  /** Indirizzo pubblico del gestionale, per esempio https://app.ragonigroup.com. */
+  GESTIONALE_URL: z.url().optional(),
+  /** Segreto per firmare cookie e link (almeno 32 caratteri casuali). */
+  GESTIONALE_SEGRETO: z.string().min(32).optional(),
+  /**
+   * Chiavi di cifratura dei dati sensibili, in base64 (32 byte ciascuna), con la loro versione:
+   * «1:BASE64,2:BASE64». Si cifra con la più alta, si decifra con quella scritta sul dato.
+   */
+  GESTIONALE_CHIAVI_CIFRATURA: z.string().optional(),
+  DATABASE_URL: z.string().optional(),
+  DATABASE_CA_CERT: z.string().optional(),
+  NEXT_PUBLIC_SUPABASE_URL: z.url().optional(),
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().optional(),
+  SUPABASE_SECRET_KEY: z.string().optional(),
+  /** Fornitore per l'invio delle fatture allo SDI: «finto» finché Luca non sceglie. */
+  SDI_FORNITORE: z.string().optional(),
+});
+
+export type Ambiente = z.infer<typeof schema>;
+
+let letto: Ambiente | null = null;
+
+export function ambiente(): Ambiente {
+  if (letto) return letto;
+  const esito = schema.safeParse(process.env);
+  if (!esito.success) {
+    // Solo i nomi delle variabili sbagliate, mai i valori.
+    const nomi = esito.error.issues.map((i) => i.path.join(".")).join(", ");
+    throw new Error(`Configurazione non valida: controlla ${nomi}`);
+  }
+  letto = esito.data;
+  return letto;
+}
+
+/** La modalità dimostrativa è attiva solo se chiesta esplicitamente e mai in produzione. */
+export function modalitaDemo(): boolean {
+  const a = ambiente();
+  if (a.GESTIONALE_DEMO !== "1") return false;
+  if (a.NODE_ENV === "production") {
+    throw new Error("La modalità dimostrativa non può girare in produzione.");
+  }
+  return true;
+}
+
+/** Il segreto per firme e impronte. In modalità dimostrativa ne basta uno fisso e dichiarato. */
+export function segreto(): string {
+  const a = ambiente();
+  if (a.GESTIONALE_SEGRETO) return a.GESTIONALE_SEGRETO;
+  if (modalitaDemo()) return "segreto-solo-per-la-modalita-dimostrativa-0000";
+  throw new Error("Manca GESTIONALE_SEGRETO.");
+}
+
+/** Variabile obbligatoria fuori dalla modalità dimostrativa. */
+export function richiesta<K extends keyof Ambiente>(nome: K): NonNullable<Ambiente[K]> {
+  const valore = ambiente()[nome];
+  if (valore === undefined || valore === null || valore === "") {
+    throw new Error(`Manca la variabile d'ambiente ${String(nome)}.`);
+  }
+  return valore as NonNullable<Ambiente[K]>;
+}
