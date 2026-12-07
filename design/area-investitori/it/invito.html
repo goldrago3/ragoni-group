@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Primo accesso, passaggio 1 di 3 | Area riservata, Ragoni Group</title>
+<link rel="stylesheet" href="../stile.css">
+</head>
+<body>
+<a class="salta" href="#contenuto">Vai al contenuto</a>
+<header class="testa testa--accesso">
+  <div class="testa__riga">
+    <p class="testa__nome"><a class="marchio" href="accesso.html">RAGONI GROUP</a><span class="testa__area">Area riservata</span></p>
+    <a href="../en/invito.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="contenuto" class="accesso">
+  <div class="accesso__testo">
+    <ol class="passaggi" aria-label="Passaggio 1 di 3">
+      <li aria-current="step">Password</li>
+      <li>Verifica in due passaggi</li>
+      <li>Codici di recupero</li>
+    </ol>
+    <h1 class="t1">Scegli la password</h1>
+    <p class="grande">Giulia, il tuo accesso all’area riservata è pronto. Bastano due minuti.</p>
+    <form action="invito-verifica.html" method="get">
+      <div class="campo">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="username" value="giulia.esempio@example.com" readonly aria-describedby="email-nota">
+      <p class="campo__nota" id="email-nota">È l’email dell’invito. Per cambiarla, scrivici.</p>
+    </div>
+      <div class="campo">
+      <label for="nuova">Nuova password</label>
+      <input id="nuova" name="nuova" type="password" autocomplete="new-password" aria-describedby="nuova-nota" minlength="12">
+      <p class="campo__nota" id="nuova-nota">Almeno 12 caratteri. Una frase che ricordi è meglio di una parola complicata.</p>
+    </div>
+      <div class="campo">
+      <label for="ripeti">Ripeti la password</label>
+      <input id="ripeti" name="ripeti" type="password" autocomplete="new-password" minlength="12">
+      
+    </div>
+      <button class="bottone" type="submit">Continua</button>
+    </form>
+  </div>
+  <div class="accesso__foto"><img src="../foto/accesso.jpg" alt="Scala di un palazzo storico con la ringhiera in ferro" width="1000" height="1400"></div>
+</main>
+</body>
+</html>

@@ -21,15 +21,15 @@ Ramo `area-riservata`, creato da `main`. Se arriva «continua», si riparte dall
 - [x] `npm run check`, `npm run build`, prove nel browser
 
 ### 2. Prototipo dell'area investitori (`design/area-investitori/`)
-- [ ] caratteri in locale, foglio di stile, generatore delle pagine
-- [ ] accesso: email e password, codice, primo accesso da invito, password dimenticata
-- [ ] panoramica
-- [ ] le mie operazioni e le tre schede
-- [ ] movimenti, documenti
-- [ ] profilo e sicurezza, avvisi
-- [ ] stati: nessuna operazione, caricamento, errore
-- [ ] area cliente Ragoni Renovation (se resta tempo)
-- [ ] accessibilità con axe su tutte le pagine, tastiera
+- [x] caratteri in locale, foglio di stile, generatore delle pagine
+- [x] accesso: email e password, codice, primo accesso da invito, password dimenticata
+- [x] panoramica
+- [x] le mie operazioni e le tre schede
+- [x] movimenti, documenti
+- [x] profilo e sicurezza, avvisi
+- [x] stati: nessuna operazione, caricamento, errore
+- [x] area cliente Ragoni Renovation (se resta tempo)
+- [x] accessibilità con axe su tutte le pagine, tastiera
 
 ### 3. Specifica
 - [ ] `SPEC.md`, con `testi.json` e `TESTI.md`
@@ -41,3 +41,4 @@ Ramo `area-riservata`, creato da `main`. Se arriva «continua», si riparte dall
 
 - 07/12/2026: ramo creato, piano scritto.
 - 07/12/2026: parte 1 fatta. Pagine `/area-riservata` e `/en/private-area`, «Accedi» nel menu (schermo largo: link di testo tra lingue e «Parla con noi», separato da un filo; telefono: in fondo al foglio, prima di «English»). Le due pagine sono nelle prove axe di `npm run prova:browser` (tutte verdi). Pagine `noindex` e fuori dalla mappa del sito.
+- 07/12/2026: parte 2 fatta. 23 schermate per lingua più l'indice, generate da `sorgente/genera.mjs`. `node design/area-investitori/sorgente/prova.cjs` (axe a 1440 e 390 px, niente scorrimento orizzontale, filtri, tastiera, menu senza JavaScript): tutto verde su 47 pagine. Decisioni 6-30 in DECISIONI.md.

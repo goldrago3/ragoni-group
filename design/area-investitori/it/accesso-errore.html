@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Accedi | Area riservata, Ragoni Group</title>
+<link rel="stylesheet" href="../stile.css">
+</head>
+<body>
+<a class="salta" href="#contenuto">Vai al contenuto</a>
+<header class="testa testa--accesso">
+  <div class="testa__riga">
+    <p class="testa__nome"><a class="marchio" href="accesso.html">RAGONI GROUP</a><span class="testa__area">Area riservata</span></p>
+    <a href="../en/accesso-errore.html" hreflang="en" lang="en">English</a>
+  </div>
+</header>
+<main id="contenuto" class="accesso">
+  <div class="accesso__testo">
+    <h1 class="t1">Accedi</h1>
+    <p class="grande">L’area riservata di Ragoni Group, per seguire i lavori e le operazioni che hai con noi. L’accesso è su invito.</p>
+    <p class="avviso-errore" role="alert">Email o password non corrette. Controllale e riprova: dopo 5 tentativi l’accesso si blocca per 15 minuti.</p>
+    <form action="accesso-codice.html" method="get" novalidate>
+      <div class="campo">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="username" value="giulia.esempio@example.com" aria-describedby="email-errore" aria-invalid="true">
+      <p class="campo__errore" id="email-errore">Controlla email e password.</p>
+    </div>
+      <div class="campo">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" aria-describedby="password-errore" aria-invalid="true">
+      <p class="campo__errore" id="password-errore">Controlla email e password.</p>
+    </div>
+      <button class="bottone" type="submit">Continua</button>
+    </form>
+    <div class="accesso__righe">
+      <p><a class="link" href="password-dimenticata.html">Password dimenticata?</a></p>
+      <p>Non hai un accesso? <a class="link" href="https://ragonigroup.com/contatti">Scrivici</a></p>
+    </div>
+  </div>
+  <div class="accesso__foto"><img src="../foto/accesso.jpg" alt="Scala di un palazzo storico con la ringhiera in ferro" width="1000" height="1400"></div>
+</main>
+</body>
+</html>

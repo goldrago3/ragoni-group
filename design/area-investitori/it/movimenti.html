@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Movimenti | Area riservata, Ragoni Group</title>
+<link rel="stylesheet" href="../stile.css">
+</head>
+<body>
+<a class="salta" href="#contenuto">Vai al contenuto</a>
+<header class="testa">
+  <div class="testa__riga">
+    <p class="testa__nome"><a class="marchio" href="index.html">RAGONI GROUP</a><span class="testa__area">Area riservata</span></p>
+    <div class="testa__utente">
+      <a href="../en/movimenti.html" hreflang="en" lang="en">English</a>
+      <span>Giulia Esempio</span>
+      <a href="accesso.html">Esci</a>
+    </div>
+    <details class="menu-app">
+      <summary><span class="apri">Menu</span><span class="chiudi">Chiudi</span></summary>
+      <nav class="foglio" aria-label="Area riservata">
+        <div class="foglio__voci">
+          <a href="index.html">Panoramica</a>
+          <a href="operazioni.html">Le mie operazioni</a>
+          <a href="movimenti.html" aria-current="page">Movimenti</a>
+          <a href="documenti.html">Documenti</a>
+          <a href="avvisi.html">Avvisi <span class="contatore" aria-hidden="true">1</span><span class="solo-lettori">, 1 nuovo</span></a>
+          <a href="profilo.html">Profilo e sicurezza</a>
+        </div>
+        <div class="foglio__altro">
+          <p class="grigio">Giulia Esempio</p>
+          <a href="../en/movimenti.html" hreflang="en" lang="en">English</a>
+          <a href="accesso.html">Esci</a>
+        </div>
+      </nav>
+    </details>
+  </div>
+  <nav class="nav-app" aria-label="Area riservata">
+    <a href="index.html">Panoramica</a>
+    <a href="operazioni.html">Le mie operazioni</a>
+    <a href="movimenti.html" aria-current="page">Movimenti</a>
+    <a href="documenti.html">Documenti</a>
+    <a href="avvisi.html">Avvisi <span class="contatore" aria-hidden="true">1</span><span class="solo-lettori">, 1 nuovo</span></a>
+    <a href="profilo.html">Profilo e sicurezza</a>
+  </nav>
+</header>
+<main id="contenuto" class="pagina">
+<header class="pagina__testa">
+  <h1 class="t1">Movimenti</h1>
+  <p class="aggiornato">Dati aggiornati al 7 dicembre 2026, 08:30</p>
+  <p class="intro grande">Il denaro tra te e le tue operazioni: quello che hai versato e quello che ti è tornato.</p>
+</header>
+<dl class="totali">
+  <div><dt>Totale versato</dt><dd class="cifra">135.000 €</dd></div>
+  <div><dt>Totale ricevuto</dt><dd class="cifra">71.240 €</dd></div>
+</dl>
+<div class="movimenti">
+  <form class="filtri" style="margin-top:48px" aria-label="Filtri">
+    <fieldset>
+      <legend>Tipo</legend>
+      <div class="scelte">
+        <label class="scelta-testo"><input type="radio" name="tipo" id="tipo-tutti" value="tutti" checked><span>Tutti</span></label>
+        <label class="scelta-testo"><input type="radio" name="tipo" id="tipo-versamento" value="versamento"><span>Versamenti</span></label>
+        <label class="scelta-testo"><input type="radio" name="tipo" id="tipo-rimborso" value="rimborso"><span>Rimborsi</span></label>
+        <label class="scelta-testo"><input type="radio" name="tipo" id="tipo-interessi" value="interessi"><span>Interessi</span></label>
+        <label class="scelta-testo"><input type="radio" name="tipo" id="tipo-utile" value="utile"><span>Utili</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Operazione</legend>
+      <div class="scelte">
+        <label class="scelta-testo"><input type="radio" name="op" id="op-tutte" value="tutte" checked><span>Tutte</span></label>
+        <label class="scelta-testo"><input type="radio" name="op" id="op-cagliari" value="cagliari"><span>Cagliari</span></label>
+        <label class="scelta-testo"><input type="radio" name="op" id="op-quartu" value="quartu"><span>Quartu Sant’Elena</span></label>
+        <label class="scelta-testo"><input type="radio" name="op" id="op-sassari" value="sassari"><span>Sassari</span></label>
+      </div>
+    </fieldset>
+  </form>
+  <div style="margin-top:32px">
+    <table class="tabella">
+  <caption>Movimenti, dal più recente</caption>
+  <thead><tr><th scope="col" class="via-telefono">Data</th><th scope="col">Movimento</th><th scope="col" class="num">Versato</th><th scope="col" class="num">Ricevuto</th></tr></thead>
+  <tbody>
+    <tr data-tipo="interessi" data-op="quartu">
+      <td class="via-telefono">31/10/2026</td>
+      <td><span class="solo-telefono sotto" aria-hidden="true">31/10/2026</span>Interessi<span class="sotto">Quartu Sant’Elena - Via Fittizia 4</span></td>
+      <td class="num"></td>
+      <td class="num">1.400 €</td>
+    </tr>
+    <tr data-tipo="versamento" data-op="quartu">
+      <td class="via-telefono">01/05/2026</td>
+      <td><span class="solo-telefono sotto" aria-hidden="true">01/05/2026</span>Versamento<span class="sotto">Quartu Sant’Elena - Via Fittizia 4</span></td>
+      <td class="num">40.000 €</td>
+      <td class="num"></td>
+    </tr>
+    <tr data-tipo="rimborso" data-op="cagliari">
+      <td class="via-telefono">15/04/2026</td>
+      <td><span class="solo-telefono sotto" aria-hidden="true">15/04/2026</span>Rimborso del capitale<span class="sotto">Cagliari - Via dell’Esempio 12</span></td>
+      <td class="num"></td>
+      <td class="num">60.000 €</td>
+    </tr>
+    <tr data-tipo="utile" data-op="cagliari">
+      <td class="via-telefono">15/04/2026</td>
+      <td><span class="solo-telefono sotto" aria-hidden="true">15/04/2026</span>Utile<span class="sotto">Cagliari - Via dell’Esempio 12</span></td>
+      <td class="num"></td>
+      <td class="num">9.840 €</td>
+    </tr>
+    <tr data-tipo="versamento" data-op="sassari">
+      <td class="via-telefono">05/02/2026</td>
+      <td><span class="solo-telefono sotto" aria-hidden="true">05/02/2026</span>Versamento<span class="sotto">Sassari - Viale di Prova 8</span></td>
+      <td class="num">35.000 €</td>
+      <td class="num"></td>
+    </tr>
+    <tr data-tipo="versamento" data-op="cagliari">
+      <td class="via-telefono">10/03/2025</td>
+      <td><span class="solo-telefono sotto" aria-hidden="true">10/03/2025</span>Versamento<span class="sotto">Cagliari - Via dell’Esempio 12</span></td>
+      <td class="num">60.000 €</td>
+      <td class="num"></td>
+    </tr>
+  </tbody>
+</table>
+  </div>
+  <p class="piccolo grigio" style="margin-top:16px">Gli importi sono quelli delle ricevute, che trovi in Documenti.</p>
+</div>
+</main>
+<footer class="piede-app">
+  <p><a class="link" href="https://ragonigroup.com/contatti">Hai un dubbio sui numeri? Scrivici</a></p>
+  <p class="grigio">Ragoni Group, Cagliari. <a class="link" href="https://ragonigroup.com/privacy">Privacy</a></p>
+</footer>
+</body>
+</html>

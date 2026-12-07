@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>First sign-in, step 1 of 3 | Private area, Ragoni Group</title>
+<link rel="stylesheet" href="../stile.css">
+</head>
+<body>
+<a class="salta" href="#contenuto">Skip to content</a>
+<header class="testa testa--accesso">
+  <div class="testa__riga">
+    <p class="testa__nome"><a class="marchio" href="accesso.html">RAGONI GROUP</a><span class="testa__area">Private area</span></p>
+    <a href="../it/invito.html" hreflang="it" lang="it">Italiano</a>
+  </div>
+</header>
+<main id="contenuto" class="accesso">
+  <div class="accesso__testo">
+    <ol class="passaggi" aria-label="Step 1 of 3">
+      <li aria-current="step">Password</li>
+      <li>Two-step verification</li>
+      <li>Recovery codes</li>
+    </ol>
+    <h1 class="t1">Choose your password</h1>
+    <p class="grande">Giulia, your access to the private area is ready. It takes two minutes.</p>
+    <form action="invito-verifica.html" method="get">
+      <div class="campo">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="username" value="giulia.esempio@example.com" readonly aria-describedby="email-nota">
+      <p class="campo__nota" id="email-nota">This is the email from your invitation. To change it, write to us.</p>
+    </div>
+      <div class="campo">
+      <label for="nuova">New password</label>
+      <input id="nuova" name="nuova" type="password" autocomplete="new-password" aria-describedby="nuova-nota" minlength="12">
+      <p class="campo__nota" id="nuova-nota">At least 12 characters. A sentence you remember beats a complicated word.</p>
+    </div>
+      <div class="campo">
+      <label for="ripeti">Repeat the password</label>
+      <input id="ripeti" name="ripeti" type="password" autocomplete="new-password" minlength="12">
+      
+    </div>
+      <button class="bottone" type="submit">Continue</button>
+    </form>
+  </div>
+  <div class="accesso__foto"><img src="../foto/accesso.jpg" alt="Staircase of a historic building with an iron railing" width="1000" height="1400"></div>
+</main>
+</body>
+</html>
