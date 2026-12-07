@@ -525,4 +525,39 @@ export const en: Contenuti = {
       ],
     },
   },
+
+  /**
+   * The "Sign in" menu item and the "Private area" page. The sign-in itself lives in the
+   * back office: its address is AREA_RISERVATA_URL in config.ts.
+   */
+  areaRiservata: {
+    voceMenu: "Sign in",
+    titoloPagina: "Private area",
+    descrizione:
+      "The Ragoni Group private area: works progress, documents and statements for Ragoni Renovation clients and for people who already have a deal with us. Access by invitation.",
+    titolo: "Private area",
+    intro: "Follow the works and the deals you have with us: where they stand, the documents, the accounts.",
+    accedi: "Sign in",
+    senzaAccesso: "Don’t have access?",
+    scrivici: "Write to us",
+    perChi: {
+      titolo: "Who it is for",
+      voci: [
+        "Ragoni Renovation clients, to follow the works on their home",
+        "People who already have a deal with us, to follow it through to closing",
+      ],
+    },
+    cosaTrovi: {
+      titolo: "What you find",
+      voci: [
+        { nome: "Works progress", testo: "Where the site stands, with photographs and the next milestone." },
+        { nome: "Documents", testo: "Contracts, quotes and paperwork, in one place." },
+        { nome: "Statements", testo: "The accounts of your deals: what you paid in and what has come back." },
+      ],
+    },
+    invito: {
+      titolo: "How to get in",
+      testo: "Access is by invitation only: we open it when we start working together. You cannot register from this page.",
+    },
+  },
 };

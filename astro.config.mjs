@@ -20,9 +20,9 @@ export default defineConfig({
   integrations: [
     sitemap({
       i18n: { defaultLocale: "it", locales: { it: "it-IT", en: "en-GB" } },
-      // Fuori dalla mappa: pagine di conferma e pagine legali in bozza.
+      // Fuori dalla mappa: pagine di conferma, pagine legali in bozza e ingresso all'area riservata.
       filter: (pagina) =>
-        !/\/(grazie|thank-you|privacy|cookie|cookies)\/?$/.test(new URL(pagina).pathname),
+        !/\/(grazie|thank-you|privacy|cookie|cookies|area-riservata|private-area)\/?$/.test(new URL(pagina).pathname),
     }),
   ],
   server: { port: 4321 },

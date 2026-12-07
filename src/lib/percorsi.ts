@@ -18,6 +18,7 @@ export const PERCORSI = {
   privacy: { it: "/privacy", en: "/en/privacy" },
   cookie: { it: "/cookie", en: "/en/cookies" },
   grazie: { it: "/grazie", en: "/en/thank-you" },
+  areaRiservata: { it: "/area-riservata", en: "/en/private-area" },
 } as const;
 
 export type Pagina = keyof typeof PERCORSI;

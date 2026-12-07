@@ -126,7 +126,7 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
   for (const w of [1440, 390]) {
     const c = await b.newContext({ viewport: { width: w, height: 900 } }); const a = await c.newPage();
-    for (const percorso of ['/', '/aste', '/ristrutturazioni', '/immobili', '/immobili/esempio-bilocale-cagliari', '/vendi-a-noi', '/chi-siamo', '/contatti', '/privacy', '/en', '/en/renovations', '/journal/come-funziona-un-asta-giudiziaria', '/progetti']) {
+    for (const percorso of ['/', '/aste', '/ristrutturazioni', '/immobili', '/immobili/esempio-bilocale-cagliari', '/vendi-a-noi', '/chi-siamo', '/contatti', '/privacy', '/area-riservata', '/en', '/en/private-area', '/en/renovations', '/journal/come-funziona-un-asta-giudiziaria', '/progetti']) {
       await a.goto(B + percorso, { waitUntil: 'networkidle' });
       await a.evaluate(axe);
       const esito = await a.evaluate(async () => (await axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'best-practice'] })).violations.map(v => v.id + ' (' + v.nodes.length + '): ' + v.nodes[0].html.slice(0, 90)));

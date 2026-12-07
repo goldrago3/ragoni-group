@@ -1,0 +1,56 @@
+---
+// Area riservata: dice per chi è e che cosa contiene, poi manda all'accesso del gestionale.
+// Qui non c'è nessun modulo: l'accesso è su invito e si fa su AREA_RISERVATA_URL.
+import Testata from "../components/Testata.astro";
+import Base from "../layouts/Base.astro";
+import { AREA_RISERVATA_URL } from "../lib/config";
+import { testi } from "../lib/contenuti";
+import { PERCORSI, percorso, type Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const a = testi(lingua).areaRiservata;
+---
+
+<Base lingua={lingua} titolo={a.titoloPagina} descrizione={a.descrizione} percorsi={PERCORSI.areaRiservata} nonIndicizzare>
+  <Testata titolo={a.titolo} intro={a.intro}>
+    <div class="ingresso">
+      <a class="bottone" href={AREA_RISERVATA_URL}>{a.accedi}</a>
+      <p>
+        {a.senzaAccesso}{" "}
+        <a class="link" href={percorso("contatti", lingua)}>{a.scrivici}</a>
+      </p>
+    </div>
+  </Testata>
+
+  <section class="sezione sezione--corta">
+    <h2 class="t3 sezione__titolo">{a.perChi.titolo}</h2>
+    <div class="sezione__corpo elenco">
+      <ul>
+        {a.perChi.voci.map((voce) => <li>{voce}</li>)}
+      </ul>
+    </div>
+  </section>
+
+  <section class="sezione sezione--corta">
+    <h2 class="t3 sezione__titolo">{a.cosaTrovi.titolo}</h2>
+    <ul class="sezione__corpo voci">
+      {
+        a.cosaTrovi.voci.map((voce) => (
+          <li class="voce">
+            <span class="t4">{voce.nome}</span>
+            <span class="voce__testo">{voce.testo}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="sezione sezione--corta">
+    <h2 class="t3 sezione__titolo">{a.invito.titolo}</h2>
+    <p class="sezione__corpo grande ingresso__invito">{a.invito.testo}</p>
+  </section>
+</Base>

@@ -537,6 +537,41 @@ export const it = {
       ],
     },
   },
+
+  /**
+   * Voce «Accedi» del menu e pagina «Area riservata». L'accesso vero sta nel gestionale:
+   * l'indirizzo è AREA_RISERVATA_URL in config.ts. Qui nessun invito a investire e nessuna cifra.
+   */
+  areaRiservata: {
+    voceMenu: "Accedi",
+    titoloPagina: "Area riservata",
+    descrizione:
+      "L’area riservata di Ragoni Group: avanzamento dei lavori, documenti e rendiconti per i clienti di Ragoni Renovation e per chi ha già un’operazione con noi. Accesso su invito.",
+    titolo: "Area riservata",
+    intro: "Qui segui i lavori e le operazioni che hai con noi: a che punto sono, i documenti, i conti.",
+    accedi: "Accedi",
+    senzaAccesso: "Non hai un accesso?",
+    scrivici: "Scrivici",
+    perChi: {
+      titolo: "Per chi è",
+      voci: [
+        "Clienti di Ragoni Renovation, per seguire il cantiere di casa",
+        "Chi ha già un’operazione con noi, per seguirla fino alla chiusura",
+      ],
+    },
+    cosaTrovi: {
+      titolo: "Cosa trovi",
+      voci: [
+        { nome: "Avanzamento dei lavori", testo: "A che punto è il cantiere, con le fotografie e la prossima tappa." },
+        { nome: "Documenti", testo: "Contratti, preventivi e pratiche, in un posto solo." },
+        { nome: "Rendiconti", testo: "I conti delle tue operazioni: quanto hai versato e quanto è rientrato." },
+      ],
+    },
+    invito: {
+      titolo: "Come si entra",
+      testo: "L’accesso è solo su invito: lo apriamo noi quando inizia il lavoro insieme. Da questa pagina non ci si può registrare.",
+    },
+  },
 };
 
 export type Contenuti = typeof it;

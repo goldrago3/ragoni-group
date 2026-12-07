@@ -2305,3 +2305,61 @@ main:has(> .fascia-nera:last-child) + .piede::before {
 .galleria-blocco--stretta {
   padding-top: clamp(28px, 4.4vw, 64px);
 }
+
+/* ---------- Area riservata: ingresso dal sito ---------- */
+
+/* «Accedi» nel menu: un link di testo tra le lingue e il bottone, staccato dalle sezioni con un filo. */
+.nav > .accedi {
+  position: relative;
+  padding-left: clamp(22px, 2.5vw, 38px);
+}
+
+.nav > .accedi::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 0.9em;
+  background: currentColor;
+  opacity: 0.5;
+  transform: translateY(-50%);
+}
+
+.ingresso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px 28px;
+}
+
+.ingresso .bottone {
+  min-width: 200px;
+}
+
+.voce {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px var(--colonna);
+  padding: 20px 0 22px;
+  border-top: 1px solid var(--nero);
+}
+
+.voce:last-child {
+  border-bottom: 1px solid var(--nero);
+}
+
+.voce__testo {
+  color: var(--grigio);
+}
+
+.ingresso__invito {
+  max-width: 34em;
+}
+
+@media (min-width: 900px) {
+  .voce {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    align-items: baseline;
+  }
+}

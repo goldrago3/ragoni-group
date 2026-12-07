@@ -13,12 +13,12 @@ Ramo `area-riservata`, creato da `main`. Se arriva «continua», si riparte dall
 ## Piano
 
 ### 1. Sul sito
-- [ ] `AREA_RISERVATA_URL` in `src/lib/config.ts`
-- [ ] `areaRiservata` in `src/lib/percorsi.ts` (`/area-riservata`, `/en/private-area`)
-- [ ] blocco `areaRiservata` in fondo a `it.ts` e `en.ts`
-- [ ] vista `src/viste/AreaRiservata.astro` e le due pagine
-- [ ] link «Accedi» in `Intestazione.astro` (schermo largo e menu del telefono)
-- [ ] `npm run check`, `npm run build`, prove nel browser
+- [x] `AREA_RISERVATA_URL` in `src/lib/config.ts`
+- [x] `areaRiservata` in `src/lib/percorsi.ts` (`/area-riservata`, `/en/private-area`)
+- [x] blocco `areaRiservata` in fondo a `it.ts` e `en.ts`
+- [x] vista `src/viste/AreaRiservata.astro` e le due pagine
+- [x] link «Accedi» in `Intestazione.astro` (schermo largo e menu del telefono)
+- [x] `npm run check`, `npm run build`, prove nel browser
 
 ### 2. Prototipo dell'area investitori (`design/area-investitori/`)
 - [ ] caratteri in locale, foglio di stile, generatore delle pagine
@@ -40,3 +40,4 @@ Ramo `area-riservata`, creato da `main`. Se arriva «continua», si riparte dall
 ## Stato
 
 - 07/12/2026: ramo creato, piano scritto.
+- 07/12/2026: parte 1 fatta. Pagine `/area-riservata` e `/en/private-area`, «Accedi» nel menu (schermo largo: link di testo tra lingue e «Parla con noi», separato da un filo; telefono: in fondo al foglio, prima di «English»). Le due pagine sono nelle prove axe di `npm run prova:browser` (tutte verdi). Pagine `noindex` e fuori dalla mappa del sito.

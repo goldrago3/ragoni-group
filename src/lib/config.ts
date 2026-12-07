@@ -25,6 +25,12 @@ export const CONTATTI = {
 };
 
 /**
+ * Indirizzo dell'accesso all'area riservata, che vive nel gestionale (app.ragonigroup.com).
+ * Lo usa il bottone «Accedi» della pagina Area riservata.
+ */
+export const AREA_RISERVATA_URL = "https://app.ragonigroup.com/accedi";
+
+/**
  * Versione dell'informativa privacy mostrata sotto i moduli. Viene salvata con ogni
  * richiesta: quando il testo cambia, si cambia anche questa.
  */

@@ -2,6 +2,7 @@
 // Logo a sinistra, menu a destra. «Servizi» e «Immobili» si aprono (elemento <details>:
 // funziona anche senza JavaScript). «Progetti» e «Journal» compaiono solo se hanno contenuti.
 // Resta in alto mentre si scorre; sopra una fotografia parte trasparente (vedi global.css).
+// «Accedi» è un link di testo verso la pagina Area riservata: sta accanto alle lingue, non tra le sezioni.
 import { testi } from "../lib/contenuti";
 import { articoliVisibili, progettiVisibili } from "../lib/dati";
 import { percorso, SERVIZI, type Lingua } from "../lib/percorsi";
@@ -33,6 +34,7 @@ const altre = [
   ...(haArticoli ? [{ href: percorso("journal", lingua), nome: t.menu.journal }] : []),
 ];
 const contatti = percorso("contatti", lingua);
+const areaRiservata = percorso("areaRiservata", lingua);
 const altra = lingua === "it" ? "en" : "it";
 ---
 
@@ -75,6 +77,7 @@ const altra = lingua === "it" ? "en" : "it";
     <span class="lingue">
       <a href={percorsi.it} hreflang="it" lang="it" aria-current={lingua === "it" ? "true" : undefined} aria-label="Italiano">IT</a>{" / "}<a href={percorsi.en} hreflang="en" lang="en" aria-current={lingua === "en" ? "true" : undefined} aria-label="English">EN</a>
     </span>
+    <a class="accedi" href={areaRiservata} aria-current={corrente(areaRiservata)}>{t.areaRiservata.voceMenu}</a>
     <a class="bottone bottone--filo" href={contatti} aria-current={corrente(contatti)}>{t.menu.parlaConNoi}</a>
   </nav>
 
@@ -95,6 +98,7 @@ const altra = lingua === "it" ? "en" : "it";
       <div class="foglio__altre">
         {altre.map((voce) => <a href={voce.href} aria-current={corrente(voce.href)}>{voce.nome}</a>)}
         <a href={contatti} aria-current={corrente(contatti)}>{t.menu.contatti}</a>
+        <a href={areaRiservata} aria-current={corrente(areaRiservata)}>{t.areaRiservata.voceMenu}</a>
         <a href={percorsi[altra]} hreflang={altra} lang={altra}>{t.menu.altraLingua}</a>
       </div>
     </nav>
