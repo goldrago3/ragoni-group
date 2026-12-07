@@ -1,0 +1,344 @@
+// Matrice dei permessi: per ogni tabella e ogni ruolo, quante righe legge, quante ne può
+// modificare e se può inserirne. I numeri vengono dai dati di prova (aiuto.ts): ogni ruolo
+// ha qualcosa di suo e qualcosa che non deve vedere. «negato» = permesso negato da
+// Postgres (codice 42501), prima ancora delle policy.
+//
+// Una prova finale controlla che ogni tabella dello schema public sia nella matrice: una
+// tabella nuova senza la sua riga qui fa fallire le prove.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { come, creaDatabaseDiProva, type Chi } from "./aiuto";
+
+type Ruolo =
+  | "anon"
+  | "estraneo"
+  | "admin"
+  | "admin_aal1"
+  | "socio"
+  | "socio_aal1"
+  | "disattivato"
+  | "tecnico"
+  | "direttore"
+  | "impresa"
+  | "tecnico_b"
+  | "investitore"
+  | "investitore2"
+  | "cliente"
+  | "cliente2";
+
+const RUOLI: Ruolo[] = [
+  "anon", "estraneo", "admin", "admin_aal1", "socio", "socio_aal1", "disattivato", "tecnico",
+  "direttore", "impresa", "tecnico_b", "investitore", "investitore2", "cliente", "cliente2",
+];
+const INTERNI: Ruolo[] = ["admin", "socio"];
+
+function chiDi(ruolo: Ruolo): { chi: Chi; aal: "aal1" | "aal2" } {
+  if (ruolo === "admin_aal1") return { chi: "admin", aal: "aal1" };
+  if (ruolo === "socio_aal1") return { chi: "socio", aal: "aal1" };
+  return { chi: ruolo, aal: "aal2" };
+}
+
+type Attesa = number | "negato" | "tutte";
+
+interface RigaMatrice {
+  /** Righe lette da ogni ruolo. Chi non è elencato legge 0 (anon: negato). */
+  lettura: Partial<Record<Ruolo, Attesa>>;
+  /** Righe modificabili. Chi non è elencato: 0 (anon: negato). */
+  modifica?: Partial<Record<Ruolo, Attesa>>;
+  /** Come si prova la modifica (di default: set id = id). */
+  set?: string;
+  /** Inserimento: interni e ruoli elencati possono; per gli altri si prova che è negato. */
+  inserimento?: "solo_interni" | "nessuno" | "a_parte" | "solo_admin";
+}
+
+/** Gli interni leggono tutto; collaboratori, investitori e clienti quello che è elencato. */
+function interniEPoi(altri: Partial<Record<Ruolo, Attesa>> = {}): Partial<Record<Ruolo, Attesa>> {
+  return { admin: "tutte", socio: "tutte", ...altri };
+}
+
+const SOLO_INTERNI: RigaMatrice = { lettura: interniEPoi(), modifica: interniEPoi(), inserimento: "solo_interni" };
+const NEGATO_A_TUTTI = Object.fromEntries(RUOLI.map((r) => [r, "negato"])) as Record<Ruolo, Attesa>;
+
+// Ruoli che vedono il cantiere A (tecnico, direttore lavori, impresa) o il B (tecnico_b),
+// e i due clienti.
+const MATRICE: Record<string, RigaMatrice> = {
+  // --- Migrazioni 0001-0003 (sito) ---
+  amministratori: { lettura: { admin: 1, admin_aal1: 1 }, modifica: { ...NEGATO_A_TUTTI }, inserimento: "nessuno" },
+  richieste: { lettura: interniEPoi(), modifica: interniEPoi(), set: "note = note", inserimento: "nessuno" },
+  iscritti: { lettura: interniEPoi(), modifica: interniEPoi(), set: "note = note", inserimento: "nessuno" },
+  immobili: {
+    lettura: { ...Object.fromEntries(RUOLI.map((r) => [r, 1])), admin: "tutte", socio: "tutte" },
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  immobili_foto: {
+    lettura: { ...Object.fromEntries(RUOLI.map((r) => [r, 1])), admin: "tutte", socio: "tutte" },
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  progetti: {
+    lettura: { ...Object.fromEntries(RUOLI.map((r) => [r, 1])), admin: "tutte", socio: "tutte" },
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  progetti_foto: {
+    lettura: { ...Object.fromEntries(RUOLI.map((r) => [r, 1])), admin: "tutte", socio: "tutte" },
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+
+  // --- 0004 fondamenta ---
+  _migrazioni: { lettura: { ...NEGATO_A_TUTTI }, modifica: { ...NEGATO_A_TUTTI }, set: "nome = nome", inserimento: "nessuno" },
+  profili: {
+    lettura: {
+      admin: "tutte", socio: "tutte", admin_aal1: 1, socio_aal1: 1, disattivato: 1, tecnico: 1, direttore: 1,
+      impresa: 1, tecnico_b: 1, investitore: 1, investitore2: 1, cliente: 1, cliente2: 1,
+    },
+    modifica: { admin: "tutte" },
+    inserimento: "solo_admin",
+  },
+  inviti: { lettura: { admin: "tutte" }, modifica: { admin: "tutte" }, set: "revocato_il = revocato_il", inserimento: "solo_admin" },
+  tentativi_accesso: { lettura: { ...NEGATO_A_TUTTI }, modifica: { ...NEGATO_A_TUTTI }, set: "riuscito = riuscito", inserimento: "nessuno" },
+  contatori_frequenza: { lettura: { ...NEGATO_A_TUTTI }, modifica: { ...NEGATO_A_TUTTI }, set: "conteggio = conteggio", inserimento: "nessuno" },
+  contatori_codici: { lettura: { ...NEGATO_A_TUTTI }, modifica: { ...NEGATO_A_TUTTI }, set: "ultimo = ultimo", inserimento: "nessuno" },
+  registro: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, set: "evento = evento", inserimento: "nessuno" },
+  parametri: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_admin" },
+  token_mcp: {
+    lettura: { admin: "tutte", socio: 1 },
+    modifica: { admin: "tutte", socio: 1 },
+    set: "revocato_il = now()",
+    inserimento: "solo_interni",
+  },
+
+  // --- 0005 anagrafiche ---
+  contatti: {
+    lettura: interniEPoi({ tecnico: 4, direttore: 3, impresa: 3, tecnico_b: 2, cliente: 3, cliente2: 2 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  contatti_riservati: { lettura: { admin: "tutte" }, modifica: { admin: "tutte" }, set: "iban_finale = iban_finale", inserimento: "solo_admin" },
+  contatti_storico: SOLO_INTERNI,
+  beni: {
+    lettura: interniEPoi({ tecnico: 1, direttore: 1, impresa: 1, tecnico_b: 1, cliente: 1, cliente2: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  operazioni: SOLO_INTERNI,
+  cantieri: {
+    lettura: interniEPoi({ tecnico: 1, direttore: 1, impresa: 1, tecnico_b: 1, cliente: 1, cliente2: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  cantieri_assegnazioni: {
+    lettura: interniEPoi({ tecnico: 1, direttore: 1, impresa: 1, tecnico_b: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  collegamenti: {
+    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1, cliente: 2, cliente2: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  documenti: {
+    lettura: interniEPoi({
+      tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1, investitore: 1, investitore2: 1, cliente: 1, cliente2: 1,
+    }),
+    modifica: interniEPoi(),
+    inserimento: "a_parte",
+  },
+  note_ai: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_interni" },
+  attivita: {
+    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1, cliente: 1, cliente2: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+
+  // --- 0006 mercato e aste ---
+  annunci: SOLO_INTERNI,
+  lotti: SOLO_INTERNI,
+  esiti_asta: SOLO_INTERNI,
+  calcoli: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_interni" },
+  checklist_voci: SOLO_INTERNI,
+  sopralluoghi: SOLO_INTERNI,
+
+  // --- 0007 operazioni e cassa ---
+  operazioni_gate: { lettura: interniEPoi(), modifica: interniEPoi(), inserimento: "nessuno" },
+  unita: SOLO_INTERNI,
+  ripartizioni: SOLO_INTERNI,
+  salvadanai: SOLO_INTERNI,
+  movimenti: SOLO_INTERNI,
+  quadrature: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_interni" },
+  estratti_conto: SOLO_INTERNI,
+  righe_estratto: SOLO_INTERNI,
+  posizioni: { lettura: interniEPoi({ investitore: 1, investitore2: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  flussi: { lettura: interniEPoi({ investitore: 2, investitore2: 2 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+
+  // --- 0008 Renovation e cantieri ---
+  clienti_renovation: { lettura: interniEPoi({ cliente: 1, cliente2: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  offerte_renovation: { lettura: interniEPoi({ cliente: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  offerte_righe: { lettura: interniEPoi({ cliente: 2 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  incarichi: { lettura: interniEPoi({ cliente: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  incarichi_tranche: { lettura: interniEPoi({ cliente: 3 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  computo_voci: {
+    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1, cliente: 2, cliente2: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  preventivi: {
+    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 1, tecnico_b: 1, cliente: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  preventivi_voci: {
+    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 1, tecnico_b: 1, cliente: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  prezziario: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_interni" },
+  sal: {
+    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 1, tecnico_b: 1, cliente: 1, cliente2: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  sal_voci: {
+    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 1, tecnico_b: 1, cliente: 1, cliente2: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  varianti: {
+    lettura: interniEPoi({ tecnico: 1, direttore: 1, impresa: 1, tecnico_b: 1, cliente: 1, cliente2: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  pagamenti: {
+    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 1, tecnico_b: 1, cliente: 2, cliente2: 1 }),
+    modifica: interniEPoi(),
+    inserimento: "solo_interni",
+  },
+  diario: {
+    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1, cliente: 1, cliente2: 1 }),
+    // Il tecnico modifica la sua nota interna (non visibile al cliente), nient'altro.
+    modifica: interniEPoi({ tecnico: 1 }),
+    inserimento: "a_parte",
+  },
+
+  // --- 0009 fatture ---
+  fatture: { lettura: interniEPoi({ cliente: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  fatture_righe: { lettura: interniEPoi({ cliente: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  scadenze: SOLO_INTERNI,
+  importazioni: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_interni" },
+};
+
+let pg: PGlite;
+const totali = new Map<string, number>();
+
+beforeAll(async () => {
+  pg = await creaDatabaseDiProva();
+  for (const tabella of Object.keys(MATRICE)) {
+    const r = await pg.query<{ n: number }>(`select count(*)::int as n from public.${tabella}`);
+    totali.set(tabella, r.rows[0]?.n ?? 0);
+  }
+});
+
+afterAll(async () => {
+  await pg?.close();
+});
+
+function attesaPer(riga: Partial<Record<Ruolo, Attesa>> | undefined, ruolo: Ruolo, tabella: string): number | "negato" {
+  const valore = riga?.[ruolo] ?? (ruolo === "anon" ? "negato" : 0);
+  if (valore === "tutte") return totali.get(tabella) ?? 0;
+  return valore;
+}
+
+describe("matrice dei permessi", () => {
+  for (const [tabella, riga] of Object.entries(MATRICE)) {
+    describe(tabella, () => {
+      it("lettura per ruolo", async () => {
+        const visto: Record<string, number | "negato" | string> = {};
+        const atteso: Record<string, number | "negato"> = {};
+        for (const ruolo of RUOLI) {
+          const { chi, aal } = chiDi(ruolo);
+          const r = await come<{ n: number }>(pg, chi, `select count(*)::int as n from public.${tabella}`, [], { aal });
+          visto[ruolo] = r.codice === "42501" ? "negato" : r.errore ? `errore: ${r.errore}` : (r.righe[0]?.n ?? 0);
+          atteso[ruolo] = attesaPer(riga.lettura, ruolo, tabella);
+        }
+        expect(visto).toEqual(atteso);
+      });
+
+      it("modifica per ruolo", async () => {
+        const visto: Record<string, number | "negato" | string> = {};
+        const atteso: Record<string, number | "negato"> = {};
+        for (const ruolo of RUOLI) {
+          const { chi, aal } = chiDi(ruolo);
+          const r = await come(pg, chi, `update public.${tabella} set ${riga.set ?? "id = id"}`, [], { aal });
+          visto[ruolo] = r.codice === "42501" ? "negato" : r.errore ? `errore: ${r.errore}` : r.toccate;
+          atteso[ruolo] = attesaPer(riga.modifica, ruolo, tabella);
+        }
+        expect(visto).toEqual(atteso);
+      });
+
+      it("cancellazione: nessuno fuori dagli interni (e il tecnico solo ciò che può modificare)", async () => {
+        for (const ruolo of RUOLI) {
+          if (INTERNI.includes(ruolo)) continue;
+          const { chi, aal } = chiDi(ruolo);
+          const r = await come(pg, chi, `delete from public.${tabella}`, [], { aal });
+          const esito = r.codice === "42501" ? "negato" : r.errore ? `errore: ${r.errore}` : r.toccate;
+          expect([0, "negato"], `${ruolo} cancella da ${tabella}: ${String(esito)}`).toContain(esito);
+        }
+      });
+
+      if (riga.inserimento !== "a_parte") {
+        it("inserimento negato a chi non è autorizzato", async () => {
+          const generate = await pg.query<{ column_name: string }>(
+            `select column_name from information_schema.columns
+             where table_schema = 'public' and table_name = $1 and (is_generated = 'ALWAYS' or identity_generation = 'ALWAYS')`,
+            [tabella],
+          );
+          const escluse = new Set(generate.rows.map((c) => c.column_name));
+          const tutte = await pg.query<{ column_name: string }>(
+            `select column_name from information_schema.columns where table_schema = 'public' and table_name = $1 order by ordinal_position`,
+            [tabella],
+          );
+          const colonne = tutte.rows.map((c) => c.column_name).filter((c) => !escluse.has(c));
+          const esempio = await pg.query<{ riga: unknown }>(`select to_jsonb(t) as riga from public.${tabella} t limit 1`);
+          const dati = esempio.rows[0]?.riga;
+          if (!dati) return;
+          const elenco = colonne.map((c) => `"${c}"`).join(", ");
+          const testo = `insert into public.${tabella} (${elenco}) select ${elenco} from jsonb_populate_record(null::public.${tabella}, $1)`;
+          for (const ruolo of RUOLI) {
+            const autorizzato =
+              (riga.inserimento === "solo_interni" && INTERNI.includes(ruolo)) ||
+              (riga.inserimento === "solo_admin" && ruolo === "admin");
+            if (autorizzato) continue;
+            const { chi, aal } = chiDi(ruolo);
+            const r = await come(pg, chi, testo, [JSON.stringify(dati)], { aal });
+            expect(r.codice, `${ruolo} inserisce in ${tabella}: ${r.errore ?? "riuscito"}`).toBe("42501");
+          }
+        });
+      }
+    });
+  }
+
+  it("ogni tabella dello schema public è nella matrice e ha la RLS attiva", async () => {
+    const r = await pg.query<{ nome: string; rls: boolean }>(
+      `select c.relname as nome, c.relrowsecurity as rls from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind = 'r' order by 1`,
+    );
+    const mancanti = r.rows.filter((t) => !(t.nome in MATRICE)).map((t) => t.nome);
+    expect(mancanti, "tabelle senza riga nella matrice").toEqual([]);
+    const senzaRls = r.rows.filter((t) => !t.rls).map((t) => t.nome);
+    expect(senzaRls, "tabelle senza RLS").toEqual([]);
+  });
+
+  it("le viste girano con i permessi di chi chiede", async () => {
+    const r = await pg.query<{ nome: string; opzioni: string[] | null }>(
+      `select c.relname as nome, c.reloptions as opzioni from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind = 'v'`,
+    );
+    for (const vista of r.rows) {
+      expect(vista.opzioni ?? [], `vista ${vista.nome}`).toContain("security_invoker=true");
+    }
+  });
+});

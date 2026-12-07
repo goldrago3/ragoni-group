@@ -1,0 +1,52 @@
+{
+  "name": "ragoni-gestionale",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "demo": "node scripts/avvia-demo.mjs",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "lint": "eslint .",
+    "tipi": "tsc --noEmit",
+    "prova": "vitest run",
+    "prova:conti": "vitest run src/conti",
+    "prova:db": "vitest run test/db",
+    "prova:e2e": "playwright test",
+    "schermate": "node scripts/schermate.mjs",
+    "controlla": "npm run lint && npm run tipi && npm run prova"
+  },
+  "dependencies": {
+    "@fontsource-variable/bodoni-moda": "^5.3.1",
+    "@fontsource-variable/cormorant-garamond": "^5.3.0",
+    "@fontsource-variable/hanken-grotesk": "^5.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "next": "16.5.1",
+    "pdf-lib": "^1.17.1",
+    "pg": "^8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "read-excel-file": "^9.3.25",
+    "xmllint-wasm": "^5.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.2",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.19.0",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "^10.16.0",
+    "eslint-config-next": "16.5.1",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

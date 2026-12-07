@@ -1,7 +1,9 @@
 // Prova delle migrazioni su un Postgres in memoria (PGlite): nessun Docker, nessun
 // account, nessun dato vero. Ricostruisce il minimo di Supabase che le migrazioni si
-// aspettano (ruoli anon/authenticated/service_role, auth.uid(), schema storage),
-// applica tutti i file di supabase/migrations e controlla permessi e vincoli.
+// aspettano (supabase/prove/supabase-minimo.sql: ruoli anon/authenticated/service_role,
+// auth.uid(), auth.jwt(), schema storage), applica tutti i file di supabase/migrations e
+// controlla permessi e vincoli delle tabelle del sito. Le tabelle del gestionale hanno le
+// loro prove, più fitte, in gestionale/test/db (npm run prova:db dentro gestionale/).
 //
 // Uso: npm run db:prova
 import { readFile, readdir } from "node:fs/promises";
@@ -17,11 +19,16 @@ function verifica(nome, condizione, dettaglio = "") {
   if (!condizione) falliti += 1;
 }
 
-/** Esegue `sql` con un ruolo e, se serve, con l'utente indicato; poi annulla tutto. */
-async function come(ruolo, utente, sql, parametri = []) {
+/**
+ * Esegue `sql` con un ruolo e, se serve, con l'utente indicato; poi annulla tutto.
+ * I claims sono quelli di un token di Supabase con la seconda verifica fatta (`aal2`):
+ * l'amministratore conta solo così (migrazione 0004). `aal` permette di provare il contrario.
+ */
+async function come(ruolo, utente, sql, parametri = [], aal = "aal2") {
   await db.exec("begin");
   try {
-    await db.query("select set_config('request.jwt.claim.sub', $1, true)", [utente ?? ""]);
+    const claims = utente ? JSON.stringify({ sub: utente, role: ruolo, aal }) : JSON.stringify({ role: ruolo });
+    await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
     await db.exec(`set local role ${ruolo}`);
     const esito = await db.query(sql, parametri);
     return { righe: esito.rows, toccate: esito.affectedRows ?? 0, errore: null };
@@ -33,31 +40,7 @@ async function come(ruolo, utente, sql, parametri = []) {
 }
 
 // --- Il minimo di Supabase ---
-await db.exec(`
-  create role anon nologin;
-  create role authenticated nologin;
-  create role service_role nologin bypassrls;
-
-  create schema auth;
-  create table auth.users (id uuid primary key);
-  create function auth.uid() returns uuid language sql stable
-    as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  grant usage on schema auth to anon, authenticated, service_role;
-
-  create schema storage;
-  create table storage.buckets (
-    id text primary key, name text not null, public boolean default false,
-    file_size_limit bigint, allowed_mime_types text[]
-  );
-  create table storage.objects (
-    id uuid primary key default gen_random_uuid(),
-    bucket_id text references storage.buckets (id), name text
-  );
-  alter table storage.objects enable row level security;
-
-  grant usage on schema public to anon, authenticated, service_role;
-  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-`);
+await db.exec(await readFile(path.join(process.cwd(), "supabase", "prove", "supabase-minimo.sql"), "utf8"));
 
 // --- Le migrazioni, in ordine ---
 const file = (await readdir(CARTELLA)).filter((nome) => nome.endsWith(".sql")).sort();
@@ -130,6 +113,8 @@ r = await come("authenticated", ADMIN, "update public.richieste set stato = 'con
 verifica("admin cambia stato e note", r.righe[0]?.stato === "contattata", JSON.stringify(r));
 r = await come("authenticated", ADMIN, "update public.richieste set nome = 'Altro nome'");
 verifica("admin non riscrive i dati della persona", r.errore !== null && /permission denied/.test(r.errore), JSON.stringify(r));
+r = await come("authenticated", ADMIN, "select * from public.richieste", [], "aal1");
+verifica("admin senza la seconda verifica (MFA): nessuna richiesta", r.errore === null && r.righe.length === 0, JSON.stringify(r));
 r = await come("authenticated", ADMIN, "select slug from public.immobili order by slug");
 verifica("admin vede anche le bozze", r.righe.length === 2, JSON.stringify(r));
 r = await come("authenticated", ADMIN, "update public.immobili set pubblicato = true where slug = 'bozza' returning slug");

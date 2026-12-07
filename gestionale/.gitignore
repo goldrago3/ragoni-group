@@ -1,0 +1,22 @@
+# dipendenze e build
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+
+# variabili d'ambiente: mai nel repository
+.env
+.env.*
+!.env.example
+
+# modalità dimostrativa: database PGlite e file caricati in locale
+.demo/
+
+# prove
+test-results/
+playwright-report/
+blob-report/
+docs/schermate/.tmp/
+
+# test di accettazione con i numeri veri: resta sul computer di chi lo usa (DECISIONI.md, D-002)
+*.locale.json

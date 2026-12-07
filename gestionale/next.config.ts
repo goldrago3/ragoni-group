@@ -1,0 +1,47 @@
+// Configurazione di Next.js per il gestionale (app.ragonigroup.com).
+//
+// - La modalità dimostrativa (GESTIONALE_DEMO=1: PGlite e accesso finto) esiste solo in sviluppo:
+//   se è accesa, `next build` e `next start` si fermano con un errore.
+// - Le intestazioni di sicurezza fisse stanno qui; la CSP con il nonce, che cambia a ogni
+//   richiesta, la scrive src/proxy.ts.
+import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants";
+
+const INTESTAZIONI = [
+  // Due anni di HTTPS obbligatorio, anche per i sottodomini.
+  { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "same-origin" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+  { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
+];
+
+export default function configurazione(fase: string): NextConfig {
+  const demo = process.env.GESTIONALE_DEMO === "1";
+  if (demo && (fase === PHASE_PRODUCTION_BUILD || fase === PHASE_PRODUCTION_SERVER)) {
+    throw new Error(
+      "GESTIONALE_DEMO=1 è attiva: la modalità dimostrativa (database in memoria e accesso finto) " +
+        "non può finire in un build di produzione. Togli la variabile e rifai il build.",
+    );
+  }
+
+  return {
+    poweredByHeader: false,
+    reactStrictMode: true,
+    // Pacchetti che usano file nativi o WebAssembly: si caricano con require di Node, non nel bundle.
+    serverExternalPackages: ["@electric-sql/pglite", "pg", "xmllint-wasm"],
+    experimental: {
+      serverActions: {
+        // I file grandi non passano dal server: vanno direttamente in Supabase Storage con un
+        // indirizzo firmato. Qui passano solo moduli e file piccoli (CSV degli estratti conto).
+        bodySizeLimit: "4mb",
+      },
+    },
+    async headers() {
+      return [{ source: "/:path*", headers: INTESTAZIONI }];
+    },
+  };
+}
