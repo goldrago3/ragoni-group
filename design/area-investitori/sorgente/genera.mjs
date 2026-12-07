@@ -1211,3 +1211,34 @@ for (const l of LINGUE) {
 }
 writeFileSync(join(RADICE, "index.html"), indice());
 console.log(`Pagine scritte: ${SCHERMATE.length} per lingua, più l’indice.`);
+
+// ---------- Testi per il gestionale: testi.json (da importare) e TESTI.md (da leggere) ----------
+
+writeFileSync(join(RADICE, "testi.json"), JSON.stringify(testi, null, 2) + "\n");
+{
+  const righe = [];
+  const visita = (it, en, chiave) => {
+    if (Array.isArray(it)) {
+      it.forEach((v, i) => visita(v, en[i], `${chiave}[${i}]`));
+    } else if (it && typeof it === "object") {
+      for (const k of Object.keys(it)) visita(it[k], en[k], chiave ? `${chiave}.${k}` : k);
+    } else {
+      const cella = (s) => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
+      righe.push(`| \`${chiave}\` | ${cella(it)} | ${cella(en)} |`);
+    }
+  };
+  visita(testi.it, testi.en, "");
+  writeFileSync(
+    join(RADICE, "TESTI.md"),
+    `# Testi dell'area riservata, italiano e inglese
+
+Generato da \`sorgente/genera.mjs\` a partire da \`sorgente/testi.mjs\`: non modificarlo a mano. Le stesse voci sono in \`testi.json\`, pronte da importare nel gestionale.
+Le parentesi graffe (\`{nome}\`) sono i valori da inserire. Le chiavi sono citate in \`SPEC.md\`.
+
+| Chiave | Italiano | English |
+| --- | --- | --- |
+${righe.join("\n")}
+`,
+  );
+  console.log(`Testi: ${righe.length} voci in testi.json e TESTI.md.`);
+}

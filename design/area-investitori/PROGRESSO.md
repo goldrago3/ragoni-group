@@ -32,13 +32,14 @@ Ramo `area-riservata`, creato da `main`. Se arriva «continua», si riparte dall
 - [x] accessibilità con axe su tutte le pagine, tastiera
 
 ### 3. Specifica
-- [ ] `SPEC.md`, con `testi.json` e `TESTI.md`
+- [x] `SPEC.md`, con `testi.json` e `TESTI.md`
 
 ### 4. Schermate
-- [ ] desktop e iPhone di ogni pagina in `schermate/`
+- [x] desktop e iPhone di ogni pagina in `schermate/`
 
 ## Stato
 
 - 07/12/2026: ramo creato, piano scritto.
 - 07/12/2026: parte 1 fatta. Pagine `/area-riservata` e `/en/private-area`, «Accedi» nel menu (schermo largo: link di testo tra lingue e «Parla con noi», separato da un filo; telefono: in fondo al foglio, prima di «English»). Le due pagine sono nelle prove axe di `npm run prova:browser` (tutte verdi). Pagine `noindex` e fuori dalla mappa del sito.
 - 07/12/2026: parte 2 fatta. 23 schermate per lingua più l'indice, generate da `sorgente/genera.mjs`. `node design/area-investitori/sorgente/prova.cjs` (axe a 1440 e 390 px, niente scorrimento orizzontale, filtri, tastiera, menu senza JavaScript): tutto verde su 47 pagine. Decisioni 6-30 in DECISIONI.md.
+- 07/12/2026: parti 3 e 4 fatte. `SPEC.md` (regole, fondamenta visive, calcolo di ogni numero, rotte proposte, schermata per schermata, accessibilità, cose da decidere); `testi.json` e `TESTI.md` (335 voci) generati da `genera.mjs`; 94 schermate in `schermate/` con `sorgente/schermate.cjs`. `npm run check` 0 errori, `npm run build` completo. Lavoro chiuso: resta solo ciò che è in SPEC §8.
