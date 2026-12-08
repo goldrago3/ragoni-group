@@ -1,0 +1,64 @@
+.elenco {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--filo);
+}
+
+.voce {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-2) var(--spazio-4);
+  padding: var(--spazio-3) 0;
+  border-bottom: var(--filo);
+}
+
+.apri {
+  display: grid;
+  gap: 2px;
+  min-height: var(--tocco);
+  align-content: center;
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+
+.apri:hover .titolo,
+.apri:focus-visible .titolo {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.titolo {
+  overflow-wrap: anywhere;
+}
+
+.dettagli {
+  overflow-wrap: anywhere;
+}
+
+.etichette {
+  display: flex;
+  gap: var(--spazio-2);
+}
+
+.aggiungi {
+  margin-top: var(--spazio-4);
+}
+
+.aggiungiTitolo {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.modulo {
+  display: grid;
+  gap: var(--spazio-4);
+  margin-top: var(--spazio-3);
+  max-width: 44rem;
+}

@@ -1,0 +1,90 @@
+// La sezione «Documenti» di una scheda: l'elenco dei documenti legati (con i permessi di chi
+// guarda) e, se può caricare, il modulo per aggiungerne. Ogni documento si apre con un link
+// firmato di breve durata (/documenti/[id]/apri), e l'apertura finisce nel registro attività.
+//
+//   <SezioneDocumenti utente={utente} legame={{ beneId: bene.id }} percorso={`/immobili/${bene.id}`} />
+import Link from "next/link";
+import { formatoData, formatoNumero } from "@/lib/formato";
+import type { Utente } from "@/server/contesto";
+import { NOMI_TIPI_DOCUMENTO, TIPI_DOCUMENTO, type TipoDocumento } from "@/server/documenti";
+import { documentiDi, type Legame } from "@/server/moduli/documenti";
+import { eInterno } from "@/server/ruoli";
+import { EtichettaStato, Sezione, Vuoto } from "@/ui";
+import { ModuloDocumento } from "./ModuloDocumento";
+import stili from "./documenti.module.css";
+
+export interface SezioneDocumentiProps {
+  utente: Utente;
+  legame: Legame;
+  /** La pagina in cui sta la sezione: si aggiorna dopo un caricamento. */
+  percorso: string;
+  titolo?: string;
+  /** Il tipo proposto nel modulo: «visura» sulla scheda immobile, «sal» sul cantiere. */
+  tipoPredefinito?: TipoDocumento;
+  /** false = solo elenco (per esempio nelle pagine di sola lettura). */
+  carica?: boolean;
+  /** Caselle di visibilità nel modulo (solo per gli interni). */
+  visibilita?: { cliente?: boolean; investitori?: boolean };
+}
+
+function peso(byte: number): string {
+  if (byte < 1024 * 1024) return `${formatoNumero(Math.max(1, Math.round(byte / 1024)))} kB`;
+  return `${formatoNumero(byte / (1024 * 1024), { decimali: 1, minimiDecimali: 1 })} MB`;
+}
+
+const OPZIONI_TIPI = TIPI_DOCUMENTO.map((tipo) => ({ valore: tipo, etichetta: NOMI_TIPI_DOCUMENTO[tipo] }));
+
+export async function SezioneDocumenti({
+  utente,
+  legame,
+  percorso,
+  titolo = "Documenti",
+  tipoPredefinito = "altro",
+  carica = true,
+  visibilita,
+}: SezioneDocumentiProps) {
+  const documenti = await documentiDi(utente, legame);
+  const interno = eInterno(utente.ruolo);
+  const campoLegame = Object.fromEntries(Object.entries(legame)) as Record<string, string>;
+
+  return (
+    <Sezione titolo={titolo} descrizione={documenti.length > 0 ? `${documenti.length} ${documenti.length === 1 ? "documento" : "documenti"}` : undefined}>
+      {documenti.length === 0 ? (
+        <Vuoto titolo="Nessun documento" compatto livello={3}>
+          {carica ? "Carica visure, planimetrie, contratti e foto: restano qui, con la data e chi li ha caricati." : null}
+        </Vuoto>
+      ) : (
+        <ul className={stili.elenco}>
+          {documenti.map((d) => (
+            <li key={d.id} className={stili.voce}>
+              <Link href={`/documenti/${d.id}/apri`} className={stili.apri} prefetch={false}>
+                <span className={stili.titolo}>{d.titolo}</span>
+                <span className={`${stili.dettagli} grigio piccolo`}>
+                  {NOMI_TIPI_DOCUMENTO[d.tipo]} · {formatoData(d.data_documento ?? d.creato_il)} · {peso(d.dimensione)}
+                </span>
+              </Link>
+              {interno && (d.visibile_cliente || d.visibile_investitori) ? (
+                <span className={stili.etichette}>
+                  {d.visibile_cliente ? <EtichettaStato tono="neutro">Cliente</EtichettaStato> : null}
+                  {d.visibile_investitori ? <EtichettaStato tono="neutro">Investitori</EtichettaStato> : null}
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {carica ? (
+        <details className={stili.aggiungi}>
+          <summary className={stili.aggiungiTitolo}>Carica un documento</summary>
+          <ModuloDocumento
+            legame={campoLegame}
+            tipi={OPZIONI_TIPI}
+            tipoPredefinito={tipoPredefinito}
+            percorso={percorso}
+            visibilita={interno ? visibilita : undefined}
+          />
+        </details>
+      ) : null}
+    </Sezione>
+  );
+}
