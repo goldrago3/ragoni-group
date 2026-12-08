@@ -460,6 +460,7 @@ export const en: Contenuti = {
     privacy: "Privacy",
     cookie: "Cookies",
     partitaIva: "VAT no.",
+    areaRiservata: "Private area",
   },
 
   legali: {

@@ -17,6 +17,8 @@ const INTESTAZIONI = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
+  // Il gestionale non va nei motori di ricerca (anche robots.txt lo chiede).
+  { key: "X-Robots-Tag", value: "noindex, nofollow" },
 ];
 
 export default function configurazione(fase: string): NextConfig {

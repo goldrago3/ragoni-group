@@ -1,6 +1,6 @@
 ---
 // Piede nero: il marchio a tutta larghezza, le pagine in colonne, i dati societari in fondo.
-import { CONTATTI, SOCIETA } from "../lib/config";
+import { AREA_RISERVATA_URL, CONTATTI, SOCIETA } from "../lib/config";
 import { testi } from "../lib/contenuti";
 import { articoliVisibili, progettiVisibili } from "../lib/dati";
 import { percorso, SERVIZI, type Lingua } from "../lib/percorsi";
@@ -67,6 +67,7 @@ const colonne = [
     <p class="piede__legali">
       <a href={percorso("privacy", lingua)}>{t.piede.privacy}</a>
       <a href={percorso("cookie", lingua)}>{t.piede.cookie}</a>
+      <a href={AREA_RISERVATA_URL} rel="nofollow">{t.piede.areaRiservata}</a>
     </p>
   </div>
 </footer>

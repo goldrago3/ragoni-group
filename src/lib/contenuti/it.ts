@@ -472,6 +472,7 @@ export const it = {
     privacy: "Privacy",
     cookie: "Cookie",
     partitaIva: "P.IVA",
+    areaRiservata: "Area riservata",
   },
 
   legali: {
