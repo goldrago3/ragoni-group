@@ -5,6 +5,9 @@
 //   axe senza violazioni, niente scorrimento orizzontale, un solo h1, immagini caricate, link interni che esistono.
 // Poi: filtri dei movimenti, primo Tab sul link «Vai al contenuto», navigazione del telefono senza JavaScript.
 // I selettori legati al disegno delle pagine sono tutti in SELETTORI, qui sotto.
+//
+// Solo alcune pagine:  node design/area-investitori/sorgente/prova.cjs --solo movimenti,documenti
+// (prende i file il cui nome comincia così, in tutte e due le lingue; le prove speciali girano solo se ci sono le loro pagine).
 
 const { chromium, devices } = require("playwright");
 const fs = require("fs");
@@ -12,7 +15,11 @@ const path = require("path");
 
 const RADICE = path.join(__dirname, "..");
 const axe = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
-const pagine = ["index.html", ...["it", "en"].flatMap((l) => fs.readdirSync(path.join(RADICE, l)).filter((f) => f.endsWith(".html")).map((f) => `${l}/${f}`))];
+const argomento = process.argv.slice(2).join(" ").match(/--solo[= ]([\w,.-]+)/);
+const SOLO = argomento ? argomento[1].split(",").filter(Boolean) : null;
+const scelta = (pagina) => !SOLO || SOLO.some((s) => path.basename(pagina).startsWith(s));
+const tutte = ["index.html", ...["it", "en"].flatMap((l) => fs.readdirSync(path.join(RADICE, l)).filter((f) => f.endsWith(".html")).map((f) => `${l}/${f}`))];
+const pagine = tutte.filter(scelta);
 const url = (p) => "file://" + path.join(RADICE, p);
 const temaScuro = /prefers-color-scheme:\s*dark/.test(fs.readFileSync(path.join(RADICE, "stile.css"), "utf8"));
 
@@ -79,7 +86,7 @@ function verifica(nome, ok, dettaglio = "") {
   const p = await ctx.newPage();
 
   // Filtri dei movimenti: solo CSS. 6 movimenti: 3 versamenti, di cui 1 a Cagliari; Cagliari ne ha 3 in tutto.
-  for (const l of ["it", "en"]) {
+  for (const l of ["it", "en"].filter((l) => pagine.includes(`${l}/movimenti.html`))) {
     await p.goto(url(`${l}/movimenti.html`));
     const visibili = () => p.$$eval(SELETTORI.righeMovimenti, (r) => r.filter((x) => x.getClientRects().length > 0).length);
     verifica(`movimenti ${l}: tutti`, (await visibili()) === 6, `${await visibili()}`);
@@ -96,7 +103,7 @@ function verifica(nome, ok, dettaglio = "") {
   }
 
   // Tastiera: il primo Tab porta al link «Vai al contenuto», che diventa visibile.
-  for (const pagina of ["it/index.html", "it/accesso.html", "it/cliente.html"]) {
+  for (const pagina of ["it/index.html", "it/accesso.html", "it/cliente.html"].filter((x) => pagine.includes(x))) {
     await p.goto(url(pagina));
     await p.keyboard.press("Tab");
     const primo = await p.evaluate((sel) => {
@@ -111,7 +118,7 @@ function verifica(nome, ok, dettaglio = "") {
   // (subito, o dopo aver aperto un menu <details> dell'intestazione).
   const tel = await browser.newContext({ ...devices["iPhone 13"], javaScriptEnabled: false });
   const t = await tel.newPage();
-  for (const destinazione of ["movimenti.html", "documenti.html", "profilo.html", "avvisi.html", "operazioni.html"]) {
+  for (const destinazione of pagine.includes("it/index.html") ? ["movimenti.html", "documenti.html", "profilo.html", "avvisi.html", "operazioni.html"] : []) {
     await t.goto(url("it/index.html"));
     const sel = `a[href="${destinazione}"]`;
     const visibile = async () => (await t.$$eval(sel, (a) => a.some((x) => x.getClientRects().length > 0 && getComputedStyle(x).visibility !== "hidden"))) === true;
