@@ -61,6 +61,22 @@ Le parentesi graffe (`{nome}`) sono i valori da inserire. Le chiavi sono citate 
 | `voci.rimborso` | Rimborso del capitale | Capital repayment |
 | `voci.rientro` | Capitale e utile al rientro | Capital and profit returned |
 | `voci.chiusura` | Chiusura dell’operazione | Deal closing |
+| `numeri[0]` | zero | zero |
+| `numeri[1]` | una | one |
+| `numeri[2]` | due | two |
+| `numeri[3]` | tre | three |
+| `numeri[4]` | quattro | four |
+| `numeri[5]` | cinque | five |
+| `contatti` | https://ragonigroup.com/contatti | https://ragonigroup.com/en/contact |
+| `privacy` | https://ragonigroup.com/privacy | https://ragonigroup.com/en/privacy |
+| `fotoAlt.cagliari-prima` | Prima: stanza vuota con persiane chiuse, intonaco rovinato e pavimento in graniglia | Before: empty room with closed shutters, damaged plaster and a terrazzo floor |
+| `fotoAlt.cagliari-durante` | Durante: stanza in cantiere con tracce degli impianti e materiali a terra | During: room under works with channels for the systems and materials on the floor |
+| `fotoAlt.cagliari-dopo` | Dopo: soggiorno finito con due portefinestre, divano chiaro e pavimento in graniglia | After: finished living room with two French windows, a light sofa and a terrazzo floor |
+| `fotoAlt.quartu-prima` | Prima: ufficio vuoto con pareti rovinate e una porta finestra con persiane | Before: empty office with damaged walls and a French window with shutters |
+| `fotoAlt.quartu-durante` | Durante: ambiente in cantiere con le tracce degli impianti aperte | During: room under works with the channels for the systems open |
+| `fotoAlt.sassari-prima` | Prima: vano scala del palazzo con la ringhiera in ferro | Before: the building’s stairwell with an iron railing |
+| `fotoAlt.sassari-durante` | Durante: le piante del progetto sul tavolo, con le chiavi | During: the project plans on the table, with the keys |
+| `fotoAlt.sassari-dopo` | Dopo: cucina finita con tavolo in legno e finestra sul mare | After: finished kitchen with a wooden table and a window onto the sea |
 | `accesso.titoloPagina` | Accedi | Sign in |
 | `accesso.titolo` | Accedi | Sign in |
 | `accesso.intro` | L’area riservata di Ragoni Group, per seguire i lavori e le operazioni che hai con noi. L’accesso è su invito. | The Ragoni Group private area, to follow the works and the deals you have with us. Access is by invitation. |
@@ -285,22 +301,6 @@ Le parentesi graffe (`{nome}`) sono i valori da inserire. Le chiavi sono citate 
 | `stati.errore.riprova` | Riprova | Try again |
 | `stati.errore.ultimo` | Ultimo aggiornamento riuscito: {data} | Last successful update: {data} |
 | `stati.errore.scrivici` | Scrivici | Write to us |
-| `numeri[0]` | zero | zero |
-| `numeri[1]` | una | one |
-| `numeri[2]` | due | two |
-| `numeri[3]` | tre | three |
-| `numeri[4]` | quattro | four |
-| `numeri[5]` | cinque | five |
-| `contatti` | https://ragonigroup.com/contatti | https://ragonigroup.com/en/contact |
-| `privacy` | https://ragonigroup.com/privacy | https://ragonigroup.com/en/privacy |
-| `fotoAlt.cagliari-prima` | Prima: stanza vuota con persiane chiuse, intonaco rovinato e pavimento in graniglia | Before: empty room with closed shutters, damaged plaster and a terrazzo floor |
-| `fotoAlt.cagliari-durante` | Durante: stanza in cantiere con tracce degli impianti e materiali a terra | During: room under works with channels for the systems and materials on the floor |
-| `fotoAlt.cagliari-dopo` | Dopo: soggiorno finito con due portefinestre, divano chiaro e pavimento in graniglia | After: finished living room with two French windows, a light sofa and a terrazzo floor |
-| `fotoAlt.quartu-prima` | Prima: ufficio vuoto con pareti rovinate e una porta finestra con persiane | Before: empty office with damaged walls and a French window with shutters |
-| `fotoAlt.quartu-durante` | Durante: ambiente in cantiere con le tracce degli impianti aperte | During: room under works with the channels for the systems open |
-| `fotoAlt.sassari-prima` | Prima: vano scala del palazzo con la ringhiera in ferro | Before: the building’s stairwell with an iron railing |
-| `fotoAlt.sassari-durante` | Durante: le piante del progetto sul tavolo, con le chiavi | During: the project plans on the table, with the keys |
-| `fotoAlt.sassari-dopo` | Dopo: cucina finita con tavolo in legno e finestra sul mare | After: finished kitchen with a wooden table and a window onto the sea |
 | `cliente.area` | Area cliente | Client area |
 | `cliente.nav.cantiere` | Il cantiere | Your works |
 | `cliente.nav.pagamenti` | Pagamenti e documenti | Payments and documents |
