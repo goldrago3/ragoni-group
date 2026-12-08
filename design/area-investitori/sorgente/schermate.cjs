@@ -39,7 +39,15 @@ const pagine = ["index.html", ...["it", "en"].flatMap((l) => fs.readdirSync(path
     for (const pagina of pagine) {
       await p.goto("file://" + path.join(RADICE, pagina));
       await p.evaluate(() => document.fonts.ready);
+      // Pagina intera: la finestra si allunga quanto la pagina, così ciò che è fisso (barra delle schede, barra laterale)
+      // finisce dove lo vede chi scorre, e non a metà dell'immagine.
+      const finestra = p.viewportSize();
+      if (!PIEGA) {
+        const alta = await p.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
+        if (alta > finestra.height) await p.setViewportSize({ width: finestra.width, height: alta });
+      }
       const grezza = await p.screenshot({ fullPage: !PIEGA, animations: "disabled" });
+      await p.setViewportSize(finestra);
       const file = `${pagina.replace("/", "-").replace(".html", "")}-${nome}${PIEGA ? "-piega" : ""}.png`;
       await sharp(grezza).png({ palette: true, colours: 128, compressionLevel: 9 }).toFile(path.join(USCITA, file));
     }
