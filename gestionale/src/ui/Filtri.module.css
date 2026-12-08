@@ -1,0 +1,236 @@
+.filtri {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+  margin-bottom: var(--spazio-5);
+}
+
+.modulo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spazio-3) var(--spazio-4);
+}
+
+/* ---------- Ricerca libera ---------- */
+
+.ricerca {
+  position: relative;
+  display: flex;
+  flex: 1 1 18rem;
+  align-items: center;
+  max-width: 26rem;
+  min-height: var(--tocco);
+  border-bottom: var(--filo-nero);
+}
+
+.ricerca:focus-within {
+  background: var(--carta);
+}
+
+.ricercaIcona {
+  position: absolute;
+  left: 2px;
+  pointer-events: none;
+}
+
+.ricercaCampo {
+  width: 100%;
+  height: var(--tocco);
+  padding: 0 4px 0 28px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--t-campo);
+  appearance: none;
+}
+
+.ricercaCampo:focus-visible {
+  outline: none;
+}
+
+.ricercaCampo::placeholder {
+  color: var(--grigio);
+  opacity: 1;
+}
+
+/* ---------- Pannello dei campi ---------- */
+
+.apri {
+  display: none;
+}
+
+.pannello {
+  display: flex;
+  flex: 999 1 32rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spazio-3) var(--spazio-4);
+  min-width: 0;
+}
+
+.campi {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spazio-3) var(--spazio-4);
+  min-width: 0;
+}
+
+.campi > * {
+  flex: 1 1 10rem;
+  max-width: 15rem;
+}
+
+.applica,
+.soloRicerca {
+  flex-shrink: 0;
+}
+
+/* ---------- Filtri attivi e risultati ---------- */
+
+.stato {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-2) var(--spazio-4);
+}
+
+.attivi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.etichettaFiltro {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px 0 10px;
+  border: var(--filo-nero);
+  font-size: var(--t-piccolo);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.etichettaFiltro:hover {
+  background: var(--nero);
+  color: var(--bianco);
+  --anello: var(--nero);
+}
+
+.azzera {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 4px;
+  font-size: var(--t-piccolo);
+}
+
+.risultati {
+  margin-left: auto;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Ordina, solo sul telefono (dove la testata della tabella non si vede). */
+.ordina {
+  display: none;
+}
+
+.ordinaSempre {
+  display: block;
+}
+
+@media (pointer: coarse) {
+  .etichettaFiltro,
+  .azzera {
+    min-height: 36px;
+  }
+}
+
+/* ---------- Telefono ---------- */
+
+@media (max-width: 899px) {
+  .modulo {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spazio-2);
+  }
+
+  .ricerca {
+    flex-basis: auto;
+    max-width: none;
+  }
+
+  .apri {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--tocco);
+    padding: 0;
+    border: 0;
+    border-bottom: var(--filo);
+    background: transparent;
+    font-size: var(--t-base);
+    font-weight: 550;
+    text-align: left;
+  }
+
+  .conteggio {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    background: var(--nero);
+    color: var(--bianco);
+    font-size: var(--t-micro);
+    font-weight: 600;
+  }
+
+  .freccia {
+    margin-left: auto;
+    transition: transform 0.15s ease;
+  }
+
+  .apri[aria-expanded="true"] .freccia {
+    transform: rotate(180deg);
+  }
+
+  .pannello {
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--spazio-2) 0 var(--spazio-4);
+    border-bottom: var(--filo);
+  }
+
+  .pannello[data-aperto] {
+    display: flex;
+  }
+
+  .campi {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .campi > * {
+    flex-basis: auto;
+    max-width: none;
+  }
+
+  .applica > * {
+    width: 100%;
+  }
+
+  .ordina {
+    display: block;
+  }
+}

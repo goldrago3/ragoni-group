@@ -39,7 +39,7 @@ export function casaDi(ruolo: Ruolo): string {
 export function destinazioneSicura(da: string | null | undefined, ripiego: string): string {
   if (!da || da.length > 300) return ripiego;
   if (!da.startsWith("/") || da.startsWith("//") || da.startsWith("/\\")) return ripiego;
-  // eslint-disable-next-line no-control-regex
+  // (caratteri di controllo cercati apposta)
   if (/[\u0000-\u001f\\]/.test(da)) return ripiego;
   if (da === "/accesso" || da.startsWith("/accesso/") || da.startsWith("/api/")) return ripiego;
   return da;

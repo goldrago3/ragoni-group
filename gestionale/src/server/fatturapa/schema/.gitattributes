@@ -1,0 +1,3 @@
+# Gli schemi ufficiali restano byte per byte come sono stati scaricati (CRLF e BOM compresi):
+# le impronte SHA-256 nel LEGGIMI.md devono restare valide.
+*.xsd -text

@@ -1,0 +1,128 @@
+/*
+ * Una riga di indicatori. Ogni indicatore ha un filetto nero sopra, come le colonne di un
+ * giornale: niente scatole, niente ombre. Sul telefono stanno due per riga.
+ */
+.gruppo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spazio-5) var(--spazio-4);
+}
+
+@media (min-width: 700px) {
+  .gruppo {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--colonna);
+  }
+
+  .gruppo[data-colonne="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1180px) {
+  .gruppo[data-colonne="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.kpi {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: var(--spazio-3);
+  border-top: var(--filo-nero);
+}
+
+.etichetta {
+  font-size: var(--t-piccolo);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.collegamento {
+  text-decoration: none;
+}
+
+/* Tutto il riquadro porta al dettaglio; il collegamento vero resta l'etichetta. */
+.collegamento::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.cliccabile:hover .collegamento {
+  text-decoration: underline;
+}
+
+.collegamento:focus-visible {
+  outline: none;
+}
+
+.cliccabile:has(.collegamento:focus-visible) {
+  outline: 2px solid var(--anello);
+  outline-offset: 4px;
+}
+
+/* Il numero: Bodoni con le cifre proporzionali, che nei titoli stanno meglio di quelle tabellari. */
+.valore {
+  margin-top: 6px;
+  font-family: var(--titoli);
+  font-size: clamp(1.75rem, 1.35rem + 1.2vw, 2.5rem);
+  font-weight: var(--peso-titoli);
+  font-variant-numeric: lining-nums proportional-nums;
+  font-variation-settings: "opsz" 36;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+/* Dentro il numero grande, il segno di un Importo resta piccolo. */
+.valore svg {
+  width: 0.3em;
+}
+
+.kpi[data-tono="positivo"] .valore {
+  color: var(--verde);
+}
+
+.kpi[data-tono="attenzione"] .valore {
+  color: var(--ambra);
+}
+
+.kpi[data-tono="negativo"] .valore {
+  color: var(--rosso);
+}
+
+.kpi[data-tono="spento"] .valore {
+  color: var(--grigio);
+}
+
+.giudizio {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: var(--spazio-2);
+  font-size: var(--t-piccolo);
+  font-weight: 550;
+  line-height: 1.35;
+}
+
+.nota {
+  margin-top: var(--spazio-1);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  line-height: 1.4;
+}
+
+.giudizio + .nota {
+  margin-top: 2px;
+}
+
+.andamento {
+  margin-top: var(--spazio-3);
+}
+
+.stima {
+  margin-top: var(--spazio-3);
+}

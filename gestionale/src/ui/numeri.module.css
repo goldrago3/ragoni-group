@@ -1,0 +1,59 @@
+/* Cifre tutte larghe uguali: in colonna le migliaia stanno sotto le migliaia. */
+.numero,
+.data {
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+.numero[data-tono="positivo"] {
+  color: var(--verde);
+}
+
+.numero[data-tono="attenzione"] {
+  color: var(--ambra);
+}
+
+.numero[data-tono="negativo"] {
+  color: var(--rosso);
+}
+
+.numero[data-tono="spento"] {
+  color: var(--grigio);
+}
+
+.segno {
+  margin-right: 0.42em;
+}
+
+.assente {
+  color: var(--grigio);
+}
+
+/* Relativa sopra, data esatta sotto: nelle tabelle si legge prima «tra 3 giorni». */
+.relativa {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.relativaTesto {
+  white-space: nowrap;
+}
+
+.relativa[data-tono="attenzione"] .relativaTesto {
+  color: var(--ambra);
+  font-weight: 550;
+}
+
+.relativa[data-tono="negativo"] .relativaTesto {
+  color: var(--rosso);
+  font-weight: 550;
+}
+
+.relativaData {
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  white-space: nowrap;
+}

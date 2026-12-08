@@ -1,0 +1,266 @@
+/*
+ * Area riservata: una colonna centrata di 1120 px al massimo, filetti a tutta larghezza.
+ * Sul telefono il menu è una barra fissa in basso; sul computer una fila di schede in testa.
+ */
+
+.area {
+  --larga: 1120px;
+  --lato-sinistro: max(var(--margine), env(safe-area-inset-left, 0px), calc((100% - var(--larga)) / 2));
+  --lato-destro: max(var(--margine), env(safe-area-inset-right, 0px), calc((100% - var(--larga)) / 2));
+  --altezza-barra: 60px;
+  --sopra-fisso: 0px;
+  --sotto-fisso: 0px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+@media (max-width: 899px) {
+  .area {
+    --sotto-fisso: calc(var(--altezza-barra) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ---------- Testata ---------- */
+
+.testa {
+  padding-top: env(safe-area-inset-top, 0px);
+  border-bottom: var(--filo-nero);
+}
+
+.testaRiga {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  min-height: 60px;
+  padding-right: var(--lato-destro);
+  padding-left: var(--lato-sinistro);
+}
+
+.marchio {
+  font-size: 1.125rem;
+}
+
+.comandi {
+  display: flex;
+  align-items: center;
+  gap: var(--spazio-2);
+}
+
+.lingue ul {
+  display: flex;
+}
+
+.lingua {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: var(--tocco);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+}
+
+.lingua:hover {
+  color: var(--nero);
+}
+
+.lingua[aria-current="true"] {
+  color: var(--nero);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.esci {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tocco);
+  padding: 0 12px;
+  border: var(--filo-nero);
+  background: var(--bianco);
+  font-size: var(--t-tabella);
+  font-weight: 550;
+}
+
+@media (hover: hover) {
+  .esci:hover {
+    background: var(--nero);
+    color: var(--bianco);
+    --anello: var(--nero);
+  }
+}
+
+.persona {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--spazio-4);
+  padding: var(--spazio-3) var(--lato-destro) var(--spazio-3) var(--lato-sinistro);
+  border-top: var(--filo);
+}
+
+.nomeArea {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.nomePersona {
+  font-size: var(--t-base);
+  font-weight: 600;
+}
+
+.ruolo {
+  margin-left: var(--spazio-2);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+}
+
+/* ---------- Schede (computer) ---------- */
+
+.schede {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .schede {
+    display: block;
+    padding-right: var(--lato-destro);
+    padding-left: var(--lato-sinistro);
+    border-top: var(--filo);
+  }
+
+  .schede ul {
+    display: flex;
+    gap: var(--spazio-6);
+    margin-bottom: -1px;
+  }
+
+  .schede .voce {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    border-bottom: 3px solid transparent;
+    color: var(--grigio);
+    font-size: var(--t-tabella);
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .schede .voce:hover {
+    color: var(--nero);
+  }
+
+  .schede .voce:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .schede .voce[aria-current="page"] {
+    border-bottom-color: var(--nero);
+    color: var(--nero);
+    font-weight: 650;
+  }
+}
+
+/* ---------- Barra in basso (telefono) ---------- */
+
+.barra {
+  position: fixed;
+  z-index: 30;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  border-top: var(--filo-nero);
+  background: var(--bianco);
+}
+
+.barra ul {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.barra .voce {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: var(--altezza-barra);
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 500;
+  line-height: 1.1;
+  text-align: center;
+  text-decoration: none;
+}
+
+.barra .voce:focus-visible {
+  outline-offset: -3px;
+}
+
+.barra .voce[aria-current="page"] {
+  color: var(--nero);
+  font-weight: 650;
+}
+
+.barra .voce[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: 22%;
+  left: 22%;
+  height: 3px;
+  background: var(--nero);
+}
+
+@media (min-width: 900px) {
+  .barra {
+    display: none;
+  }
+}
+
+/* ---------- Contenuto e piede ---------- */
+
+.avvisi {
+  display: flex;
+  flex-direction: column;
+}
+
+.contenuto {
+  flex: 1;
+  width: 100%;
+  padding: var(--spazio-5) var(--lato-destro) var(--spazio-7) var(--lato-sinistro);
+}
+
+.contenuto:focus {
+  outline: none;
+}
+
+@media (min-width: 900px) {
+  .contenuto {
+    padding-top: var(--spazio-6);
+    padding-bottom: var(--spazio-8);
+  }
+}
+
+@media (max-width: 699px) {
+  .contenuto:has([data-azione-fissa]) {
+    padding-bottom: calc(var(--spazio-7) + 64px);
+  }
+}
+
+.piede {
+  padding: var(--spazio-4) var(--lato-destro) calc(var(--sotto-fisso) + var(--spazio-4)) var(--lato-sinistro);
+  border-top: var(--filo);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}

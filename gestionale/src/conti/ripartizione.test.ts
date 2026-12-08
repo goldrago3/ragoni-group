@@ -1,0 +1,271 @@
+import { describe, expect, it } from "vitest";
+import { inCentesimi } from "./numeri";
+import {
+  FORMULE_PARTECIPAZIONE,
+  ripartisciOperazione,
+  type FormulaPartecipazione,
+  type PartecipanteRipartizione,
+  type RisultatoRipartizione,
+} from "./ripartizione";
+
+// Nomi palesemente finti.
+function riga(risultato: RisultatoRipartizione, id: string) {
+  const trovata = risultato.righe.find((voce) => voce.id === id);
+  if (trovata === undefined) throw new Error(`manca la riga ${id}`);
+  return trovata;
+}
+
+function codici(risultato: RisultatoRipartizione): string[] {
+  return risultato.controlli.map((controllo) => controllo.codice);
+}
+
+function generatore(seme: number): () => number {
+  let stato = seme >>> 0;
+  return () => {
+    stato = (stato + 0x6d2b79f5) >>> 0;
+    let t = stato;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe("ripartizione di un'operazione", () => {
+  it("due soci: prima i capitali, poi l'utile per quota", () => {
+    const risultato = ripartisciOperazione({
+      cassaFinale: 130000,
+      partecipanti: [
+        { id: "a", nome: "Socio Alfa", formula: "socio", capitaleVersato: 60000, quota: 0.6 },
+        { id: "b", nome: "Socio Beta", formula: "socio", capitaleVersato: 40000, quota: 0.4 },
+      ],
+    });
+    expect(risultato.utile).toBe(30000);
+    expect(riga(risultato, "a")).toMatchObject({ capitaleRestituito: 60000, quotaUtile: 18000, totale: 78000, perditaCapitale: 0 });
+    expect(riga(risultato, "b")).toMatchObject({ capitaleRestituito: 40000, quotaUtile: 12000, totale: 52000 });
+    expect(risultato.controlli).toEqual([]);
+  });
+
+  it("prestito a rendimento fisso pagato per primo, con interesse semplice", () => {
+    const risultato = ripartisciOperazione({
+      cassaFinale: 120000,
+      partecipanti: [
+        { id: "p", nome: "Prestatore Prova", formula: "prestito_fisso", capitaleVersato: 50000, tassoAnnuo: 0.08, mesi: 18 },
+        { id: "s", nome: "Socio Unico", formula: "socio", capitaleVersato: 50000 },
+      ],
+    });
+    // 50.000 × 8% × 18 / 12 = 6.000
+    expect(riga(risultato, "p")).toMatchObject({ capitaleRestituito: 50000, interessi: 6000, quotaUtile: 0, totale: 56000 });
+    // Un solo titolare di quota: la quota vale 1 anche se non è scritta.
+    expect(riga(risultato, "s")).toMatchObject({ capitaleRestituito: 50000, quotaUtile: 14000, totale: 64000 });
+    expect(risultato.utile).toBe(14000);
+    expect(risultato.controlli).toEqual([]);
+  });
+
+  it("per conto dell'investitore: il compenso di gestione va a un beneficiario esterno", () => {
+    const risultato = ripartisciOperazione({
+      cassaFinale: 130000,
+      partecipanti: [
+        {
+          id: "i",
+          nome: "Investitore Esempio",
+          formula: "conto_investitore",
+          capitaleVersato: 100000,
+          quota: 1,
+          compensoGestione: { tipo: "percentuale", valore: 0.2, beneficiario: "Gestione Finta Srl" },
+        },
+      ],
+    });
+    expect(riga(risultato, "i")).toMatchObject({ quotaUtile: 30000, compensoPagato: 6000, totale: 124000 });
+    expect(risultato.beneficiariEsterni).toEqual([{ beneficiario: "Gestione Finta Srl", importo: 6000 }]);
+  });
+
+  it("il compenso può andare a un altro partecipante", () => {
+    const risultato = ripartisciOperazione({
+      cassaFinale: 120000,
+      partecipanti: [
+        {
+          id: "i",
+          nome: "Investitore Esempio",
+          formula: "conto_investitore",
+          capitaleVersato: 90000,
+          quota: 0.9,
+          compensoGestione: { tipo: "percentuale", valore: 0.3, beneficiario: "g" },
+        },
+        { id: "g", nome: "Gestore Prova", formula: "socio", capitaleVersato: 10000, quota: 0.1 },
+      ],
+    });
+    // Utile 20.000: 18.000 e 2.000. Compenso 30% di 18.000 = 5.400.
+    expect(riga(risultato, "i")).toMatchObject({ quotaUtile: 18000, compensoPagato: 5400, totale: 102600 });
+    expect(riga(risultato, "g")).toMatchObject({ quotaUtile: 2000, compensoRicevuto: 5400, totale: 17400 });
+    expect(risultato.beneficiariEsterni).toEqual([]);
+  });
+
+  it("compenso fisso oltre la quota: pagato fin dove arriva; compenso su chi non investe per conto: ignorato", () => {
+    const ridotto = ripartisciOperazione({
+      cassaFinale: 110000,
+      partecipanti: [
+        {
+          id: "i",
+          nome: "Investitore Esempio",
+          formula: "conto_investitore",
+          capitaleVersato: 100000,
+          compensoGestione: { tipo: "importo", valore: 15000, beneficiario: "Gestione Finta Srl" },
+        },
+      ],
+    });
+    expect(riga(ridotto, "i")).toMatchObject({ quotaUtile: 10000, compensoPagato: 10000, totale: 100000 });
+    expect(codici(ridotto)).toEqual(["compenso_ridotto"]);
+
+    const ignorato = ripartisciOperazione({
+      cassaFinale: 110000,
+      partecipanti: [
+        {
+          id: "s",
+          nome: "Socio Unico",
+          formula: "socio",
+          capitaleVersato: 100000,
+          compensoGestione: { tipo: "importo", valore: 1000, beneficiario: "Gestione Finta Srl" },
+        },
+      ],
+    });
+    expect(riga(ignorato, "s").totale).toBe(110000);
+    expect(codici(ignorato)).toEqual(["compenso_ignorato"]);
+  });
+
+  it("la cassa non basta ai prestiti: pro quota tra loro, prima gli interessi", () => {
+    const risultato = ripartisciOperazione({
+      cassaFinale: 32500,
+      partecipanti: [
+        { id: "p1", nome: "Prestatore Uno", formula: "prestito_fisso", capitaleVersato: 40000, tassoAnnuo: 0.1, mesi: 12 },
+        { id: "p2", nome: "Prestatore Due", formula: "prestito_fisso", capitaleVersato: 20000, tassoAnnuo: 0.1, mesi: 6 },
+        { id: "s", nome: "Socio Unico", formula: "socio", capitaleVersato: 30000 },
+      ],
+    });
+    // Dovuti 44.000 e 21.000 (65.000): la cassa va pro quota, 22.000 e 10.500.
+    expect(riga(risultato, "p1")).toMatchObject({ interessi: 4000, capitaleRestituito: 18000, perditaCapitale: 22000, totale: 22000 });
+    expect(riga(risultato, "p2")).toMatchObject({ interessi: 1000, capitaleRestituito: 9500, perditaCapitale: 10500 });
+    expect(riga(risultato, "s")).toMatchObject({ capitaleRestituito: 0, perditaCapitale: 30000, totale: 0 });
+    expect(risultato.perditaTotale).toBe(62500);
+    expect(codici(risultato)).toEqual(["cassa_insufficiente"]);
+  });
+
+  it("pagamento parziale di un prestito: prima gli interessi (art. 1194 c.c.)", () => {
+    const risultato = ripartisciOperazione({
+      cassaFinale: 1000,
+      partecipanti: [{ id: "p", nome: "Prestatore Prova", formula: "prestito_fisso", capitaleVersato: 10000, tassoAnnuo: 0.12, mesi: 12 }],
+    });
+    expect(riga(risultato, "p")).toMatchObject({
+      interessi: 1000,
+      capitaleRestituito: 0,
+      interessiNonPagati: 200,
+      perditaCapitale: 10000,
+      totale: 1000,
+    });
+  });
+
+  it("la cassa non copre i capitali: perdita pro quota del capitale, utile zero", () => {
+    const risultato = ripartisciOperazione({
+      cassaFinale: 80000,
+      partecipanti: [
+        { id: "a", nome: "Socio Alfa", formula: "socio", capitaleVersato: 60000, quota: 0.5 },
+        { id: "b", nome: "Socio Beta", formula: "quota_utile", capitaleVersato: 40000, quota: 0.5 },
+      ],
+    });
+    expect(riga(risultato, "a")).toMatchObject({ capitaleRestituito: 48000, perditaCapitale: 12000, quotaUtile: 0 });
+    expect(riga(risultato, "b")).toMatchObject({ capitaleRestituito: 32000, perditaCapitale: 8000 });
+    expect(risultato.utile).toBe(0);
+    expect(codici(risultato)).toEqual(["cassa_insufficiente"]);
+  });
+
+  it("quote che non fanno 100%: riportate in proporzione; quota mancante con più titolari: zero", () => {
+    const normalizzate = ripartisciOperazione({
+      cassaFinale: 20000,
+      partecipanti: [
+        { id: "a", nome: "Socio Alfa", formula: "socio", capitaleVersato: 5000, quota: 0.5 },
+        { id: "b", nome: "Socio Beta", formula: "socio", capitaleVersato: 5000, quota: 0.3 },
+      ],
+    });
+    expect(riga(normalizzate, "a").quotaUtile).toBe(6250);
+    expect(riga(normalizzate, "b").quotaUtile).toBe(3750);
+    expect(normalizzate.controlli[0]).toMatchObject({ codice: "quote_normalizzate", livello: "avviso" });
+    expect(normalizzate.controlli[0]?.messaggio).toContain("80,00%");
+
+    const mancante = ripartisciOperazione({
+      cassaFinale: 20000,
+      partecipanti: [
+        { id: "a", nome: "Socio Alfa", formula: "socio", capitaleVersato: 5000, quota: 1 },
+        { id: "b", nome: "Socio Beta", formula: "socio", capitaleVersato: 5000 },
+      ],
+    });
+    expect(riga(mancante, "a").quotaUtile).toBe(10000);
+    expect(riga(mancante, "b").quotaUtile).toBe(0);
+    expect(codici(mancante)).toEqual(["quota_mancante"]);
+  });
+
+  it("utile senza titolari: resta da ripartire, con errore", () => {
+    const risultato = ripartisciOperazione({
+      cassaFinale: 15000,
+      partecipanti: [{ id: "p", nome: "Prestatore Prova", formula: "prestito_fisso", capitaleVersato: 10000, tassoAnnuo: 0, mesi: 12 }],
+    });
+    expect(risultato.utileNonRipartito).toBe(5000);
+    expect(risultato.controlli).toEqual([expect.objectContaining({ codice: "utile_non_ripartito", livello: "errore" })]);
+  });
+
+  it("cassa negativa, mancante, dati sbagliati", () => {
+    const negativa = ripartisciOperazione({
+      cassaFinale: -5000,
+      partecipanti: [{ id: "a", nome: "Socio Alfa", formula: "socio", capitaleVersato: 10000 }],
+    });
+    expect(negativa.cassaFinale).toBe(0);
+    expect(riga(negativa, "a").perditaCapitale).toBe(10000);
+    expect(codici(negativa)).toContain("cassa_negativa");
+
+    expect(codici(ripartisciOperazione({ cassaFinale: Number.NaN, partecipanti: [] }))).toEqual(["dati_mancanti"]);
+
+    const sbagliati = ripartisciOperazione({
+      cassaFinale: 10000,
+      partecipanti: [
+        { id: "a", nome: "Socio Alfa", formula: "socio", capitaleVersato: -1, quota: 0.5 },
+        { id: "a", nome: "Socio Doppio", formula: "socio", capitaleVersato: 1000, quota: 0.5 },
+        { id: "p", nome: "Prestatore Prova", formula: "prestito_fisso", capitaleVersato: 1000 },
+        { id: "x", nome: "Formula Strana", formula: "baratto" as string as FormulaPartecipazione, capitaleVersato: 0 },
+      ],
+    });
+    expect(codici(sbagliati)).toEqual(expect.arrayContaining(["dati_non_validi", "dati_mancanti"]));
+    expect(riga(sbagliati, "p").interessi).toBe(0);
+  });
+
+  it("proprietà: per partecipanti e casse a caso i conti tornano al centesimo", () => {
+    const casuale = generatore(2026);
+    for (let prova = 0; prova < 400; prova += 1) {
+      const quanti = 1 + Math.floor(casuale() * 5);
+      const partecipanti: PartecipanteRipartizione[] = Array.from({ length: quanti }, (_, indice) => {
+        const formula = FORMULE_PARTECIPAZIONE[Math.floor(casuale() * FORMULE_PARTECIPAZIONE.length)] ?? "socio";
+        return {
+          id: `p${indice}`,
+          nome: `Partecipante ${indice}`,
+          formula,
+          capitaleVersato: Math.round(casuale() * 10_000_000) / 100,
+          tassoAnnuo: Math.round(casuale() * 1500) / 10000,
+          mesi: Math.floor(casuale() * 36),
+          quota: casuale() < 0.2 ? null : Math.round(casuale() * 100) / 100,
+          compensoGestione:
+            casuale() < 0.5
+              ? { tipo: casuale() < 0.5 ? "percentuale" : "importo", valore: Math.round(casuale() * 3000) / 100, beneficiario: casuale() < 0.5 ? "p0" : "Gestione Finta Srl" }
+              : null,
+        };
+      });
+      const cassaFinale = Math.round(casuale() * 30_000_000) / 100;
+      const risultato = ripartisciOperazione({ cassaFinale, partecipanti });
+
+      const pagati = risultato.righe.reduce((somma, voce) => somma + inCentesimi(voce.totale), 0);
+      const esterni = risultato.beneficiariEsterni.reduce((somma, voce) => somma + inCentesimi(voce.importo), 0);
+      expect(pagati + esterni + inCentesimi(risultato.utileNonRipartito)).toBe(inCentesimi(cassaFinale));
+      for (const voce of risultato.righe) {
+        expect(voce.totale).toBeGreaterThanOrEqual(0);
+        expect(voce.perditaCapitale).toBeGreaterThanOrEqual(0);
+        expect(voce.capitaleRestituito).toBeLessThanOrEqual(voce.capitaleVersato);
+      }
+    }
+  });
+});

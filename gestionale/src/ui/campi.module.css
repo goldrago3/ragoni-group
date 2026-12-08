@@ -1,0 +1,424 @@
+/*
+ * Campi come sul sito: una linea nera sotto, niente scatole. Al fuoco la linea raddoppia e il
+ * fondo diventa carta; con un errore la linea è rossa e sotto c'è il messaggio col triangolo.
+ * La linea doppia prende il pixel di margine sotto: il campo non si muove.
+ */
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.etichetta {
+  padding: 0;
+  font-size: var(--t-tabella);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.facoltativo {
+  color: var(--grigio);
+  font-weight: 400;
+}
+
+.controllo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tocco);
+  padding-bottom: 1px;
+  border-bottom: var(--filo-nero);
+  background: var(--bianco);
+  transition: background-color 0.12s ease;
+}
+
+.controllo:focus-within,
+.campo[data-errore] .controllo {
+  padding-bottom: 0;
+  border-bottom-width: 2px;
+}
+
+.controllo:focus-within {
+  background: var(--carta);
+}
+
+.campo[data-errore] .controllo,
+.campo[data-errore] .area {
+  border-bottom-color: var(--rosso);
+}
+
+.controllo[data-disabilitato] {
+  border-bottom-style: dashed;
+  border-bottom-color: var(--grigio);
+  color: var(--grigio);
+}
+
+.input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: var(--tocco);
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--t-campo);
+  line-height: 1.3;
+  appearance: none;
+}
+
+/* Il fuoco lo disegna il contenitore (linea doppia e fondo carta). */
+.input:focus-visible {
+  outline: none;
+}
+
+.input::placeholder,
+.area::placeholder {
+  color: var(--grigio);
+  opacity: 1;
+}
+
+.input[type="date"],
+.input[type="datetime-local"] {
+  min-height: var(--tocco);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.input[type="date"]::-webkit-date-and-time-value,
+.input[type="datetime-local"]::-webkit-date-and-time-value {
+  text-align: left;
+}
+
+.controllo[data-numerico] .input {
+  text-align: right;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.affisso {
+  flex-shrink: 0;
+  color: var(--grigio);
+  font-size: var(--t-base);
+  white-space: nowrap;
+}
+
+.affisso:last-child {
+  padding-right: 2px;
+}
+
+.select {
+  padding-right: 28px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.freccia {
+  position: absolute;
+  right: 4px;
+  pointer-events: none;
+}
+
+.area {
+  display: block;
+  width: 100%;
+  min-height: 7.5rem;
+  padding: 10px 12px 11px;
+  border: var(--filo);
+  border-bottom: var(--filo-nero);
+  border-radius: 0;
+  background: var(--bianco);
+  color: inherit;
+  font-size: var(--t-campo);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.area:focus-visible,
+.campo[data-errore] .area {
+  padding-bottom: 10px;
+  border-bottom-width: 2px;
+}
+
+.area:focus-visible {
+  outline: none;
+  background: var(--carta);
+}
+
+.aiuto {
+  display: block;
+  max-width: 68ch;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.errore {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--rosso);
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.errore + .aiuto {
+  margin-top: -2px;
+}
+
+/* ---------- Spunte, interruttori, scelte ---------- */
+
+.spunta {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 0;
+}
+
+.casella,
+.radio {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--nero);
+  cursor: pointer;
+}
+
+.spuntaTesto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.spuntaEtichetta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--t-base);
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.spunta[data-errore] .casella {
+  outline: 2px solid var(--rosso);
+  outline-offset: 1px;
+}
+
+/* Interruttore: binario quadrato, cursore che scorre, «Sì» o «No» scritto accanto. */
+.interruttore {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spazio-4);
+  min-width: 0;
+  padding: 10px 0;
+  border-bottom: var(--filo);
+}
+
+.interruttoreControllo {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.interruttoreInput {
+  position: absolute;
+  z-index: 1;
+  inset: -10px -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 20px);
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.binario {
+  position: relative;
+  display: block;
+  width: 40px;
+  height: 24px;
+  border: var(--filo-nero);
+  background: var(--bianco);
+  transition: background-color 0.15s ease;
+}
+
+.binario::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  background: var(--nero);
+  transition: transform 0.15s ease;
+}
+
+.interruttoreInput:checked + .binario {
+  background: var(--nero);
+}
+
+.interruttoreInput:checked + .binario::after {
+  background: var(--bianco);
+  transform: translateX(16px);
+}
+
+.interruttoreInput:focus-visible + .binario {
+  outline: 2px solid var(--anello);
+  outline-offset: 2px;
+}
+
+.interruttoreInput:disabled + .binario {
+  border-color: var(--grigio);
+  opacity: 0.5;
+}
+
+.statoSi,
+.statoNo {
+  min-width: 2ch;
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+}
+
+.statoSi,
+.interruttoreInput:checked ~ .statoNo {
+  display: none;
+}
+
+.interruttoreInput:checked ~ .statoSi {
+  display: inline;
+}
+
+.scelta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.opzioni {
+  display: flex;
+  flex-direction: column;
+}
+
+.scelta[data-in-riga] .opzioni {
+  flex-flow: row wrap;
+  gap: 0 var(--spazio-5);
+}
+
+.opzione {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.scelta[data-errore] .radio {
+  outline: 2px solid var(--rosso);
+  outline-offset: 1px;
+}
+
+@media (pointer: coarse) {
+  .spunta,
+  .opzione {
+    min-height: var(--tocco);
+  }
+}
+
+/* ---------- Gruppi e griglia ---------- */
+
+.gruppo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: var(--spazio-4);
+  border-top: var(--filo-nero);
+}
+
+/* La legenda dei fieldset è difficile da impaginare: si fa blocco normale. */
+.legenda {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-family: var(--titoli);
+  font-size: 1.3125rem;
+  font-weight: var(--peso-titoli);
+  font-variation-settings: "opsz" var(--ottico-piccolo);
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+}
+
+.legenda + * {
+  clear: both;
+}
+
+.gruppoDescrizione {
+  max-width: 68ch;
+  margin-top: 6px;
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+  line-height: 1.5;
+}
+
+.gruppoCorpo {
+  margin-top: var(--spazio-5);
+}
+
+.griglia {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spazio-5) var(--colonna);
+  align-items: start;
+}
+
+@media (min-width: 600px) {
+  .griglia {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .griglia > * {
+    grid-column: span 6;
+  }
+
+  .griglia > [data-larghezza="meta"],
+  .griglia > [data-larghezza="terzo"],
+  .griglia > [data-larghezza="quarto"] {
+    grid-column: span 3;
+  }
+}
+
+@media (min-width: 1024px) {
+  .griglia {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .griglia > * {
+    grid-column: span 12;
+  }
+
+  .griglia > [data-larghezza="meta"] {
+    grid-column: span 6;
+  }
+
+  .griglia > [data-larghezza="terzo"] {
+    grid-column: span 4;
+  }
+
+  .griglia > [data-larghezza="due-terzi"] {
+    grid-column: span 8;
+  }
+
+  .griglia > [data-larghezza="quarto"] {
+    grid-column: span 3;
+  }
+}

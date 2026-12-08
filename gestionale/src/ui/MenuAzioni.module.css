@@ -1,0 +1,124 @@
+.menu {
+  position: relative;
+  display: inline-block;
+}
+
+.comando {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--nero);
+  background: var(--bianco);
+  font-size: var(--t-base);
+  font-weight: 550;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.comando::-webkit-details-marker {
+  display: none;
+}
+
+.comando[data-solo-icona] {
+  justify-content: center;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+@media (hover: hover) {
+  .comando:hover {
+    background: var(--carta);
+  }
+
+  .comando[data-solo-icona]:hover {
+    border-color: var(--grigio-chiaro);
+    background: var(--bianco);
+  }
+}
+
+.menu[open] > .comando {
+  background: var(--nero);
+  color: var(--bianco);
+  --anello: var(--nero);
+}
+
+.freccia {
+  transition: transform 0.15s ease;
+}
+
+.menu[open] .freccia {
+  transform: rotate(180deg);
+}
+
+@media (pointer: coarse) {
+  .comando,
+  .comando[data-solo-icona] {
+    min-width: var(--tocco);
+    min-height: var(--tocco);
+  }
+}
+
+.tendina {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 224px;
+  max-width: min(320px, 100vw - 32px);
+  padding: 4px 0;
+  border: var(--filo-nero);
+  background: var(--bianco);
+}
+
+.menu[data-allinea="sinistra"] .tendina {
+  right: auto;
+  left: 0;
+}
+
+.voce {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--nero);
+  font-size: var(--t-tabella);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.voce:hover {
+  background: var(--carta);
+}
+
+.voce:focus-visible {
+  outline-offset: -2px;
+}
+
+.voce[data-pericolo] {
+  color: var(--rosso);
+}
+
+@media (pointer: coarse) {
+  .voce {
+    min-height: var(--tocco);
+    font-size: var(--t-base);
+  }
+}
+
+.separatore {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--grigio-chiaro);
+}

@@ -1,0 +1,75 @@
+/* Filetto nero in testa, filetti chiari tra le righe: si legge come un conto. */
+.elenco {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: var(--spazio-7);
+  border-top: var(--filo-nero);
+}
+
+@media (min-width: 900px) {
+  .elenco[data-colonne="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .riga[data-largo] {
+    grid-column: 1 / -1;
+  }
+}
+
+.riga {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 2fr) minmax(0, 3fr);
+  gap: var(--spazio-1) var(--spazio-4);
+  align-items: baseline;
+  min-height: 44px;
+  padding: 10px 0;
+  border-bottom: var(--filo);
+}
+
+.termine {
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+  line-height: 1.4;
+}
+
+.valore {
+  min-width: 0;
+  font-size: var(--t-base);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.riga[data-numero] .valore {
+  text-align: right;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.riga[data-totale] {
+  border-top: var(--filo-nero);
+  margin-top: -1px;
+}
+
+.riga[data-totale] .termine {
+  color: var(--nero);
+  font-weight: 600;
+}
+
+.riga[data-totale] .valore {
+  font-weight: 650;
+}
+
+.nota {
+  display: block;
+  margin-top: 2px;
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* Sul telefono stretto, le note e i valori lunghi vanno sotto il nome. */
+@media (max-width: 379px) {
+  .riga:not([data-numero]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,391 @@
+/*
+ * Tabella. Le celle hanno 12 px di margine e la tabella esce di 12 px a sinistra e a destra:
+ * il testo resta allineato al resto della pagina, il fondo delle righe arriva oltre.
+ */
+
+.blocco {
+  --fuori: 12px;
+  min-width: 0;
+}
+
+.contenitore {
+  margin-inline: calc(var(--fuori) * -1);
+}
+
+/* Sotto i 1024 px (e per le tabelle larghe) la tabella scorre di lato invece di allargare la pagina. */
+@media (max-width: 1023px) {
+  .contenitore {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+}
+
+.contenitore[data-larga] {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.tabella {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--t-tabella);
+  line-height: 1.4;
+}
+
+.didascalia {
+  padding: 0 var(--fuori) var(--spazio-2);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  text-align: left;
+  caption-side: top;
+}
+
+.tabella th,
+.tabella td {
+  padding: 11px var(--fuori);
+  border-bottom: var(--filo);
+  text-align: left;
+  vertical-align: baseline;
+  font-weight: 400;
+}
+
+.contenitore[data-densa] th,
+.contenitore[data-densa] td {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+/* La prima cella ha un bordo trasparente di 3 px: nelle righe evidenziate diventa nero. */
+.tabella tr > :first-child {
+  padding-left: calc(var(--fuori) - 3px);
+  border-left: 3px solid transparent;
+}
+
+/* ---------- Testata ---------- */
+
+.testa th {
+  position: sticky;
+  z-index: 2;
+  top: var(--sopra-fisso);
+  padding-top: 8px;
+  padding-bottom: 8px;
+  border-bottom: var(--filo-nero);
+  background: var(--bianco);
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+  line-height: 1.3;
+  vertical-align: bottom;
+  text-wrap: balance;
+}
+
+.ordina {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ordina:hover {
+  background: var(--carta);
+}
+
+.iconaOrdina {
+  color: var(--grigio);
+}
+
+.ordina[data-attiva] .iconaOrdina {
+  color: var(--nero);
+}
+
+/* ---------- Colonne ---------- */
+
+.tabella [data-tipo="numero"] {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.testa [data-tipo="numero"] .ordina {
+  flex-direction: row-reverse;
+}
+
+.tabella [data-tipo="azioni"] {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tabella [data-larghezza="stretta"] {
+  white-space: nowrap;
+}
+
+.tabella [data-larghezza="larga"] {
+  min-width: 14rem;
+}
+
+.tabella tbody th[data-principale] {
+  font-weight: 600;
+}
+
+/* L'etichetta della cella serve solo nelle schede del telefono. */
+.etichettaCella {
+  display: none;
+}
+
+/* ---------- Righe ---------- */
+
+.riga[data-collegata] {
+  position: relative;
+}
+
+.collegamentoRiga {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Il collegamento copre tutta la riga; comandi e altri collegamenti restano sopra. */
+.collegamentoRiga::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.riga[data-collegata] a:not(.collegamentoRiga),
+.riga[data-collegata] button,
+.riga[data-collegata] summary,
+.riga[data-collegata] input,
+.riga[data-collegata] select {
+  position: relative;
+  z-index: 1;
+}
+
+.collegamentoRiga:focus-visible {
+  outline: none;
+}
+
+.riga:has(.collegamentoRiga:focus-visible) > * {
+  background: var(--carta);
+}
+
+.riga:has(.collegamentoRiga:focus-visible) > :first-child {
+  border-left-color: var(--nero);
+}
+
+.riga:has(.collegamentoRiga:focus-visible) .collegamentoRiga {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+
+@media (hover: hover) {
+  .riga[data-collegata]:hover > * {
+    background: var(--carta);
+  }
+
+  .riga[data-collegata]:hover .collegamentoRiga {
+    text-decoration: underline;
+  }
+}
+
+.riga[data-evidenziata] > * {
+  background: var(--carta);
+}
+
+.riga[data-evidenziata] > :first-child {
+  border-left-color: var(--nero);
+}
+
+/* ---------- Totali ---------- */
+
+.piede th,
+.piede td {
+  border-top: var(--filo-nero);
+  border-bottom: 0;
+  font-weight: 650;
+}
+
+.nota {
+  margin-top: var(--spazio-3);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  line-height: 1.45;
+}
+
+.senzaRighe {
+  border-top: var(--filo-nero);
+}
+
+/* ---------- Telefono: schede ---------- */
+
+@media (max-width: 719px) {
+  .contenitore[data-telefono="schede"] {
+    margin-inline: 0;
+    overflow: visible;
+  }
+
+  [data-telefono="schede"] .tabella,
+  [data-telefono="schede"] tbody,
+  [data-telefono="schede"] tfoot {
+    display: block;
+  }
+
+  [data-telefono="schede"] .didascalia {
+    display: block;
+    padding-inline: 0;
+  }
+
+  /* La testata resta per i lettori di schermo, nascosta alla vista. */
+  [data-telefono="schede"] .testa {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  [data-telefono="schede"] .testa th {
+    position: static;
+  }
+
+  [data-telefono="schede"] .riga {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px var(--spazio-3);
+    padding: 14px 0;
+    border-bottom: var(--filo);
+  }
+
+  [data-telefono="schede"] tbody .riga:first-child {
+    border-top: var(--filo-nero);
+  }
+
+  /* Più specifico delle regole della tabella (.tabella tr > :first-child): qui si azzera tutto. */
+  [data-telefono="schede"] .tabella .riga > * {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    white-space: normal;
+  }
+
+  [data-telefono="schede"] .riga > th {
+    display: block;
+  }
+
+  [data-telefono="schede"] .riga > th[data-principale] {
+    grid-row: 1;
+    grid-column: 1;
+    font-size: var(--t-base);
+    line-height: 1.35;
+  }
+
+  [data-telefono="schede"] .riga > [data-telefono="testa"] {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+    text-align: right;
+  }
+
+  [data-telefono="schede"] .riga > [data-telefono="testa"] .etichettaCella {
+    display: none;
+  }
+
+  [data-telefono="schede"] .riga > td {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--spazio-3);
+    min-width: 0;
+    text-align: right;
+  }
+
+  [data-telefono="schede"] .riga > td[data-telefono="nascondi"],
+  [data-telefono="schede"] .riga > td[data-vuota] {
+    display: none;
+  }
+
+  [data-telefono="schede"] .etichettaCella {
+    display: block;
+    flex-shrink: 0;
+    max-width: 50%;
+    color: var(--grigio);
+    font-size: var(--t-piccolo);
+    text-align: left;
+  }
+
+  [data-telefono="schede"] .valoreCella {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  [data-telefono="schede"] .riga > td[data-tipo="azioni"] {
+    justify-content: flex-start;
+    width: auto;
+    margin-top: 4px;
+  }
+
+  [data-telefono="schede"] .riga > td[data-tipo="azioni"] .etichettaCella {
+    display: none;
+  }
+
+  /* Riga evidenziata o toccata: fondo carta e filetto nero, con un po' d'aria ai lati. */
+  [data-telefono="schede"] .riga[data-evidenziata],
+  [data-telefono="schede"] .riga:has(.collegamentoRiga:focus-visible) {
+    margin-inline: calc(var(--fuori) * -1);
+    padding-inline: calc(var(--fuori) - 3px) var(--fuori);
+    border-left: 3px solid var(--nero);
+    background: var(--carta);
+  }
+
+  [data-telefono="schede"] .piede .riga {
+    border-top: var(--filo-nero);
+    border-bottom: 0;
+  }
+
+  [data-telefono="schede"] .piede .riga > * {
+    font-weight: 650;
+  }
+}
+
+/* ---------- Telefono: la tabella scorre, la prima colonna resta ferma ---------- */
+
+@media (max-width: 719px) {
+  .contenitore[data-telefono="scorri"] {
+    margin-inline: calc(var(--margine) * -1);
+    overflow-x: auto;
+  }
+
+  [data-telefono="scorri"] .tabella {
+    width: max-content;
+    min-width: 100%;
+  }
+
+  [data-telefono="scorri"] .tabella tr > :first-child {
+    position: sticky;
+    z-index: 1;
+    left: 0;
+    padding-left: calc(var(--margine) - 3px);
+    border-right: var(--filo);
+    background: var(--bianco);
+  }
+
+  [data-telefono="scorri"] .testa tr > :first-child {
+    z-index: 3;
+  }
+
+  [data-telefono="scorri"] .tabella tr > :last-child {
+    padding-right: var(--margine);
+  }
+
+  [data-telefono="scorri"] .riga[data-evidenziata] > :first-child {
+    background: var(--carta);
+  }
+
+  [data-telefono="scorri"] .tabella tbody th[data-principale] {
+    max-width: 44vw;
+  }
+}

@@ -1,0 +1,636 @@
+/*
+ * Guscio delle pagine interne.
+ * Schermo largo (da 1024 px): menu laterale a sinistra, barra in alto, contenuto.
+ * Il filetto nero sotto il marchio continua quello della barra: una sola riga orizzontale.
+ * Tablet (700-1023 px): barra in alto con ricerca e pulsante «Menu», pannello laterale.
+ * Telefono (sotto 700 px): barra in alto, pannello a tutto schermo, barra rapida in basso.
+ * Le aree sicure dell'iPhone (tacca, barra della home) restano libere con env(safe-area-inset-*).
+ */
+
+.guscio {
+  --menu-largo: 248px;
+  --altezza-barra: calc(52px + env(safe-area-inset-top, 0px));
+  --altezza-rapida: 58px;
+  --sopra-fisso: var(--altezza-barra);
+  --sotto-fisso: 0px;
+  min-height: 100dvh;
+}
+
+@media (max-width: 699.98px) {
+  .guscio {
+    --sotto-fisso: calc(var(--altezza-rapida) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (min-width: 1024px) {
+  .guscio {
+    --altezza-barra: 56px;
+    display: grid;
+    grid-template-columns: var(--menu-largo) minmax(0, 1fr);
+  }
+}
+
+.colonna {
+  min-width: 0;
+}
+
+/* ---------- Menu laterale ---------- */
+
+.laterale {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .laterale {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    border-right: var(--filo-nero);
+  }
+}
+
+.lateraleTesta {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: var(--altezza-barra);
+  padding: 0 24px;
+  border-bottom: var(--filo-nero);
+}
+
+.marchio {
+  font-size: 1.125rem;
+}
+
+.lateraleMenu {
+  flex: 1;
+  padding: 12px 0 24px;
+}
+
+.ambiente {
+  padding: 14px 24px 18px;
+  border-top: var(--filo);
+  font-size: var(--t-piccolo);
+  color: var(--grigio);
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Le sezioni sono in Bodoni, come le voci di un indice; le voci in Hanken Grotesk. */
+.sezioneLink,
+.sezioneTitolo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 20px 4px 24px;
+  font-family: var(--titoli);
+  font-weight: var(--peso-titoli);
+  font-variation-settings: "opsz" 18;
+  font-size: 1.0625rem;
+  line-height: 1.2;
+  letter-spacing: -0.004em;
+  text-decoration: none;
+  list-style: none;
+  cursor: pointer;
+}
+
+.sezioneTitolo::-webkit-details-marker {
+  display: none;
+}
+
+.freccia {
+  color: var(--grigio);
+  transition: rotate 0.15s ease;
+}
+
+.sezione[open] > .sezioneTitolo .freccia,
+.utente[open] .freccia {
+  rotate: 180deg;
+}
+
+.voci {
+  padding: 0 0 10px;
+}
+
+.voce {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 20px 4px 40px;
+  font-size: var(--t-tabella);
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.sezioneLink:hover,
+.sezioneTitolo:hover,
+.voce:hover {
+  background: var(--carta);
+}
+
+.sezioneLink:focus-visible,
+.sezioneTitolo:focus-visible,
+.voce:focus-visible {
+  outline-offset: -2px;
+}
+
+.sezioneLink[aria-current="page"],
+.voce[aria-current="page"] {
+  font-weight: 650;
+}
+
+/* La voce aperta: un tratto nero sul bordo del menu, oltre al peso. */
+.sezioneLink[aria-current="page"]::before,
+.voce[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  background: var(--nero);
+}
+
+/* ---------- Barra in alto ---------- */
+
+.barra {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--altezza-barra);
+  padding: env(safe-area-inset-top, 0px) max(var(--margine), env(safe-area-inset-right, 0px)) 0 max(var(--margine), env(safe-area-inset-left, 0px));
+  border-bottom: var(--filo-nero);
+  background: var(--bianco);
+}
+
+.marchioBarra {
+  margin-right: auto;
+  font-size: 1.0625rem;
+}
+
+@media (min-width: 1024px) {
+  .marchioBarra {
+    display: none;
+  }
+}
+
+/* Ricerca globale: un riquadro a filo, il solo campo con il bordo su quattro lati. */
+.ricerca {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.ricercaBarra {
+  flex: 1;
+  max-width: 560px;
+}
+
+@media (max-width: 699.98px) {
+  .ricercaBarra {
+    display: none;
+  }
+}
+
+.ricercaIcona {
+  position: absolute;
+  left: 12px;
+  color: var(--grigio);
+  pointer-events: none;
+}
+
+.ricercaCampo {
+  width: 100%;
+  height: 40px;
+  padding: 0 40px;
+  border: var(--filo);
+  border-radius: 0;
+  background: var(--bianco);
+  font-size: var(--t-campo);
+  appearance: none;
+}
+
+.ricercaCampo::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.ricercaCampo::placeholder {
+  color: var(--grigio);
+  opacity: 1;
+}
+
+.ricercaCampo:hover {
+  border-color: var(--grigio);
+}
+
+.ricercaCampo:focus-visible {
+  border-color: var(--nero);
+  outline: 1px solid var(--nero);
+  outline-offset: 0;
+}
+
+.ricercaTasto {
+  position: absolute;
+  right: 9px;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border: var(--filo);
+  font-family: var(--testi);
+  font-size: var(--t-micro);
+  color: var(--grigio);
+  pointer-events: none;
+}
+
+.ricerca:focus-within .ricercaTasto {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .ricercaTasto {
+    display: none;
+  }
+}
+
+/* Menu dell'utente (solo schermo largo; sul telefono sta nel pannello). */
+.utente {
+  position: relative;
+  margin-left: auto;
+}
+
+@media (max-width: 1023.98px) {
+  .utente {
+    display: none;
+  }
+}
+
+.utenteRiassunto {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 4px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.utenteRiassunto::-webkit-details-marker {
+  display: none;
+}
+
+.monogramma {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--nero);
+  color: var(--bianco);
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.utenteTesto {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.utenteNome {
+  display: block;
+  font-size: var(--t-tabella);
+  font-weight: 550;
+}
+
+.utenteRuolo {
+  display: block;
+  font-size: var(--t-micro);
+  color: var(--grigio);
+}
+
+.utenteTendina {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 7px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 232px;
+  padding: 6px 0;
+  border: var(--filo-nero);
+  background: var(--bianco);
+}
+
+.tendinaVoce {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  font-size: var(--t-tabella);
+  text-align: left;
+  text-decoration: none;
+}
+
+.tendinaVoce:hover {
+  background: var(--carta);
+}
+
+.tendinaVoce:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Pulsanti della barra su telefono e tablet. */
+.pulsantiTelefono {
+  display: flex;
+  align-items: center;
+  margin-right: -10px;
+}
+
+@media (min-width: 1024px) {
+  .pulsantiTelefono {
+    display: none;
+  }
+}
+
+.pulsanteBarra {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: var(--tocco);
+  min-height: var(--tocco);
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  font-size: var(--t-base);
+  font-weight: 500;
+}
+
+@media (min-width: 700px) {
+  .pulsanteCerca {
+    display: none;
+  }
+}
+
+/* ---------- Avvisi fissi e contenuto ---------- */
+
+.avvisi {
+  display: flex;
+  flex-direction: column;
+}
+
+.contenuto {
+  min-width: 0;
+  padding: 20px max(var(--margine), env(safe-area-inset-right, 0px)) calc(var(--sotto-fisso) + 48px) max(var(--margine), env(safe-area-inset-left, 0px));
+}
+
+.contenuto:focus {
+  outline: none;
+}
+
+@media (min-width: 1024px) {
+  .contenuto {
+    padding-top: 32px;
+    padding-bottom: 80px;
+  }
+}
+
+/* Sul telefono l'azione principale della pagina sta in basso, sopra la barra rapida: le si fa posto. */
+@media (max-width: 699.98px) {
+  .contenuto:has([data-azione-fissa]) {
+    padding-bottom: calc(var(--sotto-fisso) + 48px + 64px);
+  }
+}
+
+/* ---------- Barra rapida (telefono) ---------- */
+
+.rapida {
+  display: none;
+}
+
+@media (max-width: 699.98px) {
+  .rapida {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    border-top: var(--filo-nero);
+    background: var(--bianco);
+  }
+}
+
+.rapidaVoce {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: var(--altezza-rapida);
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--nero);
+  font-size: var(--t-micro);
+  font-weight: 500;
+  line-height: 1.1;
+  text-decoration: none;
+}
+
+.rapidaVoce:focus-visible {
+  outline-offset: -3px;
+}
+
+.rapidaVoce[aria-current="page"] {
+  font-weight: 650;
+}
+
+.rapidaVoce[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 22%;
+  right: 22%;
+  height: 3px;
+  background: var(--nero);
+}
+
+/* ---------- Pannello del menu (telefono e tablet) ---------- */
+
+.pannello {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(100%, 440px);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-right: var(--filo-nero);
+  background: var(--bianco);
+  color: var(--nero);
+}
+
+.pannello[open] {
+  display: flex;
+  flex-direction: column;
+  animation: entra 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* Velo uniforme, come sopra le fotografie del sito: non una sfumatura. */
+.pannello::backdrop {
+  background: rgb(0 0 0 / 0.42);
+}
+
+:global(html):has(.pannello[open]) {
+  overflow: hidden;
+}
+
+@keyframes entra {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.pannelloTesta {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(52px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 6px 0 max(16px, env(safe-area-inset-left, 0px));
+  border-bottom: var(--filo-nero);
+  background: var(--bianco);
+}
+
+.pannelloTesta .marchioBarra {
+  display: inline;
+}
+
+.pannelloCorpo {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 16px calc(40px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+
+.pannelloCorpo .ricercaCampo {
+  height: 46px;
+}
+
+/* L'indice: sezione a sinistra in Bodoni, voci a destra. */
+.indice {
+  border-top: var(--filo-nero);
+}
+
+.indiceRiga {
+  display: grid;
+  grid-template-columns: minmax(0, 8.75rem) minmax(0, 1fr);
+  column-gap: 14px;
+  padding: 4px 0;
+  border-bottom: var(--filo);
+}
+
+.indiceTitolo,
+.indiceDiretto {
+  font-family: var(--titoli);
+  font-weight: var(--peso-titoli);
+  font-variation-settings: "opsz" 18;
+  font-size: 1.125rem;
+  line-height: 1.2;
+  letter-spacing: -0.006em;
+}
+
+.indiceTitolo {
+  padding-top: 11px;
+}
+
+.indiceDiretto {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  min-height: var(--tocco);
+  text-decoration: none;
+}
+
+.indiceVoce {
+  display: flex;
+  align-items: center;
+  min-height: var(--tocco);
+  font-size: var(--t-campo);
+  text-decoration: none;
+}
+
+.indiceVoce[aria-current="page"],
+.indiceDiretto[aria-current="page"] {
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.pannelloUtente {
+  display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+}
+
+.pannelloUtente > p {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0 8px;
+}
+
+.pannelloAzione {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: var(--tocco);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--t-campo);
+  text-align: left;
+  text-decoration: none;
+}

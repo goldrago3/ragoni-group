@@ -1,0 +1,84 @@
+.codice {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.scadenze {
+  display: flex;
+  flex-direction: column;
+}
+
+.scadenze li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  padding: 10px 0;
+  border-bottom: var(--filo);
+  font-size: var(--t-tabella);
+}
+
+.scadenze li:first-child {
+  padding-top: 0;
+}
+
+.scadenze li:last-child {
+  border-bottom: 0;
+}
+
+.scadenze li > :last-child {
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.documento {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--spazio-2);
+}
+
+.carica {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+  max-width: 40rem;
+}
+
+/* Cronologia: data a sinistra, fatto a destra, un filetto tra un evento e l'altro. */
+.cronologia {
+  border-top: var(--filo-nero);
+}
+
+.cronologia li {
+  display: grid;
+  grid-template-columns: 10.5rem minmax(0, 1fr);
+  gap: 2px var(--spazio-4);
+  padding: var(--spazio-3) 0;
+  border-bottom: var(--filo);
+}
+
+.cronologia li > :not(.quando) {
+  grid-column: 2;
+}
+
+.quando {
+  grid-row: span 2;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  padding-top: 2px;
+}
+
+@media (max-width: 599px) {
+  .cronologia li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cronologia li > :not(.quando) {
+    grid-column: 1;
+  }
+
+  .quando {
+    grid-row: auto;
+  }
+}

@@ -1,0 +1,108 @@
+.paginazione {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-3) var(--spazio-5);
+  margin-top: var(--spazio-5);
+}
+
+.conteggio,
+.soloConteggio {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.soloConteggio {
+  margin-top: var(--spazio-4);
+}
+
+.passi {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pagina,
+.salto,
+.freccia {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  font-size: var(--t-tabella);
+  font-variant-numeric: tabular-nums lining-nums;
+  text-decoration: none;
+}
+
+.pagina:hover,
+a.freccia:hover {
+  background: var(--carta);
+}
+
+.pagina[aria-current="page"] {
+  background: var(--nero);
+  color: var(--bianco);
+  font-weight: 600;
+  --anello: var(--nero);
+}
+
+.salto {
+  color: var(--grigio);
+}
+
+.freccia {
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.freccia[aria-disabled="true"] {
+  color: var(--grigio-chiaro);
+}
+
+/* Il testo «Pagina 3 di 12» serve solo sul telefono. */
+.posizione {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .pagina,
+  .salto,
+  .freccia {
+    min-width: var(--tocco);
+    min-height: var(--tocco);
+  }
+}
+
+@media (max-width: 699px) {
+  .paginazione {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .conteggio {
+    text-align: center;
+  }
+
+  .passi {
+    justify-content: space-between;
+    border-top: var(--filo);
+    border-bottom: var(--filo);
+  }
+
+  .numero {
+    display: none;
+  }
+
+  .posizione {
+    display: block;
+    font-size: var(--t-tabella);
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  .freccia {
+    min-height: var(--tocco);
+  }
+}

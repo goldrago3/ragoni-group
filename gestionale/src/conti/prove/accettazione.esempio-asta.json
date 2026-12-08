@@ -1,0 +1,124 @@
+{
+  "descrizione": "Caso INVENTATO con i parametri di esempio (acconto opere a importo fisso di 20.000 €): bilocale all'asta comprato da società, imposte sul prezzo. Attesi calcolati a mano, passaggi in accettazione.esempio.md (caso 2).",
+  "tipo": "calcolo_roi",
+  "tolleranze": { "euro": 0.01, "puntiPercentuali": 0.0001 },
+  "parametri": {
+    "calcolo": {
+      "validiDal": "2026-01-01",
+      "provvigioneAcquisto": 0.03,
+      "provvigioneVendita": 0.02,
+      "tassoDenaroAnnuo": 0.035,
+      "accontoOpere": { "tipo": "importo", "valore": 20000 },
+      "roiOffertaMax": 0.22,
+      "roiPrezzoLimite": 0.18,
+      "impostaUtile": 0.24,
+      "sogliaLavoriEuroMq": 750,
+      "obiettivoRoi": 0.22,
+      "obiettivoRoeAnnuo": 0.35
+    },
+    "vendite": {
+      "validiDal": "2026-01-01",
+      "coefficientePeggiore": 0.93,
+      "arrotondamentoPeggiore": 2500,
+      "coefficienteListino": 1.03,
+      "arrotondamentoListino": 2500
+    },
+    "imposte": {
+      "validiDal": "2026-01-01",
+      "regimi": {
+        "privato_seconda_casa": {
+          "descrizione": "Registro 9% sul prezzo-valore (rendita × 126), minimo 1.000 €, più ipotecaria e catastale fisse",
+          "base": "valore_catastale",
+          "aliquota": 0.09,
+          "coefficienteCatastale": 126,
+          "minimo": 1000,
+          "fisse": [
+            { "nome": "Ipotecaria", "importo": 50 },
+            { "nome": "Catastale", "importo": 50 }
+          ],
+          "iva": 0
+        },
+        "privato_prima_casa": {
+          "descrizione": "Registro 2% sul prezzo-valore (rendita × 115,5), minimo 1.000 €, più ipotecaria e catastale fisse",
+          "base": "valore_catastale",
+          "aliquota": 0.02,
+          "coefficienteCatastale": 115.5,
+          "minimo": 1000,
+          "fisse": [
+            { "nome": "Ipotecaria", "importo": 50 },
+            { "nome": "Catastale", "importo": 50 }
+          ],
+          "iva": 0
+        },
+        "impresa_iva": {
+          "descrizione": "IVA sul prezzo, più registro, ipotecaria e catastale fisse",
+          "base": "prezzo",
+          "aliquota": 0,
+          "coefficienteCatastale": null,
+          "minimo": 0,
+          "fisse": [
+            { "nome": "Registro", "importo": 200 },
+            { "nome": "Ipotecaria", "importo": 200 },
+            { "nome": "Catastale", "importo": 200 }
+          ],
+          "iva": 0.1
+        },
+        "societa": {
+          "descrizione": "Registro 9% sul prezzo (niente prezzo-valore), minimo 1.000 €, più ipotecaria e catastale fisse",
+          "base": "prezzo",
+          "aliquota": 0.09,
+          "coefficienteCatastale": null,
+          "minimo": 1000,
+          "fisse": [
+            { "nome": "Ipotecaria", "importo": 50 },
+            { "nome": "Catastale", "importo": 50 }
+          ],
+          "iva": 0
+        }
+      }
+    }
+  },
+  "input": {
+    "immobile": "Bilocale all'asta, Via Inventata 2, Paese di Prova",
+    "unitaIniziali": [{ "nome": "Bilocale", "mq": 55 }],
+    "superfici": { "commerciali": 55 },
+    "regime": "societa",
+    "renditaCatastale": null,
+    "canale": "asta",
+    "prezzoAcquisto": 48000,
+    "durataMesi": { "peggiore": 12, "target": 9, "migliore": 6 },
+    "notaioOneriAsta": 1500,
+    "opere": 30000,
+    "imprevisti": 3000,
+    "tecnicoPratiche": 4000,
+    "altriCosti": {
+      "condominio": 800,
+      "comuneCatasto": 200,
+      "costiMutuo": 0,
+      "utenzeVolture": 300,
+      "assicurazione": null,
+      "avvocato": 1000,
+      "stagingRenderPulizie": 700,
+      "altroForfait": 0
+    },
+    "unitaFinali": [{ "nome": "Bilocale", "mq": 55, "prezzo": 135000 }]
+  },
+  "attesi": {
+    "vendita": { "peggiore": 125000, "target": 135000, "migliore": 140000 },
+    "imposte": 4420,
+    "provvigioneAcquisto": 0,
+    "oneriFinanziari": { "peggiore": 3287.2, "target": 2465.4, "migliore": 1643.6 },
+    "provvigioneVendita": { "peggiore": 2500, "target": 2700, "migliore": 2800 },
+    "speseTotali": { "peggiore": 99707.2, "target": 99085.4, "migliore": 98363.6 },
+    "utile": { "peggiore": 25292.8, "target": 35914.6, "migliore": 41636.4 },
+    "roiPercentuale": { "peggiore": 25.3671, "target": 36.2461, "migliore": 42.3291 },
+    "cashOut": { "peggiore": 84207.2, "target": 83385.4, "migliore": 82563.6 },
+    "roeAnnuoPercentuale": { "peggiore": 30.0364, "target": 61.2132, "migliore": 126.2903 },
+    "utileNetto": { "peggiore": 19222.53, "target": 27295.1, "migliore": 31643.66 },
+    "roeNettoAnnuoPercentuale": { "peggiore": 22.8277, "target": 45.873, "migliore": 91.342 },
+    "offertaMax": 50439.23,
+    "prezzoLimite": 53517.89,
+    "esito": "in_target",
+    "codiciControlli": ["altri_costi_non_compilati", "computo_da_verificare"]
+  }
+}

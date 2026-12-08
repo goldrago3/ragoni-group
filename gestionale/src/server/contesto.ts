@@ -1,0 +1,103 @@
+// Chi sta usando il gestionale in questa richiesta, e i controlli di accesso delle pagine e
+// delle azioni. Le policy del database decidono comunque cosa si legge e si scrive: questi
+// controlli servono a mandare ognuno nel posto giusto e a fermare prima chi non c'entra.
+import "server-only";
+import { cache } from "react";
+import { redirect } from "next/navigation";
+import { servizioAccesso } from "./auth";
+import { come, sql, type IdentitaUtente, type Transazione } from "./db";
+import { casaDi, eInterno, eRuolo, type Ruolo } from "./ruoli";
+
+export interface Utente {
+  id: string;
+  email: string;
+  nome: string;
+  ruolo: Ruolo;
+  lingua: "it" | "en";
+  contattoId: string | null;
+  aal: "aal1" | "aal2";
+  mfaAttiva: boolean;
+  sessioneId: string;
+  /** Con questa identità le query girano con i permessi della persona (RLS). */
+  identita: IdentitaUtente;
+  eAdmin: boolean;
+}
+
+/** L'utente della richiesta, letto una volta sola per richiesta. null = nessuna sessione valida. */
+export const utenteCorrente = cache(async (): Promise<Utente | null> => {
+  const sessione = await servizioAccesso().leggiSessione();
+  if (!sessione) return null;
+  const identita: IdentitaUtente = {
+    tipo: "utente",
+    utenteId: sessione.utenteId,
+    aal: sessione.aal,
+    canale: "web",
+    sessioneId: sessione.sessioneId,
+  };
+  // Il proprio profilo si legge sempre (policy profili_lettura), anche prima della seconda verifica.
+  const profilo = await come(identita, (tx) =>
+    tx.una<{
+      nome: string;
+      email: string;
+      ruolo: string;
+      lingua: string;
+      contatto_id: string | null;
+      attivo: boolean;
+      admin: boolean;
+    }>(sql`
+      select p.nome, p.email, p.ruolo, p.lingua, p.contatto_id, p.attivo,
+        exists (select 1 from public.amministratori a where a.id = p.id) as admin
+      from public.profili p where p.id = ${sessione.utenteId}
+    `),
+  );
+  if (!profilo || !profilo.attivo || !eRuolo(profilo.ruolo)) return null;
+  return {
+    id: sessione.utenteId,
+    email: profilo.email,
+    nome: profilo.nome,
+    ruolo: profilo.ruolo,
+    lingua: profilo.lingua === "en" ? "en" : "it",
+    contattoId: profilo.contatto_id,
+    aal: sessione.aal,
+    mfaAttiva: sessione.mfaAttiva,
+    sessioneId: sessione.sessioneId,
+    identita,
+    eAdmin: profilo.admin && profilo.ruolo === "amministratore",
+  };
+});
+
+export interface Requisiti {
+  /** Ruoli ammessi; senza, basta essere entrati. */
+  ruoli?: readonly Ruolo[];
+  /** Solo l'amministratore (con la seconda verifica). */
+  admin?: boolean;
+}
+
+/**
+ * Per pagine e azioni: chi non è entrato va all'accesso; amministratore e soci senza seconda
+ * verifica vanno ad attivarla o a farla; chi non ha il ruolo giusto torna alla sua pagina.
+ */
+export async function richiediUtente(requisiti: Requisiti = {}, da?: string): Promise<Utente> {
+  const utente = await utenteCorrente();
+  const ritorno = da ? `?da=${encodeURIComponent(da)}` : "";
+  if (!utente) redirect(`/accesso${ritorno}`);
+  if (eInterno(utente.ruolo) && !utente.mfaAttiva) redirect(`/accesso/mfa${ritorno}`);
+  if (utente.mfaAttiva && utente.aal !== "aal2") redirect(`/accesso/verifica${ritorno}`);
+  if (requisiti.admin && !utente.eAdmin) redirect(casaDi(utente.ruolo));
+  if (requisiti.ruoli && !requisiti.ruoli.includes(utente.ruolo)) redirect(casaDi(utente.ruolo));
+  return utente;
+}
+
+/** Amministratore o socio, con la seconda verifica: chi lavora nel gestionale. */
+export function richiediInterno(da?: string): Promise<Utente> {
+  return richiediUtente({ ruoli: ["amministratore", "socio"] }, da);
+}
+
+export function richiediAdmin(da?: string): Promise<Utente> {
+  return richiediUtente({ ruoli: ["amministratore"], admin: true }, da);
+}
+
+/** Esegue `lavoro` nel database con i permessi dell'utente (le policy RLS valgono). */
+export function comeUtente<T>(utente: Utente, lavoro: (tx: Transazione) => Promise<T>): Promise<T> {
+  return come(utente.identita, lavoro);
+}

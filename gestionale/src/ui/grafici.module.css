@@ -1,0 +1,353 @@
+/* Grafici: segni neri e sottili, testo nei colori del testo, griglia appena visibile. */
+
+/* ---------- Barra di avanzamento ---------- */
+
+.barra {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.barraTesta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  font-size: var(--t-piccolo);
+  line-height: 1.35;
+}
+
+.barraEtichetta {
+  min-width: 0;
+}
+
+.barraValore {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+.barraTraccia svg {
+  display: block;
+  overflow: visible;
+}
+
+.binario {
+  fill: var(--grigio-chiaro);
+}
+
+.pieno {
+  fill: var(--nero);
+}
+
+.barra[data-tono="positivo"] .pieno {
+  fill: var(--verde);
+}
+
+.barra[data-tono="attenzione"] .pieno {
+  fill: var(--ambra);
+}
+
+.barra[data-tono="negativo"] .pieno {
+  fill: var(--rosso);
+}
+
+.barra[data-tono="spento"] .pieno {
+  fill: var(--grigio);
+}
+
+.barra[data-tono="positivo"] .barraValore {
+  color: var(--verde);
+}
+
+.barra[data-tono="attenzione"] .barraValore {
+  color: var(--ambra);
+}
+
+.barra[data-tono="negativo"] .barraValore {
+  color: var(--rosso);
+}
+
+.taccaRiferimento {
+  fill: var(--nero);
+}
+
+.barraNota {
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.legendaTacca {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendaTacca svg {
+  fill: var(--nero);
+}
+
+/* ---------- Grafico a barre ---------- */
+
+.grafico {
+  min-width: 0;
+  margin: 0;
+}
+
+.titolo {
+  margin-bottom: var(--spazio-3);
+  font-size: var(--t-tabella);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.righe {
+  display: flex;
+  flex-direction: column;
+  border-top: var(--filo);
+}
+
+/* Nome, barra, valore: il valore resta scritto accanto, la barra dà la proporzione. */
+.riga {
+  display: grid;
+  grid-template-columns: minmax(7rem, 13rem) minmax(0, 1fr) minmax(5.5rem, auto);
+  gap: var(--spazio-3);
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 0;
+  border-bottom: var(--filo);
+  font-size: var(--t-tabella);
+}
+
+.rigaEtichetta {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.rigaBarra {
+  display: block;
+  overflow: visible;
+}
+
+.barraDato,
+.colonna {
+  fill: var(--nero);
+}
+
+.riga[data-tono="positivo"] .barraDato,
+.colonna[data-tono="positivo"] {
+  fill: var(--verde);
+}
+
+.riga[data-tono="attenzione"] .barraDato,
+.colonna[data-tono="attenzione"] {
+  fill: var(--ambra);
+}
+
+.riga[data-tono="negativo"] .barraDato,
+.colonna[data-tono="negativo"] {
+  fill: var(--rosso);
+}
+
+.riga[data-tono="spento"] .barraDato,
+.colonna[data-tono="spento"] {
+  fill: var(--grigio-chiaro);
+}
+
+@media (hover: hover) {
+  .barraDato:hover,
+  .colonna:hover {
+    fill: var(--grigio);
+  }
+}
+
+.rigaValore {
+  text-align: right;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+.assePieno {
+  fill: var(--nero);
+}
+
+.griglia {
+  fill: var(--grigio-chiaro);
+}
+
+.riferimento {
+  fill: var(--nero);
+}
+
+.riga .riferimento {
+  fill: var(--grigio);
+}
+
+.nota {
+  margin-top: var(--spazio-2);
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  line-height: 1.45;
+}
+
+.legendaRiferimento {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.legendaRiferimento svg {
+  fill: var(--grigio);
+}
+
+/* Sul telefono il nome va sopra la barra, il valore a destra del nome. */
+@media (max-width: 699px) {
+  .riga {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "nome valore"
+      "barra barra";
+    gap: 4px var(--spazio-3);
+    padding: 8px 0 10px;
+  }
+
+  .rigaEtichetta {
+    grid-area: nome;
+  }
+
+  .rigaValore {
+    grid-area: valore;
+  }
+
+  .rigaBarra {
+    grid-area: barra;
+  }
+}
+
+/* ---------- Colonne nel tempo ---------- */
+
+.colonne {
+  min-width: 0;
+}
+
+.areaColonne {
+  display: block;
+  overflow: visible;
+}
+
+/* Le cifre della scala hanno un alone bianco: restano leggibili anche sopra le colonne. */
+.tacca {
+  fill: var(--grigio);
+  font-family: var(--testi);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums lining-nums;
+  paint-order: stroke;
+  stroke: var(--bianco);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.asseX {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin-top: 6px;
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.asseX li {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+.datiGrafico {
+  margin-top: var(--spazio-3);
+  font-size: var(--t-piccolo);
+}
+
+.datiGrafico summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .datiGrafico summary {
+    min-height: var(--tocco);
+  }
+}
+
+.tabellaDati {
+  width: 100%;
+  max-width: 28rem;
+  margin-top: var(--spazio-2);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.tabellaDati th,
+.tabellaDati td {
+  padding: 6px 0;
+  border-bottom: var(--filo);
+  font-weight: 400;
+  text-align: left;
+}
+
+.tabellaDati td {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tabellaDati td svg {
+  display: inline-block;
+  margin-right: 6px;
+}
+
+/* ---------- Sparkline ---------- */
+
+.sparkline {
+  display: block;
+  overflow: visible;
+  color: var(--nero);
+}
+
+.sparkline[data-tono="positivo"] {
+  color: var(--verde);
+}
+
+.sparkline[data-tono="attenzione"] {
+  color: var(--ambra);
+}
+
+.sparkline[data-tono="negativo"] {
+  color: var(--rosso);
+}
+
+.linea {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+}
+
+.punto {
+  fill: currentColor;
+}

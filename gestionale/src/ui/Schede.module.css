@@ -1,0 +1,68 @@
+/* Una riga di voci su un filetto nero; la scheda aperta ha una barra nera spessa sotto. */
+.schede {
+  position: relative;
+  border-bottom: var(--filo-nero);
+}
+
+.elenco {
+  display: flex;
+  gap: var(--spazio-5);
+  margin-bottom: -1px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.elenco::-webkit-scrollbar {
+  display: none;
+}
+
+.elenco li {
+  flex-shrink: 0;
+}
+
+.scheda {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tocco);
+  padding: 0 2px;
+  border-bottom: 3px solid transparent;
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.scheda:hover {
+  color: var(--nero);
+  border-bottom-color: var(--grigio-chiaro);
+}
+
+.scheda:focus-visible {
+  outline-offset: -2px;
+}
+
+.scheda[aria-current="page"] {
+  border-bottom-color: var(--nero);
+  color: var(--nero);
+  font-weight: 650;
+}
+
+.conteggio {
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Sul telefono le schede scorrono di lato fino al bordo: la scheda tagliata dice che ce ne sono altre. */
+@media (max-width: 699px) {
+  .elenco {
+    gap: var(--spazio-4);
+    margin-inline: calc(var(--margine) * -1);
+    padding-inline: var(--margine);
+    scroll-padding-inline: var(--margine);
+  }
+}

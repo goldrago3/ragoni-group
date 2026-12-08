@@ -1,0 +1,277 @@
+// Accesso della modalità dimostrativa: gli stessi passi di produzione (password, poi codice a
+// tempo; inviti e recupero con un link), ma password e segreti TOTP stanno nello schema `demo`
+// del PGlite locale (src/server/demo/avvio.ts) e la sessione è una riga di demo.sessioni con
+// il suo id in un cookie HttpOnly firmato. Esiste solo con GESTIONALE_DEMO=1 in sviluppo.
+import "server-only";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { cookies } from "next/headers";
+import { segreto } from "../ambiente";
+import { come, servizio, sql } from "../db";
+import { impronta, verifica } from "../demo/password";
+import { indirizzoOtpauth, nuovoSegreto, verificaCodice } from "./totp";
+import type { AttivazioneMfa, ServizioAccesso, SessioneAccesso } from "./tipi";
+
+export const COOKIE_DEMO = "rg_demo_sessione";
+const DURATA_SESSIONE_ORE = 12;
+const DURATA_LINK_ORE = 24;
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const identitaServizio = servizio("accesso dimostrativo");
+
+function firma(scopo: string, valore: string): string {
+  return createHmac("sha256", segreto()).update(`${scopo}:${valore}`).digest("base64url");
+}
+
+function firmaValida(scopo: string, valore: string, ricevuta: string): boolean {
+  const attesa = Buffer.from(firma(scopo, valore));
+  const data = Buffer.from(ricevuta);
+  return attesa.length === data.length && timingSafeEqual(attesa, data);
+}
+
+async function idSessione(): Promise<string | null> {
+  const valore = (await cookies()).get(COOKIE_DEMO)?.value;
+  if (!valore) return null;
+  const [id, firmaRicevuta] = valore.split(".");
+  if (!id || !firmaRicevuta || !ID.test(id) || !firmaValida("sessione", id, firmaRicevuta)) return null;
+  return id;
+}
+
+async function scriviCookie(id: string): Promise<void> {
+  (await cookies()).set(COOKIE_DEMO, `${id}.${firma("sessione", id)}`, {
+    httpOnly: true,
+    sameSite: "lax",
+    // Solo in sviluppo: anche via http dal telefono sulla rete di casa.
+    secure: false,
+    path: "/",
+    maxAge: DURATA_SESSIONE_ORE * 3600,
+  });
+}
+
+async function cancellaCookie(): Promise<void> {
+  (await cookies()).delete(COOKIE_DEMO);
+}
+
+interface RigaSessione {
+  [chiave: string]: unknown;
+  utente_id: string;
+  email: string;
+  aal: "aal1" | "aal2";
+  mfa_attiva: boolean;
+}
+
+async function sessioneValida(id: string): Promise<RigaSessione | null> {
+  return come(identitaServizio, (tx) =>
+    tx.una<RigaSessione>(sql`
+      select s.utente_id, u.email, s.aal, (c.totp_segreto is not null) as mfa_attiva
+      from demo.sessioni s
+      join auth.users u on u.id = s.utente_id
+      left join demo.credenziali c on c.utente_id = s.utente_id
+      where s.id = ${id} and s.revocata_il is null and s.scade_il > now()
+    `),
+  );
+}
+
+async function apriSessione(utenteId: string): Promise<void> {
+  const id = randomUUID();
+  await come(identitaServizio, (tx) =>
+    tx.esegui(sql`
+      insert into demo.sessioni (id, utente_id, scade_il)
+      values (${id}, ${utenteId}, now() + make_interval(hours => ${DURATA_SESSIONE_ORE}))
+    `),
+  );
+  await scriviCookie(id);
+}
+
+/**
+ * Il token dei link (invito e recupero): utente, scadenza e tipo, firmati insieme allo stato
+ * della password. Quando la password cambia il link smette di valere: si usa una volta sola.
+ */
+function tokenLink(utenteId: string, tipo: "invito" | "recupero", password: string | null): string {
+  const scadenza = Date.now() + DURATA_LINK_ORE * 3600_000;
+  const corpo = `${utenteId}.${scadenza}.${tipo}`;
+  return `${corpo}.${firma("link", `${corpo}.${password ?? ""}`)}`;
+}
+
+async function leggiTokenLink(token: string, tipo: "invito" | "recupero"): Promise<string | null> {
+  const [utenteId, scadenza, tipoToken, firmaRicevuta] = token.split(".");
+  if (!utenteId || !scadenza || !firmaRicevuta || tipoToken !== tipo || !ID.test(utenteId)) return null;
+  if (!/^\d+$/.test(scadenza) || Number(scadenza) < Date.now()) return null;
+  const riga = await come(identitaServizio, (tx) =>
+    tx.una<{ password: string | null }>(sql`select password from demo.credenziali where utente_id = ${utenteId}`),
+  );
+  if (!riga) return null;
+  // L'invito vale solo finché la password non è stata scelta.
+  if (tipo === "invito" && riga.password) return null;
+  const corpo = `${utenteId}.${scadenza}.${tipoToken}`;
+  return firmaValida("link", `${corpo}.${riga.password ?? ""}`, firmaRicevuta) ? utenteId : null;
+}
+
+export function accessoDemo(): ServizioAccesso {
+  return {
+    async leggiSessione(): Promise<SessioneAccesso | null> {
+      const id = await idSessione();
+      if (!id) return null;
+      const riga = await sessioneValida(id);
+      if (!riga) return null;
+      return { utenteId: riga.utente_id, email: riga.email, aal: riga.aal, sessioneId: id, mfaAttiva: riga.mfa_attiva };
+    },
+
+    async accedi(email, password) {
+      const riga = await come(identitaServizio, (tx) =>
+        tx.una<{ id: string; password: string | null; totp_segreto: string | null }>(sql`
+          select u.id, c.password, c.totp_segreto
+          from auth.users u left join demo.credenziali c on c.utente_id = u.id
+          where lower(u.email) = ${email.trim().toLowerCase()}
+        `),
+      );
+      // La verifica gira anche se l'utente non esiste: stessi tempi, nessun indizio.
+      const giusta = await verifica(password, riga?.password);
+      if (!riga || !giusta) return { ok: false };
+      await apriSessione(riga.id);
+      return { ok: true, utenteId: riga.id, serveMfa: riga.totp_segreto !== null };
+    },
+
+    async verificaMfa(codice) {
+      const id = await idSessione();
+      if (!id) return false;
+      return come(identitaServizio, async (tx) => {
+        const riga = await tx.una<{ utente_id: string; totp_segreto: string | null; ultimo_passo: number }>(sql`
+          select s.utente_id, c.totp_segreto, c.ultimo_passo::integer as ultimo_passo
+          from demo.sessioni s join demo.credenziali c on c.utente_id = s.utente_id
+          where s.id = ${id} and s.revocata_il is null and s.scade_il > now()
+          for update of c
+        `);
+        if (!riga?.totp_segreto) return false;
+        const passo = verificaCodice(riga.totp_segreto, codice);
+        // Un codice già usato non vale una seconda volta.
+        if (passo === null || passo <= riga.ultimo_passo) return false;
+        await tx.esegui(sql`update demo.credenziali set ultimo_passo = ${passo} where utente_id = ${riga.utente_id}`);
+        await tx.esegui(sql`update demo.sessioni set aal = 'aal2' where id = ${id}`);
+        return true;
+      });
+    },
+
+    async iniziaAttivazioneMfa(): Promise<AttivazioneMfa> {
+      const id = await idSessione();
+      const sessione = id ? await sessioneValida(id) : null;
+      if (!sessione) throw new Error("Sessione scaduta.");
+      // Cambiare app di autenticazione richiede la seconda verifica già fatta.
+      if (sessione.mfa_attiva && sessione.aal !== "aal2") throw new Error("Serve la seconda verifica.");
+      const segretoNuovo = nuovoSegreto();
+      await come(identitaServizio, (tx) =>
+        tx.esegui(sql`update demo.credenziali set totp_in_attesa = ${segretoNuovo} where utente_id = ${sessione.utente_id}`),
+      );
+      return {
+        fattoreId: "totp-dimostrativo",
+        segreto: segretoNuovo,
+        indirizzo: indirizzoOtpauth(segretoNuovo, sessione.email, "Ragoni Gestionale (prova)"),
+      };
+    },
+
+    async confermaAttivazioneMfa(_fattoreId, codice) {
+      const id = await idSessione();
+      if (!id) return false;
+      return come(identitaServizio, async (tx) => {
+        const riga = await tx.una<{ utente_id: string; totp_in_attesa: string | null }>(sql`
+          select s.utente_id, c.totp_in_attesa
+          from demo.sessioni s join demo.credenziali c on c.utente_id = s.utente_id
+          where s.id = ${id} and s.revocata_il is null and s.scade_il > now()
+          for update of c
+        `);
+        if (!riga?.totp_in_attesa) return false;
+        const passo = verificaCodice(riga.totp_in_attesa, codice);
+        if (passo === null) return false;
+        await tx.esegui(sql`
+          update demo.credenziali
+          set totp_segreto = totp_in_attesa, totp_in_attesa = null, ultimo_passo = ${passo}
+          where utente_id = ${riga.utente_id}
+        `);
+        await tx.esegui(sql`update demo.sessioni set aal = 'aal2' where id = ${id}`);
+        return true;
+      });
+    },
+
+    async esci() {
+      const id = await idSessione();
+      if (id) {
+        await come(identitaServizio, (tx) =>
+          tx.esegui(sql`update demo.sessioni set revocata_il = now() where id = ${id} and revocata_il is null`),
+        );
+      }
+      await cancellaCookie();
+    },
+
+    async esciOvunque() {
+      const id = await idSessione();
+      if (id) {
+        await come(identitaServizio, (tx) =>
+          tx.esegui(sql`
+            update demo.sessioni set revocata_il = now()
+            where revocata_il is null and utente_id = (select utente_id from demo.sessioni where id = ${id})
+          `),
+        );
+      }
+      await cancellaCookie();
+    },
+
+    async esciAltrove() {
+      const id = await idSessione();
+      if (!id) return;
+      await come(identitaServizio, (tx) =>
+        tx.esegui(sql`
+          update demo.sessioni set revocata_il = now()
+          where revocata_il is null and id <> ${id}
+            and utente_id = (select utente_id from demo.sessioni where id = ${id})
+        `),
+      );
+    },
+
+    async cambiaPassword(nuova) {
+      const id = await idSessione();
+      const sessione = id ? await sessioneValida(id) : null;
+      if (!sessione) return false;
+      // Come Supabase: con la seconda verifica attiva, la password si cambia solo in aal2.
+      if (sessione.mfa_attiva && sessione.aal !== "aal2") return false;
+      const nuovaImpronta = await impronta(nuova);
+      await come(identitaServizio, (tx) =>
+        tx.esegui(sql`update demo.credenziali set password = ${nuovaImpronta} where utente_id = ${sessione.utente_id}`),
+      );
+      return true;
+    },
+
+    async invita(email) {
+      const utenteId = randomUUID();
+      await come(identitaServizio, async (tx) => {
+        const esiste = await tx.una(sql`select 1 from auth.users where lower(email) = ${email}`);
+        if (esiste) throw new Error("Esiste già un accesso con questa email.");
+        await tx.esegui(sql`insert into auth.users (id, email) values (${utenteId}, ${email})`);
+        await tx.esegui(sql`insert into demo.credenziali (utente_id) values (${utenteId})`);
+      });
+      const token = tokenLink(utenteId, "invito", null);
+      return { utenteId, link: `/accesso/invito?token_hash=${encodeURIComponent(token)}&type=invite` };
+    },
+
+    async confermaLink(token, tipo) {
+      const utenteId = await leggiTokenLink(token, tipo);
+      if (!utenteId) return false;
+      await apriSessione(utenteId);
+      return true;
+    },
+
+    async recuperaPassword(email) {
+      const riga = await come(identitaServizio, (tx) =>
+        tx.una<{ id: string; password: string | null }>(sql`
+          select u.id, c.password from auth.users u join demo.credenziali c on c.utente_id = u.id
+          where lower(u.email) = ${email.trim().toLowerCase()}
+        `),
+      );
+      if (!riga?.password) return {};
+      const token = tokenLink(riga.id, "recupero", riga.password);
+      return { link: `/accesso/nuova-password?token_hash=${encodeURIComponent(token)}&type=recovery` };
+    },
+
+    async eliminaUtente(utenteId) {
+      await come(identitaServizio, (tx) => tx.esegui(sql`delete from auth.users where id = ${utenteId}`));
+    },
+  };
+}

@@ -1,0 +1,129 @@
+{
+  "descrizione": "Caso INVENTATO con i parametri di esempio: trilocale sul mercato libero diviso in due unità. Attesi calcolati a mano, passaggi in accettazione.esempio.md (caso 1).",
+  "tipo": "calcolo_roi",
+  "tolleranze": { "euro": 0.01, "puntiPercentuali": 0.0001 },
+  "parametri": {
+    "calcolo": {
+      "validiDal": "2026-01-01",
+      "provvigioneAcquisto": 0.03,
+      "provvigioneVendita": 0.02,
+      "tassoDenaroAnnuo": 0.035,
+      "accontoOpere": { "tipo": "percentuale", "valore": 0.8 },
+      "roiOffertaMax": 0.22,
+      "roiPrezzoLimite": 0.18,
+      "impostaUtile": 0.24,
+      "sogliaLavoriEuroMq": 750,
+      "obiettivoRoi": 0.22,
+      "obiettivoRoeAnnuo": 0.35
+    },
+    "vendite": {
+      "validiDal": "2026-01-01",
+      "coefficientePeggiore": 0.93,
+      "arrotondamentoPeggiore": 2500,
+      "coefficienteListino": 1.03,
+      "arrotondamentoListino": 2500
+    },
+    "imposte": {
+      "validiDal": "2026-01-01",
+      "regimi": {
+        "privato_seconda_casa": {
+          "descrizione": "Registro 9% sul prezzo-valore (rendita × 126), minimo 1.000 €, più ipotecaria e catastale fisse",
+          "base": "valore_catastale",
+          "aliquota": 0.09,
+          "coefficienteCatastale": 126,
+          "minimo": 1000,
+          "fisse": [
+            { "nome": "Ipotecaria", "importo": 50 },
+            { "nome": "Catastale", "importo": 50 }
+          ],
+          "iva": 0
+        },
+        "privato_prima_casa": {
+          "descrizione": "Registro 2% sul prezzo-valore (rendita × 115,5), minimo 1.000 €, più ipotecaria e catastale fisse",
+          "base": "valore_catastale",
+          "aliquota": 0.02,
+          "coefficienteCatastale": 115.5,
+          "minimo": 1000,
+          "fisse": [
+            { "nome": "Ipotecaria", "importo": 50 },
+            { "nome": "Catastale", "importo": 50 }
+          ],
+          "iva": 0
+        },
+        "impresa_iva": {
+          "descrizione": "IVA sul prezzo, più registro, ipotecaria e catastale fisse",
+          "base": "prezzo",
+          "aliquota": 0,
+          "coefficienteCatastale": null,
+          "minimo": 0,
+          "fisse": [
+            { "nome": "Registro", "importo": 200 },
+            { "nome": "Ipotecaria", "importo": 200 },
+            { "nome": "Catastale", "importo": 200 }
+          ],
+          "iva": 0.1
+        },
+        "societa": {
+          "descrizione": "Registro 9% sul prezzo (niente prezzo-valore), minimo 1.000 €, più ipotecaria e catastale fisse",
+          "base": "prezzo",
+          "aliquota": 0.09,
+          "coefficienteCatastale": null,
+          "minimo": 1000,
+          "fisse": [
+            { "nome": "Ipotecaria", "importo": 50 },
+            { "nome": "Catastale", "importo": 50 }
+          ],
+          "iva": 0
+        }
+      }
+    }
+  },
+  "input": {
+    "immobile": "Trilocale di prova, Via dell'Esempio 1, Città Finta",
+    "link": null,
+    "unitaIniziali": [{ "nome": "Trilocale", "mq": 120 }],
+    "superfici": { "commerciali": 120, "netti": 104, "balconi": 8, "lordi": 128, "giardino": null },
+    "regime": "privato_seconda_casa",
+    "renditaCatastale": 1000,
+    "canale": "mercato_libero",
+    "vendutoDaPrivatoSenzaAgenzia": false,
+    "prezzoAcquisto": 120000,
+    "durataMesi": { "peggiore": 18, "target": 12, "migliore": 9 },
+    "notaioOneriAsta": 2500,
+    "opere": 90000,
+    "imprevisti": { "peggiore": 12000, "target": 9000, "migliore": 6000 },
+    "tecnicoPratiche": 8000,
+    "altriCosti": {
+      "condominio": 1200,
+      "comuneCatasto": 600,
+      "costiMutuo": 0,
+      "utenzeVolture": 400,
+      "assicurazione": 300,
+      "avvocato": 0,
+      "stagingRenderPulizie": 1500,
+      "altroForfait": 1000
+    },
+    "unitaFinali": [
+      { "nome": "Unità A", "mq": 70, "prezzo": 204000 },
+      { "nome": "Unità B", "mq": 50, "prezzo": 152000 }
+    ]
+  },
+  "attesi": {
+    "vendita": { "peggiore": 327500, "target": 356000, "migliore": 370000 },
+    "imposte": 11440,
+    "provvigioneAcquisto": 3600,
+    "oneriFinanziari": { "peggiore": 13258.35, "target": 8733.9, "migliore": 6471.68 },
+    "provvigioneVendita": { "peggiore": 6550, "target": 7120, "migliore": 7400 },
+    "speseTotali": { "peggiore": 272348.35, "target": 265393.9, "migliore": 260411.68 },
+    "utile": { "peggiore": 55151.65, "target": 90606.1, "migliore": 109588.33 },
+    "roiPercentuale": { "peggiore": 20.2504, "target": 34.1402, "migliore": 42.0827 },
+    "cashOut": { "peggiore": 245398.35, "target": 238473.9, "migliore": 233811.68 },
+    "roeAnnuoPercentuale": { "peggiore": 14.4713, "target": 37.9941, "migliore": 66.9471 },
+    "utileNetto": { "peggiore": 41915.25, "target": 68860.64, "migliore": 83287.13 },
+    "roeNettoAnnuoPercentuale": { "peggiore": 11.0852, "target": 28.8755, "migliore": 50.1198 },
+    "offertaMax": 116397.18,
+    "prezzoLimite": 124791.2,
+    "esito": "borderline",
+    "codiciControlli": []
+  }
+}

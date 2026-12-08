@@ -1,0 +1,202 @@
+/* ---------- Sezione: filetto nero, titolo in Bodoni, comandi a destra ---------- */
+
+.sezione {
+  min-width: 0;
+}
+
+.testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--spazio-3) var(--spazio-5);
+  margin-bottom: var(--spazio-4);
+  padding-top: var(--spazio-4);
+  border-top: var(--filo-nero);
+}
+
+.testaTesto {
+  flex: 1 1 22rem;
+  min-width: 0;
+}
+
+.titoloSezione {
+  font-family: var(--titoli);
+  font-size: clamp(1.3125rem, 1.1rem + 0.6vw, 1.5625rem);
+  font-weight: var(--peso-titoli);
+  font-variation-settings: "opsz" var(--ottico-piccolo);
+  letter-spacing: -0.012em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.sezione[data-livello="3"] > .testa {
+  border-top: var(--filo);
+}
+
+.sezione[data-livello="3"] .titoloSezione,
+.sezione[data-livello="4"] .titoloSezione {
+  font-size: 1.1875rem;
+  font-variation-settings: "opsz" 16;
+  letter-spacing: -0.006em;
+}
+
+.descrizione {
+  max-width: 68ch;
+  margin-top: 6px;
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+  line-height: 1.5;
+}
+
+.azioni {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-2);
+}
+
+/* ---------- Riquadro ---------- */
+
+.riquadro {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: var(--filo);
+  background: var(--bianco);
+}
+
+.riquadro[data-variante="carta"] {
+  border-color: var(--carta);
+  background: var(--carta);
+}
+
+.riquadroTesta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  padding: var(--spazio-4) var(--spazio-5) 0;
+}
+
+.titoloRiquadro {
+  font-family: var(--titoli);
+  font-size: 1.1875rem;
+  font-weight: var(--peso-titoli);
+  font-variation-settings: "opsz" 16;
+  letter-spacing: -0.006em;
+  line-height: 1.2;
+}
+
+.riquadroCorpo {
+  flex: 1;
+  padding: var(--spazio-4) var(--spazio-5) var(--spazio-5);
+}
+
+.riquadroPiede {
+  padding: var(--spazio-3) var(--spazio-5);
+  border-top: var(--filo);
+  font-size: var(--t-tabella);
+}
+
+.riquadro[data-variante="carta"] .riquadroPiede {
+  border-top-color: var(--grigio-chiaro);
+}
+
+@media (max-width: 699px) {
+  .riquadroTesta {
+    padding-inline: var(--spazio-4);
+  }
+
+  .riquadroCorpo {
+    padding: var(--spazio-3) var(--spazio-4) var(--spazio-4);
+  }
+
+  .riquadroPiede {
+    padding-inline: var(--spazio-4);
+  }
+}
+
+/* ---------- Colonne ---------- */
+
+.colonne {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spazio-7) var(--spazio-6);
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .colonne[data-schema="1-1"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .colonne[data-schema="2-1"] {
+    grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+  }
+
+  .colonne[data-schema="1-2"] {
+    grid-template-columns: minmax(18rem, 1fr) minmax(0, 2fr);
+  }
+
+  .colonne[data-schema="3-2"] {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .colonne[data-schema="1-1-1"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Pila e Fila ---------- */
+
+.pila {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+  min-width: 0;
+}
+
+.pila[data-spazio="stretto"] {
+  gap: var(--spazio-2);
+}
+
+.pila[data-spazio="largo"] {
+  gap: var(--spazio-6);
+}
+
+.pila[data-spazio="sezioni"] {
+  gap: var(--spazio-7);
+}
+
+@media (min-width: 1024px) {
+  .pila[data-spazio="sezioni"] {
+    gap: var(--spazio-8);
+  }
+}
+
+.fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-2);
+  min-width: 0;
+}
+
+.fila[data-spazio="medio"] {
+  gap: var(--spazio-4);
+}
+
+.fila[data-spazio="largo"] {
+  gap: var(--spazio-6);
+}
+
+.fila[data-allinea="fine"] {
+  justify-content: flex-end;
+}
+
+.fila[data-allinea="tra"] {
+  justify-content: space-between;
+}

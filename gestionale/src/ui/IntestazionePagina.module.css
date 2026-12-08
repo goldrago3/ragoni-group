@@ -1,0 +1,180 @@
+.intestazione {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+  margin-bottom: var(--spazio-6);
+  padding-bottom: var(--spazio-5);
+  border-bottom: var(--filo-nero);
+}
+
+/* Con le schede, il filetto nero lo disegnano le schede stesse. */
+.conSchede {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.percorso ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+  font-size: var(--t-piccolo);
+  line-height: 1.4;
+}
+
+.percorso li {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.percorso a {
+  color: var(--grigio);
+  text-decoration: none;
+}
+
+.percorso a:hover {
+  color: var(--nero);
+  text-decoration: underline;
+}
+
+.separatore {
+  padding: 0 0.5em;
+  color: var(--grigio-chiaro);
+}
+
+.riga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--spazio-4) var(--spazio-6);
+}
+
+.testo {
+  display: flex;
+  flex: 1 1 26rem;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sopratitolo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px var(--spazio-4);
+  font-size: var(--t-piccolo);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.titolo {
+  font-family: var(--titoli);
+  font-size: clamp(1.875rem, 1.2rem + 2vw, 2.625rem);
+  font-weight: var(--peso-titoli);
+  font-variation-settings: "opsz" 36;
+  letter-spacing: var(--stretta-titoli);
+  line-height: 1.04;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.sottotitolo {
+  max-width: 70ch;
+  color: var(--grigio);
+  font-size: var(--t-base);
+  line-height: 1.5;
+}
+
+.azioni {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-2);
+}
+
+.principale {
+  display: flex;
+}
+
+.sotto {
+  margin-top: var(--spazio-3);
+}
+
+/* Telefono: il comando principale resta in basso, sopra la barra rapida, largo quanto lo schermo. */
+@media (max-width: 699px) {
+  .intestazione {
+    margin-bottom: var(--spazio-5);
+    padding-bottom: var(--spazio-4);
+  }
+
+  .conSchede {
+    padding-bottom: 0;
+  }
+
+  .riga {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .testo {
+    flex-basis: auto;
+  }
+
+  .principale {
+    position: fixed;
+    z-index: 20;
+    right: 0;
+    bottom: var(--sotto-fisso);
+    left: 0;
+    padding: 10px max(var(--margine), env(safe-area-inset-right)) 10px max(var(--margine), env(safe-area-inset-left));
+    border-top: var(--filo-nero);
+    background: var(--bianco);
+  }
+
+  .principale > * {
+    flex: 1;
+  }
+}
+
+/* ---------- Barra dei comandi in fondo ai moduli ---------- */
+
+.barraAzioni {
+  position: sticky;
+  z-index: 10;
+  bottom: var(--sotto-fisso);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-3) var(--spazio-5);
+  margin-top: var(--spazio-6);
+  padding: var(--spazio-3) 0;
+  border-top: var(--filo-nero);
+  background: var(--bianco);
+}
+
+.barraNota {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.barraComandi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  margin-left: auto;
+}
+
+@media (max-width: 699px) {
+  .barraAzioni {
+    margin-inline: calc(var(--margine) * -1);
+    padding: 10px var(--margine);
+  }
+
+  .barraComandi {
+    flex: 1;
+  }
+
+  .barraComandi > * {
+    flex: 1;
+  }
+}

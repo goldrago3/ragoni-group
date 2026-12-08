@@ -1,0 +1,232 @@
+/*
+ * Campionario: solo l'impaginazione delle prove. I componenti hanno i loro stili in src/ui:
+ * qui non si ridisegna niente di loro, si mettono in fila.
+ */
+
+/* ---------- Indice in testa: come le schede, ma sono ancore nella pagina ---------- */
+
+.indice {
+  border-bottom: var(--filo-nero);
+}
+
+.indice ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spazio-5);
+  margin-bottom: -1px;
+}
+
+.indice a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  border-bottom: 3px solid transparent;
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.indice a:hover {
+  border-bottom-color: var(--grigio-chiaro);
+  color: var(--nero);
+}
+
+.indice a:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Sul telefono l'indice scorre di lato fino al bordo, come le schede. */
+@media (max-width: 699px) {
+  .indice ul {
+    flex-wrap: nowrap;
+    gap: var(--spazio-4);
+    margin-inline: calc(var(--margine) * -1);
+    padding-inline: var(--margine);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .indice ul::-webkit-scrollbar {
+    display: none;
+  }
+
+  .indice li {
+    flex-shrink: 0;
+  }
+
+  .indice a {
+    min-height: var(--tocco);
+  }
+}
+
+/* ---------- Testi di servizio ---------- */
+
+.descrizione {
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+  line-height: 1.5;
+}
+
+.riga {
+  margin-top: var(--spazio-4);
+  font-size: var(--t-tabella);
+}
+
+/* La seconda riga della cella principale: codice e procedura, in grigio sotto l'indirizzo. */
+.sotto {
+  display: block;
+  margin-top: 2px;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+}
+
+/* ---------- Caratteri: ogni prova con il suo nome sopra ---------- */
+
+.campioni {
+  border-top: var(--filo-nero);
+}
+
+.campioni > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--spazio-4) 0;
+  border-bottom: var(--filo);
+}
+
+.campioni dt {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.campioni dd {
+  min-width: 0;
+}
+
+/* Cifre tabellari: le migliaia stanno sotto le migliaia, il meno occupa quanto una cifra. */
+.cifre {
+  display: grid;
+  justify-items: end;
+  width: max-content;
+  font-size: var(--t-medio);
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 1.45;
+}
+
+.cifre span {
+  white-space: nowrap;
+}
+
+.marchioGrande {
+  font-size: 1.625rem;
+}
+
+/* ---------- Colori ---------- */
+
+.sottotitolo {
+  margin-top: var(--spazio-6);
+  font-family: var(--titoli);
+  font-size: 1.1875rem;
+  font-weight: var(--peso-titoli);
+  font-variation-settings: "opsz" 16;
+  letter-spacing: -0.006em;
+  line-height: 1.2;
+}
+
+.sottotitolo:first-child {
+  margin-top: 0;
+}
+
+.spiegazione {
+  max-width: 52ch;
+  margin-top: 4px;
+  margin-bottom: var(--spazio-3);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  line-height: 1.45;
+}
+
+.palette,
+.toni {
+  border-top: var(--filo-nero);
+}
+
+.palette li,
+.toni li {
+  display: flex;
+  align-items: center;
+  gap: var(--spazio-3);
+  min-height: 48px;
+  padding: 8px 0;
+  border-bottom: var(--filo);
+}
+
+.palette li > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--t-tabella);
+  line-height: 1.35;
+}
+
+.toni li {
+  justify-content: space-between;
+}
+
+.toni li > :last-child {
+  flex-shrink: 0;
+}
+
+/* I campioni sono SVG: il colore è il riempimento, il filetto li stacca dal bianco. */
+.campione {
+  flex-shrink: 0;
+}
+
+.campione rect {
+  stroke: var(--grigio-chiaro);
+  stroke-width: 1;
+}
+
+.nero rect {
+  fill: var(--nero);
+  stroke: var(--nero);
+}
+
+.grigio rect {
+  fill: var(--grigio);
+  stroke: var(--grigio);
+}
+
+.grigioChiaro rect {
+  fill: var(--grigio-chiaro);
+}
+
+.carta rect {
+  fill: var(--carta);
+}
+
+.bianco rect {
+  fill: var(--bianco);
+}
+
+.codiceColore {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* ---------- Moduli e riquadri ---------- */
+
+.modulo {
+  max-width: 60rem;
+}
+
+.etichettaGruppo {
+  margin-bottom: var(--spazio-2);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}

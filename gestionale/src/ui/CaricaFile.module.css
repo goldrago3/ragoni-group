@@ -1,0 +1,141 @@
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.etichetta {
+  font-size: var(--t-tabella);
+  font-weight: 500;
+}
+
+.facoltativo {
+  color: var(--grigio);
+  font-weight: 400;
+}
+
+/* La zona tratteggiata: il tratteggio dice «qui si lascia qualcosa». */
+.zona {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--spazio-3);
+  min-height: 88px;
+  padding: var(--spazio-4) var(--spazio-5);
+  border: 1px dashed var(--nero);
+  background: var(--bianco);
+  transition: background-color 0.15s ease;
+}
+
+.zona:hover,
+.zona[data-sopra] {
+  background: var(--carta);
+}
+
+.zona[data-sopra] {
+  border-style: solid;
+}
+
+.zona:focus-within {
+  outline: 2px solid var(--anello);
+  outline-offset: 2px;
+}
+
+.zona[data-disabilitato] {
+  border-color: var(--grigio-chiaro);
+  color: var(--grigio);
+}
+
+/* L'input vero copre tutta la zona: riceve clic, tocchi e file trascinati. */
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.input:disabled {
+  cursor: not-allowed;
+}
+
+.icona {
+  flex-shrink: 0;
+}
+
+.invito {
+  font-size: var(--t-base);
+  line-height: 1.35;
+}
+
+.invitoMouse {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+
+.invitoTocco {
+  display: none;
+  font-weight: 600;
+}
+
+@media (pointer: coarse) {
+  .invitoMouse {
+    display: none;
+  }
+
+  .invitoTocco {
+    display: inline;
+  }
+
+  .zona {
+    min-height: 72px;
+    justify-content: center;
+  }
+}
+
+.aiuto {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  line-height: 1.45;
+}
+
+.errore {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--rosso);
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+}
+
+.campo[data-errore] .zona {
+  border-color: var(--rosso);
+}
+
+.scelti {
+  display: flex;
+  flex-direction: column;
+  border-top: var(--filo);
+  font-size: var(--t-tabella);
+}
+
+.scelti li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  padding: 8px 0;
+  border-bottom: var(--filo);
+}
+
+.nomeFile {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pesoFile {
+  flex-shrink: 0;
+  color: var(--grigio);
+  font-variant-numeric: tabular-nums lining-nums;
+}

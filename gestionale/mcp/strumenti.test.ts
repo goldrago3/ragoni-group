@@ -1,0 +1,365 @@
+// Il server MCP su un database vero (PGlite con tutte le migrazioni e il seme delle prove dei
+// permessi): chi entra con quale token, cosa vede un token di sola lettura, che gli strumenti
+// scrivano davvero e solo dove devono, e che le Note mie restino fuori portata.
+import type { PGlite } from "@electric-sql/pglite";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { BENI, CONTATTI, OPERAZIONI, UTENTI, comeEConferma, creaDatabaseDiProva } from "../test/db/aiuto";
+import { databasePglite } from "@/server/db/pglite";
+import { sql } from "@/server/db/sql";
+import type { Database } from "@/server/db/tipi";
+import { eseguiStrumento, strumentiPer } from "./server";
+import { autentica, nuovoToken, type ContestoMcp } from "./token";
+
+let pg: PGlite;
+let database: Database;
+const token = { admin: "", socio: "", lettura: "", revocato: "", scaduto: "", investitore: "", disattivato: "" };
+
+async function inserisciToken(
+  utente: string,
+  nome: string,
+  opzioni: { permesso?: "lettura" | "scrittura"; revocato?: boolean; scaduto?: boolean } = {},
+): Promise<string> {
+  const nuovo = nuovoToken();
+  await pg.query(
+    `insert into public.token_mcp (utente_id, nome, impronta, inizio, permesso, creato_il, scade_il, revocato_il)
+     values ($1, $2, $3, $4, $5,
+       case when $6 then now() - interval '10 days' else now() end,
+       case when $6 then now() - interval '1 day' else now() + interval '90 days' end,
+       case when $7 then now() else null end)`,
+    [utente, nome, nuovo.impronta, nuovo.inizio, opzioni.permesso ?? "scrittura", opzioni.scaduto ?? false, opzioni.revocato ?? false],
+  );
+  return nuovo.token;
+}
+
+async function contestoDi(valore: string): Promise<ContestoMcp> {
+  const esito = await autentica(database, `Bearer ${valore}`);
+  if (!esito.ok) throw new Error(`token rifiutato: ${esito.messaggio}`);
+  return esito.contesto;
+}
+
+async function usa(valore: string, nome: string, argomenti: unknown): Promise<CallToolResult> {
+  return eseguiStrumento(nome, argomenti, { db: database, contesto: await contestoDi(valore) });
+}
+
+function testo(risultato: CallToolResult): string {
+  const primo = risultato.content[0];
+  return primo && primo.type === "text" ? primo.text : "";
+}
+
+/** Il JSON restituito da uno strumento andato a buon fine. */
+function dati<T = Record<string, unknown>>(risultato: CallToolResult): T {
+  expect(risultato.isError, testo(risultato)).toBeFalsy();
+  return JSON.parse(testo(risultato)) as T;
+}
+
+async function riga<T = Record<string, unknown>>(query: string, parametri: unknown[] = []): Promise<T | undefined> {
+  return (await pg.query<T>(query, parametri)).rows[0];
+}
+
+beforeAll(async () => {
+  pg = await creaDatabaseDiProva();
+  database = databasePglite(pg);
+  token.admin = await inserisciToken(UTENTI.admin, "Routine notturna");
+  token.socio = await inserisciToken(UTENTI.socio, "Claude del socio");
+  token.lettura = await inserisciToken(UTENTI.socio, "Solo lettura", { permesso: "lettura" });
+  token.revocato = await inserisciToken(UTENTI.admin, "Revocato", { revocato: true });
+  token.scaduto = await inserisciToken(UTENTI.admin, "Scaduto", { scaduto: true });
+  token.investitore = await inserisciToken(UTENTI.investitore, "Token di un investitore");
+  token.disattivato = await inserisciToken(UTENTI.disattivato, "Socio uscito");
+}, 60_000);
+
+afterAll(async () => {
+  await pg?.close();
+});
+
+describe("autenticazione dei token", () => {
+  it("rifiuta intestazioni mancanti, malformate e token sconosciuti con lo stesso messaggio", async () => {
+    const esiti = await Promise.all([
+      autentica(database, null),
+      autentica(database, "Basic abc"),
+      autentica(database, `Bearer ${token.admin}x`),
+      autentica(database, `Bearer rg_${"A".repeat(43)}`),
+    ]);
+    for (const esito of esiti) {
+      expect(esito).toEqual({ ok: false, stato: 401, messaggio: "Token mancante, scaduto o revocato." });
+    }
+  });
+
+  it("rifiuta token revocati, scaduti, di persone disattivate o che non sono interne", async () => {
+    for (const valore of [token.revocato, token.scaduto, token.disattivato, token.investitore]) {
+      const esito = await autentica(database, `Bearer ${valore}`);
+      expect(esito.ok).toBe(false);
+    }
+  });
+
+  it("riconosce un token valido: persona, permesso e canale mcp con la seconda verifica", async () => {
+    const contesto = await contestoDi(token.lettura);
+    expect(contesto).toMatchObject({ utenteId: UTENTI.socio, ruolo: "socio", permesso: "lettura", nomeToken: "Solo lettura" });
+    expect(contesto.identita).toEqual({ tipo: "utente", utenteId: UTENTI.socio, aal: "aal2", canale: "mcp" });
+  });
+
+  it("aggiorna l'ultimo uso al massimo una volta l'ora", async () => {
+    await contestoDi(token.socio);
+    const prima = await riga<{ ultimo_uso_il: Date }>(`select ultimo_uso_il from public.token_mcp where nome = 'Claude del socio' and inizio <> 'rg_efgh'`);
+    await contestoDi(token.socio);
+    const dopo = await riga<{ ultimo_uso_il: Date }>(`select ultimo_uso_il from public.token_mcp where nome = 'Claude del socio' and inizio <> 'rg_efgh'`);
+    expect(prima?.ultimo_uso_il).toBeTruthy();
+    expect(dopo?.ultimo_uso_il?.getTime()).toBe(prima?.ultimo_uso_il?.getTime());
+  });
+
+  it("oltre 120 richieste al minuto risponde 429", async () => {
+    const valore = await inserisciToken(UTENTI.socio, "Frettoloso", { permesso: "lettura" });
+    for (let i = 0; i < 120; i++) expect((await autentica(database, `Bearer ${valore}`)).ok).toBe(true);
+    expect(await autentica(database, `Bearer ${valore}`)).toMatchObject({ ok: false, stato: 429 });
+  });
+});
+
+describe("strumenti visibili", () => {
+  it("un token di sola lettura non vede gli strumenti che scrivono", async () => {
+    const lettura = strumentiPer(await contestoDi(token.lettura)).map((s) => s.nome);
+    const scrittura = strumentiPer(await contestoDi(token.socio)).map((s) => s.nome);
+    expect(lettura).toEqual(["cerca_immobile", "scheda_immobile", "calcola_max_veloce", "calcola_roi", "scadenze_settimana"]);
+    expect(scrittura).toHaveLength(10);
+    const rifiutato = await usa(token.lettura, "aggiungi_nota_ai", { codice: "ML-001", testo: "Prova" });
+    expect(rifiutato.isError).toBe(true);
+  });
+
+  it("nessuno strumento accetta campi per le Note mie", async () => {
+    for (const s of strumentiPer(await contestoDi(token.admin))) {
+      expect(Object.keys(s.input).some((k) => /note_?mie|notemie/i.test(k)), s.nome).toBe(false);
+    }
+    const tentativo = await usa(token.admin, "aggiorna_immobile", { codice: "ML-001", noteMie: "scritta da una routine" });
+    expect(tentativo.isError).toBe(true);
+    expect(testo(tentativo)).toContain("Dati non validi");
+  });
+});
+
+describe("cerca e scheda", () => {
+  it("trova per parole in qualsiasi ordine, per codice e per link", async () => {
+    const codice = (await riga<{ codice: string }>(`select codice from public.beni where id = $1`, [BENI.mercato]))?.codice as string;
+    const perParole = dati<{ risultati: { codice: string }[] }>(await usa(token.lettura, "cerca_immobile", { testo: "prove via citta esempio" }));
+    expect(perParole.risultati.map((r) => r.codice)).toContain(codice);
+    const perCodice = dati<{ risultati: { codice: string }[] }>(await usa(token.lettura, "cerca_immobile", { testo: codice.toLowerCase().replace("-", "") }));
+    expect(perCodice.risultati[0]?.codice).toBe(codice);
+    const perLink = dati<{ risultati: { codice: string }[] }>(await usa(token.lettura, "cerca_immobile", { testo: "https://www.annunci.esempio.test/1?utm_source=x" }));
+    expect(perLink.risultati.map((r) => r.codice)).toEqual([codice]);
+  });
+
+  it("la scheda non contiene le Note mie", async () => {
+    // L'amministratore dal gestionale (canale web, seconda verifica) le può scrivere.
+    await comeEConferma(pg, "admin", `update public.beni set note_mie = 'Riservata a Luca' where id = $1`, [BENI.mercato]);
+    expect((await riga<{ note_mie: string }>(`select note_mie from public.beni where id = $1`, [BENI.mercato]))?.note_mie).toBe("Riservata a Luca");
+    const codice = (await riga<{ codice: string }>(`select codice from public.beni where id = $1`, [BENI.mercato]))?.codice as string;
+    const scheda = await usa(token.admin, "scheda_immobile", { codice });
+    expect(testo(scheda)).not.toMatch(/note_mie|Riservata a Luca/);
+    expect(dati<{ noteAi: unknown[] }>(scheda).noteAi.length).toBeGreaterThan(0);
+  });
+});
+
+describe("aggiungi annuncio", () => {
+  it("crea l'immobile in Pipeline con codice e nome, e trova il contatto per telefono", async () => {
+    const esito = dati<{ creato: boolean; codice: string; nome: string }>(
+      await usa(token.socio, "aggiungi_annuncio", {
+        link: "https://www.portale.esempio.test/annunci/987?utm_campaign=mail",
+        comune: "Quartu Sant'Elena",
+        via: "Via dei Dati Finti",
+        civico: "7",
+        zona: "Poetto",
+        mq: 95,
+        prezzoRichiesto: 189000,
+        categoria: "fraz",
+        contatto: { nome: "Agente Immaginario", telefono: "+39 000 0000003" },
+        notaAi: "Trovato dalla routine: due bagni, frazionabile.",
+      }),
+    );
+    expect(esito.creato).toBe(true);
+    expect(esito.codice).toMatch(/^ML-\d{3}$/);
+    expect(esito.nome).toBe("Quartu Sant'Elena - Via dei Dati Finti 7 (Poetto)");
+    const annuncio = await riga<{ stato: string; contatto_id: string; link: string }>(
+      `select a.stato, a.contatto_id, b.link from public.annunci a join public.beni b on b.id = a.bene_id where b.codice = $1`,
+      [esito.codice],
+    );
+    expect(annuncio).toEqual({ stato: "da_chiamare", contatto_id: CONTATTI.agente, link: "https://portale.esempio.test/annunci/987" });
+    const nota = await riga<{ autore: string }>(`select n.autore from public.note_ai n join public.beni b on b.id = n.bene_id where b.codice = $1`, [esito.codice]);
+    expect(nota?.autore).toBe("Claude del socio");
+  });
+
+  it("non crea doppioni: stesso link con altri parametri, o stesso indirizzo", async () => {
+    const perLink = dati<{ creato: boolean; doppione: boolean; trovatoPer: string }>(
+      await usa(token.socio, "aggiungi_annuncio", { link: "portale.esempio.test/annunci/987/#foto", comune: "Altrove" }),
+    );
+    expect(perLink).toMatchObject({ creato: false, doppione: true, trovatoPer: "link" });
+    const perIndirizzo = dati<{ creato: boolean; trovatoPer: string }>(
+      await usa(token.socio, "aggiungi_annuncio", {
+        link: "https://altro-portale.esempio.test/x/1",
+        comune: "Quartu Sant'Elena",
+        via: "Via dei Dati Finti",
+        civico: "7",
+        zona: "Poetto",
+      }),
+    );
+    expect(perIndirizzo).toMatchObject({ creato: false, trovatoPer: "indirizzo" });
+    const quanti = await riga<{ n: number }>(`select count(*)::int as n from public.beni where comune = 'Quartu Sant''Elena'`);
+    expect(quanti?.n).toBe(1);
+  });
+
+  it("rifiuta un link che non è un indirizzo web", async () => {
+    const esito = await usa(token.socio, "aggiungi_annuncio", { link: "javascript:alert(1)", comune: "Cagliari" });
+    expect(esito.isError).toBe(true);
+  });
+});
+
+describe("aggiorna e archivia", () => {
+  it("aggiorna stato, prossima mossa e quando della Pipeline", async () => {
+    const codice = (await riga<{ codice: string }>(`select codice from public.beni where id = $1`, [BENI.mercato]))?.codice as string;
+    const esito = dati<{ aggiornati: string[] }>(
+      await usa(token.admin, "aggiorna_immobile", { codice, stato: "offerta_fatta", prossimaMossa: "Attendere risposta", quando: "2030-01-15" }),
+    );
+    expect(esito.aggiornati).toContain("pipeline");
+    const annuncio = await riga<{ stato: string; prossima_mossa: string; quando: string }>(
+      `select stato, prossima_mossa, quando::text as quando from public.annunci where bene_id = $1`,
+      [BENI.mercato],
+    );
+    expect(annuncio).toEqual({ stato: "offerta_fatta", prossima_mossa: "Attendere risposta", quando: "2030-01-15" });
+  });
+
+  it("le modifiche dal server MCP finiscono nel registro con canale mcp", async () => {
+    const voce = await riga<{ canale: string; utente_id: string }>(
+      `select canale, utente_id from public.registro where tabella = 'annunci' and azione = 'modifica' order by id desc limit 1`,
+    );
+    expect(voce).toEqual({ canale: "mcp", utente_id: UTENTI.admin });
+  });
+
+  it("archivia con motivo e annota la spiegazione in coda", async () => {
+    const codice = (await riga<{ codice: string }>(`select codice from public.beni where id = $1`, [BENI.mercato]))?.codice as string;
+    dati(await usa(token.admin, "archivia_immobile", { codice, motivo: "prezzo_numeri", nota: "Venditore fermo sul prezzo." }));
+    const annuncio = await riga<{ stato: string; motivo: string; stato_prima: string }>(
+      `select stato, motivo, stato_prima from public.annunci where bene_id = $1`,
+      [BENI.mercato],
+    );
+    expect(annuncio).toEqual({ stato: "archiviato", motivo: "prezzo_numeri", stato_prima: "offerta_fatta" });
+    const due = await usa(token.admin, "archivia_immobile", { codice, motivo: "zona" });
+    expect(due.isError).toBe(true);
+  });
+
+  it("scarta un lotto d'asta dal censimento", async () => {
+    const codice = (await riga<{ codice: string }>(`select codice from public.beni where id = $1`, [BENI.asta]))?.codice as string;
+    dati(await usa(token.socio, "archivia_immobile", { codice, motivo: "occupato", nota: "Occupato dal debitore." }));
+    const lotto = await riga<{ censimento: string; stato: string }>(`select censimento, stato from public.lotti where bene_id = $1`, [BENI.asta]);
+    expect(lotto).toEqual({ censimento: "scartato", stato: "abbandonato" });
+  });
+});
+
+describe("le Note mie restano dell'amministratore", () => {
+  it("il database rifiuta le Note mie dal canale mcp, anche all'amministratore", async () => {
+    const contesto = await contestoDi(token.admin);
+    await expect(
+      database.come(contesto.identita, (tx) => tx.esegui(sql`update public.beni set note_mie = 'da una routine' where id = ${BENI.operazione}`)),
+    ).rejects.toMatchObject({ codice: "permesso" });
+    await expect(
+      database.come(contesto.identita, (tx) =>
+        tx.esegui(sql`insert into public.beni (canale, comune, via, note_mie) values ('mercato', 'Cagliari', 'Via Esempio', 'nota')`),
+      ),
+    ).rejects.toMatchObject({ codice: "permesso" });
+    expect((await riga<{ note_mie: string }>(`select note_mie from public.beni where id = $1`, [BENI.mercato]))?.note_mie).toBe("Riservata a Luca");
+  });
+});
+
+describe("note AI", () => {
+  it("si aggiungono in coda su un'operazione, con l'autore del token", async () => {
+    const codice = (await riga<{ codice: string }>(`select codice from public.operazioni where id = $1`, [OPERAZIONI.o1]))?.codice as string;
+    const esito = dati<{ aggiunta: boolean }>(await usa(token.socio, "aggiungi_nota_ai", { codice, su: "operazione", testo: "Rogito spostato di una settimana." }));
+    expect(esito.aggiunta).toBe(true);
+    const nota = await riga<{ autore: string; testo: string }>(`select autore, testo from public.note_ai where operazione_id = $1`, [OPERAZIONI.o1]);
+    expect(nota).toEqual({ autore: "Claude del socio", testo: "Rogito spostato di una settimana." });
+  });
+
+  it("un codice inesistente dà un errore leggibile", async () => {
+    const esito = await usa(token.socio, "aggiungi_nota_ai", { codice: "ML-999", testo: "?" });
+    expect(esito.isError).toBe(true);
+    expect(testo(esito)).toBe("Nessun immobile con codice ML-999.");
+  });
+});
+
+describe("calcoli", () => {
+  it("max veloce con i parametri in vigore, dichiarati di esempio", async () => {
+    const esito = dati<{ conLavoriMassimi: { prezzoMax: number | null }; parametriDiEsempio: boolean; etichettaFiscale: string }>(
+      await usa(token.lettura, "calcola_max_veloce", { mq: 100, uscitaEuroMq: 2500, pratiche: 8000 }),
+    );
+    expect(esito.parametriDiEsempio).toBe(true);
+    expect(esito.etichettaFiscale).toBe("Stima, da validare col commercialista");
+    expect(esito.conLavoriMassimi.prezzoMax).toBeGreaterThan(0);
+  });
+
+  it("salvare un calcolo richiede un token di scrittura", async () => {
+    const esito = await usa(token.lettura, "calcola_max_veloce", { mq: 100, uscitaEuroMq: 2500, salvaSu: "ML-001" });
+    expect(esito.isError).toBe(true);
+    expect(testo(esito)).toBe("Questo token è di sola lettura.");
+  });
+
+  it("calcolo ROI salvato come preventivo, con offerta max sull'immobile", async () => {
+    const codice = (await riga<{ codice: string }>(`select codice from public.beni where id = $1`, [BENI.operazione]))?.codice as string;
+    const esito = dati<{ esito: string; offertaMax: number; salvatoSu: string; nota: string }>(
+      await usa(token.admin, "calcola_roi", {
+        prezzoAcquisto: 150000,
+        unitaFinali: [{ nome: "Unità A", prezzo: 170000 }, { nome: "Unità B", prezzo: 180000 }],
+        durataMesi: { peggiore: 18, target: 14, migliore: 12 },
+        renditaCatastale: 700,
+        mqCommerciali: 150,
+        notaioOneriAsta: 3000,
+        opere: 90000,
+        imprevisti: 9000,
+        tecnicoPratiche: 12000,
+        altriCosti: { condominio: 1500, comuneCatasto: 500, costiMutuo: 0, utenzeVolture: 800, assicurazione: 600, avvocato: 0, stagingRenderPulizie: 1500, altroForfait: 1000 },
+        salvaSu: codice,
+      }),
+    );
+    expect(esito.salvatoSu).toBe(codice);
+    expect(esito.nota).toBe("Stima, da validare col commercialista");
+    const calcolo = await riga<{ tipo: string; versione: number; offerta_max: string; esito: string | null; parametri_esempio: boolean }>(
+      `select tipo, versione, offerta_max, esito, parametri_esempio from public.calcoli where bene_id = $1 order by creato_il desc limit 1`,
+      [BENI.operazione],
+    );
+    expect(calcolo).toMatchObject({ tipo: "preventivo", versione: 1, parametri_esempio: true });
+    expect(Number(calcolo?.offerta_max)).toBeCloseTo(esito.offertaMax, 2);
+    const bene = await riga<{ fonte_max: string; offerta_max: string }>(`select fonte_max, offerta_max from public.beni where id = $1`, [BENI.operazione]);
+    expect(bene?.fonte_max).toBe("calcolo");
+  });
+
+  it("rifiuta voci di costo sconosciute invece di ignorarle", async () => {
+    const esito = await usa(token.admin, "calcola_roi", {
+      prezzoAcquisto: 100000,
+      unitaFinali: [{ nome: "Unica", prezzo: 200000 }],
+      durataMesi: 12,
+      altriCosti: { mutuo: 100 },
+    });
+    expect(esito.isError).toBe(true);
+  });
+});
+
+describe("cassa e scadenze", () => {
+  it("registra uno spostamento dal salvadanaio di una persona a quello di un'operazione", async () => {
+    const codice = (await riga<{ codice: string }>(`select codice from public.operazioni where id = $1`, [OPERAZIONI.o1]))?.codice as string;
+    const esito = dati<{ salvadanaio: string; verso: string; effettoBanca: number }>(
+      await usa(token.admin, "registra_movimento", {
+        salvadanaio: "Socio Esempio",
+        tipo: "spostamento",
+        verso: codice,
+        importo: 5000,
+        descrizione: "Capitale per le opere",
+      }),
+    );
+    expect(esito).toMatchObject({ salvadanaio: "Socio Esempio", verso: "Operazione O1", effettoBanca: 0 });
+  });
+
+  it("una spesa vuole la voce: il database lo impone", async () => {
+    const esito = await usa(token.admin, "registra_movimento", { salvadanaio: "Operazione O1", tipo: "spesa", importo: 100, descrizione: "Senza voce" });
+    expect(esito.isError).toBe(true);
+  });
+
+  it("le scadenze della settimana arrivano dal calendario unico", async () => {
+    const esito = dati<{ scadenze: { tipo: string }[] }>(await usa(token.lettura, "scadenze_settimana", { giorni: 30 }));
+    expect(esito.scadenze.length).toBeGreaterThan(0);
+  });
+});

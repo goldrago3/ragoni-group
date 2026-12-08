@@ -1,0 +1,690 @@
+// Gli strumenti del server MCP: quello che Claude può leggere e scrivere nel gestionale.
+// Ogni strumento gira con l'identità della persona del token (canale «mcp»), quindi valgono
+// le stesse policy del gestionale e il registro attività segna che la modifica viene da qui.
+//
+// Regole fisse:
+// - nessuno strumento scrive le Note mie (e il database le rifiuta comunque dal canale mcp);
+// - le note AI si aggiungono in coda, con data e autore, e non si modificano;
+// - un token di sola lettura non scrive niente.
+import { z } from "zod";
+import {
+  calcolaMaxVeloce,
+  calcolaRoi,
+  VOCI_ALTRI_COSTI,
+  type InputCalcoloRoi,
+  type RisultatoCalcoloRoi,
+  type VoceAltriCosti,
+} from "@/conti";
+import { normalizzaLink } from "@/lib/link";
+import { modelloLike, preparaRicerca } from "@/lib/ricerca";
+import { ErroreDati } from "@/server/db/errori";
+import { sql, type Frammento } from "@/server/db/sql";
+import type { Database, Transazione } from "@/server/db/tipi";
+import { parametriInVigore } from "@/server/parametri";
+import type { ContestoMcp } from "./token";
+
+export interface Strumento<Forma extends z.ZodRawShape = z.ZodRawShape> {
+  nome: string;
+  titolo: string;
+  descrizione: string;
+  /** true = modifica dati: serve un token con permesso di scrittura. */
+  scrive: boolean;
+  input: Forma;
+  esegui(dati: z.infer<z.ZodObject<Forma>>, ambiente: { db: Database; contesto: ContestoMcp }): Promise<unknown>;
+}
+
+function strumento<Forma extends z.ZodRawShape>(definizione: Strumento<Forma>): Strumento<Forma> {
+  return definizione;
+}
+
+// ─── Valori ammessi (gli stessi delle tabelle) ────────────────────────────────────────────
+
+const STATI_ANNUNCIO = ["da_chiamare", "da_vedere", "da_offrire", "offerta_fatta", "trattativa"] as const;
+const MOTIVI = [
+  "prezzo_numeri", "venduto_ritirato", "occupato", "urbanistica", "luce_distribuzione", "zona",
+  "capitale", "fuori_modello", "non_convince", "in_pausa", "chiuso_senza_esito", "altro",
+] as const;
+const OCCUPAZIONI = ["libero", "libero_al_rogito", "occupato", "locato", "da_chiedere"] as const;
+const CATEGORIE = ["fraz", "cambio_uso", "occasione"] as const;
+const STRUTTURE = ["acquisto", "cessione_preliminare", "da_decidere"] as const;
+const TIPOLOGIE = [
+  "appartamento", "casa", "villa", "locale_commerciale", "ufficio", "magazzino", "terreno", "box", "edificio", "altro",
+] as const;
+const STATI_LOTTO = [
+  "da_studiare", "visita_da_chiedere", "visita_fissata", "visitato", "offerta_in_preparazione",
+  "offerta_depositata", "aggiudicato", "non_aggiudicato", "rinviata", "abbandonato",
+] as const;
+const TIPI_MOVIMENTO = ["versamento", "restituzione", "spesa", "incasso", "spostamento"] as const;
+const VOCI_MOVIMENTO = [
+  "acquisto", "imposte", "provvigione_acquisto", "notaio", "oneri_asta", "opere", "imprevisti", "tecnico",
+  "condominio", "comune_catasto", "mutuo", "utenze", "assicurazione", "avvocato", "staging",
+  "provvigione_vendita", "interessi", "compenso_gestione", "caparra", "vendita", "cessione_preliminare",
+  "rimborso", "altro",
+] as const;
+
+const codice = z
+  .string()
+  .trim()
+  .transform((v) => v.toUpperCase().replace(/\s+/g, ""))
+  .pipe(z.string().regex(/^[A-Z]{2}-\d{3,}(\/\d)?$/, "Il codice è nella forma ML-031, AS-010 o RR-004."));
+const data = z.iso.date("Data nella forma AAAA-MM-GG.");
+const euro = z.number().nonnegative().max(100_000_000);
+const testoBreve = (massimo: number) => z.string().trim().min(1).max(massimo);
+
+// ─── Aiuti ────────────────────────────────────────────────────────────────────────────────
+
+function soloScrittura(contesto: ContestoMcp): void {
+  if (contesto.permesso !== "scrittura") throw new ErroreDati("permesso", "Questo token è di sola lettura.");
+}
+
+async function beneDaCodice(tx: Transazione, valore: string) {
+  const bene = await tx.una<{ id: string; codice: string; nome: string; canale: string }>(
+    sql`select id, codice, nome, canale from public.beni where codice = ${valore}`,
+  );
+  if (!bene) throw new ErroreDati("non_trovato", `Nessun immobile con codice ${valore}.`);
+  return bene;
+}
+
+/** Una persona in rubrica per nome, telefono o email; se non c'è, la crea. */
+async function trovaOCreaContatto(
+  tx: Transazione,
+  dati: { nome: string; telefono?: string | undefined; email?: string | undefined; categoria: string },
+): Promise<string> {
+  const telefono = dati.telefono?.replace(/[^\d+]/g, "") || null;
+  const email = dati.email?.trim().toLowerCase() || null;
+  const esistente = await tx.una<{ id: string }>(sql`
+    select id from public.contatti
+    where anonimizzato_il is null and (
+      (${email}::text is not null and email = ${email})
+      or (${telefono}::text is not null and regexp_replace(coalesce(telefono, ''), '[^0-9+]', '', 'g') = ${telefono})
+      or public.normalizza(nome) = public.normalizza(${dati.nome})
+    )
+    order by (email = ${email}) desc nulls last limit 1
+  `);
+  if (esistente) return esistente.id;
+  const nuovo = await tx.una<{ id: string }>(sql`
+    insert into public.contatti (tipo, nome, categorie, telefono, email)
+    values ('persona', ${dati.nome}, array[${dati.categoria}]::text[], ${dati.telefono ?? null}, ${email})
+    returning id
+  `);
+  return nuovo?.id as string;
+}
+
+/** I ROI e ROE chiave vanno in colonne numeric(9,6): fuori scala (dati assurdi) restano solo nel JSON. */
+function limita(valore: number | null): number | null {
+  return valore !== null && Number.isFinite(valore) && Math.abs(valore) < 999 ? valore : null;
+}
+
+function riassuntoRoi(r: RisultatoCalcoloRoi) {
+  const scenario = (s: "peggiore" | "target" | "migliore") => ({
+    vendita: r.scenari[s].vendita,
+    speseTotali: r.scenari[s].speseTotali,
+    utile: r.scenari[s].utile,
+    roi: r.scenari[s].roi,
+    cashOut: r.scenari[s].cashOut,
+    roeAnnuo: r.scenari[s].roeAnnuo,
+    roeNettoAnnuo: r.scenari[s].roeNettoAnnuo,
+  });
+  return {
+    esito: r.esito,
+    offertaMax: r.offertaMax,
+    prezzoLimite: r.prezzoLimite,
+    peggiore: scenario("peggiore"),
+    target: scenario("target"),
+    migliore: scenario("migliore"),
+    controlli: r.controlli.map((c) => `${c.livello}: ${c.messaggio}`),
+    nota: r.etichettaFiscale,
+  };
+}
+
+// ─── Strumenti ────────────────────────────────────────────────────────────────────────────
+
+const cercaImmobile = strumento({
+  nome: "cerca_immobile",
+  titolo: "Cerca immobile",
+  descrizione:
+    "Cerca immobili (mercato libero, aste, clienti) per parole in qualsiasi ordine (indirizzo, comune, zona), per codice breve (ML-031, AS-010) o per link dell'annuncio. Restituisce codice, nome, stato in pipeline o all'asta, prezzi, offerta max e prezzo limite.",
+  scrive: false,
+  input: { testo: testoBreve(300), limite: z.number().int().min(1).max(50).default(15) },
+  async esegui({ testo, limite }, { db, contesto }) {
+    const link = /^https?:\/\/|^www\./i.test(testo) ? normalizzaLink(testo) : null;
+    const { termini, codice: perCodice } = preparaRicerca(testo);
+    const condizioni: Frammento[] = [];
+    if (link) condizioni.push(sql`b.link = ${link}`);
+    if (perCodice) condizioni.push(sql`b.codice = ${perCodice}`);
+    if (!link && termini.length > 0) {
+      condizioni.push(sql`(${sql.unisci(termini.map((t) => sql`b.testo_ricerca like ${modelloLike(t)}`), " and ")})`);
+    }
+    if (condizioni.length === 0) return { risultati: [] };
+    const righe = await db.come(contesto.identita, (tx) =>
+      tx.righe(sql`
+        select b.codice, b.nome, b.canale, b.link, b.mq_commerciali, b.occupazione,
+          b.offerta_max, b.prezzo_limite, b.fonte_max,
+          a.stato as stato_pipeline, a.prezzo_richiesto, a.motivo, a.prossima_mossa, a.quando, a.categoria,
+          l.stato as stato_asta, l.censimento, l.offerta_minima, l.termine_offerte, l.data_asta,
+          o.stato as stato_operazione
+        from public.beni b
+        left join public.annunci a on a.bene_id = b.id
+        left join public.lotti l on l.bene_id = b.id
+        left join public.operazioni o on o.bene_id = b.id
+        where ${sql.unisci(condizioni, " or ")}
+        order by b.aggiornato_il desc
+        limit ${limite}
+      `),
+    );
+    return { risultati: righe };
+  },
+});
+
+const schedaImmobile = strumento({
+  nome: "scheda_immobile",
+  titolo: "Scheda immobile",
+  descrizione:
+    "Tutto su un immobile dato il codice: dati, annuncio o lotto, ultimo calcolo, check list documentale, ultime note AI, operazione collegata. Le Note mie non sono incluse.",
+  scrive: false,
+  input: { codice },
+  async esegui({ codice: valore }, { db, contesto }) {
+    return db.come(contesto.identita, async (tx) => {
+      const bene = await tx.una(sql`
+        select id, codice, nome, canale, comune, via, civico, interno, zona, tipologia, piano,
+          mq_commerciali, mq_netti, mq_balconi, mq_lordi, mq_giardino, unita_iniziali,
+          foglio, particella, subalterno, categoria_catastale, rendita, occupazione, link,
+          offerta_max, prezzo_limite, fonte_max, max_aggiornato_il
+        from public.beni where codice = ${valore}
+      `);
+      if (!bene) throw new ErroreDati("non_trovato", `Nessun immobile con codice ${valore}.`);
+      const id = bene.id as string;
+      const [annuncio, lotto, calcolo, checklist, noteAi, operazione] = await Promise.all([
+        tx.una(sql`
+          select a.stato, a.motivo, a.prezzo_richiesto, a.struttura, a.categoria, a.prossima_mossa, a.quando, a.fonte,
+            k.nome as contatto, k.telefono as telefono_contatto
+          from public.annunci a left join public.contatti k on k.id = a.contatto_id where a.bene_id = ${id}
+        `),
+        tx.una(sql`
+          select tribunale, rge, numero_lotto, esperimento, prezzo_base, offerta_minima, termine_offerte, data_asta,
+            visita_entro, visita, censimento, stato, prossima_mossa, quando
+          from public.lotti where bene_id = ${id}
+        `),
+        tx.una(sql`
+          select tipo, versione, esito, offerta_max, prezzo_limite, creato_il
+          from public.calcoli where bene_id = ${id} order by creato_il desc limit 1
+        `),
+        tx.righe(sql`
+          select sezione, stato, count(*)::int as voci from public.checklist_voci
+          where bene_id = ${id} group by sezione, stato order by sezione, stato
+        `),
+        tx.righe(sql`
+          select creato_il, autore, testo from public.note_ai where bene_id = ${id} order by creato_il desc limit 10
+        `),
+        tx.una(sql`select codice, nome, stato from public.operazioni where bene_id = ${id}`),
+      ]);
+      return { immobile: bene, annuncio, lotto, ultimoCalcolo: calcolo, checklist, noteAi, operazione };
+    });
+  },
+});
+
+const contattoInput = z
+  .object({
+    nome: testoBreve(160),
+    telefono: z.string().trim().max(40).optional(),
+    email: z.email().optional(),
+    privato: z.boolean().default(false).describe("true se è il proprietario e non un'agenzia"),
+  })
+  .optional();
+
+const aggiungiAnnuncio = strumento({
+  nome: "aggiungi_annuncio",
+  titolo: "Aggiungi annuncio da link",
+  descrizione:
+    "Aggiunge un immobile del mercato libero alla Pipeline (stato «Da chiamare» se non indicato), con il link dell'annuncio. Controlla i doppioni per link e per indirizzo: se esiste già, non crea niente e restituisce il codice esistente.",
+  scrive: true,
+  input: {
+    link: z.string().trim().min(4).max(600),
+    comune: testoBreve(80),
+    via: z.string().trim().max(120).optional(),
+    civico: z.string().trim().max(20).optional(),
+    interno: z.string().trim().max(40).optional(),
+    zona: z.string().trim().max(60).optional(),
+    tipologia: z.enum(TIPOLOGIE).optional(),
+    mq: z.number().positive().max(100_000).optional(),
+    prezzoRichiesto: euro.positive().optional(),
+    stato: z.enum(STATI_ANNUNCIO).default("da_chiamare"),
+    categoria: z.enum(CATEGORIE).optional(),
+    struttura: z.enum(STRUTTURE).default("da_decidere"),
+    occupazione: z.enum(OCCUPAZIONI).optional(),
+    fonte: z.string().trim().max(80).optional().describe("Portale o agenzia da cui arriva"),
+    prossimaMossa: z.string().trim().max(300).optional(),
+    quando: data.optional(),
+    contatto: contattoInput,
+    notaAi: z.string().trim().max(4000).optional().describe("Una prima nota AI, in coda con data"),
+  },
+  async esegui(d, { db, contesto }) {
+    soloScrittura(contesto);
+    const link = normalizzaLink(d.link);
+    if (!link) throw new ErroreDati("vincolo", "Il link non è un indirizzo web valido.");
+    return db.come(contesto.identita, async (tx) => {
+      const doppione = await tx.una<{ codice: string; nome: string; per: string }>(sql`
+        select codice, nome, case when link = ${link} then 'link' else 'indirizzo' end as per
+        from public.beni
+        where link = ${link}
+          or nome = public.nome_bene(${d.comune}, ${d.via ?? null}, ${d.civico ?? null}, ${d.interno ?? null}, ${d.zona ?? null})
+        limit 1
+      `);
+      if (doppione) {
+        return { creato: false, doppione: true, codice: doppione.codice, nome: doppione.nome, trovatoPer: doppione.per };
+      }
+      const bene = await tx.una<{ id: string; codice: string; nome: string }>(sql`
+        insert into public.beni (canale, comune, via, civico, interno, zona, tipologia, mq_commerciali, occupazione, link)
+        values ('mercato', ${d.comune}, ${d.via ?? null}, ${d.civico ?? null}, ${d.interno ?? null}, ${d.zona ?? null},
+          ${d.tipologia ?? null}, ${d.mq ?? null}, ${d.occupazione ?? null}, ${link})
+        returning id, codice, nome
+      `);
+      if (!bene) throw new ErroreDati("sconosciuto");
+      const contattoId = d.contatto
+        ? await trovaOCreaContatto(tx, { ...d.contatto, categoria: d.contatto.privato ? "venditore" : "agente" })
+        : null;
+      await tx.esegui(sql`
+        insert into public.annunci (bene_id, contatto_id, prezzo_richiesto, struttura, stato, prossima_mossa, quando, categoria, fonte)
+        values (${bene.id}, ${contattoId}, ${d.prezzoRichiesto ?? null}, ${d.struttura}, ${d.stato},
+          ${d.prossimaMossa ?? null}, ${d.quando ?? null}, ${d.categoria ?? null}, ${d.fonte ?? null})
+      `);
+      if (d.notaAi) {
+        await tx.esegui(sql`
+          insert into public.note_ai (bene_id, testo, autore) values (${bene.id}, ${d.notaAi}, ${contesto.nomeToken})
+        `);
+      }
+      return { creato: true, codice: bene.codice, nome: bene.nome };
+    });
+  },
+});
+
+const aggiornaImmobile = strumento({
+  nome: "aggiorna_immobile",
+  titolo: "Aggiorna immobile",
+  descrizione:
+    "Aggiorna un immobile dato il codice: dati dell'immobile, campi della Pipeline (prezzo richiesto, stato, prossima mossa, quando, categoria, struttura) o del lotto d'asta (stato, prossima mossa, quando). Per archiviare usa archivia_immobile. Le Note mie non si possono scrivere.",
+  scrive: true,
+  input: {
+    codice,
+    tipologia: z.enum(TIPOLOGIE).optional(),
+    mq: z.number().positive().max(100_000).optional(),
+    occupazione: z.enum(OCCUPAZIONI).optional(),
+    zona: z.string().trim().max(60).optional(),
+    rendita: euro.optional(),
+    prezzoRichiesto: euro.positive().optional(),
+    stato: z.enum(STATI_ANNUNCIO).optional().describe("Stato in Pipeline (mercato libero)"),
+    categoria: z.enum(CATEGORIE).optional(),
+    struttura: z.enum(STRUTTURE).optional(),
+    statoAsta: z.enum(STATI_LOTTO).optional(),
+    prossimaMossa: z.string().trim().max(300).optional(),
+    quando: data.nullable().optional().describe("null per togliere la data"),
+    contatto: contattoInput,
+  },
+  async esegui(d, { db, contesto }) {
+    soloScrittura(contesto);
+    return db.come(contesto.identita, async (tx) => {
+      const bene = await beneDaCodice(tx, d.codice);
+      const cambiati: string[] = [];
+
+      const campiBene: Frammento[] = [];
+      if (d.tipologia !== undefined) campiBene.push(sql`tipologia = ${d.tipologia}`);
+      if (d.mq !== undefined) campiBene.push(sql`mq_commerciali = ${d.mq}`);
+      if (d.occupazione !== undefined) campiBene.push(sql`occupazione = ${d.occupazione}`);
+      if (d.zona !== undefined) campiBene.push(sql`zona = ${d.zona}`);
+      if (d.rendita !== undefined) campiBene.push(sql`rendita = ${d.rendita}`);
+      if (campiBene.length > 0) {
+        await tx.esegui(sql`update public.beni set ${sql.unisci(campiBene, ", ")} where id = ${bene.id}`);
+        cambiati.push("immobile");
+      }
+
+      const annuncio = await tx.una<{ id: string; stato: string }>(sql`select id, stato from public.annunci where bene_id = ${bene.id}`);
+      const lotto = await tx.una<{ id: string }>(sql`select id from public.lotti where bene_id = ${bene.id}`);
+      if ((d.stato || d.prezzoRichiesto || d.categoria || d.struttura || d.contatto) && !annuncio) {
+        throw new ErroreDati("regola", `${bene.codice} non è in Pipeline: i campi dell'annuncio non si applicano.`);
+      }
+      if (d.statoAsta && !lotto) throw new ErroreDati("regola", `${bene.codice} non è un lotto d'asta.`);
+      if (annuncio?.stato === "archiviato" && d.stato) {
+        // Rimettere in Pipeline un archiviato toglie il motivo (lo fa il trigger).
+        cambiati.push("rimesso in pipeline");
+      }
+
+      if (annuncio) {
+        const campi: Frammento[] = [];
+        if (d.prezzoRichiesto !== undefined) campi.push(sql`prezzo_richiesto = ${d.prezzoRichiesto}`);
+        if (d.stato !== undefined) campi.push(sql`stato = ${d.stato}, motivo = null`);
+        if (d.categoria !== undefined) campi.push(sql`categoria = ${d.categoria}`);
+        if (d.struttura !== undefined) campi.push(sql`struttura = ${d.struttura}`);
+        if (d.prossimaMossa !== undefined) campi.push(sql`prossima_mossa = ${d.prossimaMossa}`);
+        if (d.quando !== undefined) campi.push(sql`quando = ${d.quando}`);
+        if (d.contatto) {
+          const id = await trovaOCreaContatto(tx, { ...d.contatto, categoria: d.contatto.privato ? "venditore" : "agente" });
+          campi.push(sql`contatto_id = ${id}`);
+        }
+        if (campi.length > 0) {
+          await tx.esegui(sql`update public.annunci set ${sql.unisci(campi, ", ")} where id = ${annuncio.id}`);
+          cambiati.push("pipeline");
+        }
+      } else if (lotto) {
+        const campi: Frammento[] = [];
+        if (d.statoAsta !== undefined) campi.push(sql`stato = ${d.statoAsta}`);
+        if (d.prossimaMossa !== undefined) campi.push(sql`prossima_mossa = ${d.prossimaMossa}`);
+        if (d.quando !== undefined) campi.push(sql`quando = ${d.quando}`);
+        if (campi.length > 0) {
+          await tx.esegui(sql`update public.lotti set ${sql.unisci(campi, ", ")} where id = ${lotto.id}`);
+          cambiati.push("asta");
+        }
+      }
+      return { codice: bene.codice, nome: bene.nome, aggiornati: cambiati };
+    });
+  },
+});
+
+const archiviaImmobile = strumento({
+  nome: "archivia_immobile",
+  titolo: "Archivia con motivo",
+  descrizione:
+    "Archivia un immobile della Pipeline con il motivo (resta in Archivio con data, motivo e fin dove eravamo arrivati, e si può rimettere in Pipeline), oppure scarta un lotto d'asta dal censimento.",
+  scrive: true,
+  input: {
+    codice,
+    motivo: z.enum(MOTIVI),
+    nota: z.string().trim().max(4000).optional().describe("Spiegazione: va nelle note AI, in coda con data"),
+  },
+  async esegui(d, { db, contesto }) {
+    soloScrittura(contesto);
+    return db.come(contesto.identita, async (tx) => {
+      const bene = await beneDaCodice(tx, d.codice);
+      const annunci = await tx.esegui(sql`
+        update public.annunci set stato = 'archiviato', motivo = ${d.motivo}
+        where bene_id = ${bene.id} and stato <> 'archiviato'
+      `);
+      let lotti = 0;
+      if (annunci === 0) {
+        lotti = await tx.esegui(sql`
+          update public.lotti set censimento = 'scartato', stato = 'abbandonato',
+            motivo_scarto = ${d.nota ? d.nota.slice(0, 300) : d.motivo}
+          where bene_id = ${bene.id} and censimento <> 'scartato'
+        `);
+      }
+      if (annunci === 0 && lotti === 0) {
+        throw new ErroreDati("regola", `${bene.codice} è già archiviato o non è né in Pipeline né tra le aste.`);
+      }
+      if (d.nota) {
+        await tx.esegui(sql`insert into public.note_ai (bene_id, testo, autore) values (${bene.id}, ${d.nota}, ${contesto.nomeToken})`);
+      }
+      return { codice: bene.codice, nome: bene.nome, archiviato: true, motivo: d.motivo };
+    });
+  },
+});
+
+const aggiungiNotaAi = strumento({
+  nome: "aggiungi_nota_ai",
+  titolo: "Aggiungi nota AI",
+  descrizione:
+    "Aggiunge una nota AI in coda, con data e autore, a un immobile, un'operazione o un cantiere (dato il codice). Le note AI non si modificano né si cancellano. Non tocca mai le Note mie.",
+  scrive: true,
+  input: {
+    codice,
+    su: z.enum(["immobile", "operazione", "cantiere"]).default("immobile"),
+    testo: testoBreve(4000),
+  },
+  async esegui(d, { db, contesto }) {
+    soloScrittura(contesto);
+    return db.come(contesto.identita, async (tx) => {
+      const tabella = d.su === "immobile" ? "beni" : d.su === "operazione" ? "operazioni" : "cantieri";
+      const colonna = d.su === "immobile" ? "bene_id" : d.su === "operazione" ? "operazione_id" : "cantiere_id";
+      const riga = await tx.una<{ id: string; nome: string }>(
+        sql`select id, nome from ${sql.grezzo(`public.${tabella}`)} where codice = ${d.codice}`,
+      );
+      if (!riga) throw new ErroreDati("non_trovato", `Nessun ${d.su} con codice ${d.codice}.`);
+      const nota = await tx.una<{ creato_il: string }>(sql`
+        insert into public.note_ai (${sql.grezzo(colonna)}, testo, autore)
+        values (${riga.id}, ${d.testo}, ${contesto.nomeToken})
+        returning creato_il
+      `);
+      return { codice: d.codice, nome: riga.nome, aggiunta: true, data: nota?.creato_il };
+    });
+  },
+});
+
+const calcolaMaxVeloceStrumento = strumento({
+  nome: "calcola_max_veloce",
+  titolo: "Calcola max veloce",
+  descrizione:
+    "Offerta massima e prezzo limite veloci da annuncio, con i parametri in vigore: uscita del peggiore da zona (o €/mq a mano), lavori di riferimento al mq, pratiche. Con salvaSu (codice) scrive il risultato sull'immobile, se non ha già un calcolo completo. Stima, da validare col commercialista.",
+  scrive: false,
+  input: {
+    mq: z.number().positive().max(100_000).optional(),
+    zona: z.string().trim().max(60).optional(),
+    uscitaEuroMq: euro.positive().optional(),
+    pratiche: euro.optional(),
+    senzaProvvigioneAcquisto: z.boolean().default(false).describe("true per aste e privati senza agenzia"),
+    salvaSu: codice.optional(),
+  },
+  async esegui(d, { db, contesto }) {
+    if (d.salvaSu) soloScrittura(contesto);
+    return db.come(contesto.identita, async (tx) => {
+      const parametri = await parametriInVigore(tx);
+      let mq = d.mq ?? null;
+      let zona = d.zona ?? null;
+      const bene = d.salvaSu ? await beneDaCodice(tx, d.salvaSu) : null;
+      if (bene && (mq === null || zona === null)) {
+        const dati = await tx.una<{ mq_commerciali: string | null; zona: string | null }>(
+          sql`select mq_commerciali, zona from public.beni where id = ${bene.id}`,
+        );
+        mq ??= dati?.mq_commerciali ? Number(dati.mq_commerciali) : null;
+        zona ??= dati?.zona ?? null;
+      }
+      const risultato = calcolaMaxVeloce(
+        { mq, zona, uscitaEuroMq: d.uscitaEuroMq ?? null, pratiche: d.pratiche ?? null, senzaProvvigioneAcquisto: d.senzaProvvigioneAcquisto },
+        parametri.conti.maxVeloce,
+      );
+      let salvato = false;
+      // Si salva l'estremo prudente: lavori al massimo di riferimento.
+      const prudente = risultato.conLavoriMassimi;
+      if (bene && prudente?.prezzoMax != null) {
+        const toccate = await tx.esegui(sql`
+          update public.beni set offerta_max = ${prudente.prezzoMax}, prezzo_limite = ${prudente.prezzoLimite},
+            fonte_max = 'veloce', max_aggiornato_il = now()
+          where id = ${bene.id} and (fonte_max is null or fonte_max = 'veloce')
+        `);
+        await tx.esegui(sql`
+          insert into public.calcoli (bene_id, tipo, versione, dati, parametri, risultato, parametri_esempio, offerta_max, prezzo_limite)
+          values (${bene.id}, 'veloce',
+            coalesce((select max(versione) from public.calcoli where bene_id = ${bene.id} and tipo = 'veloce'), 0) + 1,
+            ${JSON.stringify({ mq, zona, uscitaEuroMq: d.uscitaEuroMq ?? null, pratiche: d.pratiche ?? null })}::jsonb,
+            ${JSON.stringify(parametri.conti.maxVeloce)}::jsonb, ${JSON.stringify(risultato)}::jsonb,
+            ${parametri.diEsempio.includes("max_veloce")}, ${prudente.prezzoMax}, ${prudente.prezzoLimite})
+        `);
+        salvato = toccate > 0;
+      }
+      return {
+        ...risultato,
+        controlli: risultato.controlli.map((c) => `${c.livello}: ${c.messaggio}`),
+        salvatoSu: salvato ? bene?.codice : null,
+        parametriDiEsempio: parametri.diEsempio.includes("max_veloce"),
+      };
+    });
+  },
+});
+
+const perScenario = <T extends z.ZodType>(tipo: T) =>
+  z.union([tipo, z.object({ peggiore: tipo, target: tipo, migliore: tipo })]);
+const importoScenari = perScenario(euro.nullable());
+
+const calcolaRoiStrumento = strumento({
+  nome: "calcola_roi",
+  titolo: "Calcola ROI",
+  descrizione:
+    "Il Calcolo ROI completo (scenari peggiore, target e migliore) con i parametri in vigore: spese, utile, ROI, cash out, ROE annuo, offerta max e prezzo limite, esito e controlli. Ogni importo può essere un numero o un oggetto {peggiore, target, migliore}; una voce non indicata vale «mancante», non zero. Con salvaSu (codice) lo salva come preventivo dell'immobile. Stima, da validare col commercialista.",
+  scrive: false,
+  input: {
+    prezzoAcquisto: euro.nullable(),
+    unitaFinali: z.array(z.object({ nome: testoBreve(80), mq: z.number().positive().nullable().optional(), prezzo: euro.nullable() })).min(1).max(50),
+    durataMesi: perScenario(z.number().positive().max(240).nullable()),
+    canale: z.enum(["mercato_libero", "asta"]).default("mercato_libero"),
+    regime: z.enum(["privato_seconda_casa", "privato_prima_casa", "impresa_iva", "societa"]).default("privato_seconda_casa"),
+    renditaCatastale: euro.nullable().optional(),
+    vendutoDaPrivatoSenzaAgenzia: z.boolean().default(false),
+    mqCommerciali: z.number().positive().nullable().optional(),
+    notaioOneriAsta: importoScenari.optional(),
+    opere: importoScenari.optional(),
+    imprevisti: importoScenari.optional(),
+    tecnicoPratiche: importoScenari.optional(),
+    altriCosti: z
+      .object(
+        Object.fromEntries(VOCI_ALTRI_COSTI.map((v) => [v, importoScenari.optional()])) as Record<
+          VoceAltriCosti,
+          z.ZodOptional<typeof importoScenari>
+        >,
+      )
+      .strict()
+      .optional()
+      .describe(`Voci: ${VOCI_ALTRI_COSTI.join(", ")}. Una voce non indicata vale «mancante».`),
+    salvaSu: codice.optional(),
+  },
+  async esegui(d, { db, contesto }) {
+    if (d.salvaSu) soloScrittura(contesto);
+    return db.come(contesto.identita, async (tx) => {
+      const parametri = await parametriInVigore(tx);
+      const input: InputCalcoloRoi = {
+        prezzoAcquisto: d.prezzoAcquisto,
+        unitaFinali: d.unitaFinali.map((u) => ({ nome: u.nome, mq: u.mq ?? null, prezzo: u.prezzo })),
+        durataMesi: d.durataMesi,
+        canale: d.canale,
+        regime: d.regime,
+        renditaCatastale: d.renditaCatastale ?? null,
+        vendutoDaPrivatoSenzaAgenzia: d.vendutoDaPrivatoSenzaAgenzia,
+        superfici: { commerciali: d.mqCommerciali ?? null },
+        notaioOneriAsta: d.notaioOneriAsta,
+        opere: d.opere,
+        imprevisti: d.imprevisti,
+        tecnicoPratiche: d.tecnicoPratiche,
+        altriCosti: d.altriCosti,
+      };
+      const risultato = calcolaRoi(input, parametri.conti);
+      let salvatoSu: string | null = null;
+      if (d.salvaSu) {
+        const bene = await beneDaCodice(tx, d.salvaSu);
+        await tx.esegui(sql`
+          insert into public.calcoli (bene_id, tipo, versione, titolo, dati, parametri, risultato, parametri_esempio,
+            offerta_max, prezzo_limite, roi_peggiore, roi_target, roe_target, esito)
+          values (${bene.id}, 'preventivo',
+            coalesce((select max(versione) from public.calcoli where bene_id = ${bene.id} and tipo = 'preventivo'), 0) + 1,
+            ${`Da ${contesto.nomeToken}`.slice(0, 120)},
+            ${JSON.stringify(input)}::jsonb, ${JSON.stringify(parametri.conti)}::jsonb, ${JSON.stringify(risultato)}::jsonb,
+            ${parametri.diEsempio.some((g) => ["calcolo", "vendite", "imposte"].includes(g))},
+            ${risultato.offertaMax}, ${risultato.prezzoLimite},
+            ${limita(risultato.scenari.peggiore.roi)}, ${limita(risultato.scenari.target.roi)},
+            ${limita(risultato.scenari.target.roeAnnuo)},
+            ${risultato.esito === "incompleto" ? null : risultato.esito})
+        `);
+        if (risultato.offertaMax !== null) {
+          await tx.esegui(sql`
+            update public.beni set offerta_max = ${risultato.offertaMax}, prezzo_limite = ${risultato.prezzoLimite},
+              fonte_max = 'calcolo', max_aggiornato_il = now()
+            where id = ${bene.id} and (fonte_max is distinct from 'manuale')
+          `);
+        }
+        salvatoSu = bene.codice;
+      }
+      return { ...riassuntoRoi(risultato), salvatoSu, parametriDiEsempio: parametri.diEsempio };
+    });
+  },
+});
+
+const registraMovimento = strumento({
+  nome: "registra_movimento",
+  titolo: "Registra movimento di cassa",
+  descrizione:
+    "Registra un movimento di cassa: versamento, restituzione, spesa, incasso o spostamento tra salvadanai. Il salvadanaio si indica col suo nome o col codice dell'operazione; l'importo è sempre positivo (il verso lo dà il tipo). Spese e incassi vogliono la voce; gli spostamenti il salvadanaio di destinazione.",
+  scrive: true,
+  input: {
+    data: data.optional().describe("Predefinita: oggi"),
+    salvadanaio: testoBreve(120),
+    tipo: z.enum(TIPI_MOVIMENTO),
+    importo: euro.positive(),
+    descrizione: testoBreve(300),
+    voce: z.enum(VOCI_MOVIMENTO).optional(),
+    verso: z.string().trim().max(120).optional().describe("Solo per gli spostamenti: il salvadanaio che riceve"),
+    persona: z.string().trim().max(160).optional().describe("Chi versa o riceve, o chi ha pagato di tasca"),
+    fuoriBanca: z.boolean().default(false),
+    previsto: z.boolean().default(false),
+    note: z.string().trim().max(2000).optional(),
+  },
+  async esegui(d, { db, contesto }) {
+    soloScrittura(contesto);
+    return db.come(contesto.identita, async (tx) => {
+      const trova = async (testo: string) => {
+        const s = await tx.una<{ id: string; nome: string }>(sql`
+          select s.id, s.nome from public.salvadanai s
+          left join public.operazioni o on o.id = s.operazione_id
+          left join public.contatti k on k.id = s.contatto_id
+          where s.attivo and (lower(s.nome) = lower(${testo}) or o.codice = upper(${testo})
+            or public.normalizza(k.nome) = public.normalizza(${testo}))
+          limit 1
+        `);
+        if (!s) throw new ErroreDati("non_trovato", `Nessun salvadanaio «${testo}».`);
+        return s;
+      };
+      const da = await trova(d.salvadanaio);
+      const verso = d.verso ? await trova(d.verso) : null;
+      const persona = d.persona
+        ? await tx.una<{ id: string }>(sql`
+            select id from public.contatti where anonimizzato_il is null and public.normalizza(nome) = public.normalizza(${d.persona}) limit 1
+          `)
+        : null;
+      if (d.persona && !persona) throw new ErroreDati("non_trovato", `Nessuna persona «${d.persona}» in rubrica.`);
+      const movimento = await tx.una<{ id: string; effetto_banca: string }>(sql`
+        insert into public.movimenti (data, salvadanaio_id, tipo, verso_salvadanaio_id, voce, descrizione, importo,
+          contatto_id, fuori_banca, previsto, note)
+        values (coalesce(${d.data ?? null}::date, current_date), ${da.id}, ${d.tipo}, ${verso?.id ?? null}, ${d.voce ?? null},
+          ${d.descrizione}, ${d.importo}, ${persona?.id ?? null}, ${d.fuoriBanca}, ${d.previsto}, ${d.note ?? null})
+        returning id, effetto_banca
+      `);
+      return {
+        registrato: true,
+        salvadanaio: da.nome,
+        verso: verso?.nome ?? null,
+        tipo: d.tipo,
+        importo: d.importo,
+        effettoBanca: Number(movimento?.effetto_banca ?? 0),
+      };
+    });
+  },
+});
+
+const scadenzeSettimana = strumento({
+  nome: "scadenze_settimana",
+  titolo: "Scadenze della settimana",
+  descrizione:
+    "Le scadenze dei prossimi giorni da tutti i moduli: termini delle offerte e aste, visite, Quando della Pipeline, fatture da incassare o pagare, rimborsi e distribuzioni agli investitori, attività dei cantieri. Comprende quelle già scadute e non chiuse degli ultimi 30 giorni.",
+  scrive: false,
+  input: { giorni: z.number().int().min(1).max(60).default(7), conScadute: z.boolean().default(true) },
+  async esegui({ giorni, conScadute }, { db, contesto }) {
+    const righe = await db.come(contesto.identita, (tx) =>
+      tx.righe(sql`
+        select data, ora, tipo, titolo, importo, codice, riferimento
+        from public.scadenzario
+        where data <= current_date + ${giorni}::int
+          and data >= current_date - ${conScadute ? 30 : 0}::int
+        order by data, ora nulls last, titolo
+        limit 200
+      `),
+    );
+    return { dal: conScadute ? "ultimi 30 giorni" : "oggi", giorni, scadenze: righe };
+  },
+});
+
+export const STRUMENTI: readonly Strumento[] = [
+  cercaImmobile,
+  schedaImmobile,
+  aggiungiAnnuncio,
+  aggiornaImmobile,
+  archiviaImmobile,
+  aggiungiNotaAi,
+  calcolaMaxVeloceStrumento,
+  calcolaRoiStrumento,
+  registraMovimento,
+  scadenzeSettimana,
+] as unknown as readonly Strumento[];

@@ -1,0 +1,108 @@
+/* Come i bottoni del sito: angoli vivi, al passaggio del mouse i colori si invertono. */
+.pulsante {
+  --sfondo: var(--nero);
+  --testo: var(--bianco);
+  --bordo: var(--nero);
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--bordo);
+  border-radius: 0;
+  background: var(--sfondo);
+  color: var(--testo);
+  font-family: inherit;
+  font-size: var(--t-base);
+  font-weight: 550;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.pulsante[data-variante="secondario"] {
+  --sfondo: var(--bianco);
+  --testo: var(--nero);
+}
+
+.pulsante[data-variante="filo"] {
+  --sfondo: transparent;
+  --testo: var(--nero);
+  --bordo: transparent;
+  padding-inline: 2px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+
+.pulsante[data-variante="pericolo"] {
+  --sfondo: var(--bianco);
+  --testo: var(--rosso);
+  --bordo: var(--rosso);
+}
+
+@media (hover: hover) {
+  .pulsante:hover {
+    --sfondo: var(--bianco);
+    --testo: var(--nero);
+  }
+
+  .pulsante[data-variante="secondario"]:hover {
+    --sfondo: var(--nero);
+    --testo: var(--bianco);
+  }
+
+  .pulsante[data-variante="filo"]:hover {
+    --sfondo: transparent;
+    --testo: var(--nero);
+    text-decoration-thickness: 2px;
+  }
+
+  .pulsante[data-variante="pericolo"]:hover {
+    --sfondo: var(--rosso);
+    --testo: var(--bianco);
+  }
+}
+
+.pulsante[data-dimensione="piccolo"] {
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: var(--t-piccolo);
+}
+
+.pulsante[data-variante="filo"][data-dimensione="piccolo"] {
+  padding-inline: 2px;
+}
+
+.pulsante[data-pieno] {
+  width: 100%;
+}
+
+.pulsante:disabled,
+.pulsante[aria-disabled="true"] {
+  --sfondo: var(--bianco);
+  --testo: var(--grigio);
+  --bordo: var(--grigio-chiaro);
+  cursor: not-allowed;
+}
+
+.pulsante[data-variante="filo"]:disabled {
+  --bordo: transparent;
+}
+
+/* Col dito servono almeno 44 px. */
+@media (pointer: coarse) {
+  .pulsante,
+  .pulsante[data-dimensione="piccolo"] {
+    min-height: var(--tocco);
+  }
+}

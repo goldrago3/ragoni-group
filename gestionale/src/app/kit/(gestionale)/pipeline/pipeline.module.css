@@ -1,0 +1,26 @@
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-7);
+}
+
+.elenco {
+  min-width: 0;
+}
+
+/* Prima riga l'indirizzo, sotto in grigio codice e dati: la cella principale si legge in due tempi. */
+.indirizzo {
+  display: block;
+}
+
+.dettagli {
+  display: block;
+  margin-top: 2px;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+}
+
+.legenda svg {
+  margin-inline: 2px 1px;
+}

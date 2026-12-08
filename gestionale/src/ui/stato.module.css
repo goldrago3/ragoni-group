@@ -1,0 +1,35 @@
+.stato {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: var(--t-piccolo);
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.stato[data-tono="spento"] {
+  color: var(--grigio);
+}
+
+/* Bordo tratteggiato: dice «provvisorio», non decora. */
+.stima {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px dashed var(--grigio);
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* Come un timbro. */
+.bozza {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid var(--nero);
+  font-size: var(--t-micro);
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  line-height: 1.45;
+}
