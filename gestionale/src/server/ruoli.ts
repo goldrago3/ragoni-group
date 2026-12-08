@@ -32,11 +32,15 @@ export function casaDi(ruolo: Ruolo): string {
   return "/area";
 }
 
+/** Le sole pagine dell'accesso a cui si torna dopo il codice: la password nuova la vuole già fatto. */
+const RITORNI_ACCESSO = ["/accesso/nuova-password/scegli"];
+
 /**
  * Dove tornare dopo l'accesso: solo un percorso interno al gestionale. Tutto il resto
  * (indirizzi di altri siti, «//altro.sito», percorsi dell'accesso stesso) porta al ripiego.
  */
 export function destinazioneSicura(da: string | null | undefined, ripiego: string): string {
+  if (da && RITORNI_ACCESSO.includes(da)) return da;
   if (!da || da.length > 300) return ripiego;
   if (!da.startsWith("/") || da.startsWith("//") || da.startsWith("/\\")) return ripiego;
   // (caratteri di controllo cercati apposta)

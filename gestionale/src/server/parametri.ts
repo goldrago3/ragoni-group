@@ -76,3 +76,21 @@ export async function parametriInVigore(tx: Transazione, data?: string): Promise
     grezzi,
   };
 }
+
+/**
+ * I gruppi in vigore oggi che hanno ancora i valori di esempio della migrazione (nomi leggibili).
+ * Per l'avviso in testa alle pagine interne: chi non legge i parametri ottiene un elenco vuoto.
+ */
+export async function gruppiDiEsempio(tx: Transazione): Promise<string[]> {
+  const righe = await tx.righe<{ chiave: string }>(sql`
+    select p.chiave from (
+      select distinct on (chiave) chiave, esempio
+      from public.parametri
+      where valido_dal <= current_date
+      order by chiave, valido_dal desc, creato_il desc
+    ) p
+    where p.esempio
+    order by p.chiave
+  `);
+  return righe.map((r) => nomeGruppo(r.chiave));
+}

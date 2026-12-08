@@ -27,8 +27,14 @@ describe("ruoli", () => {
       null,
       undefined,
       `/${"a".repeat(400)}`,
+      "/accesso/nuova-password",
+      "/accesso/nuova-password/scegli?x=1",
     ]) {
       expect(destinazioneSicura(cattiva, "/")).toBe("/");
     }
+  });
+
+  it("dopo il codice si torna alla scelta della password, e solo lì tra le pagine dell'accesso", () => {
+    expect(destinazioneSicura("/accesso/nuova-password/scegli", "/")).toBe("/accesso/nuova-password/scegli");
   });
 });

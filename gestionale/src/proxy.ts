@@ -62,6 +62,9 @@ export async function proxy(request: NextRequest) {
   const intestazioni = new Headers(request.headers);
   intestazioni.set("x-nonce", nonce);
   intestazioni.set("content-security-policy", csp);
+  // La pagina chiesta, per i layout (che non la conoscono): dopo l'accesso o la seconda
+  // verifica si torna lì. Chi la legge la passa sempre da destinazioneSicura.
+  intestazioni.set("x-percorso", `${percorso}${request.nextUrl.search}`.slice(0, 300));
 
   let risposta = NextResponse.next({ request: { headers: intestazioni } });
 

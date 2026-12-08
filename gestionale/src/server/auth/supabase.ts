@@ -127,6 +127,29 @@ export function accessoSupabase(): ServizioAccesso {
       return !error;
     },
 
+    async verificaPassword(email, password) {
+      // Un client a parte, senza cookie: la sessione che apre si chiude subito e quella del
+      // browser non cambia (resta al livello aal2 a cui era).
+      const prova = createClient(richiesta("NEXT_PUBLIC_SUPABASE_URL"), richiesta("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"), {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { data, error } = await prova.auth.signInWithPassword({ email, password });
+      if (error || !data.session) return false;
+      await prova.auth.signOut({ scope: "local" });
+      return true;
+    },
+
+    async azzeraMfa(utenteId) {
+      const admin = clientAmministrazione().auth.admin.mfa;
+      const { data, error } = await admin.listFactors({ userId: utenteId });
+      if (error) throw new Error("Azzeramento della seconda verifica non riuscito.");
+      // Togliere un fattore verificato chiude tutte le sessioni della persona (Supabase).
+      for (const fattore of data.factors) {
+        const { error: errore } = await admin.deleteFactor({ id: fattore.id, userId: utenteId });
+        if (errore) throw new Error("Azzeramento della seconda verifica non riuscito.");
+      }
+    },
+
     async invita(email) {
       const { data, error } = await clientAmministrazione().auth.admin.inviteUserByEmail(email, {
         redirectTo: indirizzo("/accesso/invito"),

@@ -3,6 +3,7 @@
 // controlli servono a mandare ognuno nel posto giusto e a fermare prima chi non c'entra.
 import "server-only";
 import { cache } from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { servizioAccesso } from "./auth";
 import { come, sql, type IdentitaUtente, type Transazione } from "./db";
@@ -79,13 +80,23 @@ export interface Requisiti {
  */
 export async function richiediUtente(requisiti: Requisiti = {}, da?: string): Promise<Utente> {
   const utente = await utenteCorrente();
-  const ritorno = da ? `?da=${encodeURIComponent(da)}` : "";
+  const indietro = da ?? (await percorsoRichiesta());
+  const ritorno = indietro ? `?da=${encodeURIComponent(indietro)}` : "";
   if (!utente) redirect(`/accesso${ritorno}`);
   if (eInterno(utente.ruolo) && !utente.mfaAttiva) redirect(`/accesso/mfa${ritorno}`);
   if (utente.mfaAttiva && utente.aal !== "aal2") redirect(`/accesso/verifica${ritorno}`);
   if (requisiti.admin && !utente.eAdmin) redirect(casaDi(utente.ruolo));
   if (requisiti.ruoli && !requisiti.ruoli.includes(utente.ruolo)) redirect(casaDi(utente.ruolo));
   return utente;
+}
+
+/**
+ * Il percorso della pagina chiesta (lo scrive il proxy), per tornarci dopo l'accesso. Non è
+ * un dato fidato: chi lo usa come destinazione lo controlla con destinazioneSicura.
+ */
+export async function percorsoRichiesta(): Promise<string | undefined> {
+  const valore = (await headers()).get("x-percorso");
+  return valore && valore.startsWith("/") && !valore.startsWith("//") && valore !== "/" ? valore : undefined;
 }
 
 /** Amministratore o socio, con la seconda verifica: chi lavora nel gestionale. */

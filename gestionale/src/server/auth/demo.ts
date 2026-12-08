@@ -8,7 +8,7 @@ import { cookies } from "next/headers";
 import { segreto } from "../ambiente";
 import { come, servizio, sql } from "../db";
 import { impronta, verifica } from "../demo/password";
-import { indirizzoOtpauth, nuovoSegreto, verificaCodice } from "./totp";
+import { codicePerPasso, indirizzoOtpauth, nuovoSegreto, passoAttuale, verificaCodice } from "./totp";
 import type { AttivazioneMfa, ServizioAccesso, SessioneAccesso } from "./tipi";
 
 export const COOKIE_DEMO = "rg_demo_sessione";
@@ -239,6 +239,26 @@ export function accessoDemo(): ServizioAccesso {
       return true;
     },
 
+    async verificaPassword(email, password) {
+      const riga = await come(identitaServizio, (tx) =>
+        tx.una<{ password: string | null }>(sql`
+          select c.password from auth.users u join demo.credenziali c on c.utente_id = u.id
+          where lower(u.email) = ${email.trim().toLowerCase()}
+        `),
+      );
+      return (await verifica(password, riga?.password)) && riga !== null;
+    },
+
+    async azzeraMfa(utenteId) {
+      await come(identitaServizio, async (tx) => {
+        await tx.esegui(sql`
+          update demo.credenziali set totp_segreto = null, totp_in_attesa = null, ultimo_passo = 0
+          where utente_id = ${utenteId}
+        `);
+        await tx.esegui(sql`update demo.sessioni set revocata_il = now() where utente_id = ${utenteId} and revocata_il is null`);
+      });
+    },
+
     async invita(email) {
       const utenteId = randomUUID();
       await come(identitaServizio, async (tx) => {
@@ -274,4 +294,26 @@ export function accessoDemo(): ServizioAccesso {
       await come(identitaServizio, (tx) => tx.esegui(sql`delete from auth.users where id = ${utenteId}`));
     },
   };
+}
+
+/**
+ * Solo per la dimostrazione: il codice che l'app di autenticazione mostrerebbe adesso, per la
+ * sessione aperta (o per l'attivazione in corso). Se quello di adesso è già stato usato, dà il
+ * prossimo, che il controllo accetta: così si può rientrare subito senza aspettare 30 secondi.
+ */
+export async function codiceDimostrativo(): Promise<string | null> {
+  const id = await idSessione();
+  if (!id) return null;
+  const riga = await come(identitaServizio, (tx) =>
+    tx.una<{ totp_segreto: string | null; totp_in_attesa: string | null; ultimo_passo: string | number }>(sql`
+      select c.totp_segreto, c.totp_in_attesa, c.ultimo_passo
+      from demo.sessioni s join demo.credenziali c on c.utente_id = s.utente_id
+      where s.id = ${id} and s.revocata_il is null and s.scade_il > now()
+    `),
+  );
+  if (!riga) return null;
+  if (riga.totp_in_attesa) return codicePerPasso(riga.totp_in_attesa, passoAttuale());
+  if (!riga.totp_segreto) return null;
+  const passo = Math.max(passoAttuale(), Number(riga.ultimo_passo) + 1);
+  return passo <= passoAttuale() + 1 ? codicePerPasso(riga.totp_segreto, passo) : null;
 }

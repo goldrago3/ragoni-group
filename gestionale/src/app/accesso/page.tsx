@@ -1,0 +1,84 @@
+// La pagina di accesso. In modalità dimostrativa mostra anche le persone di prova, con un
+// pulsante per entrare come ciascuna (la password è scritta qui: non è un segreto, la
+// modalità dimostrativa non può girare in produzione).
+import { redirect } from "next/navigation";
+import { Avviso, parametro, Pulsante, type Parametri } from "@/ui";
+import { modalitaDemo } from "@/server/ambiente";
+import { MESSAGGI } from "@/server/auth/accesso";
+import { utenteCorrente } from "@/server/contesto";
+import { ELENCO_UTENTI_DEMO, PASSWORD_DEMO } from "@/server/demo/utenti";
+import { casaDi, destinazioneSicura, eInterno, NOMI_RUOLI } from "@/server/ruoli";
+import { accediDimostrativo } from "./azioni";
+import { ModuloAccesso } from "./ModuloAccesso";
+import stili from "./accesso.module.css";
+
+const ESITI: Record<string, { tipo: "successo" | "errore"; testo: string }> = {
+  uscito: { tipo: "successo", testo: "Sei uscito dal gestionale." },
+  "uscito-ovunque": { tipo: "successo", testo: "Sei uscito da tutti i dispositivi." },
+  "password-cambiata": { tipo: "successo", testo: "Password cambiata. Entra con quella nuova." },
+};
+
+const ERRORI: Record<string, string> = {
+  sessione: MESSAGGI.sessione,
+  troppi: MESSAGGI.troppi,
+};
+
+export default async function PaginaAccesso({ searchParams }: { searchParams: Promise<Parametri> }) {
+  const parametri = await searchParams;
+  const da = destinazioneSicura(parametro(parametri, "da"), "");
+
+  // Chi è già dentro (con la seconda verifica, se serve) non ha niente da fare qui.
+  const utente = await utenteCorrente();
+  if (utente && (!eInterno(utente.ruolo) || utente.mfaAttiva) && (!utente.mfaAttiva || utente.aal === "aal2")) {
+    redirect(destinazioneSicura(da, casaDi(utente.ruolo)));
+  }
+
+  const esito = ESITI[parametro(parametri, "esito") ?? ""];
+  const errore = ERRORI[parametro(parametri, "errore") ?? ""];
+  const demo = modalitaDemo();
+
+  return (
+    <>
+      <div className={stili.testa}>
+        <h1 className="titolo-1">Accedi</h1>
+        <p>Con l&apos;email e la password del tuo invito. Amministratori e soci confermano con il codice dell&apos;app di autenticazione.</p>
+      </div>
+      {esito ? <Avviso tipo={esito.tipo} ruolo="status" titolo={esito.testo} /> : null}
+      {errore ? <Avviso tipo="errore" ruolo="alert" titolo={errore} /> : null}
+      <ModuloAccesso da={da || undefined} />
+
+      {demo ? (
+        <section className={stili.demo} aria-labelledby="titolo-demo">
+          <h2 id="titolo-demo" className={stili.demoTitolo}>
+            Modalità dimostrativa · dati inventati
+          </h2>
+          <p className="piccolo grigio">
+            Password di tutte le persone di prova: <strong className="cifre">{PASSWORD_DEMO}</strong>. Il codice della seconda verifica
+            compare nella pagina successiva.
+          </p>
+          <ul className={stili.persone}>
+            {ELENCO_UTENTI_DEMO.map((persona) => (
+              <li key={persona.chiave} className={stili.persona}>
+                <div>
+                  <div className={stili.personaNome}>{persona.nome}</div>
+                  <div className={stili.personaRuolo}>
+                    {NOMI_RUOLI[persona.ruolo]} · {persona.email}
+                    <br />
+                    {persona.descrizione}
+                  </div>
+                </div>
+                <form action={accediDimostrativo}>
+                  <input type="hidden" name="persona" value={persona.chiave} />
+                  <input type="hidden" name="da" value={da} />
+                  <Pulsante type="submit" variante="filo" dimensione="piccolo" aria-label={`Entra come ${persona.nome}`}>
+                    Entra
+                  </Pulsante>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}

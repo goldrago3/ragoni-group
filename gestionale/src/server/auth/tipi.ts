@@ -36,6 +36,16 @@ export interface ServizioAccesso {
   esciAltrove(): Promise<void>;
   cambiaPassword(nuova: string): Promise<boolean>;
   /**
+   * Controlla la password di chi è già dentro (per cambiarla dalle impostazioni), senza
+   * toccare la sessione aperta: il livello di verifica (aal2) resta quello di prima.
+   */
+  verificaPassword(email: string, password: string): Promise<boolean>;
+  /**
+   * L'amministratore toglie l'app di autenticazione a una persona che ha perso il telefono:
+   * le sue sessioni si chiudono e al prossimo accesso la riattiva da capo.
+   */
+  azzeraMfa(utenteId: string): Promise<void>;
+  /**
    * Crea l'utente invitato. In produzione Supabase manda l'email (il modello dell'email porta
    * a /accesso/invito con il token: DA_FARE_LUCA.md); in modalità dimostrativa si mostra il link.
    */

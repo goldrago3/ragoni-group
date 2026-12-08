@@ -1,0 +1,177 @@
+/* Le pagine dell'accesso: una colonna stretta al centro, il marchio in alto, niente menu. */
+
+.pagina {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  padding: calc(env(safe-area-inset-top, 0px) + var(--spazio-6)) calc(env(safe-area-inset-right, 0px) + var(--margine))
+    calc(env(safe-area-inset-bottom, 0px) + var(--spazio-5)) calc(env(safe-area-inset-left, 0px) + var(--margine));
+}
+
+.colonna {
+  width: 100%;
+  max-width: 26rem;
+  margin: 0 auto;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-5);
+}
+
+.marchio {
+  font-size: 1.25rem;
+  padding-bottom: var(--spazio-4);
+  border-bottom: var(--filo-nero);
+}
+
+.sottomarchio {
+  display: block;
+  margin-top: var(--spazio-2);
+  font-family: var(--testi);
+  font-size: var(--t-micro);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--grigio);
+}
+
+.testa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+}
+
+.testa p {
+  color: var(--grigio);
+  line-height: 1.5;
+}
+
+.modulo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+}
+
+.comandi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+  margin-top: var(--spazio-2);
+}
+
+.collegamenti {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  font-size: var(--t-piccolo);
+}
+
+.collegamenti a,
+.collegamento {
+  color: var(--nero);
+  text-underline-offset: 3px;
+  min-height: var(--tocco);
+  display: inline-flex;
+  align-items: center;
+}
+
+.codice {
+  font-size: 1.5rem;
+  letter-spacing: 0.3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.segreto {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: var(--t-tabella);
+  letter-spacing: 0.08em;
+  word-break: break-all;
+  padding: var(--spazio-3);
+  background: var(--carta);
+  user-select: all;
+}
+
+.qr {
+  width: 180px;
+  height: 180px;
+  border: var(--filo);
+  padding: var(--spazio-2);
+  background: var(--bianco);
+}
+
+.passi {
+  counter-reset: passo;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+}
+
+.passi > li {
+  counter-increment: passo;
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  gap: var(--spazio-1) var(--spazio-3);
+  line-height: 1.5;
+}
+
+.passi > li::before {
+  content: counter(passo);
+  font-family: var(--titoli);
+  font-size: 1.375rem;
+  line-height: 1.1;
+  font-variation-settings: "opsz" 20;
+}
+
+.passi > li > * {
+  grid-column: 2;
+}
+
+/* Modalità dimostrativa: le persone di prova, con un pulsante per entrare. */
+.demo {
+  border-top: var(--filo);
+  padding-top: var(--spazio-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+}
+
+.demoTitolo {
+  font-size: var(--t-micro);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--grigio);
+}
+
+.persone {
+  display: flex;
+  flex-direction: column;
+  border-top: var(--filo);
+}
+
+.persona {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--spazio-1) var(--spazio-3);
+  padding: var(--spazio-3) 0;
+  border-bottom: var(--filo);
+}
+
+.personaNome {
+  font-weight: 600;
+}
+
+.personaRuolo {
+  font-size: var(--t-piccolo);
+  color: var(--grigio);
+  line-height: 1.4;
+}
+
+.piede {
+  margin-top: var(--spazio-7);
+  text-align: center;
+  font-size: var(--t-micro);
+  color: var(--grigio);
+  line-height: 1.5;
+}

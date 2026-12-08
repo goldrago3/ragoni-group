@@ -273,8 +273,10 @@ export async function scegliPassword(password: string): Promise<Esito> {
   if (!sessione) return { ok: false, messaggio: MESSAGGI.sessione };
   const errore = controllaPassword(password, sessione.email);
   if (errore) return { ok: false, messaggio: errore };
+  // Con l'app di autenticazione attiva la password si cambia solo dopo il codice (come in Supabase):
+  // il link dell'email da solo non basta a scavalcare la seconda verifica.
   if (sessione.mfaAttiva && sessione.aal !== "aal2") {
-    return { ok: true, destinazione: conDa("/accesso/verifica", "/accesso/nuova-password") };
+    return { ok: true, destinazione: conDa("/accesso/verifica", "/accesso/nuova-password/scegli") };
   }
   if (!(await accesso.cambiaPassword(password))) return { ok: false, messaggio: MESSAGGI.password };
   await accesso.esciAltrove();
@@ -285,6 +287,56 @@ export async function scegliPassword(password: string): Promise<Esito> {
     return { ok: false, messaggio: MESSAGGI.sessione };
   }
   return { ok: true, destinazione: dopoPassword(persona.ruolo, sessione.mfaAttiva && sessione.aal !== "aal2", null) };
+}
+
+/**
+ * Cambio della password da Sicurezza, per chi è già dentro (ASVS 2.1.5-2.1.6): serve la password
+ * attuale, i tentativi sbagliati contano per il blocco come all'accesso, le altre sessioni si
+ * chiudono e questa resta aperta.
+ */
+export async function cambiaPasswordDaDentro(attuale: string, nuova: string): Promise<Esito> {
+  const accesso = servizioAccesso();
+  const sessione = await accesso.leggiSessione();
+  if (!sessione || (sessione.mfaAttiva && sessione.aal !== "aal2")) return { ok: false, messaggio: MESSAGGI.sessione };
+  const emailImpronta = improntaDi("email", sessione.email);
+  const ipImpronta = improntaDi("ip", await ipRichiesta());
+  if (!(await entroLimiteIp(ipImpronta)) || (await falliti(emailImpronta, "password")) >= MASSIMO_FALLITI) {
+    return { ok: false, messaggio: MESSAGGI.troppi };
+  }
+  const identita = identitaWeb(sessione.utenteId, sessione.aal);
+  if (!(await accesso.verificaPassword(sessione.email, attuale))) {
+    await registraTentativo(emailImpronta, ipImpronta, "password", false);
+    await evento("accesso_negato", { ...traccia(emailImpronta), motivo: "password attuale" }, identita);
+    if ((await falliti(emailImpronta, "password")) >= MASSIMO_FALLITI) {
+      await evento("blocco_accesso", { ...traccia(emailImpronta), fase: "password" }, identita);
+      return { ok: false, messaggio: MESSAGGI.troppi };
+    }
+    return { ok: false, messaggio: "La password attuale non è corretta." };
+  }
+  await registraTentativo(emailImpronta, ipImpronta, "password", true);
+  if (nuova === attuale) return { ok: false, messaggio: "La password nuova deve essere diversa da quella attuale." };
+  const errore = controllaPassword(nuova, sessione.email);
+  if (errore) return { ok: false, messaggio: errore };
+  if (!(await accesso.cambiaPassword(nuova))) return { ok: false, messaggio: MESSAGGI.password };
+  await accesso.esciAltrove();
+  await evento("password_cambiata", null, identita);
+  return { ok: true, destinazione: "/sicurezza?esito=password" };
+}
+
+/**
+ * L'amministratore azzera la seconda verifica di una persona (telefono perso o cambiato): via
+ * l'app di autenticazione, sessioni chiuse; al prossimo accesso la riattiva. Chi chiama deve
+ * aver già controllato che sia l'amministratore (richiediAdmin): qui si ricontrolla nel database.
+ */
+export async function azzeraSecondaVerifica(amministratore: IdentitaUtente, utenteId: string): Promise<void> {
+  const ammesso = await come(amministratore, (tx) =>
+    tx.una<{ ok: boolean }>(sql`
+      select (select public.e_admin()) and exists (select 1 from public.profili where id = ${utenteId}) as ok
+    `),
+  );
+  if (ammesso?.ok !== true) throw new Error("Operazione non permessa.");
+  await servizioAccesso().azzeraMfa(utenteId);
+  await evento("mfa_azzerata", { utente: utenteId }, amministratore);
 }
 
 /**
