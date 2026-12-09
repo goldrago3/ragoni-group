@@ -25,11 +25,13 @@ export {
   numeroValido,
   ripartisciCentesimi,
   sommaImporti,
+  statoNumero,
 } from "./numeri";
+export type { StatoNumero } from "./numeri";
 export { aggiungiMesi, componiData, confrontaDate, eDataIso, giorniNelMese, scomponiData } from "./date";
 export type { PartiData } from "./date";
 export { espandiImporto, eValorePerScenario, perOgniScenario, uguale } from "./scenari";
-export { ciSonoErrori } from "./controlli";
+export { ciSonoErrori, TASSO_ANNUO_MASSIMO } from "./controlli";
 
 // Parametri
 export {
@@ -167,7 +169,7 @@ export type {
   StatoSalvadanaioOperazione,
   TipoMovimento,
 } from "./cassa";
-export { PERIODICITA_INTERESSI, pianoPrestito, rendimentoDaImporti, rendimentoPosizione } from "./investitori";
+export { MESI_MASSIMI_PRESTITO, PERIODICITA_INTERESSI, pianoPrestito, rendimentoDaImporti, rendimentoPosizione } from "./investitori";
 export type {
   CodiceControlloInvestitori,
   InputPianoPrestito,

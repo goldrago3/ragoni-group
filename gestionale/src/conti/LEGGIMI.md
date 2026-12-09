@@ -56,17 +56,34 @@ ripartizioni: lì si lavora al centesimo).
 - Il binario sbaglia di pochissimo anche i conti semplici: 50.000 × 1,1 fa 55.000,000000000007. Se poi si
   arrotonda per eccesso al multiplo di 2.500, senza accorgimenti verrebbe 57.500 invece di 55.000. Per
   questo `arrotondaPerDifetto` e `arrotondaPerEccesso` portano prima il valore al centesimo e usano un
-  piccolo margine prima di tagliare.
+  margine di pochi ULP del quoziente (4 × `Number.EPSILON`, in proporzione al quoziente) prima di
+  tagliare: copre il rumore della divisione e resta molto sotto il centesimo anche con importi da
+  miliardi (le prove arrivano a dieci miliardi). Il margine di prima, un miliardesimo del quoziente, a
+  12.345.678,99 valeva già più di un centesimo.
 - Dove i totali devono tornare esatti (tranche, ripartizioni, saldi, piani dei prestiti) si conta in
   centesimi interi. Per dividere un importo in parti si usa il **metodo dei resti maggiori**: ognuno
   riceve la sua parte per difetto, i centesimi avanzati vanno a chi ha il resto più grande.
 
 ### Una voce vuota vale «mancante», non zero
 
-`null` (o un campo assente, un testo, `NaN`) vuol dire **non compilato**. Nei totali conta zero, ma il
+`null` (o un campo assente, o un testo vuoto) vuol dire **non compilato**. Nei totali conta zero, ma il
 calcolo lo dice con un avviso (es. «Altri costi non compilati: Condominio e Avvocato»). Se una spesa
 non c'è, si scrive 0. Allo stesso modo un risultato che non si può calcolare è `null`, mai 0: senza
 durata non c'è ROE annuo, con spese zero non c'è ROI (come `#DIV/0!` nel foglio).
+
+Un valore **scritto male** è un'altra cosa: un testo, `NaN`, un infinito (e, dove non ha senso, un
+negativo) non è una cella vuota ma un **errore** (`dati_non_validi`), e i conti che ne dipendono valgono
+`null` finché non si corregge. `statoNumero(x)` dice quale dei tre casi è: `valido`, `mancante` o
+`non_valido`.
+
+### Niente eccezioni per dati o parametri letti male
+
+Dati e parametri arrivano anche dal database, come JSON: possono essere incompleti, vecchi o di forma
+sbagliata (un elenco che non è un elenco, una voce che non è un oggetto, una chiave come `toString` che
+non deve pescare dal prototipo). Nessun calcolo lancia eccezioni per questo: il problema diventa un
+controllo (`parametri_non_validi`, `dati_mancanti`, `dati_non_validi`) e i conti che ne dipendono
+valgono `null` (o zero, dove è detto). L'argomento principale di ogni funzione deve comunque essere un
+oggetto: lo garantiscono i tipi.
 
 ### I parametri arrivano da fuori, con la data
 
@@ -77,7 +94,9 @@ listini cambiano in momenti diversi; `scegliInVigore(storico, data)` prende quel
 Le percentuali sono frazioni: `0.03` vuol dire 3%. `controllaParametriCalcoloRoi`,
 `controllaParametriMaxVeloce` e `controllaParametriRenovation` trovano gli errori tipici (una
 percentuale scritta 3 invece di 0.03, il prezzo limite sopra l'offerta max, gli scaglioni che non
-crescono, le tranche che non fanno 100%…). Con parametri sbagliati il Calcolo ROI dà esito «incompleto».
+crescono, le tranche che non fanno 100%…) e anche quelli di forma (un gruppo o una voce che manca, un
+elenco che non è un elenco): li restituiscono come controlli, senza eccezioni. Con parametri sbagliati
+il Calcolo ROI dà esito «incompleto» e nessun conto.
 
 `PARAMETRI_ESEMPIO` (in `parametri-esempio.ts`) sono **valori di esempio**: il repository è pubblico
 (DECISIONI.md, D-002). Provvigioni, soglie, obiettivi, listino e costanti del max veloce sono inventati;
@@ -114,7 +133,8 @@ Per ogni unità finale si scrive il prezzo atteso: è lo scenario target.
 - peggiore = prezzo × coefficiente del peggiore, arrotondato **per difetto** al multiplo;
 - migliore (listino) = prezzo × coefficiente del listino, arrotondato **per eccesso** al multiplo;
 - la vendita di uno scenario è la somma delle unità con un prezzo (le unità senza prezzo non contano,
-  con un avviso).
+  con un avviso). Un prezzo negativo o che non è un numero, e un'unità scritta male (non un oggetto),
+  sono errori: quelle unità non contano.
 
 Con i parametri di esempio (0,93 e 1,03, multipli di 2.500): 204.000 × 0,93 = 189.720 → **187.500**;
 204.000 × 1,03 = 210.120 → **212.500**.
@@ -140,6 +160,9 @@ Esempio, seconda casa con rendita 1.000: 1.000 × 126 = 126.000; × 9% = 11.340;
 
 Se il regime vuole il valore catastale ma la rendita manca (o è zero), le imposte si stimano sul prezzo
 con la stessa aliquota, e c'è l'avviso «Manca la rendita catastale: imposte stimate al 9,0% sul prezzo.».
+Una rendita negativa o che non è un numero invece è un errore: le imposte non si calcolano. Lo stesso
+con il prezzo mancante o non valido, un regime sconosciuto o le regole del regime incomplete nei
+parametri: `totale` è `null` e gli avvisi dicono perché.
 
 **Da validare col commercialista: prima casa 110 o 115,5.** Il template moltiplica la rendita per 110.
 Per legge il 110 si applica alla rendita **rivalutata del 5%**, quindi sulla rendita scritta in visura
@@ -185,7 +208,13 @@ ROE netto annuo     = (1 + utile netto / cash out) ^ (12 / mesi) − 1
 In parole:
 
 - gli **oneri finanziari** sono un interesse semplice sul capitale impiegato per la durata dello
-  scenario. Con tasso zero valgono zero; senza durata valgono zero (e c'è l'errore sulla durata);
+  scenario. Con tasso zero valgono zero; con un tasso e senza una durata valida non si sanno: sono
+  `null`, e con loro spese totali, utile e ROI dello scenario (c'è l'errore sulla durata);
+- senza un **prezzo d'acquisto** valido (mancante, negativo, non numerico) gli scenari non si calcolano:
+  spese, utile e ROI sono `null`, mai conti fatti a prezzo zero. Vendite, offerta max e prezzo limite
+  invece sì, perché non dipendono dal prezzo inserito;
+- un valore scritto male in una voce di spesa (testo, `NaN`, infinito) toglie i totali dello scenario
+  dove compare, con un errore;
 - il **cash out** è quello che esce prima di vendere: la provvigione di vendita e la parte dei lavori che
   non anticipiamo si pagano col ricavo;
 - il **ROE annuo** porta il rendimento sul cash out a un anno con l'interesse composto. È `null` se il
@@ -228,7 +257,8 @@ raggiunti; se lo scenario **target** non li raggiunge c'è un avviso.
 
 Con i mq commerciali: prezzo d'acquisto al mq, lavori al mq e vendita al mq per scenario. Se i lavori
 (opere + imprevisti) al mq, nello scenario dove sono più bassi, stanno sotto la soglia dei parametri
-(750 €/mq negli esempi), c'è l'avviso «computo da verificare». Senza mq commerciali c'è un avviso.
+(750 €/mq negli esempi), c'è l'avviso «computo da verificare». Senza mq commerciali c'è un avviso; con mq
+commerciali zero, negativi o non numerici un avviso diverso, che dice che non sono validi.
 
 ### I codici dei controlli
 
@@ -236,7 +266,7 @@ Con i mq commerciali: prezzo d'acquisto al mq, lavori al mq e vendita al mq per 
 |---|---|---|
 | `parametri_non_validi` | errore | i parametri hanno un problema (il messaggio dice quale) |
 | `dati_mancanti` | errore | manca il prezzo, la vendita o una durata |
-| `dati_non_validi` | errore | prezzo negativo, regime o canale sconosciuto, unità con prezzo negativo |
+| `dati_non_validi` | errore | un dato scritto male: prezzo o rendita negativi o non numerici, una voce di spesa o una durata che non è un numero, regime o canale sconosciuto, unità scritte male o con prezzo negativo o non numerico |
 | `durata_non_positiva` | errore | una durata è zero o negativa |
 | `unita_senza_prezzo` | avviso | alcune unità non hanno il prezzo atteso |
 | `voci_non_compilate` | avviso | notaio, opere, imprevisti o tecnico vuoti in qualche scenario |
@@ -245,6 +275,7 @@ Con i mq commerciali: prezzo d'acquisto al mq, lavori al mq e vendita al mq per 
 | `valori_manuali` | avviso | imposte, provvigioni o oneri scritti a mano |
 | `senza_rendita` | avviso | imposte stimate sul prezzo |
 | `mq_commerciali_mancanti` | avviso | non si può controllare il costo dei lavori al mq |
+| `mq_commerciali_non_validi` | avviso | mq commerciali zero, negativi o non numerici: come sopra |
 | `computo_da_verificare` | avviso | lavori al mq sotto la soglia |
 | `soglia_non_raggiungibile` | avviso | nemmeno a prezzo zero si arriva alla soglia |
 | `roi_sotto_obiettivo`, `roe_sotto_obiettivo` | avviso | il target non raggiunge l'obiettivo |
@@ -264,9 +295,13 @@ Il prezzo limite è la stessa formula con il ROI limite. Viene da «ROI = V / co
 semplificati: prezzo con imposte e provvigione in percentuale, lavori con gli imprevisti, pratiche,
 forfait e provvigione di vendita. Alle aste o con un privato senza agenzia la provvigione d'acquisto è zero.
 
-- L'uscita €/mq si può scrivere a mano; altrimenti si cerca la zona (anche con maiuscole o spazi diversi).
-- Le pratiche dell'annuncio, se non indicate, contano zero con un avviso.
+- L'uscita €/mq si può scrivere a mano; altrimenti si cerca la zona (anche con maiuscole o spazi
+  diversi; solo le zone dei parametri: un nome come «constructor» è una zona sconosciuta).
+- Le pratiche dell'annuncio, se non indicate, contano zero con un avviso. Pratiche negative o non
+  numeriche, e mq o uscita €/mq non validi, sono errori e non danno prezzi: pratiche negative
+  alzerebbero il prezzo massimo.
 - Se il risultato è negativo il prezzo è `null`: con quei numeri l'immobile non regge.
+- Parametri incompleti o scritti male: errore `parametri_non_validi` e nessun prezzo.
 
 ## Cessione del preliminare (`calcolaCessionePreliminare`)
 
@@ -287,6 +322,10 @@ ROI                    = utile / (versato + lavori + provvigione + costo del den
 Con l'utile minimo si cerca per bisezione il **prezzo massimo del preliminare**: il P più alto a cui
 l'utile è ancora almeno quello minimo. Se nemmeno a P = 0 ci si arriva è `null`, con un avviso.
 
+Le voci facoltative vuote contano zero, con un avviso; un dato negativo o non numerico, una percentuale
+fuori da 0–100% o un tasso del costo del denaro oltre il 100% l'anno sono errori: allora conto e prezzo
+massimo sono `null`.
+
 ## Aste (`triageAsta`, `analizzaEsitoAsta`, `statisticheEsitiAste`)
 
 **Triage** di un lotto, dall'offerta minima e dal nostro prezzo limite (a ogni asta deserta l'offerta
@@ -295,7 +334,8 @@ minima scende del ribasso, predefinito 25%):
 - **verde**: l'offerta minima è già entro il prezzo limite;
 - **giallo**: rientra con un solo ribasso;
 - **grigio**: servono almeno due ribassi (si contano fino a 10, oltre `ribassiNecessari` è `null`);
-- **nd**: manca un dato.
+- **nd**: manca un dato o non è valido (offerta minima negativa, prezzo limite zero o negativo, ribasso
+  fuori da 0–100%), con l'errore che lo dice nei `controlli`.
 
 La **cifra di rientro** è il prezzo limite: l'offerta minima a cui il lotto regge.
 
@@ -303,6 +343,9 @@ La **cifra di rientro** è il prezzo limite: l'offerta minima a cui il lotto reg
 quanto mancava al nostro max (aggiudicazione − nostro max) e se il nostro max avrebbe vinto (solo se
 strettamente più alto). Le statistiche danno quante aste, quante deserte (anche in percentuale), la
 mediana di aggiudicazione su base delle sole aggiudicate e quante avremmo vinto col nostro max.
+Importi zero, negativi o non numerici non si contano (darebbero percentuali ed €/mq senza senso); un
+esito che non è un oggetto vale un esito senza dati, e solo `deserta: true` vuol dire deserta. La
+`mediana` ignora le voci che non sono numeri finiti.
 
 ## Ragoni Renovation
 
@@ -310,17 +353,26 @@ mediana di aggiudicazione su base delle sole aggiudicate e quante avremmo vinto 
   management, programma investitori, partner.
 - `feeProjectManagement`: la fee è a **scaglioni progressivi marginali** sul budget lavori approvato:
   ogni aliquota vale solo per la parte di budget che cade nel suo scaglione (come l'IRPEF), poi si
-  applica il minimo. Con il listino di esempio (9% fino a 120.000, 6% fino a 320.000, 4% oltre, minimo
+  applica il minimo. Con il listino di esempio (9% fino a 120.000, 6% fino a 350.000, 4% oltre, minimo
   8.000): budget 200.000 → 120.000 × 9% + 80.000 × 6% = 10.800 + 4.800 = **15.600**; budget 50.000 →
-  4.500, sotto il minimo → **8.000**.
+  4.500, sotto il minimo → **8.000**; budget 450.000 → 10.800 + (350.000 − 120.000) × 6% + 100.000 × 4%
+  = 10.800 + 13.800 + 4.000 = **28.600**. La somma degli scaglioni si arrotonda una volta sola al centesimo; il
+  `dettaglio` per scaglione divide quei centesimi coi resti maggiori, così somma esatto alla fee.
+  Budget mancante, negativo o non numerico, o parametri del project management incompleti: errore nei
+  controlli e fee zero.
 - `feeNetta`: se il cliente firma, dalla fee si scalano advisory e pacchetto **pagati davvero** (non i
-  prezzi del listino di oggi, che può essere cambiato). Mai sotto zero.
+  prezzi del listino di oggi, che può essere cambiato). Mai sotto zero. Un importo pagato negativo o
+  non numerico non si scala, con un errore; una fee non valida non dà una fee netta (zero, con errore).
 - `tranche`: la fee divisa in tranche; ogni tranche al centesimo, l'ultima prende il resto, così la somma
-  è esatta (10.000,01 in 30/40/30 → 3.000 + 4.000 + 3.000,01).
-- `totaliConIva`: imponibile, IVA e totale al centesimo.
+  è esatta (10.000,01 in 30/40/30 → 3.000 + 4.000 + 3.000,01). Percentuali che non sono numeri tra 0 e
+  1, o che superano il 100%, o un importo non valido: nessuna tranche e un errore (mai `NaN`).
+- `totaliConIva`: imponibile, IVA e totale al centesimo (`null`, con errore, se l'imponibile non è un
+  numero o l'aliquota non è tra 0% e 100%).
 - `feeProgrammaInvestitori`: percentuale del prezzo di vendita finale.
 - `compensoPartner`: percentuale della nostra fee se la fee arriva entro i mesi dalla segnalazione,
   **giorno corrispondente compreso** (dal 15 marzo, dodici mesi arrivano al 15 marzo dell'anno dopo).
+  I mesi dei parametri devono essere un intero maggiore di zero e la percentuale tra 0 e 1: altrimenti
+  errore `parametri_non_validi` e compenso zero. Date mancanti o scritte male: errore, compenso zero.
 
 ## Ripartizione di un'operazione (`ripartisciOperazione`)
 
@@ -338,7 +390,20 @@ Alla chiusura di **una** operazione (mai un «paniere» tra operazioni), la cass
    fisso (mai oltre la quota). Va al partecipante indicato o a un beneficiario esterno.
 
 Tutto in centesimi interi: la somma di quanto ricevono tutti (più i beneficiari esterni e l'utile da
-ripartire) è esattamente la cassa.
+ripartire) è esattamente la cassa (lo controlla anche una prova di proprietà con partecipanti e casse a
+caso).
+
+Dati scritti male non si correggono da soli e non si applicano in silenzio:
+
+- un compenso di gestione in percentuale deve stare tra 0% e 100% (frazione: 0.2 = 20%), uno fisso non
+  può essere negativo: altrimenti è un errore e il compenso **non si applica** (mai tutto l'utile a uno
+  con un semplice avviso);
+- il tasso di un prestito va da 0% a 100% l'anno e i mesi non possono essere negativi: fuori misura è
+  un errore e gli interessi contano zero. I mesi possono essere frazionari e anche più di 600 (chi
+  chiama può passare i mesi che danno gli interessi ancora da pagare sul capitale rimasto): il tetto
+  dei 600 mesi vale solo per il piano del prestito;
+- partecipanti che non sono un elenco, o voci dell'elenco che non sono oggetti, sono un errore: le voci
+  rotte non contano, le altre sì.
 
 ## Cassa e salvadanai
 
@@ -357,30 +422,49 @@ Un movimento **fuori banca** (contanti, spese di tasca) non tocca la banca: una 
 prestito della persona all'operazione, un incasso fuori banca un rientro alla persona.
 
 - `saldiPerSalvadanaio` e `quadratura`: la somma dei saldi deve fare il saldo della banca; se no, manca
-  (o avanza) qualche movimento.
+  (o avanza) qualche movimento. Un movimento con errori (quelli di `validaMovimento`, o un salvadanaio
+  che non è nell'elenco) **non tocca i saldi**: finisce tra gli `scartati`, con il motivo, e la
+  quadratura lo dice con un avviso. Saldo della banca mancante o non valido, o un saldo che non è un
+  numero: errore e differenza `null`.
 - `statoSalvadanaioOperazione`: speso (anche fuori banca), disponibile = saldo − bloccato, budget residuo
   = budget − speso, margine = saldo − budget residuo; se il margine è negativo serve altro capitale.
+  Budget o soldi bloccati negativi o non numerici sono un errore.
 - `chiHaMessoCosa`: per persona e operazione, versamenti + spostamenti dal suo salvadanaio + spese fuori
-  banca − restituzioni − spostamenti verso il suo salvadanaio − incassi fuori banca tenuti da lei.
+  banca − restituzioni − spostamenti verso il suo salvadanaio − incassi fuori banca tenuti da lei. I
+  movimenti con errori non contano. L'ordine è per nome senza accenti e senza maiuscole (poi per codice
+  dei caratteri), uguale nel browser e sul server: niente `localeCompare`.
 - `validaMovimento`: importo maggiore di zero, «verso quale salvadanaio» solo e sempre per gli
   spostamenti, voce e fuori banca solo per spese e incassi, fuori banca con la persona e su un'operazione.
+- Elenchi letti male (movimenti o salvadanai che non sono un elenco, voci che non sono oggetti o senza
+  `id`): niente eccezioni. Le voci rotte si saltano; un elenco dei salvadanai che non è un elenco vale
+  come non passato.
 
 ## Investitori
 
 - `pianoPrestito`: le righe di un prestito a rendimento fisso, con interessi alla scadenza o
-  trimestrali, semestrali, annuali; il capitale si rende alla scadenza. Ogni periodo vale capitale ×
-  tasso × mesi / 12 al centesimo; l'ultima riga prende il resto, così la somma è l'interesse dell'intera
-  durata. Le date si contano dall'inizio (inizio + 3, + 6, … mesi), così un inizio a fine mese non scivola.
+  trimestrali, semestrali, annuali; il capitale si rende alla scadenza. Interessi = capitale × tasso ×
+  mesi / 12. Si arrotondano al centesimo gli interessi **maturati dall'inizio** a ogni scadenza, e ogni
+  riga è la differenza tra due di questi: la somma è esattamente l'interesse dell'intera durata e
+  nessuna riga va sotto zero, nemmeno con importi piccoli e tante righe. Le date si contano dall'inizio
+  (inizio + 3, + 6, … mesi), così un inizio a fine mese non scivola. Il tasso va da 0% a 100% l'anno e i
+  mesi sono interi da 1 a 600 (`MESI_MASSIMI_PRESTITO`, 50 anni): oltre è quasi sempre un errore di
+  battitura, e il piano non si fa.
 - `rendimentoPosizione`: il rendimento atteso con le tre formule (prestito fisso; quota dell'utile o
-  socio; per conto dell'investitore, meno il compenso di gestione). `rendimentoDaImporti` fa lo stesso
-  da quanto si è messo e quanto si è ricevuto: rendimento, rendimento annuo composto (come il ROE) e
-  semplice.
+  socio; per conto dell'investitore, meno il compenso di gestione). Il compenso in percentuale va tra 0%
+  e 100%, quello fisso non è negativo; quello trattenuto non va mai sotto zero né oltre l'utile.
+  `rendimentoDaImporti` fa lo stesso da quanto si è messo e quanto si è ricevuto: rendimento,
+  rendimento annuo composto (come il ROE) e semplice.
 
 ## Consuntivo (`calcolaConsuntivo`)
 
 A operazione chiusa, con le spese vere, gli incassi veri, il cash out vero e i mesi effettivi: utile,
 ROI, ROE annuo, utile netto e ROE netto con le stesse formule del Calcolo ROI, e lo scostamento dal
 previsto (realizzato − previsto) se si passa la previsione.
+
+Un dato mancante e uno scritto male (testo, `NaN`, infinito; spese o incassi negativi) danno tutti e due
+un errore, con l'elenco dei campi, e i conti che ne dipendono sono `null`. Se l'imposta sull'utile dei
+parametri non è una frazione tra 0 e 1 c'è l'errore `parametri_non_validi`: utile netto e ROE netto
+sono `null`, il lordo resta.
 
 ## Le prove
 
@@ -392,11 +476,19 @@ npx tsc --noEmit -p .
 ```
 
 - Ogni file ha le sue prove accanto (`*.test.ts`): casi normali, casi limite (null, zero, negativi,
-  divisioni per zero, durata zero) e prove di proprietà con numeri a caso ma ripetibili (es. il ROI al
-  prezzo dell'offerta max vale la soglia entro 1e-6; le tranche e le ripartizioni sommano al centesimo).
-- **Prove di accettazione**: ogni file `prove/*.json` è un caso `{ descrizione, parametri, input, attesi }`
-  e `accettazione.test.ts` li fa girare tutti. Negli attesi le percentuali sono in punti come nel foglio
-  (12.5 vuol dire 12,5%); le tolleranze predefinite sono 1 € e 0,005 punti.
+  testi, `NaN`, infiniti, divisioni per zero, durata zero, parametri e elenchi letti male) e prove di
+  proprietà con numeri a caso ma ripetibili (generatore con seme fisso, niente `Math.random`): su 120
+  casi a caso del Calcolo ROI, al prezzo dell'offerta max e del prezzo limite il ROI del peggiore vale
+  la soglia entro 1e-6 e un euro più su è sotto; nei piani dei prestiti nessuna riga è negativa; fee a
+  scaglioni, tranche e ripartizioni sommano al centesimo; gli arrotondamenti a multipli danno lo stesso
+  risultato dei conti in interi fino a dieci miliardi.
+- **Prove di accettazione**: ogni file `prove/*.json` è un caso
+  `{ descrizione, tipo?, tolleranze?, parametri, input, attesi }` e `accettazione.test.ts` li fa girare
+  tutti. Negli attesi le percentuali sono in punti come nel foglio (12.5 vuol dire 12,5%); le tolleranze
+  predefinite sono 1 € e 0,005 punti, e non si possono allargare oltre 1 € e 0,01 punti. Prima di
+  confrontare si controlla la forma del caso: una chiave sconosciuta (es. `offertaMassima` invece di
+  `offertaMax`), attesi vuoti o non numerici, uno scenario sconosciuto fanno fallire la prova, invece di
+  farla passare senza controllare niente.
 - `accettazione.esempio.json` e `accettazione.esempio-asta.json` sono casi **inventati**, con gli attesi
   calcolati a mano in `accettazione.esempio.md`.
 - `accettazione.locale.json` ha i **numeri veri** del Definitivo: resta sul computer di chi lo usa ed è
@@ -430,3 +522,12 @@ Interpretazioni prese dove il template o il brief lasciano spazio. Ognuna è fac
 9. **Triage aste**: senza prezzo limite il colore è «nd»; oltre 10 ribassi non si conta.
 10. **Rendita zero** vale come rendita mancante (imposte stimate sul prezzo).
 11. **Impresa con IVA**: modellata con aliquota proporzionale zero, IVA 10% e tre imposte fisse da 200 €.
+12. **Vuoto e scritto male**: una voce vuota conta zero con un avviso; un valore scritto male (testo,
+    `NaN`, infinito) è un errore e toglie i totali che ne dipendono, invece di contare zero.
+13. **Tetti contro gli errori di battitura**: tasso annuo di prestiti e costo del denaro al massimo 100%
+    (`TASSO_ANNUO_MASSIMO`), piano del prestito al massimo 600 mesi (`MESI_MASSIMI_PRESTITO`). Oltre è
+    un errore, non un conto. Nella ripartizione i mesi non hanno tetto (servono anche mesi
+    «equivalenti» agli interessi residui), solo il controllo che gli interessi restino un importo vero.
+14. **Compenso di gestione fuori misura** (percentuale fuori da 0–100%, importo negativo): errore e
+    compenso non applicato, invece di tagliarlo al massimo.
+15. **Esiti d'asta**: solo `deserta: true` vuol dire deserta; importi zero o negativi non si contano.

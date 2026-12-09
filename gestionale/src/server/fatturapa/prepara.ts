@@ -214,23 +214,37 @@ export function oggiInItalia(adesso: Date): string {
 }
 
 /**
+ * I caratteri invisibili o di controllo di un valore (al massimo cinque), nominati col loro codice
+ * («U+0001»), o undefined se non ce ne sono. Arrivano copiando da altri programmi: nei messaggi non
+ * si vedrebbero, e alcuni in un XML non possono stare.
+ */
+function caratteriInvisibili(valore: string): string | undefined {
+  // Solo l'inizio: un valore così lungo è comunque sbagliato, e il problema si trova lì.
+  const trovati = [...new Set([...valore.slice(0, 600)].filter((carattere) => /^\p{C}$/u.test(carattere)))];
+  if (trovati.length === 0) return undefined;
+  return trovati
+    .slice(0, 5)
+    .map((carattere) => `«${descriviCarattere(carattere)}»`)
+    .join(", ");
+}
+
+/**
  * Controlla un indirizzo email (PEC del cliente, email della società). I caratteri invisibili o di
- * controllo, che arrivano copiando da altri programmi, si nominano uno per uno: nel messaggio non si
- * vedrebbero. Restituisce l'indirizzo senza spazi ai lati, o undefined se manca o è sbagliato.
+ * controllo si nominano uno per uno. Restituisce l'indirizzo senza spazi ai lati, o undefined se
+ * manca o è sbagliato.
  */
 function controllaEmail(
   valore: string | undefined,
   regola: { campo: string; etichetta: string; valida: (indirizzo: string) => boolean; suggerimento: string },
   s: Segnalazioni,
 ): string | undefined {
-  const indirizzo = valore?.trim();
+  // NFC come per gli altri testi: una lettera accentata copiata come lettera più accento torna una.
+  const indirizzo = valore?.normalize("NFC").trim();
   if (!indirizzo) return undefined;
   const { campo, etichetta, valida, suggerimento } = regola;
-  // Solo l'inizio: un indirizzo così lungo è comunque sbagliato, e il problema si trova lì.
-  const invisibili = [...new Set([...indirizzo.slice(0, 600)].filter((carattere) => /^\p{C}$/u.test(carattere)))];
-  if (invisibili.length > 0) {
-    const elenco = invisibili.slice(0, 5).map((carattere) => `«${descriviCarattere(carattere)}»`).join(", ");
-    s.errore(campo, `${maiuscola(etichetta)} contiene caratteri invisibili o non ammessi (${elenco}): riscrivila a mano invece di copiarla.`);
+  const invisibili = caratteriInvisibili(indirizzo);
+  if (invisibili) {
+    s.errore(campo, `${maiuscola(etichetta)} contiene caratteri invisibili o non ammessi (${invisibili}): riscrivila a mano invece di copiarla.`);
     return undefined;
   }
   if (!valida(indirizzo)) {
@@ -466,10 +480,17 @@ function preparaCedente(cedente: Cedente | undefined, s: Segnalazioni): CedenteP
       // Il campo ha al massimo 12 caratteri: via spazi e separatori, e il prefisso italiano se serve.
       // Restano solo cifre e +: niente caratteri che in un XML non possono stare.
       telefono = telefonoScritto.replace(/[\s./()-]/g, "");
-      if (telefono.length > 12) telefono = telefono.replace(/^(\+39|0039)/, "");
-      if (!/^\+?\d{5,12}$/.test(telefono) || telefono.length > 12) {
-        s.errore("cedente.contatti.telefono", `Il telefono della società deve avere da 5 a 12 caratteri tra cifre e +: «${accorcia(telefonoScritto)}».`);
+      // Un carattere invisibile rimasto si nomina: nel messaggio il numero sembrerebbe giusto.
+      const invisibili = caratteriInvisibili(telefono);
+      if (invisibili) {
+        s.errore("cedente.contatti.telefono", `Il telefono della società contiene caratteri invisibili o non ammessi (${invisibili}): riscrivilo a mano invece di copiarlo.`);
         telefono = undefined;
+      } else {
+        if (telefono.length > 12) telefono = telefono.replace(/^(\+39|0039)/, "");
+        if (!/^\+?\d{5,12}$/.test(telefono) || telefono.length > 12) {
+          s.errore("cedente.contatti.telefono", `Il telefono della società deve avere da 5 a 12 caratteri tra cifre e +: «${accorcia(telefonoScritto)}».`);
+          telefono = undefined;
+        }
       }
     }
     const email = controllaEmail(

@@ -132,10 +132,41 @@ describe("esiti delle aste", () => {
     expect(statisticheEsitiAste([{ base: 100000, offertaMinima: 75000, nostroMax: 90000, aggiudicazione: -1, mq: 50, deserta: false }]).aggiudicate).toBe(0);
   });
 
+  it("esiti letti male dal database: niente eccezioni, una voce rotta vale un esito senza dati", () => {
+    expect(statisticheEsitiAste(null as unknown as EsitoAsta[])).toEqual({
+      esiti: [],
+      totale: 0,
+      aggiudicate: 0,
+      deserte: 0,
+      percentualeDeserte: null,
+      medianaAggiudicazioneSuBase: null,
+      vinteColNostroMax: 0,
+    });
+    const vuoto = {
+      percentualeSullaBase: null,
+      euroMq: null,
+      euroMqAllaMinima: null,
+      mancavaAlNostroMax: null,
+      nostroMaxAvrebbeVinto: null,
+    };
+    expect(analizzaEsitoAsta(null as unknown as EsitoAsta)).toEqual(vuoto);
+    const conVoceRotta = statisticheEsitiAste([null, ...esiti] as unknown as EsitoAsta[]);
+    expect(conVoceRotta.esiti[0]).toEqual(vuoto);
+    expect(conVoceRotta).toMatchObject({ totale: 5, aggiudicate: 3, deserte: 1, percentualeDeserte: 0.2, vinteColNostroMax: 1 });
+    // Solo `deserta: true` vuol dire deserta: un testo non basta a togliere l'aggiudicazione.
+    const desertaScrittaMale = { ...(esiti[0] as EsitoAsta), deserta: "si" } as unknown as EsitoAsta;
+    expect(analizzaEsitoAsta(desertaScrittaMale).percentualeSullaBase).toBe(0.94);
+    expect(statisticheEsitiAste([desertaScrittaMale])).toMatchObject({ aggiudicate: 1, deserte: 0 });
+  });
+
   it("mediana ed €/mq alla minima", () => {
     expect(mediana([3, 1, 2])).toBe(2);
     expect(mediana([4, 1, 3, 2])).toBe(2.5);
     expect(mediana([])).toBeNull();
+    // Le voci che non sono numeri finiti non contano (un NaN rovinerebbe l'ordinamento).
+    expect(mediana([3, Number.NaN, 1, Number.POSITIVE_INFINITY, 2])).toBe(2);
+    expect(mediana([Number.NaN])).toBeNull();
+    expect(mediana(null as unknown as number[])).toBeNull();
     expect(euroMqAllaMinima(90000, 60)).toBe(1500);
     expect(euroMqAllaMinima(90000, null)).toBeNull();
     expect(euroMqAllaMinima(null, 60)).toBeNull();

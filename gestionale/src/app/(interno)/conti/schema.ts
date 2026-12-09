@@ -154,12 +154,26 @@ export const schemaCalcolo: z.ZodType<DatiModulo, unknown> = z.preprocess(
 /** Le azioni su un calcolo già salvato (definitivo, eliminazione): solo il suo identificativo. */
 export const schemaIdCalcolo = z.object({ id: campo.id({ obbligatorio: "Calcolo non valido." }) });
 
-/** «Salva sull'immobile» del max veloce: l'immobile e i dati dell'annuncio, che il server ricalcola. */
-export const schemaMaxVeloce = z.object({
-  bene: campo.id({ obbligatorio: "Scegli l'immobile su cui salvare." }),
-  mq: campo.numero({ minimo: 0, massimo: 1_000_000 }, 2),
-  zona: campo.testo({ massimo: 60 }),
-  uscita: importo(),
-  pratiche: importo(),
-  senza: campo.casella(),
-});
+/**
+ * «Salva sull'immobile» del max veloce: l'immobile e i dati dell'annuncio, che il server ricalcola.
+ * L'uscita del peggiore viene dalla zona dei parametri oppure, con «aMano», dal valore scritto: dei
+ * due vale solo quello scelto, così un valore rimasto nell'altro campo non cambia il conto.
+ */
+export const schemaMaxVeloce = z
+  .object({
+    bene: campo.id({ obbligatorio: "Scegli l'immobile su cui salvare." }),
+    mq: campo.numero({ obbligatorio: "Scrivi i mq commerciali dell'annuncio.", minimo: 1, massimo: 1_000_000 }, 2),
+    aMano: campo.casella(),
+    zona: campo.testo({ massimo: 60 }),
+    uscita: campo.importo({ minimo: 1 }),
+    pratiche: importo(),
+    senza: campo.casella(),
+  })
+  .superRefine((dati, contesto) => {
+    if (dati.aMano && dati.uscita === undefined) {
+      contesto.addIssue({ code: "custom", path: ["uscita"], message: "Scrivi l'uscita €/mq del peggiore, oppure togli la spunta e scegli la zona." });
+    }
+    if (!dati.aMano && dati.zona === undefined) {
+      contesto.addIssue({ code: "custom", path: ["zona"], message: "Scegli la zona, oppure spunta «Scrivo io l'uscita €/mq»." });
+    }
+  });

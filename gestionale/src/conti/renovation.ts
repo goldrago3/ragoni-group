@@ -216,8 +216,9 @@ export function feeNetta(
   pagati: { advisory?: number | null; pacchetto?: number | null },
 ): RisultatoFeeNetta {
   const controlli: ControlloRenovation[] = [];
-  const advisoryScalato = importoPagato("dell'advisory", pagati.advisory, controlli);
-  const pacchettoScalato = importoPagato("del pacchetto", pagati.pacchetto, controlli);
+  // Senza l'elenco dei pagati (null, letto male) non si scala niente: è come non aver pagato nulla.
+  const advisoryScalato = importoPagato("dell'advisory", campo(pagati, "advisory"), controlli);
+  const pacchettoScalato = importoPagato("del pacchetto", campo(pagati, "pacchetto"), controlli);
   const base = numeroValido(fee);
   if (base === null || base < 0) {
     controlli.push(errore("dati_non_validi", "La fee non è un importo valido (deve essere un numero non negativo): fee netta non calcolata."));
@@ -367,17 +368,20 @@ export function compensoPartner(
   const controlli: ControlloRenovation[] = [];
   const problemi = controllaPartner(campo(parametri, "partner"));
   controlli.push(...problemi);
-  const segnalazioneBuona = controllaData("della segnalazione", dati.dataSegnalazione, controlli);
-  const feeBuona = controllaData("della fee", dati.dataFee, controlli);
+  // I dati si leggono senza fidarsi della forma: senza dati mancano le date e la fee, con i loro errori.
+  const dataSegnalazione = campo(dati, "dataSegnalazione");
+  const dataFee = campo(dati, "dataFee");
+  const segnalazione = controllaData("della segnalazione", dataSegnalazione, controlli) ? dataSegnalazione : null;
+  const arrivoFee = controllaData("della fee", dataFee, controlli) ? dataFee : null;
   const fee = controllaImporto(
-    dati.feeNostra,
+    campo(dati, "feeNostra"),
     { mancante: "Manca la nostra fee.", nonValido: "La nostra fee non è valida: deve essere un numero non negativo." },
     controlli,
   );
   if (problemi.length > 0) return { rientra: false, scadenza: null, compenso: 0, controlli };
 
   const { percentuale, mesi } = parametri.partner;
-  const scadenza = segnalazioneBuona ? aggiungiMesi(dati.dataSegnalazione, mesi) : null;
-  const rientra = segnalazioneBuona && feeBuona && rientraNeiMesi(dati.dataSegnalazione, dati.dataFee, mesi);
+  const scadenza = segnalazione === null ? null : aggiungiMesi(segnalazione, mesi);
+  const rientra = segnalazione !== null && arrivoFee !== null && rientraNeiMesi(segnalazione, arrivoFee, mesi);
   return { rientra, scadenza, compenso: rientra && fee !== null ? centesimi(fee * percentuale) : 0, controlli };
 }

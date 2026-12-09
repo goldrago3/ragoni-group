@@ -237,6 +237,23 @@ describe("ripartizione di un'operazione", () => {
     expect(riga(sbagliati, "p").interessi).toBe(0);
   });
 
+  it("partecipanti letti male dal database: errore, niente eccezioni, le voci buone contano", () => {
+    const senzaElenco = ripartisciOperazione({ cassaFinale: 1000, partecipanti: null as unknown as PartecipanteRipartizione[] });
+    expect(codici(senzaElenco)).toEqual(["dati_mancanti", "utile_non_ripartito"]);
+    expect(senzaElenco.righe).toEqual([]);
+    expect(senzaElenco.utileNonRipartito).toBe(1000);
+
+    const conVociRotte = ripartisciOperazione({
+      cassaFinale: 12000,
+      partecipanti: [null, "socio", { id: "a", nome: "Socio Alfa", formula: "socio", capitaleVersato: 10000 }] as unknown as PartecipanteRipartizione[],
+    });
+    expect(conVociRotte.controlli).toEqual([
+      expect.objectContaining({ codice: "dati_non_validi", livello: "errore", messaggio: expect.stringContaining("n. 1 e n. 2") }),
+    ]);
+    expect(conVociRotte.righe.map((voce) => voce.id)).toEqual(["a"]);
+    expect(riga(conVociRotte, "a")).toMatchObject({ capitaleRestituito: 10000, quotaUtile: 2000, totale: 12000 });
+  });
+
   it("compenso di gestione fuori misura: errore e non applicato (mai tutto l'utile con un semplice avviso)", () => {
     // 20 è «20%» scritto senza la virgola: sarebbe il 2.000% dell'utile. 1,5 è il 150%.
     for (const valore of [20, 1.5, -0.1, Number.NaN]) {
@@ -309,6 +326,32 @@ describe("ripartizione di un'operazione", () => {
     });
     expect(riga(quota, "b").quotaUtile).toBe(0);
     expect(codici(quota)).toEqual(["dati_non_validi"]);
+  });
+
+  it("mesi di interesse frazionari o molti (interessi residui su poco capitale): si contano; negativi o assurdi: errore", () => {
+    // Chi chiama può passare i mesi che danno gli interessi ancora da pagare sul capitale rimasto:
+    // 1.000 € all'8% per 2.400 mesi = 16.000 € di interessi. Il tetto dei 600 mesi vale per il piano.
+    const residui = ripartisciOperazione({
+      cassaFinale: 20000,
+      partecipanti: [
+        { id: "p", nome: "Prestatore Prova", formula: "prestito_fisso", capitaleVersato: 1000, tassoAnnuo: 0.08, mesi: (16000 * 12) / (1000 * 0.08) },
+        { id: "s", nome: "Socio Unico", formula: "socio", capitaleVersato: 0 },
+      ],
+    });
+    expect(residui.controlli).toEqual([]);
+    expect(riga(residui, "p")).toMatchObject({ capitaleRestituito: 1000, interessi: 16000, totale: 17000 });
+    expect(riga(residui, "s").quotaUtile).toBe(3000);
+
+    const partecipanti = (mesi: number): PartecipanteRipartizione[] => [
+      { id: "p", nome: "Prestatore Prova", formula: "prestito_fisso", capitaleVersato: 10000, tassoAnnuo: 0.06, mesi },
+      { id: "s", nome: "Socio Unico", formula: "socio", capitaleVersato: 0 },
+    ];
+    expect(riga(ripartisciOperazione({ cassaFinale: 20000, partecipanti: partecipanti(7.5) }), "p").interessi).toBe(375);
+    for (const mesi of [-1, 1e300, Number.MAX_VALUE]) {
+      const sbagliati = ripartisciOperazione({ cassaFinale: 20000, partecipanti: partecipanti(mesi) });
+      expect(riga(sbagliati, "p")).toMatchObject({ interessi: 0, capitaleRestituito: 10000 });
+      expect(sbagliati.controlli).toEqual([expect.objectContaining({ codice: "dati_non_validi", livello: "errore" })]);
+    }
   });
 
   it("proprietà: per partecipanti e casse a caso i conti tornano al centesimo", () => {

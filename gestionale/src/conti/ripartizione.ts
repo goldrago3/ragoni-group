@@ -9,7 +9,6 @@
 // Dati fuori misura (un tasso oltre il 100% l'anno, un compenso oltre il 100% dell'utile, una quota
 // negativa) sono errori nei controlli: la voce non si applica, invece di spostare soldi in silenzio.
 import { TASSO_ANNUO_MASSIMO, avviso, eOggetto, elenco, errore, testoPercentuale } from "./controlli";
-import { MESI_MASSIMI_PRESTITO } from "./investitori";
 import { daCentesimi, inCentesimi, numeroValido, ripartisciCentesimi, statoNumero } from "./numeri";
 import type { Controllo } from "./tipi";
 
@@ -32,7 +31,11 @@ export interface PartecipanteRipartizione {
   capitaleVersato: number;
   /** prestito_fisso: tasso annuo, interesse semplice (frazione, al massimo 1 = 100%). */
   tassoAnnuo?: number | null;
-  /** prestito_fisso: mesi di interesse (da 0 a 600). */
+  /**
+   * prestito_fisso: mesi di interesse (zero o più). Possono essere frazionari e anche molti: chi chiama
+   * può passare i mesi che corrispondono agli interessi ancora da pagare sul capitale rimasto. Il tetto
+   * dei 600 mesi vale per il piano del prestito, che fa una riga per periodo; qui non serve.
+   */
   mesi?: number | null;
   /**
    * quota_utile, socio, conto_investitore: quota dell'utile (frazione, non negativa). Se c'è un solo
@@ -120,7 +123,15 @@ function valoreCompenso(compenso: unknown): number | null {
 
 export function ripartisciOperazione(input: InputRipartizione): RisultatoRipartizione {
   const controlli: Controllo<CodiceControlloRipartizione>[] = [];
-  const partecipanti = input.partecipanti;
+  // L'elenco arriva anche da dati salvati: una voce che non è un partecipante si salta e lo si dice.
+  const elencoLetto: unknown = input.partecipanti;
+  if (!Array.isArray(elencoLetto)) controlli.push(errore("dati_mancanti", "Mancano i partecipanti dell'operazione."));
+  const voci: unknown[] = Array.isArray(elencoLetto) ? elencoLetto : [];
+  const malScritti = voci.flatMap((voce, indice) => (eOggetto(voce) ? [] : [`n. ${indice + 1}`]));
+  if (malScritti.length > 0) {
+    controlli.push(errore("dati_non_validi", `Partecipanti scritti male (${elenco(malScritti)}): non contano nella ripartizione.`));
+  }
+  const partecipanti = voci.filter(eOggetto) as unknown as PartecipanteRipartizione[];
 
   const cassaInserita = numeroValido(input.cassaFinale);
   if (statoNumero(input.cassaFinale) === "mancante") controlli.push(errore("dati_mancanti", "Manca la cassa finale dell'operazione."));
@@ -181,14 +192,22 @@ export function ripartisciOperazione(input: InputRipartizione): RisultatoRiparti
       );
       return 0;
     }
-    if (mesi === null || mesi < 0 || mesi > MESI_MASSIMI_PRESTITO) {
+    if (mesi === null || mesi < 0) {
       controlli.push(
-        errore("dati_non_validi", `Prestito di ${p.nome}: i mesi devono essere tra 0 e ${MESI_MASSIMI_PRESTITO}. Interessi contati zero.`),
+        errore("dati_non_validi", `Prestito di ${p.nome}: i mesi devono essere un numero non negativo. Interessi contati zero.`),
       );
       return 0;
     }
     const capitale = daCentesimi(capitali[i] ?? 0);
-    return inCentesimi((capitale * tasso * mesi) / 12);
+    const interessi = inCentesimi((capitale * tasso * mesi) / 12);
+    // Un importo che i centesimi interi non rappresentano esatti (mesi assurdi) non è un conto.
+    if (!Number.isSafeInteger(interessi)) {
+      controlli.push(
+        errore("dati_non_validi", `Prestito di ${p.nome}: gli interessi vengono fuori misura (controlla mesi e tasso). Interessi contati zero.`),
+      );
+      return 0;
+    }
+    return interessi;
   });
   const dovuti = prestiti.map((i, k) => (capitali[i] ?? 0) + (interessiDovuti[k] ?? 0));
   const totaleDovuto = dovuti.reduce((somma, valore) => somma + valore, 0);

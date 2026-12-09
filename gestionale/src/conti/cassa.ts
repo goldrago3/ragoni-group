@@ -51,6 +51,15 @@ type ControlloCassa = Controllo<CodiceControlloCassa>;
 
 // ── Movimenti buoni e scartati ──────────────────────────────────────────────────────────────────
 
+/**
+ * I salvadanai scritti bene (oggetti con un id di testo). Null se non è un elenco: allora non si sa
+ * quali salvadanai esistono. Un elenco letto male non deve far esplodere i conti.
+ */
+function salvadanaiLeggibili(salvadanai: unknown): Salvadanaio[] | null {
+  if (!Array.isArray(salvadanai)) return null;
+  return (salvadanai as unknown[]).filter((voce): voce is Salvadanaio => eOggetto(voce) && typeof voce.id === "string");
+}
+
 export interface MovimentoScartato {
   /** La posizione del movimento nell'elenco passato (da 0). */
   indice: number;
@@ -139,10 +148,7 @@ export function saldiPerSalvadanaio(
   movimenti: readonly MovimentoCassa[],
   salvadanai?: readonly Pick<Salvadanaio, "id">[],
 ): SaldiSalvadanai {
-  const elencoSalvadanai: unknown = salvadanai;
-  const conosciuti = Array.isArray(elencoSalvadanai)
-    ? (elencoSalvadanai as unknown[]).filter((voce): voce is Pick<Salvadanaio, "id"> => eOggetto(voce) && typeof voce.id === "string")
-    : null;
+  const conosciuti = salvadanaiLeggibili(salvadanai);
   const { buoni, scartati } = separaMovimenti(movimenti, conosciuti === null ? null : new Set(conosciuti.map((voce) => voce.id)));
   const centesimi = new Map<string, number>();
   const aggiungi = (id: string, valore: number): void => {
@@ -316,7 +322,8 @@ export interface ApportoPersona {
  * scartati, con il motivo).
  */
 export function chiHaMessoCosa(movimenti: readonly MovimentoCassa[], salvadanai: readonly Salvadanaio[]): ApportoPersona[] {
-  const perId = new Map(salvadanai.map((salvadanaio) => [salvadanaio.id, salvadanaio]));
+  // Un salvadanaio scritto male non si riconosce: i suoi movimenti non contano, come quelli senza salvadanaio.
+  const perId = new Map((salvadanaiLeggibili(salvadanai) ?? []).map((salvadanaio) => [salvadanaio.id, salvadanaio]));
   const apporti = new Map<string, Omit<ApportoPersona, "netto">>();
   const apporto = (persona: string, operazione: Salvadanaio): Omit<ApportoPersona, "netto"> => {
     const chiave = `${persona}\u0000${operazione.id}`;
@@ -419,7 +426,8 @@ export type CodiceControlloMovimento =
  * I vincoli di un movimento: un salvadanaio; importo maggiore di zero; «verso quale salvadanaio» solo
  * per gli spostamenti (e obbligatorio per loro); voce solo per spese e incassi; fuori banca solo per
  * spese e incassi, con la persona e su un salvadanaio di operazione. Con l'elenco dei salvadanai
- * controlla anche che esistano. Accetta anche un movimento letto male dal database: niente eccezioni.
+ * controlla anche che esistano. Accetta anche un movimento (o un elenco dei salvadanai) letto male dal
+ * database: niente eccezioni.
  */
 export function validaMovimento(
   movimento: MovimentoCassa,
@@ -427,6 +435,8 @@ export function validaMovimento(
 ): Controllo<CodiceControlloMovimento>[] {
   const letto: unknown = movimento;
   if (!eOggetto(letto)) return [errore("movimento_non_valido", "Il movimento non è scritto bene: mancano tutti i dati.")];
+  // Un elenco dei salvadanai che non è un elenco vale come non passato: non si controlla che esistano.
+  const conosciuti = salvadanai === undefined ? null : salvadanaiLeggibili(salvadanai);
   const controlli: Controllo<CodiceControlloMovimento>[] = [];
   if (typeof movimento.salvadanaio !== "string" || movimento.salvadanaio === "") {
     controlli.push(errore("salvadanaio_mancante", "Manca il salvadanaio del movimento."));
@@ -456,7 +466,7 @@ export function validaMovimento(
   }
 
   const persona = movimento.persona ?? null;
-  const salvadanaio = salvadanai?.find((voceSalvadanaio) => voceSalvadanaio.id === movimento.salvadanaio);
+  const salvadanaio = conosciuti?.find((voceSalvadanaio) => voceSalvadanaio.id === movimento.salvadanaio);
   if (movimento.fuoriBanca === true) {
     if (!conVoce) controlli.push(errore("fuori_banca_non_ammesso", "Fuori banca valgono solo spese e incassi."));
     if (persona === null || persona === "") {
@@ -467,11 +477,11 @@ export function validaMovimento(
     }
   }
 
-  if (salvadanai !== undefined) {
+  if (conosciuti !== null) {
     if (salvadanaio === undefined && typeof movimento.salvadanaio === "string" && movimento.salvadanaio !== "") {
       controlli.push(errore("salvadanaio_sconosciuto", `Salvadanaio sconosciuto: «${movimento.salvadanaio}».`));
     }
-    if (tipo === "spostamento" && verso !== null && verso !== "" && !salvadanai.some((voceSalvadanaio) => voceSalvadanaio.id === verso)) {
+    if (tipo === "spostamento" && verso !== null && verso !== "" && !conosciuti.some((voceSalvadanaio) => voceSalvadanaio.id === verso)) {
       controlli.push(errore("salvadanaio_sconosciuto", `Salvadanaio di arrivo sconosciuto: «${verso}».`));
     }
     if (

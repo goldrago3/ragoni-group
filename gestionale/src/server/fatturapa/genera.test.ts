@@ -511,6 +511,10 @@ describe("scissione dei pagamenti (split payment, esigibilità S)", () => {
     expect(valori(xml, "EsigibilitaIVA")).toEqual(["S"]);
     expect(valori(xml, "ImportoTotaleDocumento")).toEqual(["1220.00"]);
     expect(valori(xml, "ImportoPagamento")).toEqual(["1000.00"]);
+    // La scadenza scritta a mano con il solo imponibile è quella giusta.
+    const pagamento: Pagamento = { condizioni: "TP02", modalita: "MP05", iban: IBAN_DI_PROVA, scadenze: [{ data: "2027-01-06", importo: "1000.00" }] };
+    const conScadenza = await generaValida(fatturaDiProva({ cliente: CLIENTE_SOCIETA, esigibilitaIva: "S", righe: [RIGA_1000], pagamento }));
+    expect(valori(conScadenza.xml, "ImportoPagamento")).toEqual(["1000.00"]);
   });
 
   it("una scadenza con il totale IVA compresa non torna", () => {
@@ -571,6 +575,28 @@ describe("PEC del cliente: solo indirizzi che lo schema accetta (EmailType)", ()
     expect(errore?.campo).toBe("cliente.pec");
     expect(errore?.messaggio).toContain(`«${"a".repeat(57)}...»`);
   });
+
+  it("un carattere invisibile copiato insieme alla PEC si nomina col suo codice", () => {
+    expect(erroriDi(fatturaDiProva({ cliente: { ...senzaCodice, pec: "fatture\u0001@pec.cliente-esempio.example" } }))).toEqual([
+      {
+        campo: "cliente.pec",
+        messaggio: "La PEC del cliente contiene caratteri invisibili o non ammessi («U+0001»): riscrivila a mano invece di copiarla.",
+      },
+    ]);
+  });
+});
+
+describe("telefono della società", () => {
+  it("spazi, punti e trattini si tolgono; un carattere invisibile si nomina col suo codice", async () => {
+    const { xml } = await generaValida(fatturaDiProva(), { ...SOCIETA_DI_PROVA, contatti: { telefono: "+39 070-123.456" } });
+    expect(valori(xml, "Telefono")).toEqual(["+39070123456"]);
+    expect(erroriDi(fatturaDiProva(), { ...SOCIETA_DI_PROVA, contatti: { telefono: "070\u0001123456" } })).toEqual([
+      {
+        campo: "cedente.contatti.telefono",
+        messaggio: "Il telefono della società contiene caratteri invisibili o non ammessi («U+0001»): riscrivilo a mano invece di copiarlo.",
+      },
+    ]);
+  });
 });
 
 describe("email della società (EmailContattiType)", () => {
@@ -592,6 +618,9 @@ describe("email della società (EmailContattiType)", () => {
     const email = "contabilità@società-di-prova.example";
     const { xml } = await generaValida(fatturaDiProva(), { ...SOCIETA_DI_PROVA, contatti: { email } });
     expect(valori(xml, "Email")).toEqual([email]);
+    // Scritte come lettera più accento (da Mac o da PDF), nel file tornano un carattere solo.
+    const scomposta = generaFatturaPA(fatturaDiProva(), { ...SOCIETA_DI_PROVA, contatti: { email: email.normalize("NFD") } }, conOrologio());
+    expect(valori(scomposta.xml, "Email")).toEqual([email]);
   });
 });
 
@@ -637,6 +666,19 @@ describe("clienti esteri: nazione e identificativo IVA", () => {
     const identificativo = blocco(blocco(xml, "CessionarioCommittente"), "IdFiscaleIVA");
     expect(valori(identificativo, "IdPaese")).toEqual(["GR"]);
     expect(valori(identificativo, "IdCodice")).toEqual(["123456789"]);
+  });
+
+  it("Regno Unito: il prefisso GB si toglie; Irlanda del Nord: con il prefisso XI il paese nel file è XI", async () => {
+    // Le partite IVA XI valgono per gli scambi di beni con l'UE: qui una cessione non imponibile.
+    const rigaBeni = { descrizione: "Fornitura di piastrelle", prezzoUnitario: 500, aliquotaIva: 0, natura: "N3.2", riferimentoNormativo: "Non imponibile art. 41 DL 331/93" } as const;
+    const identificativo = async (partitaIva: string, comune: string) => {
+      const cliente: Cliente = { denominazione: "Example Ltd", partitaIva, sede: { indirizzo: "1 Example Road", cap: "BT1 1AA", comune, nazione: "GB" } };
+      const { xml } = await generaValida(fatturaDiProva({ cliente, righe: [rigaBeni] }));
+      const id = blocco(blocco(xml, "CessionarioCommittente"), "IdFiscaleIVA");
+      return [...valori(id, "IdPaese"), ...valori(id, "IdCodice")];
+    };
+    expect(await identificativo("GB 123 4567 89", "London")).toEqual(["GB", "123456789"]);
+    expect(await identificativo("XI123456789", "Belfast")).toEqual(["XI", "123456789"]);
   });
 
   it("nazione EL o UK: sono prefissi, non codici di paese", () => {

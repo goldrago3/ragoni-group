@@ -133,4 +133,13 @@ describe("imposte d'acquisto", () => {
     );
     expect(vuoto.avvisi[0]).toBe("Mancano le imposte del regime «Acquisto come società».");
   });
+
+  it("un regime sconosciuto (anche col nome di una proprietà di ogni oggetto) non pesca dal prototipo", () => {
+    type Regime = Parameters<typeof calcolaImposteAcquisto>[0]["regime"];
+    for (const regime of ["toString", "constructor", "__proto__", "hasOwnProperty"]) {
+      const strano = calcolaImposteAcquisto({ regime: regime as Regime, prezzo: 100000, renditaCatastale: null }, IMPOSTE);
+      expect(strano.totale).toBeNull();
+      expect(strano.avvisi).toEqual([`Mancano le imposte del regime «${regime}».`, "Imposte non calcolate."]);
+    }
+  });
 });

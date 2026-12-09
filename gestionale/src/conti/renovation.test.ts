@@ -171,6 +171,18 @@ describe("fee netta, tranche e IVA", () => {
     expect(feeNetta(15600, { advisory: Number.NaN }).controlli.map((controllo) => controllo.codice)).toEqual(["dati_non_validi"]);
   });
 
+  it("importi pagati letti male dal database: non si scala niente, nessuna eccezione", () => {
+    for (const pagati of [null, undefined, "advisory", 42]) {
+      expect(feeNetta(1000, pagati as unknown as { advisory?: number | null })).toEqual({
+        fee: 1000,
+        advisoryScalato: 0,
+        pacchettoScalato: 0,
+        feeNetta: 1000,
+        controlli: [],
+      });
+    }
+  });
+
   it("una fee non valida non dà una fee netta", () => {
     for (const fee of [Number.NaN, -1, Number.POSITIVE_INFINITY]) {
       const risultato = feeNetta(fee, { advisory: 300 });
@@ -285,6 +297,20 @@ describe("programma investitori e partner", () => {
     expect(dataSbagliata).toMatchObject({ rientra: false, compenso: 0, controlli: [{ codice: "dati_non_validi" }] });
     const feeSbagliata = compensoPartner({ feeNostra: Number.NaN, dataSegnalazione: "2026-03-15", dataFee: "2026-05-01" }, PARAMETRI);
     expect(feeSbagliata).toMatchObject({ rientra: true, compenso: 0, controlli: [{ codice: "dati_non_validi" }] });
+  });
+
+  it("dati del partner letti male dal database: errori nei controlli, nessuna eccezione", () => {
+    type DatiPartner = Parameters<typeof compensoPartner>[0];
+    const senzaDati = compensoPartner(null as unknown as DatiPartner, PARAMETRI);
+    expect(senzaDati).toMatchObject({ rientra: false, scadenza: null, compenso: 0 });
+    expect(senzaDati.controlli.map((controllo) => [controllo.codice, controllo.livello])).toEqual([
+      ["dati_mancanti", "errore"],
+      ["dati_mancanti", "errore"],
+      ["dati_mancanti", "errore"],
+    ]);
+    // Una data che non è un testo è scritta male, non mancante; nessuna scadenza senza la segnalazione.
+    const dateNumeriche = compensoPartner({ feeNostra: 1000, dataSegnalazione: 20260315, dataFee: "2026-05-01" } as unknown as DatiPartner, PARAMETRI);
+    expect(dateNumeriche).toMatchObject({ rientra: false, scadenza: null, compenso: 0, controlli: [{ codice: "dati_non_validi" }] });
   });
 
   it("partner con mesi non interi o parametri incompleti: un errore nei controlli, nessuna eccezione", () => {
