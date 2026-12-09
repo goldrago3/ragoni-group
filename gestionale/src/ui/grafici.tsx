@@ -221,7 +221,7 @@ export function GraficoBarre({ titolo, dati, orientamento = "orizzontale", forma
               {riferimento.etichetta}: {formatta(riferimento.valore, formato)}
             </span>
           ) : null}
-          {riferimento && nota ? " " : null}
+          {riferimento && nota ? <br /> : null}
           {nota}
         </p>
       ) : null}
@@ -248,10 +248,22 @@ function Istogramma({ titolo, dati, formato, riferimento, nota, minimo, massimo,
   const passo = 100 / Math.max(dati.length, 1);
   const spazio = Math.min(passo * 0.28, 3);
 
+  const cifreScala = scala.map((tacca) => ({ tacca, testo: formatta(tacca, formato === "euro" ? "euro-intero" : formato) }));
+  // La scala ha una colonna sua, larga quanto la cifra più lunga (11 px tabellari: ~6,4 px a
+  // carattere): le colonne del grafico non ci passano mai sopra. La larghezza è un attributo SVG.
+  const larghezzaScala = Math.ceil(Math.max(...cifreScala.map((cifra) => cifra.testo.length), 1) * 6.4) + 10;
+
   return (
     <figure className={classi(stili.grafico, className)}>
       <Testa titolo={titolo} />
       <div className={stili.colonne}>
+        <svg className={stili.scala} width={larghezzaScala} height={ALTEZZA_COLONNE} aria-hidden="true" focusable="false">
+          {cifreScala.map(({ tacca, testo }) => (
+            <text key={tacca} className={stili.tacca} x={larghezzaScala - 8} y={y(tacca) + 4} textAnchor="end">
+              {testo}
+            </text>
+          ))}
+        </svg>
         <svg className={stili.areaColonne} width="100%" height={ALTEZZA_COLONNE} aria-hidden="true" focusable="false">
           {scala.map((tacca) => (
             <rect key={tacca} className={tacca === 0 ? stili.assePieno : stili.griglia} x="0" y={y(tacca)} width="100%" height="1" />
@@ -274,11 +286,6 @@ function Istogramma({ titolo, dati, formato, riferimento, nota, minimo, massimo,
               </rect>
             );
           })}
-          {scala.map((tacca) => (
-            <text key={tacca} className={stili.tacca} x="0" y={y(tacca) - 5}>
-              {formatta(tacca, formato === "euro" ? "euro-intero" : formato)}
-            </text>
-          ))}
           {riferimento ? <rect className={stili.riferimento} x="0" y={y(riferimento.valore)} width="100%" height="1.5" /> : null}
         </svg>
         <ol className={stili.asseX} aria-hidden="true">
@@ -297,7 +304,7 @@ function Istogramma({ titolo, dati, formato, riferimento, nota, minimo, massimo,
               {riferimento.etichetta}: {formatta(riferimento.valore, formato)}
             </span>
           ) : null}
-          {riferimento && nota ? " " : null}
+          {riferimento && nota ? <br /> : null}
           {nota}
         </p>
       ) : null}

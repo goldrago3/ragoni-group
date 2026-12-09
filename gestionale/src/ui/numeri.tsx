@@ -27,7 +27,7 @@ import {
 } from "@/lib/formato";
 import { classi } from "./classi";
 import { Segno } from "./icone";
-import { PAROLE_TONO, tonoDaSoglie, tonoScadenza, type Soglie, type Tono } from "./tono";
+import { parolaTono, tonoDaSoglie, tonoScadenza, type Soglie, type Tono } from "./tono";
 import stili from "./numeri.module.css";
 
 const NON_DISPONIBILE: Record<Lingua, string> = { it: "non disponibile", en: "not available" };
@@ -35,7 +35,7 @@ const NON_DISPONIBILE: Record<Lingua, string> = { it: "non disponibile", en: "no
 /** Il trattino dei valori mancanti, con la parola per i lettori di schermo. */
 export function Assente({ lingua = "it", className }: { lingua?: Lingua; className?: string }) {
   return (
-    <span className={classi(stili.assente, className)}>
+    <span className={classi(stili.assente, className)} data-assente="">
       <span aria-hidden="true">{ASSENTE}</span>
       <span className="solo-lettori">{NON_DISPONIBILE[lingua]}</span>
     </span>
@@ -61,9 +61,9 @@ interface ValoreProps extends GiudizioNumero {
   grezzo: number;
 }
 
-function Valore({ testo, grezzo, soglie, tono, descrizione, conSegno = true, className }: ValoreProps) {
+function Valore({ testo, grezzo, soglie, tono, descrizione, conSegno = true, lingua = "it", className }: ValoreProps) {
   const giudizio = tono ?? (soglie ? tonoDaSoglie(grezzo, soglie) : "neutro");
-  const parola = descrizione ?? PAROLE_TONO[giudizio];
+  const parola = descrizione ?? parolaTono(giudizio, lingua);
   return (
     <data value={String(grezzo)} className={classi(stili.numero, className)} data-tono={giudizio}>
       {conSegno && giudizio !== "neutro" ? <Segno tono={giudizio} className={stili.segno} /> : null}

@@ -77,6 +77,19 @@
   overflow-wrap: anywhere;
 }
 
+/* Il numero grande si legge da solo, non si incolonna: cifre proporzionali anche dentro <Importo>,
+   che per le tabelle le vuole tabellari. */
+.valore data,
+.valore time {
+  font-variant-numeric: lining-nums proportional-nums;
+}
+
+/* Il trattino di Bodoni è un filo di capello: per il valore mancante si usa quello del testo. */
+.valore [data-assente] {
+  font-family: var(--testi);
+  font-weight: 400;
+}
+
 /* Dentro il numero grande, il segno di un Importo resta piccolo. */
 .valore svg {
   width: 0.3em;

@@ -26,7 +26,8 @@
   align-items: baseline;
 }
 
-.percorso a {
+.percorso a,
+.gruppo {
   color: var(--grigio);
   text-decoration: none;
 }

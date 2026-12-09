@@ -79,9 +79,22 @@
   text-wrap: balance;
 }
 
+/* Dove la tabella scorre di lato, il riferimento di sticky è il contenitore e non la pagina:
+   con lo scarto della barra in alto la testata scenderebbe sopra la prima riga. Lì resta ferma. */
+@media (max-width: 1023px) {
+  .contenitore .testa th {
+    top: 0;
+  }
+}
+
+.contenitore[data-larga] .testa th {
+  top: 0;
+}
+
+/* Linea di base dal testo (l'icona sta al centro): le testate ordinabili si allineano alle altre. */
 .ordina {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 4px;
   margin: -4px -6px;
   padding: 4px 6px;
@@ -94,6 +107,7 @@
 }
 
 .iconaOrdina {
+  align-self: center;
   color: var(--grigio);
 }
 
@@ -226,9 +240,10 @@
     overflow: visible;
   }
 
-  [data-telefono="schede"] .tabella,
-  [data-telefono="schede"] tbody,
-  [data-telefono="schede"] tfoot {
+  /* I CSS Modules vogliono una classe locale in ogni selettore: da qui .contenitore. */
+  .contenitore[data-telefono="schede"] .tabella,
+  .contenitore[data-telefono="schede"] tbody,
+  .contenitore[data-telefono="schede"] tfoot {
     display: block;
   }
 
@@ -362,6 +377,11 @@
   [data-telefono="scorri"] .tabella {
     width: max-content;
     min-width: 100%;
+  }
+
+  /* La tabella arriva ai bordi dello schermo: la didascalia rientra quanto il testo della pagina. */
+  [data-telefono="scorri"] .didascalia {
+    padding-inline: var(--margine);
   }
 
   [data-telefono="scorri"] .tabella tr > :first-child {

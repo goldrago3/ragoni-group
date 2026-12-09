@@ -278,7 +278,7 @@ export default async function Campionario({ searchParams }: { searchParams: Prom
 
         {/* ---------- Pagine modello ---------- */}
         <Sezione id="modelli" titolo="Pagine modello" descrizione="Pagine complete da copiare per i moduli: cambiano dati e colonne, restano struttura e componenti.">
-          <Colonne schema="1-1-1">
+          <Colonne schema="1-1-1" stessaAltezza>
             <Riquadro titolo="Elenco con filtri" piede={<Link href="/kit/pipeline">Apri la pipeline</Link>}>
               <p className={stili.descrizione}>Filtri GET, etichette dei filtri attivi, ordinamento, prezzi giudicati dai conti, riga evidenziata, paginazione.</p>
             </Riquadro>
@@ -349,7 +349,7 @@ export default async function Campionario({ searchParams }: { searchParams: Prom
                     <svg width="28" height="28" aria-hidden="true" focusable="false" className={classi(stili.campione, stili[classe])}>
                       <rect x="0.5" y="0.5" width="27" height="27" />
                     </svg>
-                    <span>
+                    <span className={stili.nomeColore}>
                       <strong>{nome}</strong>
                       <span className="grigio piccolo">{uso}</span>
                     </span>
@@ -735,10 +735,20 @@ export default async function Campionario({ searchParams }: { searchParams: Prom
                 nota="Entrate meno uscite di tutti i conti."
               />
             </Colonne>
-            <Fila spazio="largo">
-              <Sparkline valori={SALDI_CASSA} etichetta="Saldo di cassa in 12 mesi, in salita" />
-              <Sparkline valori={[0.31, 0.28, 0.27, 0.22, 0.19, 0.18]} etichetta="ROI medio in calo da 31% a 18%" tono="negativo" larghezza={96} />
-            </Fila>
+            <dl className={stili.linee} aria-label="Linee di tendenza">
+              <div>
+                <dt>Linea di tendenza: niente assi, l&apos;ultimo punto segnato</dt>
+                <dd>
+                  <Sparkline valori={SALDI_CASSA} etichetta="Saldo di cassa in 12 mesi, in salita" />
+                </dd>
+              </div>
+              <div>
+                <dt>Con un giudizio, nel colore del tono</dt>
+                <dd>
+                  <Sparkline valori={[0.31, 0.28, 0.27, 0.22, 0.19, 0.18]} etichetta="ROI medio in calo da 31% a 18%" tono="negativo" larghezza={96} />
+                </dd>
+              </div>
+            </dl>
           </Pila>
         </Sezione>
 

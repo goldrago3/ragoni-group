@@ -14,6 +14,12 @@
   .riga[data-largo] {
     grid-column: 1 / -1;
   }
+
+  /* La riga larga tiene il nome largo come nelle mezze righe (2/5 di mezza colonna, meno lo spazio):
+     così il suo valore parte dalla stessa linea degli altri valori della prima colonna. */
+  .elenco[data-colonne="2"] .riga[data-largo] {
+    grid-template-columns: max(7.5rem, calc(((100% - var(--spazio-7)) / 2 - var(--spazio-4)) * 0.4)) minmax(0, 1fr);
+  }
 }
 
 .riga {

@@ -12,7 +12,7 @@ export type { Lingua } from "@/lib/formato";
 export { classi } from "./classi";
 
 // Toni, soglie e parametri dell'indirizzo
-export { PAROLE_TONO, TONI, tonoDaSoglie, tonoScadenza, type Soglie, type Tono } from "./tono";
+export { PAROLE_TONO, parolaTono, TONI, tonoDaSoglie, tonoScadenza, type Soglie, type Tono } from "./tono";
 export {
   conParametri,
   leggiOrdinamento,

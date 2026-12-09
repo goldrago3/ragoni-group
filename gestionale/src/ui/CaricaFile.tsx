@@ -89,16 +89,19 @@ export function CaricaFile({ nome, etichetta, aiuto, errore, accetta, multiplo, 
           {errore}
         </p>
       ) : null}
-      {scelti.length > 0 ? (
-        <ul className={stili.scelti} aria-live="polite" aria-label="File scelti">
-          {scelti.map((file, indice) => (
-            <li key={`${file.nome}-${indice}`}>
-              <span className={stili.nomeFile}>{file.nome}</span>
-              <span className={stili.pesoFile}>{file.peso}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      {/* La regione viva c'è sempre: se comparisse insieme ai nomi, i lettori di schermo non li leggerebbero. */}
+      <div aria-live="polite" className={stili.annuncio}>
+        {scelti.length > 0 ? (
+          <ul className={stili.scelti} aria-label="File scelti">
+            {scelti.map((file, indice) => (
+              <li key={`${file.nome}-${indice}`}>
+                <span className={stili.nomeFile}>{file.nome}</span>
+                <span className={stili.pesoFile}>{file.peso}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </div>
   );
 }

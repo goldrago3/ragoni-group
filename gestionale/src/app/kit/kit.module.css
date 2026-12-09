@@ -3,17 +3,20 @@
  * qui non si ridisegna niente di loro, si mettono in fila.
  */
 
-/* ---------- Indice in testa: come le schede, ma sono ancore nella pagina ---------- */
-
-.indice {
-  border-bottom: var(--filo-nero);
-}
+/*
+ * ---------- Indice in testa: ancore nella pagina ----------
+ * Sullo schermo largo le voci vanno a capo bilanciate (niente voce sola sulla seconda riga):
+ * per questo sono blocchi in linea e non una fila flex. Il filetto lo mette la prima sezione.
+ */
 
 .indice ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--spazio-5);
-  margin-bottom: -1px;
+  margin-right: calc(var(--spazio-5) * -1);
+  text-wrap: balance;
+}
+
+.indice li {
+  display: inline-block;
+  margin-right: var(--spazio-5);
 }
 
 .indice a {
@@ -40,7 +43,7 @@
 /* Sul telefono l'indice scorre di lato fino al bordo, come le schede. */
 @media (max-width: 699px) {
   .indice ul {
-    flex-wrap: nowrap;
+    display: flex;
     gap: var(--spazio-4);
     margin-inline: calc(var(--margine) * -1);
     padding-inline: var(--margine);
@@ -55,6 +58,7 @@
 
   .indice li {
     flex-shrink: 0;
+    margin-right: 0;
   }
 
   .indice a {
@@ -165,7 +169,7 @@
   border-bottom: var(--filo);
 }
 
-.palette li > span {
+.nomeColore {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -209,24 +213,31 @@
   fill: var(--carta);
 }
 
-.bianco rect {
-  fill: var(--bianco);
-}
-
+/* Il codice sta in colonna a destra, come nella palette semantica sotto. */
 .codiceColore {
+  flex-shrink: 0;
+  margin-left: auto;
   color: var(--grigio);
   font-size: var(--t-piccolo);
   font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* ---------- Linee di tendenza: ognuna col suo nome sopra ---------- */
+
+.linee {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-5) var(--spazio-7);
+}
+
+.linee dt {
+  margin-bottom: var(--spazio-2);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
 }
 
 /* ---------- Moduli e riquadri ---------- */
 
 .modulo {
   max-width: 60rem;
-}
-
-.etichettaGruppo {
-  margin-bottom: var(--spazio-2);
-  color: var(--grigio);
-  font-size: var(--t-piccolo);
 }

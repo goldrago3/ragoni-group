@@ -126,6 +126,10 @@
   align-items: start;
 }
 
+.colonne[data-stessa-altezza] {
+  align-items: stretch;
+}
+
 @media (min-width: 900px) {
   .colonne[data-schema="1-1"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));

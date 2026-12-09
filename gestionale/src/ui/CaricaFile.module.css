@@ -114,6 +114,11 @@
   border-color: var(--rosso);
 }
 
+/* Vuota resta nell'albero dell'accessibilità (niente display: none), ma si riprende lo spazio della colonna. */
+.annuncio:empty {
+  margin-top: -6px;
+}
+
 .scelti {
   display: flex;
   flex-direction: column;

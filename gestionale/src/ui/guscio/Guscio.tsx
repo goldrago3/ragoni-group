@@ -52,17 +52,18 @@ export function Guscio({ utente, children, avvisi, ricerca, esci = "/esci", ambi
         Vai al contenuto
       </a>
 
-      <div className={stili.laterale} data-solo-schermo>
+      {/* Tutta la colonna è navigazione: marchio (la home), sezioni e la riga sull'ambiente. */}
+      <nav aria-label="Menu principale" className={stili.laterale} data-solo-schermo>
         <div className={stili.lateraleTesta}>
           <Link href={casa} className={`marchio ${stili.marchio}`}>
             RAGONI GROUP
           </Link>
         </div>
-        <nav aria-label="Menu principale" className={stili.lateraleMenu}>
+        <div className={stili.lateraleMenu}>
           <MenuLaterale sezioni={sezioni} alias={alias} />
-        </nav>
+        </div>
         {ambiente ? <p className={stili.ambiente}>{ambiente}</p> : null}
-      </div>
+      </nav>
 
       <div className={stili.colonna}>
         <header className={stili.barra} data-solo-schermo>
@@ -89,7 +90,11 @@ export function Guscio({ utente, children, avvisi, ricerca, esci = "/esci", ambi
           <PulsantiTelefono />
         </header>
 
-        {avvisi ? <div className={stili.avvisi}>{avvisi}</div> : null}
+        {avvisi ? (
+          <section className={stili.avvisi} aria-label="Avvisi">
+            {avvisi}
+          </section>
+        ) : null}
 
         <main id="contenuto" className={stili.contenuto} tabIndex={-1}>
           {children}

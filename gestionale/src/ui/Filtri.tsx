@@ -85,7 +85,7 @@ export function Filtri({ azione, etichetta, children, ricerca, attivi = [], azze
           {attivi.length > 0 ? (
             <ul className={stili.attivi} aria-label="Filtri attivi">
               {attivi.map((filtro) => (
-                <li key={filtro.rimuovi}>
+                <li key={filtro.etichetta}>
                   <Link href={filtro.rimuovi} className={stili.etichettaFiltro} scroll={false}>
                     <span>{filtro.etichetta}</span>
                     <Icona nome="chiudi" dimensione={14} />

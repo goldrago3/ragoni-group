@@ -1,6 +1,7 @@
 // PAGINA MODELLO: scheda di dettaglio con schede (tab come collegamenti), indicatori, dati e conti.
 // Da copiare per le schede dei moduli (immobile, lotto, operazione, cantiere). Ogni scheda è un
 // indirizzo diverso (?scheda=conti): nel modulo vero diventano sottocartelle (/mercato/[codice]/conti).
+// Tutto segue l'immobile scelto (?codice=, dalla pipeline): giudizi, conti, scadenze e cronologia.
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
@@ -34,15 +35,30 @@ import {
   Tabella,
   Avviso,
   VoceAzione,
+  Vuoto,
   parametro,
   parametroTra,
+  tonoDaSoglie,
   type Colonna,
   type Flash,
   type Parametri,
+  type Tono,
 } from "@/ui";
+import { formatoEuro, formatoPercentuale } from "@/lib/formato";
 import { MessaggioFlash } from "@/ui/server";
 import { archiviaDiProva, caricaDiProva } from "../../azioni";
-import { COSTI_ML031, DOCUMENTI_ML031, giorno, PIPELINE, STATI_PIPELINE, type Documento, type VoceCosto } from "../../dati";
+import {
+  contoEconomico,
+  DOCUMENTI_ML031,
+  giorno,
+  PARAMETRI_ESEMPIO,
+  PIPELINE,
+  STATI_PIPELINE,
+  type Documento,
+  type ImmobilePipeline,
+  type StatoPipeline,
+  type VoceCosto,
+} from "../../dati";
 import { soloKit } from "../../guardia";
 import stili from "./scheda.module.css";
 
@@ -54,16 +70,102 @@ type NomeScheda = (typeof SCHEDE)[number];
 
 const MESSAGGI: Record<string, Flash> = {
   offerta: { tipo: "successo", testo: "Offerta registrata." },
+  preventivo: { tipo: "successo", testo: "Preventivo chiesto a Ragoni Renovation: arriva di solito in 3 giorni lavorativi." },
 };
 
-// Conto economico al prezzo richiesto: nel modulo vero arriva dal motore dei conti (src/conti).
-const RIVENDITA = 275_000;
-const COSTI_TOTALI = COSTI_ML031.reduce((somma, costo) => somma + costo.importo, 0);
-const MARGINE = RIVENDITA - COSTI_TOTALI;
-const IMPOSTE = Math.round(MARGINE * 0.279);
-const UTILE = MARGINE - IMPOSTE;
-const MESI = 8;
-const ROI_ANNUO = (UTILE / COSTI_TOTALI) * (12 / MESI);
+const { roiObiettivo, roiMinimo, mesi: MESI } = PARAMETRI_ESEMPIO;
+const SOGLIE_ROI = { obiettivo: roiObiettivo, limite: roiMinimo, meglio: "alto" } as const;
+const percento = (frazione: number) => formatoPercentuale(frazione, { decimali: 0 });
+
+// Le parole dei giudizi: il colore non viaggia mai da solo.
+const GIUDIZIO_PREZZO: Partial<Record<Tono, string>> = {
+  positivo: "entro il prezzo max",
+  attenzione: "tra il max e il limite",
+  negativo: "oltre il limite",
+};
+const GIUDIZIO_ROI: Partial<Record<Tono, string>> = {
+  positivo: "in linea con l'obiettivo",
+  attenzione: `sotto l'obiettivo del ${percento(roiObiettivo)}`,
+  negativo: `sotto il minimo del ${percento(roiMinimo)}`,
+};
+
+/** Fin dove è arrivato l'immobile: decide scadenze, documenti, sopralluoghi e cronologia. */
+const VISITATI: readonly StatoPipeline[] = ["visitato", "offerta", "trattativa", "acquistato", "scartato"];
+const CON_PROPOSTA: readonly StatoPipeline[] = ["offerta", "trattativa", "acquistato"];
+
+/** Quanti documenti ha raccolto l'immobile, fase per fase (DOCUMENTI_ML031 è in ordine di arrivo). */
+const DOCUMENTI_PER_FASE: Record<StatoPipeline, number> = {
+  nuovo: 1,
+  "da-visitare": 1,
+  visitato: 2,
+  scartato: 2,
+  offerta: 4,
+  trattativa: 7,
+  // A rogito fatto la bozza del compromesso non serve più.
+  acquistato: 6,
+};
+
+/** I documenti che il notaio chiede per il rogito. */
+const DOCUMENTI_ROGITO = [
+  "Visura catastale",
+  "Planimetria catastale",
+  "Atto di provenienza",
+  "APE",
+  "Visura ipotecaria",
+  "Certificato di agibilità",
+  "Conformità degli impianti",
+  "Regolamento di condominio",
+] as const;
+
+const ELENCO = new Intl.ListFormat("it", { type: "conjunction" });
+
+/** Dentro una frase i nomi vanno in minuscolo, le sigle («APE») restano come sono. */
+function inFrase(nome: string): string {
+  return nome === nome.toUpperCase() ? nome : nome.charAt(0).toLowerCase() + nome.slice(1);
+}
+
+function scadenzeDi(immobile: ImmobilePipeline): { cosa: string; quando: string }[] {
+  if (immobile.stato === "acquistato" || immobile.stato === "scartato") return [];
+  if (!VISITATI.includes(immobile.stato)) {
+    return [
+      { cosa: "Visita con l'agenzia", quando: giorno(2) },
+      { cosa: "Planimetria dal venditore", quando: giorno(6) },
+    ];
+  }
+  if (immobile.stato === "visitato") {
+    return [
+      { cosa: "Preventivo di Ragoni Renovation", quando: giorno(3) },
+      { cosa: "Visura ipotecaria", quando: giorno(-1) },
+    ];
+  }
+  return [
+    { cosa: "Risposta del venditore alla proposta", quando: giorno(2) },
+    { cosa: "Sopralluogo con l'impresa", quando: giorno(6) },
+    { cosa: "Visura ipotecaria", quando: giorno(-1) },
+  ];
+}
+
+function cronologiaDi(immobile: ImmobilePipeline): { quando: string; cosa: string; chi: string }[] {
+  const eventi = [
+    {
+      quando: `${giorno(-12)}T09:05:00+01:00`,
+      cosa: immobile.fonte === "Agenzia" || immobile.fonte === "Passaparola" ? `Immobile inserito a mano, fonte: ${immobile.fonte.toLowerCase()}` : `Immobile inserito da annuncio ${immobile.fonte}`,
+      chi: immobile.fonte === "Agenzia" || immobile.fonte === "Passaparola" ? "Giulia Serra" : "Importazione",
+    },
+  ];
+  if (VISITATI.includes(immobile.stato)) {
+    eventi.unshift({ quando: `${giorno(-5)}T16:30:00+01:00`, cosa: "Sopralluogo con 12 foto e 3 note", chi: "Luca Pisano" });
+  }
+  if (CON_PROPOSTA.includes(immobile.stato)) {
+    const proposta = Math.round((Math.min(immobile.prezzo, immobile.max ?? immobile.prezzo) * 0.985) / 1_000) * 1_000;
+    eventi.unshift({ quando: `${giorno(-3)}T17:40:00+01:00`, cosa: `Proposta d'acquisto a ${formatoEuro(proposta, { decimali: 0 })} inviata all'agenzia`, chi: "Giulia Serra" });
+  }
+  // L'ultimo fatto è il cambio di stato: la sua data è quella di «Aggiornato» in testa.
+  if (immobile.stato !== "nuovo") {
+    eventi.unshift({ quando: `${immobile.aggiornato}T10:15:00+01:00`, cosa: `Stato cambiato in «${STATI_PIPELINE[immobile.stato].etichetta}»`, chi: "Giulia Serra" });
+  }
+  return eventi;
+}
 
 const COLONNE_COSTI: Colonna<VoceCosto>[] = [
   { chiave: "voce", titolo: "Voce", principale: true, larghezza: "larga", cella: (costo) => costo.voce },
@@ -116,13 +218,40 @@ export default async function PaginaScheda({ searchParams }: { searchParams: Pro
   const [comune, via] = immobile.indirizzo.split(" - ");
   const stato = STATI_PIPELINE[immobile.stato];
   const indirizzoScheda = (nome: NomeScheda) => conParametri(PERCORSO, parametri, { scheda: nome === "riepilogo" ? null : nome, esito: null });
-  const soglieRoi = { obiettivo: 0.25, limite: 0.15, meglio: "alto" } as const;
+
+  // I giudizi vengono dalle soglie dell'immobile (prezzo max e limite) e da quelle del ROI.
+  const conto = contoEconomico(immobile);
+  const sogliePrezzo = immobile.max !== null && immobile.limite !== null ? ({ obiettivo: immobile.max, limite: immobile.limite, meglio: "basso" } as const) : null;
+  const tonoPrezzo = tonoDaSoglie(immobile.prezzo, sogliePrezzo);
+  const tonoRoi = conto ? tonoDaSoglie(conto.roi, SOGLIE_ROI) : "neutro";
+  const visitato = VISITATI.includes(immobile.stato);
+  const documenti = DOCUMENTI_ML031.slice(0, DOCUMENTI_PER_FASE[immobile.stato]);
+  // Il conto dei documenti per il rogito ha senso da quando c'è un'offerta fino all'acquisto.
+  const versoIlRogito = immobile.stato === "offerta" || immobile.stato === "trattativa";
+  const mancantiRogito = DOCUMENTI_ROGITO.filter((nome) => !documenti.some((documento) => documento.nome === nome));
+  const raccoltiRogito = DOCUMENTI_ROGITO.length - mancantiRogito.length;
+  const scadenze = scadenzeDi(immobile);
+  const segnalato = immobile.fonte === "Agenzia" || immobile.fonte === "Passaparola";
+  const senzaConto = (
+    <Vuoto
+      titolo="Conto economico non ancora calcolato"
+      livello={3}
+      compatto
+      azione={
+        <Pulsante href={conParametri(PERCORSO, parametri, { esito: "preventivo" })} variante="secondario">
+          Chiedi il preventivo
+        </Pulsante>
+      }
+    >
+      Manca il preventivo dei lavori: senza quello non ci sono prezzo max, limite e ROI.
+    </Vuoto>
+  );
 
   return (
     <>
       <IntestazionePagina
         briciole={[
-          { etichetta: "Mercato libero", href: "/kit/pipeline" },
+          { etichetta: "Mercato libero" },
           { etichetta: "Pipeline", href: "/kit/pipeline" },
         ]}
         sopratitolo={
@@ -184,8 +313,8 @@ export default async function PaginaScheda({ searchParams }: { searchParams: Pro
           schede={[
             { etichetta: "Riepilogo", href: indirizzoScheda("riepilogo") },
             { etichetta: "Conti", href: indirizzoScheda("conti") },
-            { etichetta: "Documenti", href: indirizzoScheda("documenti"), conteggio: DOCUMENTI_ML031.length },
-            { etichetta: "Sopralluoghi", href: indirizzoScheda("sopralluoghi"), conteggio: 2 },
+            { etichetta: "Documenti", href: indirizzoScheda("documenti"), conteggio: documenti.length },
+            { etichetta: "Sopralluoghi", href: indirizzoScheda("sopralluoghi"), conteggio: visitato ? 1 : 0 },
             { etichetta: "Cronologia", href: indirizzoScheda("cronologia") },
           ]}
         />
@@ -200,19 +329,23 @@ export default async function PaginaScheda({ searchParams }: { searchParams: Pro
               <Kpi
                 etichetta="Prezzo richiesto"
                 valore={<Importo valore={immobile.prezzo} decimali={0} />}
-                tono={immobile.limite !== null && immobile.prezzo > immobile.limite ? "negativo" : "attenzione"}
-                giudizio={immobile.limite !== null && immobile.prezzo > immobile.limite ? "oltre il limite" : "tra max e limite"}
-                nota={<>Limite <Importo valore={immobile.limite} decimali={0} /></>}
+                tono={tonoPrezzo}
+                giudizio={GIUDIZIO_PREZZO[tonoPrezzo]}
+                nota={immobile.limite !== null ? <>Limite <Importo valore={immobile.limite} decimali={0} /></> : "Senza conti non si giudica"}
               />
-              <Kpi etichetta="Prezzo max" valore={<Importo valore={immobile.max} decimali={0} />} nota="Per il ROI obiettivo del 25%" />
+              <Kpi
+                etichetta="Prezzo max"
+                valore={<Importo valore={immobile.max} decimali={0} />}
+                nota={immobile.max !== null ? `Per il ROI obiettivo del ${percento(roiObiettivo)}` : "Manca il preventivo dei lavori"}
+              />
               <Kpi
                 etichetta="ROI annualizzato"
-                valore={<Percentuale frazione={ROI_ANNUO} decimali={1} />}
-                tono="negativo"
-                giudizio="sotto il minimo del 15%"
-                nota="Al prezzo richiesto, in 8 mesi"
+                valore={<Percentuale frazione={conto?.roi} decimali={1} />}
+                tono={tonoRoi}
+                giudizio={GIUDIZIO_ROI[tonoRoi]}
+                nota={`Al prezzo richiesto, in ${MESI} mesi`}
               />
-              <Kpi etichetta="Utile netto" valore={<Importo valore={UTILE} decimali={0} />} nota="Dopo le imposte" stima />
+              <Kpi etichetta="Utile netto" valore={<Importo valore={conto?.utile} decimali={0} />} nota="Dopo le imposte" stima={conto !== null} />
             </GruppoKpi>
 
             <Colonne schema="2-1">
@@ -225,13 +358,13 @@ export default async function PaginaScheda({ searchParams }: { searchParams: Pro
                     <Dato termine="Superficie commerciale" numero>
                       <Superficie mq={immobile.mq} />
                     </Dato>
-                    <Dato termine="Piano">{immobile.piano}, con ascensore</Dato>
+                    <Dato termine="Piano">{immobile.piano.startsWith("Terra") ? immobile.piano : `${immobile.piano}, con ascensore`}</Dato>
                     <Dato termine="Stato">Da ristrutturare</Dato>
                     <Dato termine="Classe energetica">G</Dato>
                     <Dato termine="Anno di costruzione" numero>
                       1962
                     </Dato>
-                    <Dato termine="Fonte" nota={<>Annuncio visto il <Data valore={giorno(-12)} /></>}>
+                    <Dato termine="Fonte" nota={<>{segnalato ? "Segnalato il" : "Annuncio visto il"} <Data valore={giorno(-12)} /></>}>
                       {immobile.fonte}
                     </Dato>
                     <Dato termine="Referente">Agenzia Campione, sig.ra Melis</Dato>
@@ -241,76 +374,98 @@ export default async function PaginaScheda({ searchParams }: { searchParams: Pro
                   </ElencoDati>
                 </Sezione>
 
-                <Sezione titolo="Conto economico stimato" descrizione="Al prezzo richiesto, con i parametri di esempio. Le cifre vengono dal motore dei conti." azioni={<EtichettaStima />}>
-                  <ElencoDati>
-                    <Dato termine="Rivendita stimata" numero>
-                      <Importo valore={RIVENDITA} decimali={0} />
-                    </Dato>
-                    <Dato termine="Costi totali" numero nota="Acquisto, lavori, vendita e gestione: vedi Conti">
-                      <Importo valore={-COSTI_TOTALI} decimali={0} />
-                    </Dato>
-                    <Dato termine="Margine lordo" numero>
-                      <Importo valore={MARGINE} decimali={0} />
-                    </Dato>
-                    <Dato termine="Imposte stimate" numero nota="IRES e IRAP sul margine">
-                      <Importo valore={-IMPOSTE} decimali={0} />
-                    </Dato>
-                    <Dato termine="Utile netto stimato" numero totale>
-                      <Importo valore={UTILE} decimali={0} />
-                    </Dato>
-                    <Dato termine="ROI annualizzato" numero nota="Obiettivo 25%, minimo 15%">
-                      <Percentuale frazione={ROI_ANNUO} decimali={1} soglie={soglieRoi} />
-                    </Dato>
-                  </ElencoDati>
+                <Sezione
+                  titolo="Conto economico stimato"
+                  descrizione="Al prezzo richiesto, con i parametri di esempio. Le cifre vengono dal motore dei conti."
+                  azioni={conto ? <EtichettaStima /> : undefined}
+                >
+                  {conto ? (
+                    <ElencoDati>
+                      <Dato termine="Rivendita stimata" numero>
+                        <Importo valore={conto.rivendita} decimali={0} />
+                      </Dato>
+                      <Dato termine="Costi totali" numero nota={<>Acquisto, lavori, vendita e gestione: <Link href={indirizzoScheda("conti")}>vedi Conti</Link></>}>
+                        <Importo valore={-conto.costi} decimali={0} />
+                      </Dato>
+                      <Dato termine="Margine lordo" numero>
+                        <Importo valore={conto.margine} decimali={0} />
+                      </Dato>
+                      <Dato termine="Imposte stimate" numero nota={conto.imposte > 0 ? "IRES e IRAP sul margine" : "Nessuna: il margine è negativo"}>
+                        <Importo valore={-conto.imposte} decimali={0} />
+                      </Dato>
+                      <Dato termine="Utile netto stimato" numero totale>
+                        <Importo valore={conto.utile} decimali={0} />
+                      </Dato>
+                      <Dato termine="ROI annualizzato" numero nota={`Obiettivo ${percento(roiObiettivo)}, minimo ${percento(roiMinimo)}`}>
+                        <Percentuale frazione={conto.roi} decimali={1} soglie={SOGLIE_ROI} />
+                      </Dato>
+                    </ElencoDati>
+                  ) : (
+                    senzaConto
+                  )}
                 </Sezione>
               </Pila>
 
               <Pila spazio="largo">
                 <Riquadro titolo="Prossime scadenze">
-                  <ul className={stili.scadenze}>
-                    <li>
-                      <span>Risposta del venditore alla proposta</span>
-                      <DataRelativa valore={giorno(2)} tipo="scadenza" />
-                    </li>
-                    <li>
-                      <span>Sopralluogo con l&apos;impresa</span>
-                      <DataRelativa valore={giorno(6)} tipo="scadenza" />
-                    </li>
-                    <li>
-                      <span>Visura ipotecaria</span>
-                      <DataRelativa valore={giorno(-1)} tipo="scadenza" />
-                    </li>
-                  </ul>
+                  {scadenze.length > 0 ? (
+                    <ul className={stili.scadenze}>
+                      {scadenze.map((scadenza) => (
+                        <li key={scadenza.cosa}>
+                          <span>{scadenza.cosa}</span>
+                          <DataRelativa valore={scadenza.quando} tipo="scadenza" />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="grigio piccolo">Nessuna scadenza: l&apos;immobile è {stato.etichetta.toLowerCase()}.</p>
+                  )}
                 </Riquadro>
-                <Riquadro titolo="Documenti per il rogito" piede={<Link href={indirizzoScheda("documenti")}>Vai ai documenti</Link>}>
-                  <BarraAvanzamento etichetta="Documenti raccolti" valore={5} massimo={8} testo="5 di 8" nota="Mancano APE, certificato di agibilità e delibere condominiali." />
-                </Riquadro>
-                <Riquadro titolo="Sopralluogo del 2 dicembre" variante="carta">
-                  <Galleria
-                    etichetta="Foto del sopralluogo"
-                    fitta
-                    foto={[
-                      { n: 1, alt: "Bagno da rifare" },
-                      { n: 2, alt: "Facciata del palazzo" },
-                      { n: 3, alt: "Cucina" },
-                      { n: 4, alt: "Pianta dell'appartamento" },
-                    ].map((foto) => ({ src: `/kit/foto/${foto.n}`, alt: foto.alt, larghezza: 800, altezza: 600 }))}
-                  />
-                </Riquadro>
+                {versoIlRogito ? (
+                  <Riquadro titolo="Documenti per il rogito" piede={<Link href={indirizzoScheda("documenti")}>Vai ai documenti</Link>}>
+                    <BarraAvanzamento
+                      etichetta="Documenti raccolti"
+                      valore={raccoltiRogito}
+                      massimo={DOCUMENTI_ROGITO.length}
+                      testo={`${raccoltiRogito} di ${DOCUMENTI_ROGITO.length}`}
+                      nota={mancantiRogito.length > 0 ? `Mancano ${ELENCO.format(mancantiRogito.map(inFrase))}.` : "Ci sono tutti: si può fissare il rogito."}
+                    />
+                  </Riquadro>
+                ) : null}
+                {visitato ? (
+                  <Riquadro titolo={<>Sopralluogo del <Data valore={giorno(-5)} formato="estesa" /></>} variante="carta" piede={<Link href={indirizzoScheda("sopralluoghi")}>Tutte le foto</Link>}>
+                    <Galleria
+                      etichetta="Foto del sopralluogo"
+                      fitta
+                      foto={[
+                        { n: 1, alt: "Bagno da rifare" },
+                        { n: 2, alt: "Facciata del palazzo" },
+                        { n: 3, alt: "Cucina" },
+                        { n: 4, alt: "Pianta dell'appartamento" },
+                      ].map((foto) => ({ src: `/kit/foto/${foto.n}`, alt: foto.alt, larghezza: 800, altezza: 600 }))}
+                    />
+                  </Riquadro>
+                ) : (
+                  <Riquadro titolo="Sopralluogo" variante="carta">
+                    <p className="piccolo">
+                      Visita con l&apos;agenzia il <Data valore={giorno(2)} formato="estesa" />. Le foto si scattano dal telefono, dalla pagina Sopralluogo.
+                    </p>
+                  </Riquadro>
+                )}
               </Pila>
             </Colonne>
           </>
         ) : null}
 
-        {scheda === "conti" ? (
+        {scheda === "conti" && conto ? (
           <>
             <Sezione titolo="Costi previsti" descrizione="Ogni voce del conto economico, al prezzo richiesto." azioni={<EtichettaStima />}>
               <Tabella
                 didascalia={`Costi previsti per ${immobile.codice}`}
                 colonne={COLONNE_COSTI}
-                righe={COSTI_ML031}
+                righe={conto.voci}
                 chiave={(costo) => costo.voce}
-                totali={{ importo: <Importo valore={COSTI_TOTALI} decimali={0} /> }}
+                totali={{ importo: <Importo valore={conto.costi} decimali={0} /> }}
                 etichettaTotali="Totale costi"
               />
             </Sezione>
@@ -318,9 +473,9 @@ export default async function PaginaScheda({ searchParams }: { searchParams: Pro
               <GraficoBarre
                 titolo="Costi per categoria, in euro"
                 formato="euro-intero"
-                dati={["Acquisto", "Lavori", "Vendita", "Gestione"].map((categoria) => ({
+                dati={(["Acquisto", "Lavori", "Vendita", "Gestione"] as const).map((categoria) => ({
                   etichetta: categoria,
-                  valore: COSTI_ML031.filter((costo) => costo.categoria === categoria).reduce((somma, costo) => somma + costo.importo, 0),
+                  valore: conto.voci.filter((costo) => costo.categoria === categoria).reduce((somma, costo) => somma + costo.importo, 0),
                 }))}
                 nota="Somma delle voci della tabella sopra."
               />
@@ -328,13 +483,15 @@ export default async function PaginaScheda({ searchParams }: { searchParams: Pro
           </>
         ) : null}
 
+        {scheda === "conti" && !conto ? <Sezione titolo="Costi previsti">{senzaConto}</Sezione> : null}
+
         {scheda === "documenti" ? (
           <>
             <Sezione titolo="Documenti">
               <Tabella
                 didascalia={`Documenti di ${immobile.codice}`}
                 colonne={COLONNE_DOCUMENTI}
-                righe={DOCUMENTI_ML031}
+                righe={documenti}
                 chiave={(documento) => documento.nome}
                 collegamento={() => "/kit/foto/4"}
               />
@@ -353,10 +510,16 @@ export default async function PaginaScheda({ searchParams }: { searchParams: Pro
           </>
         ) : null}
 
-        {scheda === "sopralluoghi" ? (
-          <Sezione titolo="Sopralluogo del 2 dicembre" descrizione="Foto scattate dal telefono con la pagina Sopralluogo.">
+        {scheda === "sopralluoghi" && !visitato ? (
+          <Vuoto titolo="Nessun sopralluogo" livello={2}>
+            La visita con l&apos;agenzia è il <Data valore={giorno(2)} formato="estesa" />. Le foto scattate dal telefono con la pagina Sopralluogo compaiono qui.
+          </Vuoto>
+        ) : null}
+
+        {scheda === "sopralluoghi" && visitato ? (
+          <Sezione titolo={<>Sopralluogo del <Data valore={giorno(-5)} formato="estesa" /></>} descrizione="Foto scattate dal telefono con la pagina Sopralluogo.">
             <Galleria
-              etichetta="Foto del sopralluogo del 2 dicembre"
+              etichetta="Foto del sopralluogo"
               foto={[
                 { n: 0, alt: "Soggiorno con la finestra sul cortile", didascalia: "Soggiorno: luce buona, pavimento da cambiare" },
                 { n: 1, alt: "Bagno con sanitari vecchi", didascalia: "Bagno da rifare completamente" },
@@ -372,12 +535,7 @@ export default async function PaginaScheda({ searchParams }: { searchParams: Pro
         {scheda === "cronologia" ? (
           <Sezione titolo="Cronologia">
             <ol className={stili.cronologia}>
-              {[
-                { quando: `${giorno(-1)}T17:40:00+01:00`, cosa: "Proposta d'acquisto a 170.000 € inviata all'agenzia", chi: "Giulia Serra" },
-                { quando: `${giorno(-2)}T10:15:00+01:00`, cosa: "Stato cambiato da «Visitato» a «In trattativa»", chi: "Giulia Serra" },
-                { quando: `${giorno(-5)}T16:30:00+01:00`, cosa: "Sopralluogo con 12 foto e 3 note", chi: "Luca Pisano" },
-                { quando: `${giorno(-12)}T09:05:00+01:00`, cosa: "Immobile inserito da annuncio Idealista", chi: "Importazione" },
-              ].map((evento) => (
+              {cronologiaDi(immobile).map((evento) => (
                 <li key={evento.quando}>
                   <Data valore={evento.quando} formato="data-ora" className={stili.quando} />
                   <p>{evento.cosa}</p>
@@ -389,7 +547,7 @@ export default async function PaginaScheda({ searchParams }: { searchParams: Pro
         ) : null}
 
         <Avviso tipo="info" titolo="Pagina modello">
-          Le schede del modulo vero sono sottocartelle (/mercato/ML-031/conti); qui sono un parametro per restare in una pagina sola.
+          Le schede del modulo vero sono sottocartelle (/mercato/{immobile.codice}/conti); qui sono un parametro per restare in una pagina sola.
         </Avviso>
       </Pila>
     </>

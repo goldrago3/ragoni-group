@@ -8,7 +8,7 @@
 //   di lato con la prima colonna ferma. Le funzioni `cella` girano sul server: la tabella non va
 //   usata dentro un componente client.
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Vuoto } from "./avvisi";
 import { classi } from "./classi";
 import { Icona } from "./icone";
@@ -128,11 +128,15 @@ export function Tabella<T>({
   nota,
   className,
 }: TabellaProps<T>) {
+  const idDidascalia = useId();
   if (righe.length === 0) {
     return <div className={classi(stili.senzaRighe, className)}>{vuoto ?? <Vuoto titolo="Nessun risultato" compatto livello={3} />}</div>;
   }
 
   const principale = colonne.find((colonna) => colonna.principale) ?? colonne[0];
+  // Una tabella che scorre di lato deve prendere il fuoco, altrimenti con la tastiera non si scorre:
+  // diventa una regione col nome della didascalia, raggiungibile con Tab.
+  const scorre = suTelefono === "scorri" || larga;
 
   return (
     <div className={classi(stili.blocco, className)}>
@@ -141,9 +145,12 @@ export function Tabella<T>({
         data-telefono={suTelefono}
         data-densa={densa ? "" : undefined}
         data-larga={larga ? "" : undefined}
+        {...(scorre ? { role: "region", "aria-labelledby": idDidascalia, tabIndex: 0 } : {})}
       >
         <table className={stili.tabella} role="table">
-          <caption className={mostraDidascalia ? stili.didascalia : "solo-lettori"}>{didascalia}</caption>
+          <caption id={idDidascalia} className={mostraDidascalia ? stili.didascalia : "solo-lettori"}>
+            {didascalia}
+          </caption>
           <thead className={stili.testa} role="rowgroup">
             <tr role="row">
               {colonne.map((colonna) => (

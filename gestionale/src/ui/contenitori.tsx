@@ -91,12 +91,14 @@ export interface ColonneProps {
    * "2-1" = contenuto e colonna laterale; "1-1" = due metà; "1-1-1" = tre terzi.
    */
   schema?: "2-1" | "1-2" | "1-1" | "1-1-1" | "3-2";
+  /** Colonne alte uguali: per i riquadri in fila, così i piedi stanno sulla stessa riga. */
+  stessaAltezza?: boolean;
   className?: string;
 }
 
-export function Colonne({ children, schema = "2-1", className }: ColonneProps) {
+export function Colonne({ children, schema = "2-1", stessaAltezza = false, className }: ColonneProps) {
   return (
-    <div className={classi(stili.colonne, className)} data-schema={schema}>
+    <div className={classi(stili.colonne, className)} data-schema={schema} data-stessa-altezza={stessaAltezza ? "" : undefined}>
       {children}
     </div>
   );

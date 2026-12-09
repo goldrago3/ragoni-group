@@ -159,7 +159,7 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
   return (
     <>
       <IntestazionePagina
-        briciole={[{ etichetta: "Mercato libero", href: PERCORSO }]}
+        briciole={[{ etichetta: "Mercato libero" }]}
         titolo="Pipeline"
         sottotitolo="Gli immobili del mercato libero che stiamo seguendo, a Cagliari e nell'hinterland."
         azioni={

@@ -80,7 +80,11 @@ export function AreaGuscio({ persona, lingua, children, esci = PERCORSI_AREA.esc
         </div>
         <NavArea voci={voci} etichetta={parole.menuArea} alias={alias} variante="schede" />
       </header>
-      {avvisi ? <div className={stili.avvisi}>{avvisi}</div> : null}
+      {avvisi ? (
+        <section className={stili.avvisi} aria-label={parole.avvisi}>
+          {avvisi}
+        </section>
+      ) : null}
       <main id="contenuto" className={stili.contenuto} tabIndex={-1}>
         {children}
       </main>

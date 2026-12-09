@@ -30,6 +30,32 @@
   }
 }
 
+/*
+ * A scorrere è html, non il guscio: gli scarti delle barre fisse vanno anche lì, altrimenti le
+ * ancore (#sezione) e il fuoco della tastiera finiscono dietro la barra in alto o quella rapida.
+ * base.css li usa per scroll-padding. Stessi valori del guscio, ripetuti perché html sta sopra.
+ */
+:global(html):has(.guscio) {
+  --sopra-fisso: calc(52px + env(safe-area-inset-top, 0px));
+}
+
+@media (max-width: 699.98px) {
+  :global(html):has(.guscio) {
+    --sotto-fisso: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Con l'azione principale fissa in basso (64 px) lo spazio coperto cresce. */
+  :global(html):has(.guscio [data-azione-fissa]) {
+    scroll-padding-bottom: calc(var(--sotto-fisso) + 64px + 16px);
+  }
+}
+
+@media (min-width: 1024px) {
+  :global(html):has(.guscio) {
+    --sopra-fisso: 56px;
+  }
+}
+
 .colonna {
   min-width: 0;
 }
@@ -216,11 +242,12 @@
   pointer-events: none;
 }
 
+/* Bordo grigio pieno (6,7:1): il contorno del campo deve stare sopra 3:1 sul bianco (WCAG 1.4.11). */
 .ricercaCampo {
   width: 100%;
   height: 40px;
   padding: 0 40px;
-  border: var(--filo);
+  border: 1px solid var(--grigio);
   border-radius: 0;
   background: var(--bianco);
   font-size: var(--t-campo);
@@ -237,7 +264,7 @@
 }
 
 .ricercaCampo:hover {
-  border-color: var(--grigio);
+  border-color: var(--nero);
 }
 
 .ricercaCampo:focus-visible {

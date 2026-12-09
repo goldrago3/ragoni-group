@@ -8,12 +8,13 @@ import stili from "./IntestazionePagina.module.css";
 
 export interface Briciola {
   etichetta: string;
-  href: string;
+  /** Senza indirizzo è un gruppo del menu che non ha una pagina sua («Mercato libero»): solo testo. */
+  href?: string;
 }
 
 export interface IntestazionePaginaProps {
   titolo: ReactNode;
-  /** Le pagine sopra questa, dalla più generale: [{ etichetta: "Mercato libero", href: "/mercato" }]. */
+  /** Le pagine sopra questa, dalla più generale: [{ etichetta: "Mercato libero" }, { etichetta: "Pipeline", href: "/mercato" }]. */
   briciole?: Briciola[];
   /** Sopra il titolo, in piccolo: il codice («ML-031»), lo stato, la data. */
   sopratitolo?: ReactNode;
@@ -34,9 +35,10 @@ export function IntestazionePagina({ titolo, briciole, sopratitolo, sottotitolo,
       {briciole && briciole.length > 0 ? (
         <nav aria-label="Percorso" className={stili.percorso}>
           <ol>
-            {briciole.map((briciola) => (
-              <li key={briciola.href}>
-                <Link href={briciola.href}>{briciola.etichetta}</Link>
+            {briciole.map((briciola, indice) => (
+              // Due briciole possono puntare allo stesso indirizzo: la chiave è la posizione.
+              <li key={`${indice}-${briciola.etichetta}`}>
+                {briciola.href ? <Link href={briciola.href}>{briciola.etichetta}</Link> : <span className={stili.gruppo}>{briciola.etichetta}</span>}
                 <span aria-hidden="true" className={stili.separatore}>
                   /
                 </span>

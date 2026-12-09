@@ -1,4 +1,6 @@
-// Le parole del guscio dell'area riservata, in italiano e in inglese.
+// Le parole del guscio dell'area riservata, in italiano e in inglese. Le voci del menu sono
+// quelle della specifica dell'area investitori (testi.json del ramo area-riservata, chiavi nav.*
+// e cliente.nav.*), così l'integrazione del design non cambia le parole.
 // Le pagine dell'area hanno i loro testi; qui c'è solo quello che sta intorno (menu, lingua, esci)
 // e poche frasi comuni. Le due lingue hanno per forza le stesse chiavi (satisfies sotto).
 import type { Lingua } from "@/lib/formato";
@@ -7,11 +9,14 @@ const IT = {
   areaRiservata: "Area riservata",
   vaiAlContenuto: "Vai al contenuto",
   menuArea: "Menu dell'area riservata",
-  riepilogo: "Riepilogo",
-  operazioni: "Operazioni",
-  progetto: "Il mio progetto",
+  avvisi: "Avvisi",
+  riepilogo: "Panoramica",
+  operazioni: "Le mie operazioni",
+  movimenti: "Movimenti",
   documenti: "Documenti",
-  calendario: "Calendario",
+  profilo: "Profilo e sicurezza",
+  cantiere: "Il cantiere",
+  pagamenti: "Pagamenti e documenti",
   esci: "Esci",
   lingua: "Lingua",
   cambiaLingua: "Scegli la lingua",
@@ -31,11 +36,14 @@ export const DIZIONARIO_AREA = {
     areaRiservata: "Private area",
     vaiAlContenuto: "Skip to content",
     menuArea: "Private area menu",
+    avvisi: "Notifications",
     riepilogo: "Overview",
-    operazioni: "Investments",
-    progetto: "My project",
+    operazioni: "My deals",
+    movimenti: "Transactions",
     documenti: "Documents",
-    calendario: "Calendar",
+    profilo: "Profile and security",
+    cantiere: "Your works",
+    pagamenti: "Payments and documents",
     esci: "Sign out",
     lingua: "Language",
     cambiaLingua: "Choose language",

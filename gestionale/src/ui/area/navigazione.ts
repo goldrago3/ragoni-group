@@ -1,5 +1,7 @@
 // Le voci dell'area riservata. Investitori e clienti non vedono il gestionale: hanno questo
-// menu corto, con «Operazioni» (investitore) o «Il mio progetto» (cliente di Ragoni Renovation).
+// menu corto. Le rotte seguono la specifica dell'area investitori (ramo area-riservata,
+// design/area-investitori/SPEC.md §4), sotto /area perché /operazioni e /documenti sono già
+// pagine interne del gestionale: «/operazioni» della specifica è qui «/area/operazioni».
 import type { Lingua } from "@/lib/formato";
 import type { NomeIcona } from "../icone";
 import { paroleArea, type ChiaveArea } from "./dizionario";
@@ -7,11 +9,18 @@ import { paroleArea, type ChiaveArea } from "./dizionario";
 export type RuoloArea = "investitore" | "cliente";
 
 export const PERCORSI_AREA = {
+  /** Panoramica dell'investitore; il cliente viene mandato al suo cantiere. */
   riepilogo: "/area",
   operazioni: "/area/operazioni",
-  progetto: "/area/progetto",
+  movimenti: "/area/movimenti",
   documenti: "/area/documenti",
-  calendario: "/area/calendario",
+  avvisi: "/area/avvisi",
+  profilo: "/area/profilo",
+  /** Area del cliente di Ragoni Renovation. */
+  cantiere: "/area/cantiere",
+  pagamenti: "/area/cantiere/pagamenti",
+  /** Riepilogo annuale in PDF (modulo investitori): ?anno=AAAA. */
+  riepilogoAnnuale: "/area/riepilogo",
   /** Cambio lingua: {lingua} e {torna} vengono riempiti dal selettore. */
   lingua: "/area/lingua?lingua={lingua}&torna={torna}",
   esci: "/esci",
@@ -28,14 +37,15 @@ const VOCI: Record<RuoloArea, readonly { chiave: ChiaveArea; href: string; icona
   investitore: [
     { chiave: "riepilogo", href: PERCORSI_AREA.riepilogo, icona: "cruscotto" },
     { chiave: "operazioni", href: PERCORSI_AREA.operazioni, icona: "operazioni" },
+    { chiave: "movimenti", href: PERCORSI_AREA.movimenti, icona: "cassa" },
     { chiave: "documenti", href: PERCORSI_AREA.documenti, icona: "documenti" },
-    { chiave: "calendario", href: PERCORSI_AREA.calendario, icona: "calendario" },
+    { chiave: "avvisi", href: PERCORSI_AREA.avvisi, icona: "calendario" },
+    { chiave: "profilo", href: PERCORSI_AREA.profilo, icona: "utente" },
   ],
   cliente: [
-    { chiave: "riepilogo", href: PERCORSI_AREA.riepilogo, icona: "cruscotto" },
-    { chiave: "progetto", href: PERCORSI_AREA.progetto, icona: "cantieri" },
-    { chiave: "documenti", href: PERCORSI_AREA.documenti, icona: "documenti" },
-    { chiave: "calendario", href: PERCORSI_AREA.calendario, icona: "calendario" },
+    { chiave: "cantiere", href: PERCORSI_AREA.cantiere, icona: "cantieri" },
+    { chiave: "pagamenti", href: PERCORSI_AREA.pagamenti, icona: "documenti" },
+    { chiave: "profilo", href: PERCORSI_AREA.profilo, icona: "utente" },
   ],
 };
 

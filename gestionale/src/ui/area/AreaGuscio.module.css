@@ -19,6 +19,11 @@
   .area {
     --sotto-fisso: calc(var(--altezza-barra) + env(safe-area-inset-bottom, 0px));
   }
+
+  /* A scorrere è html: lo scarto della barra in basso serve lì (scroll-padding in base.css). */
+  :global(html):has(.area) {
+    --sotto-fisso: calc(60px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* ---------- Testata ---------- */

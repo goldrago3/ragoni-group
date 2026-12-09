@@ -15,7 +15,7 @@ export default function PaginaNuovoImmobile() {
     <>
       <IntestazionePagina
         briciole={[
-          { etichetta: "Mercato libero", href: "/kit/pipeline" },
+          { etichetta: "Mercato libero" },
           { etichetta: "Pipeline", href: "/kit/pipeline" },
         ]}
         titolo="Nuovo immobile"

@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { classi } from "./classi";
 import { Segno } from "./icone";
 import { EtichettaStima } from "./stato";
-import { PAROLE_TONO, type Tono } from "./tono";
+import type { Lingua } from "@/lib/formato";
+import { parolaTono, type Tono } from "./tono";
 import stili from "./Kpi.module.css";
 
 export interface GruppoKpiProps {
@@ -42,11 +43,13 @@ export interface KpiProps {
   href?: string;
   /** È un calcolo fiscale: aggiunge «Stima, da validare col commercialista» (o il testo dato, per l'inglese). */
   stima?: boolean | string;
+  /** La lingua della parola del tono, quando non c'è `giudizio` (l'area riservata è anche in inglese). */
+  lingua?: Lingua;
   className?: string;
 }
 
-export function Kpi({ etichetta, valore, nota, tono = "neutro", giudizio, andamento, href, stima, className }: KpiProps) {
-  const parola = giudizio ?? PAROLE_TONO[tono];
+export function Kpi({ etichetta, valore, nota, tono = "neutro", giudizio, andamento, href, stima, lingua = "it", className }: KpiProps) {
+  const parola = giudizio ?? parolaTono(tono, lingua);
   return (
     <div className={classi(stili.kpi, href && stili.cliccabile, className)} data-tono={tono}>
       <dt className={stili.etichetta}>

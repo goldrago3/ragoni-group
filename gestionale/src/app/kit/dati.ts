@@ -84,7 +84,7 @@ export interface LottoAsta {
 
 export const LOTTI: readonly LottoAsta[] = [
   { codice: "AS-010", procedura: "RGE 214/2024", indirizzo: "Cagliari - Via Esempio 77 (Is Mirrionis)", stato: "offerta", dataAsta: giorno(3), base: 96_000, minima: 72_000, nostroMax: 88_500 },
-  { codice: "AS-011", procedura: "RGE 37/2025", indirizzo: "Monserrato - Via Campione 30", stato: "perizia", dataAsta: giorno(12), base: 124_500, minima: 93_375, nostroMax: 101_000 },
+  { codice: "AS-011", procedura: "RGE 37/2025", indirizzo: "Monserrato - Via Campione 30", stato: "perizia", dataAsta: giorno(12), base: 124_500, minima: 93_375, nostroMax: 89_000 },
   { codice: "AS-012", procedura: "RGE 588/2023", indirizzo: "Cagliari - Vico Modello 11 (Castello)", stato: "studio", dataAsta: giorno(26), base: 158_000, minima: 118_500, nostroMax: null },
   { codice: "AS-009", procedura: "RGE 102/2024", indirizzo: "Selargius - Via Saggio 8", stato: "deserta", dataAsta: giorno(-6), base: 87_000, minima: 65_250, nostroMax: 70_000 },
   { codice: "AS-008", procedura: "RGE 9/2024", indirizzo: "Quartu Sant'Elena - Via Prova 45", stato: "aggiudicata", dataAsta: giorno(-40), base: 112_000, minima: 84_000, nostroMax: 97_000 },
@@ -94,21 +94,59 @@ export const LOTTI: readonly LottoAsta[] = [
 
 export interface VoceCosto {
   voce: string;
-  categoria: string;
+  categoria: "Acquisto" | "Lavori" | "Vendita" | "Gestione";
   importo: number;
   nota?: string;
 }
 
-export const COSTI_ML031: readonly VoceCosto[] = [
-  { voce: "Prezzo di acquisto", categoria: "Acquisto", importo: 189_000 },
-  { voce: "Imposta di registro (9%)", categoria: "Acquisto", importo: 4_590, nota: "Sul valore catastale" },
-  { voce: "Notaio", categoria: "Acquisto", importo: 2_800 },
-  { voce: "Ristrutturazione (preventivo)", categoria: "Lavori", importo: 38_500, nota: "Ragoni Renovation, preventivo P-118" },
-  { voce: "Direzione lavori e pratiche", categoria: "Lavori", importo: 4_200 },
-  { voce: "Arredo per la vendita", categoria: "Vendita", importo: 3_500 },
-  { voce: "Provvigione di vendita (3%)", categoria: "Vendita", importo: 8_250 },
-  { voce: "Utenze e condominio (8 mesi)", categoria: "Gestione", importo: 1_640 },
-];
+/** Parametri di esempio, non quelli approvati dai soci (lo dice la striscia in testa). */
+export const PARAMETRI_ESEMPIO = { roiObiettivo: 0.25, roiMinimo: 0.15, mesi: 8, imposte: 0.279, provvigione: 0.03 } as const;
+
+export interface ContoEconomico {
+  voci: VoceCosto[];
+  rivendita: number;
+  costi: number;
+  margine: number;
+  imposte: number;
+  utile: number;
+  /** ROI annualizzato: utile sui costi, riportato a 12 mesi. */
+  roi: number;
+}
+
+const arrotonda = (valore: number, passo: number) => Math.round(valore / passo) * passo;
+
+/**
+ * Il conto economico al prezzo richiesto. Nel modulo vero arriva dal motore dei conti (src/conti);
+ * qui si ricava dal prezzo max (ROI obiettivo) e dal limite (ROI minimo) dell'immobile, così i
+ * giudizi della scheda (prezzo, ROI, utile) dicono la stessa cosa. Null se mancano i dati.
+ */
+export function contoEconomico(immobile: ImmobilePipeline): ContoEconomico | null {
+  const { max, limite, prezzo, mq } = immobile;
+  if (max === null || limite === null || limite <= max) return null;
+  const { roiObiettivo, roiMinimo, mesi, imposte: aliquota, provvigione } = PARAMETRI_ESEMPIO;
+  const lavori = arrotonda(mq * 453, 100);
+  const voci: VoceCosto[] = [
+    { voce: "Prezzo di acquisto", categoria: "Acquisto", importo: prezzo },
+    { voce: "Imposta di registro (9%)", categoria: "Acquisto", importo: arrotonda(mq * 600 * 0.09, 10), nota: "Sul valore catastale" },
+    { voce: "Notaio", categoria: "Acquisto", importo: 2_800 },
+    { voce: "Ristrutturazione", categoria: "Lavori", importo: lavori, nota: "Ragoni Renovation, 453 € al metro quadro" },
+    { voce: "Direzione lavori e pratiche", categoria: "Lavori", importo: arrotonda(lavori * 0.11, 100) },
+    { voce: "Arredo per la vendita", categoria: "Vendita", importo: 3_500 },
+    { voce: `Utenze e condominio (${mesi} mesi)`, categoria: "Gestione", importo: 205 * mesi },
+  ];
+  const senzaProvvigione = voci.reduce((somma, voce) => somma + voce.importo, 0);
+  // ROI al prezzo richiesto: l'obiettivo al prezzo max, il minimo al limite, in linea retta.
+  const roiAtteso = roiObiettivo - ((prezzo - max) / (limite - max)) * (roiObiettivo - roiMinimo);
+  // La rivendita che dà quel ROI: la provvigione dipende dalla rivendita, le imposte solo sugli utili.
+  const resa = (roiAtteso * mesi) / 12 / (roiAtteso > 0 ? 1 - aliquota : 1);
+  const rivendita = arrotonda((senzaProvvigione * (1 + resa)) / (1 - provvigione * (1 + resa)), 500);
+  voci.splice(6, 0, { voce: "Provvigione di vendita (3%)", categoria: "Vendita", importo: arrotonda(rivendita * provvigione, 10) });
+  const costi = voci.reduce((somma, voce) => somma + voce.importo, 0);
+  const margine = rivendita - costi;
+  const imposte = margine > 0 ? Math.round(margine * aliquota) : 0;
+  const utile = margine - imposte;
+  return { voci, rivendita, costi, margine, imposte, utile, roi: (utile / costi) * (12 / mesi) };
+}
 
 // ---------- Operazioni e cassa (grafici del campionario) ----------
 
@@ -149,9 +187,15 @@ export interface Documento {
   bozza?: boolean;
 }
 
+// In ordine di arrivo: la scheda ne mostra quanti ne ha raccolti l'immobile nella sua fase
+// (la visura subito, la planimetria al sopralluogo, preventivo e proposta con l'offerta,
+// provenienza, APE e bozza del compromesso nella trattativa).
 export const DOCUMENTI_ML031: readonly Documento[] = [
   { nome: "Visura catastale", tipo: "PDF", caricato: giorno(-12), peso: "184 kB" },
-  { nome: "Planimetria", tipo: "PDF", caricato: giorno(-12), peso: "1,2 MB" },
+  { nome: "Planimetria catastale", tipo: "PDF", caricato: giorno(-5), peso: "1,2 MB" },
   { nome: "Preventivo ristrutturazione P-118", tipo: "PDF", caricato: giorno(-4), peso: "312 kB" },
-  { nome: "Proposta d'acquisto", tipo: "DOCX", caricato: giorno(-1), peso: "48 kB", bozza: true },
+  { nome: "Proposta d'acquisto", tipo: "PDF", caricato: giorno(-3), peso: "96 kB" },
+  { nome: "Atto di provenienza", tipo: "PDF", caricato: giorno(-2), peso: "2,4 MB" },
+  { nome: "APE", tipo: "PDF", caricato: giorno(-2), peso: "620 kB" },
+  { nome: "Compromesso", tipo: "DOCX", caricato: giorno(-1), peso: "48 kB", bozza: true },
 ];

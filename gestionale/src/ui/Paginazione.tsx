@@ -67,7 +67,8 @@ export function Paginazione({ pagina, totale, perPagina, percorso, parametri, co
               <span>Precedente</span>
             </Link>
           ) : (
-            <span className={stili.freccia} aria-disabled="true">
+            // Alla prima pagina «Precedente» resta al suo posto, letto come collegamento non disponibile.
+            <span className={stili.freccia} role="link" aria-disabled="true">
               <Icona nome="sinistra" dimensione={18} />
               <span>Precedente</span>
             </span>
@@ -97,7 +98,7 @@ export function Paginazione({ pagina, totale, perPagina, percorso, parametri, co
               <Icona nome="destra" dimensione={18} />
             </Link>
           ) : (
-            <span className={stili.freccia} aria-disabled="true">
+            <span className={stili.freccia} role="link" aria-disabled="true">
               <span>Successiva</span>
               <Icona nome="destra" dimensione={18} />
             </span>

@@ -8,6 +8,8 @@
 //   negativo   triangolo rosso     sotto target, errore, scaduto (Scaduta, Scartata da SDI)
 //   spento     cerchio vuoto       non disponibile, chiuso senza esito (Archiviato, Deserta)
 
+import type { Lingua } from "@/lib/formato";
+
 export const TONI = ["neutro", "positivo", "attenzione", "negativo", "spento"] as const;
 export type Tono = (typeof TONI)[number];
 
@@ -19,6 +21,19 @@ export const PAROLE_TONO: Record<Tono, string> = {
   negativo: "fuori target",
   spento: "non disponibile",
 };
+
+const PAROLE_TONO_EN: Record<Tono, string> = {
+  neutro: "",
+  positivo: "on target",
+  attenzione: "borderline",
+  negativo: "off target",
+  spento: "not available",
+};
+
+/** La parola del tono nella lingua della pagina: l'area riservata è anche in inglese. */
+export function parolaTono(tono: Tono, lingua: Lingua = "it"): string {
+  return lingua === "en" ? PAROLE_TONO_EN[tono] : PAROLE_TONO[tono];
+}
 
 /**
  * Due soglie per giudicare un numero.
