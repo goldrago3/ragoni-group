@@ -7,6 +7,19 @@ export function numeroValido(valore: unknown): number | null {
   return typeof valore === "number" && Number.isFinite(valore) ? valore : null;
 }
 
+/** Come si presenta un dato che dovrebbe essere un numero. */
+export type StatoNumero = "valido" | "mancante" | "non_valido";
+
+/**
+ * Distingue un dato mancante da uno non valido, per dire la cosa giusta a chi lo ha scritto:
+ * null, undefined o testo vuoto sono «mancante» (la cella è vuota); testi, NaN e infiniti sono
+ * «non_valido» (c'è scritto qualcosa, ma non un numero). Nei conti valgono null tutti e due.
+ */
+export function statoNumero(valore: unknown): StatoNumero {
+  if (valore === null || valore === undefined || valore === "") return "mancante";
+  return typeof valore === "number" && Number.isFinite(valore) ? "valido" : "non_valido";
+}
+
 /**
  * Arrotondamento commerciale (la metà va lontano da zero) a `decimali` cifre.
  * 1.005 in binario è 1.00499999999999989…: moltiplicato per 100 dà 100.49999999999999.
@@ -40,12 +53,15 @@ export function daCentesimi(valore: number): number {
   return centesimi(valore / 100);
 }
 
-// Margine relativo contro il rumore del binario prima di floor e ceil:
-// 50000 * 1.1 = 55000.00000000001 non deve salire al multiplo successivo.
-const MARGINE_RELATIVO = 1e-9;
+// Margine contro il rumore del binario prima di floor e ceil. Il valore è già portato al centesimo
+// (così 50000 × 1.1 = 55000.00000000001 diventa 55000), quindi resta solo il rumore della divisione
+// e del multiplo con la virgola (0.15 / 0.05 = 2.9999999999999996): qualche ULP del quoziente.
+// Quattro ULP lo coprono e restano sotto il centesimo fino a importi di decine di miliardi; un
+// margine relativo più largo (1e-9) a 12.345.678,99 valeva già più di un centesimo.
+const ULP_DI_MARGINE = 4 * Number.EPSILON;
 
 function margine(quoziente: number): number {
-  return MARGINE_RELATIVO * Math.max(1, Math.abs(quoziente));
+  return ULP_DI_MARGINE * Math.max(1, Math.abs(quoziente));
 }
 
 /**

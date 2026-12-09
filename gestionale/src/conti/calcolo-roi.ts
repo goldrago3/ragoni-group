@@ -1,19 +1,21 @@
 // Calcolo ROI: riproduce il template Google Sheets.
 // Tre scenari (peggiore, target, migliore), le voci di spesa, utile, ROI, cash out, ROE annuo e
 // ROE netto; poi l'offerta max e il prezzo limite (ricerca numerica sul prezzo) e l'esito.
-import { avviso, ciSonoErrori, elenco, errore, testoEuro, testoPercentuale } from "./controlli";
+import { avviso, ciSonoErrori, elenco, eOggetto, errore, testoEuro, testoPercentuale } from "./controlli";
+import { eDataIso } from "./date";
 import { lavoriNonAnticipati, oneriFinanziari, roeAnnuo, roiDa, utileNetto } from "./formule";
-import { calcolaImposteAcquisto, type RisultatoImposte } from "./imposte";
-import { dividi, numeroValido, sommaImporti } from "./numeri";
+import { calcolaImposteAcquisto, messaggioSenzaRendita, type RisultatoImposte } from "./imposte";
+import { dividi, numeroValido, sommaImporti, statoNumero, type StatoNumero } from "./numeri";
 import {
   controllaParametriCalcoloRoi,
   REGIMI_ACQUISTO,
   type ParametriCalcolo,
   type ParametriCalcoloRoi,
+  type ParametriImposte,
   type RegimeAcquisto,
 } from "./parametri";
 import { cercaUltimoSopraSoglia } from "./risolutore";
-import { espandiImporto, perOgniScenario } from "./scenari";
+import { espandiImporto, perOgniScenario, statoPerScenario } from "./scenari";
 import {
   ETICHETTA_STIMA_FISCALE,
   SCENARI,
@@ -145,28 +147,38 @@ export type CodiceControlloRoi =
   | "senza_rendita"
   | "valori_manuali"
   | "mq_commerciali_mancanti"
+  | "mq_commerciali_non_validi"
   | "computo_da_verificare"
   | "soglia_non_raggiungibile"
   | "roi_sotto_obiettivo"
   | "roe_sotto_obiettivo";
 
+/**
+ * Uno scenario. «Null = non si sa», mai zero: senza un prezzo d'acquisto valido, con parametri non
+ * validi o con un dato scritto male (testo, NaN, infinito) i conti che ne dipendono valgono null.
+ */
 export interface RisultatoScenario {
   scenario: Scenario;
   durataMesi: number | null;
   /** Ricavo dello scenario. Null se nessuna unità ha un prezzo. */
   vendita: number | null;
-  voci: Record<VoceSpesa, number>;
+  /**
+   * Le voci di spesa. Una voce vuota resta null (come una cella vuota) ma nelle spese totali conta
+   * zero, con il suo avviso. Le voci calcolate sono null se manca quello che serve per calcolarle.
+   */
+  voci: Record<VoceSpesa, number | null>;
   dettaglioAltriCosti: Record<VoceAltriCosti, Importo>;
-  dettaglioImposte: RisultatoImposte;
+  /** Null se le imposte non si sono calcolate (prezzo mancante, regime o parametri non validi). */
+  dettaglioImposte: RisultatoImposte | null;
   /** Voci scritte a mano in questo scenario. */
   sovrascritte: VoceSovrascrivibile[];
-  speseTotali: number;
+  speseTotali: number | null;
   utile: number | null;
   roi: number | null;
-  /** Opere + imprevisti. */
+  /** Opere + imprevisti (le voci vuote contano zero). */
   lavori: number;
-  lavoriNonAnticipati: number;
-  cashOut: number;
+  lavoriNonAnticipati: number | null;
+  cashOut: number | null;
   roeAnnuo: number | null;
   utileNetto: number | null;
   roeNettoAnnuo: number | null;
@@ -174,9 +186,12 @@ export interface RisultatoScenario {
 
 export interface RisultatoCalcoloRoi {
   etichettaFiscale: EtichettaStimaFiscale;
-  parametriValidiDal: { calcolo: DataIso; vendite: DataIso; imposte: DataIso };
-  regime: RegimeAcquisto;
-  canale: Canale;
+  /** Da quando valgono i parametri usati. Null se il gruppo manca o non ha una data valida. */
+  parametriValidiDal: { calcolo: DataIso | null; vendite: DataIso | null; imposte: DataIso | null };
+  /** Null se nei dati il regime non è uno di quelli previsti. */
+  regime: RegimeAcquisto | null;
+  /** Null se nei dati il canale non è uno di quelli previsti. */
+  canale: Canale | null;
   vendite: RisultatoVendite;
   scenari: PerScenario<RisultatoScenario>;
   /** Prezzo d'acquisto a cui il ROI del peggiore vale la soglia dell'offerta max. */
@@ -224,12 +239,27 @@ function perVoceSovrascrivibile<T>(calcola: (voce: VoceSovrascrivibile) => T): R
   };
 }
 
+/** Una voce di spesa letta dai dati: i valori per scenario e, per ciascuno, com'era scritto. */
+interface VoceLetta {
+  nome: string;
+  valori: PerScenario<Importo>;
+  stati: PerScenario<StatoNumero>;
+}
+
+function leggiVoce(nome: string, valore: ValoreScenari<Importo> | undefined): VoceLetta {
+  return { nome, valori: espandiImporto(valore), stati: statoPerScenario(valore) };
+}
+
 /** Tutto quello che non cambia al variare del prezzo d'acquisto (la ricerca dell'offerta max lo riusa). */
 interface Contesto {
-  parametri: ParametriCalcoloRoi;
-  regime: RegimeAcquisto;
+  /** Null se i parametri non sono validi: allora nessun conto, solo i dati letti. */
+  conti: { calcolo: ParametriCalcolo; imposte: ParametriImposte } | null;
+  /** Null se il regime nei dati non è valido: le imposte non si sanno (salvo valori scritti a mano). */
+  regime: RegimeAcquisto | null;
+  /** La rendita com'è nei dati: calcolaImposteAcquisto distingue mancante e non valida. */
   rendita: number | null;
-  senzaProvvigioneAcquisto: boolean;
+  /** Null se il canale nei dati non è valido: la provvigione d'acquisto non si sa. */
+  senzaProvvigioneAcquisto: boolean | null;
   vendite: RisultatoVendite;
   durate: PerScenario<number | null>;
   notaioOneriAsta: PerScenario<Importo>;
@@ -238,52 +268,83 @@ interface Contesto {
   tecnicoPratiche: PerScenario<Importo>;
   altriCosti: Record<VoceAltriCosti, PerScenario<Importo>>;
   sovrascritture: Record<VoceSovrascrivibile, PerScenario<Importo>>;
+  /** Per scenario: c'è una voce scritta ma non numerica? Allora i totali non si calcolano. */
+  vociNonValide: PerScenario<boolean>;
 }
 
 function durataValida(durata: number | null): number | null {
   return durata !== null && durata > 0 ? durata : null;
 }
 
-/** Uno scenario a un dato prezzo d'acquisto. */
-function calcolaScenario(contesto: Contesto, scenario: Scenario, prezzo: number): RisultatoScenario {
-  const { calcolo } = contesto.parametri;
+/** Uno scenario a un dato prezzo d'acquisto (null = prezzo mancante o non valido). */
+function calcolaScenario(contesto: Contesto, scenario: Scenario, prezzo: number | null): RisultatoScenario {
+  const { conti } = contesto;
   const durata = durataValida(contesto.durate[scenario]);
   const vendita = contesto.vendite.totali[scenario];
   const manuale = (voce: VoceSovrascrivibile): Importo => contesto.sovrascritture[voce][scenario];
   const sovrascritte = VOCI_SOVRASCRIVIBILI.filter((voce) => manuale(voce) !== null);
 
-  const dettaglioImposte = calcolaImposteAcquisto(
-    { regime: contesto.regime, prezzo, renditaCatastale: contesto.rendita },
-    contesto.parametri.imposte,
-  );
-  const imposte = manuale("imposte") ?? dettaglioImposte.totale;
-  // Alle aste e quando vende un privato senza agenzia la provvigione d'acquisto è zero.
-  const provvigioneAcquisto =
-    manuale("provvigioneAcquisto") ?? (contesto.senzaProvvigioneAcquisto ? 0 : prezzo * calcolo.provvigioneAcquisto);
-  const notaioOneriAsta = contesto.notaioOneriAsta[scenario] ?? 0;
-  const opere = contesto.opere[scenario] ?? 0;
-  const imprevisti = contesto.imprevisti[scenario] ?? 0;
-  const tecnicoPratiche = contesto.tecnicoPratiche[scenario] ?? 0;
+  // Le voci vuote restano null nel dettaglio e nei totali contano zero, come una cella vuota nel foglio.
+  const notaioOneriAsta = contesto.notaioOneriAsta[scenario];
+  const opere = contesto.opere[scenario];
+  const imprevisti = contesto.imprevisti[scenario];
+  const tecnicoPratiche = contesto.tecnicoPratiche[scenario];
   const dettaglioAltriCosti = perVoceAltriCosti((voce) => contesto.altriCosti[voce][scenario]);
   const altriCosti = sommaImporti(Object.values(dettaglioAltriCosti));
+
+  const dettaglioImposte =
+    conti === null || prezzo === null || contesto.regime === null
+      ? null
+      : calcolaImposteAcquisto({ regime: contesto.regime, prezzo, renditaCatastale: contesto.rendita }, conti.imposte);
+  const imposte = manuale("imposte") ?? dettaglioImposte?.totale ?? null;
+  // Alle aste e quando vende un privato senza agenzia la provvigione d'acquisto è zero.
+  const provvigioneAcquisto =
+    manuale("provvigioneAcquisto") ??
+    (contesto.senzaProvvigioneAcquisto === true
+      ? 0
+      : conti === null || prezzo === null || contesto.senzaProvvigioneAcquisto === null
+        ? null
+        : prezzo * conti.calcolo.provvigioneAcquisto);
   const provvigioneVendita =
-    manuale("provvigioneVendita") ?? (vendita === null ? 0 : vendita * calcolo.provvigioneVendita);
+    manuale("provvigioneVendita") ?? (conti === null || vendita === null ? null : vendita * conti.calcolo.provvigioneVendita);
 
   // Oneri finanziari: tasso × (spese senza provvigione di vendita e senza oneri) × mesi / 12.
+  // Quello che non si sa (prezzo, imposte, un dato scritto male) non diventa zero: i totali restano null.
   const capitaleImpiegato =
-    prezzo + imposte + provvigioneAcquisto + notaioOneriAsta + opere + imprevisti + tecnicoPratiche + altriCosti;
+    conti === null || prezzo === null || imposte === null || provvigioneAcquisto === null || contesto.vociNonValide[scenario]
+      ? null
+      : prezzo +
+        imposte +
+        provvigioneAcquisto +
+        (notaioOneriAsta ?? 0) +
+        (opere ?? 0) +
+        (imprevisti ?? 0) +
+        (tecnicoPratiche ?? 0) +
+        altriCosti;
   const oneri =
     manuale("oneriFinanziari") ??
-    (durata === null ? 0 : oneriFinanziari(calcolo.tassoDenaroAnnuo, capitaleImpiegato, durata));
+    (conti === null
+      ? null
+      : conti.calcolo.tassoDenaroAnnuo === 0
+        ? 0
+        : capitaleImpiegato === null || durata === null
+          ? null
+          : oneriFinanziari(conti.calcolo.tassoDenaroAnnuo, capitaleImpiegato, durata));
 
-  const speseTotali = capitaleImpiegato + provvigioneVendita + oneri;
-  const utile = vendita === null ? null : vendita - speseTotali;
-  const lavori = opere + imprevisti;
-  const nonAnticipati = lavoriNonAnticipati(lavori, calcolo.accontoOpere);
+  const speseTotali =
+    capitaleImpiegato === null || provvigioneVendita === null || oneri === null
+      ? null
+      : capitaleImpiegato + provvigioneVendita + oneri;
+  const utile = vendita === null || speseTotali === null ? null : vendita - speseTotali;
+  const lavori = (opere ?? 0) + (imprevisti ?? 0);
+  const nonAnticipati = conti === null ? null : lavoriNonAnticipati(lavori, conti.calcolo.accontoOpere);
   // Cash out: quello che esce prima di vendere. La provvigione di vendita e i lavori non anticipati
   // si pagano col ricavo.
-  const cashOut = speseTotali - provvigioneVendita - nonAnticipati;
-  const netto = utile === null ? null : utileNetto(utile, calcolo.impostaUtile);
+  const cashOut =
+    speseTotali === null || provvigioneVendita === null || nonAnticipati === null
+      ? null
+      : speseTotali - provvigioneVendita - nonAnticipati;
+  const netto = utile === null || conti === null ? null : utileNetto(utile, conti.calcolo.impostaUtile);
 
   return {
     scenario,
@@ -327,35 +388,53 @@ function raggiunge(valore: number | null, obiettivo: number): boolean | null {
   return valore === null ? null : valore >= obiettivo - MARGINE_SOGLIE;
 }
 
+/** La data di validità di un gruppo di parametri, senza fidarsi della forma (arrivano da JSON). */
+function validoDal(parametri: unknown, gruppo: keyof ParametriCalcoloRoi): DataIso | null {
+  if (!eOggetto(parametri)) return null;
+  const valore = parametri[gruppo];
+  return eOggetto(valore) && eDataIso(valore.validiDal) ? valore.validiDal : null;
+}
+
 /**
  * Il Calcolo ROI di un immobile. I parametri arrivano dal gestionale (o da PARAMETRI_ESEMPIO nelle
  * prove). Le imposte e il ROE netto sono stime fiscali: il risultato porta l'etichetta apposta.
+ * Non lancia eccezioni: dati e parametri sbagliati diventano controlli, e i conti che ne dipendono null.
  */
 export function calcolaRoi(input: InputCalcoloRoi, parametri: ParametriCalcoloRoi): RisultatoCalcoloRoi {
-  const { calcolo } = parametri;
   const controlli: Controllo<CodiceControlloRoi>[] = [...controllaParametriCalcoloRoi(parametri)];
-  const parametriValidi = controlli.length === 0;
+  // Con parametri non validi non si calcola nessun conto: i dati si leggono e si controllano lo stesso.
+  const conti = controlli.length === 0 ? { calcolo: parametri.calcolo, imposte: parametri.imposte } : null;
 
   // Regime e canale.
   const regimeRichiesto = input.regime ?? "privato_seconda_casa";
-  const regime: RegimeAcquisto = REGIMI_ACQUISTO.includes(regimeRichiesto) ? regimeRichiesto : "privato_seconda_casa";
-  if (regime !== regimeRichiesto) {
+  const regime: RegimeAcquisto | null = REGIMI_ACQUISTO.includes(regimeRichiesto) ? regimeRichiesto : null;
+  if (regime === null) {
     controlli.push(errore("dati_non_validi", `Regime d'acquisto sconosciuto: «${String(regimeRichiesto)}».`));
   }
   const canaleRichiesto = input.canale ?? "mercato_libero";
-  const canale: Canale = CANALI.includes(canaleRichiesto) ? canaleRichiesto : "mercato_libero";
-  if (canale !== canaleRichiesto) {
+  const canale: Canale | null = CANALI.includes(canaleRichiesto) ? canaleRichiesto : null;
+  if (canale === null) {
     controlli.push(errore("dati_non_validi", `Canale sconosciuto: «${String(canaleRichiesto)}».`));
   }
 
-  // Prezzo d'acquisto.
-  const prezzoInserito = numeroValido(input.prezzoAcquisto);
-  if (prezzoInserito === null) controlli.push(errore("dati_mancanti", "Manca il prezzo d'acquisto."));
-  else if (prezzoInserito < 0) controlli.push(errore("dati_non_validi", "Il prezzo d'acquisto non può essere negativo."));
-  const prezzo = prezzoInserito !== null && prezzoInserito >= 0 ? prezzoInserito : 0;
+  // Prezzo d'acquisto: mancante e non valido sono cose diverse, ma in tutti e due i casi gli scenari
+  // al prezzo inserito non si calcolano (niente conti a prezzo zero).
+  const statoPrezzo = statoNumero(input.prezzoAcquisto);
+  const prezzoLetto = numeroValido(input.prezzoAcquisto);
+  if (statoPrezzo === "mancante") controlli.push(errore("dati_mancanti", "Manca il prezzo d'acquisto."));
+  else if (statoPrezzo === "non_valido") controlli.push(errore("dati_non_validi", "Il prezzo d'acquisto non è un numero valido."));
+  else if (prezzoLetto !== null && prezzoLetto < 0) {
+    controlli.push(errore("dati_non_validi", "Il prezzo d'acquisto non può essere negativo."));
+  }
+  const prezzo = prezzoLetto !== null && prezzoLetto >= 0 ? prezzoLetto : null;
 
   // Vendite.
-  const vendite = calcolaVendite(input.unitaFinali ?? [], parametri.vendite);
+  const vendite = calcolaVendite(input.unitaFinali, conti === null ? null : parametri.vendite);
+  if (vendite.unitaNonValide.length > 0) {
+    controlli.push(
+      errore("dati_non_validi", `Unità finali scritte male: ${elenco(vendite.unitaNonValide)}. Non contano nella vendita.`),
+    );
+  }
   if (vendite.totali.target === null) {
     controlli.push(errore("dati_mancanti", "Manca il prezzo atteso di almeno un'unità finale."));
   } else if (vendite.unitaSenzaPrezzo.length > 0) {
@@ -368,43 +447,55 @@ export function calcolaRoi(input: InputCalcoloRoi, parametri: ParametriCalcoloRo
       errore("dati_non_validi", `Prezzo atteso negativo per: ${elenco(vendite.unitaConPrezzoNegativo)}. Non contano nella vendita.`),
     );
   }
+  if (vendite.unitaConPrezzoNonValido.length > 0) {
+    controlli.push(
+      errore(
+        "dati_non_validi",
+        `Prezzo atteso non valido (non è un numero) per: ${elenco(vendite.unitaConPrezzoNonValido)}. Non contano nella vendita.`,
+      ),
+    );
+  }
 
   // Durate.
   const durate = espandiImporto(input.durataMesi);
-  const senzaDurata = SCENARI.filter((scenario) => durate[scenario] === null);
+  const statiDurata = statoPerScenario(input.durataMesi);
+  const nomiScenari = (scenari: readonly Scenario[]): string => elenco(scenari.map((s) => NOMI_SCENARI[s]));
+  const senzaDurata = SCENARI.filter((scenario) => statiDurata[scenario] === "mancante");
+  const durataNonValida = SCENARI.filter((scenario) => statiDurata[scenario] === "non_valido");
   const durataNonPositiva = SCENARI.filter((scenario) => {
     const durata = durate[scenario];
     return durata !== null && durata <= 0;
   });
   if (senzaDurata.length > 0) {
-    controlli.push(errore("dati_mancanti", `Manca la durata in mesi: scenario ${elenco(senzaDurata.map((s) => NOMI_SCENARI[s]))}.`));
+    controlli.push(errore("dati_mancanti", `Manca la durata in mesi: scenario ${nomiScenari(senzaDurata)}.`));
+  }
+  if (durataNonValida.length > 0) {
+    controlli.push(errore("dati_non_validi", `La durata in mesi non è un numero valido: scenario ${nomiScenari(durataNonValida)}.`));
   }
   if (durataNonPositiva.length > 0) {
     controlli.push(
       errore(
         "durata_non_positiva",
-        `La durata deve essere maggiore di zero mesi: scenario ${elenco(durataNonPositiva.map((s) => NOMI_SCENARI[s]))}. ` +
+        `La durata deve essere maggiore di zero mesi: scenario ${nomiScenari(durataNonPositiva)}. ` +
           "Senza durata non si calcolano ROE annuo e oneri finanziari.",
       ),
     );
   }
 
   // Voci di spesa.
-  const notaioOneriAsta = espandiImporto(input.notaioOneriAsta);
-  const opere = espandiImporto(input.opere);
-  const imprevisti = espandiImporto(input.imprevisti);
-  const tecnicoPratiche = espandiImporto(input.tecnicoPratiche);
-  const altriCosti = perVoceAltriCosti((voce) => espandiImporto(input.altriCosti?.[voce]));
-  const sovrascritture = perVoceSovrascrivibile((voce) => espandiImporto(input.sovrascritture?.[voce]));
+  const notaioOneriAsta = leggiVoce(NOMI_VOCI_SPESA.notaioOneriAsta, input.notaioOneriAsta);
+  const opere = leggiVoce(NOMI_VOCI_SPESA.opere, input.opere);
+  const imprevisti = leggiVoce(NOMI_VOCI_SPESA.imprevisti, input.imprevisti);
+  const tecnicoPratiche = leggiVoce(NOMI_VOCI_SPESA.tecnicoPratiche, input.tecnicoPratiche);
+  const altriCosti = perVoceAltriCosti((voce) => leggiVoce(NOMI_ALTRI_COSTI[voce], input.altriCosti?.[voce]));
+  const sovrascritture = perVoceSovrascrivibile((voce) => leggiVoce(NOMI_VOCI_SPESA[voce], input.sovrascritture?.[voce]));
 
-  const vociPrincipali: [string, PerScenario<Importo>][] = [
-    [NOMI_VOCI_SPESA.notaioOneriAsta, notaioOneriAsta],
-    [NOMI_VOCI_SPESA.opere, opere],
-    [NOMI_VOCI_SPESA.imprevisti, imprevisti],
-    [NOMI_VOCI_SPESA.tecnicoPratiche, tecnicoPratiche],
-  ];
-  const mancaInQualcheScenario = (valori: PerScenario<Importo>): boolean => SCENARI.some((s) => valori[s] === null);
-  const vociVuote = vociPrincipali.filter(([, valori]) => mancaInQualcheScenario(valori)).map(([nome]) => nome);
+  const vociPrincipali = [notaioOneriAsta, opere, imprevisti, tecnicoPratiche];
+  const vociAltriCosti = VOCI_ALTRI_COSTI.map((voce) => altriCosti[voce]);
+  const tutteLeVoci = [...vociPrincipali, ...vociAltriCosti, ...VOCI_SOVRASCRIVIBILI.map((voce) => sovrascritture[voce])];
+  const mancaInQualcheScenario = (voce: VoceLetta): boolean => SCENARI.some((s) => voce.stati[s] === "mancante");
+
+  const vociVuote = vociPrincipali.filter(mancaInQualcheScenario).map((voce) => voce.nome);
   if (vociVuote.length > 0) {
     controlli.push(
       avviso(
@@ -413,28 +504,32 @@ export function calcolaRoi(input: InputCalcoloRoi, parametri: ParametriCalcoloRo
       ),
     );
   }
-  const altriVuoti = VOCI_ALTRI_COSTI.filter((voce) => mancaInQualcheScenario(altriCosti[voce]));
+  const altriVuoti = vociAltriCosti.filter(mancaInQualcheScenario).map((voce) => voce.nome);
   if (altriVuoti.length > 0) {
     controlli.push(
       avviso(
         "altri_costi_non_compilati",
-        `Altri costi non compilati: ${elenco(altriVuoti.map((voce) => NOMI_ALTRI_COSTI[voce]))}. ` +
-          "Una voce vuota non vale zero: se la spesa non c'è, scrivi 0.",
+        `Altri costi non compilati: ${elenco(altriVuoti)}. Una voce vuota non vale zero: se la spesa non c'è, scrivi 0.`,
       ),
     );
   }
-  const tutteLeVoci: [string, PerScenario<Importo>][] = [
-    ...vociPrincipali,
-    ...VOCI_ALTRI_COSTI.map((voce): [string, PerScenario<Importo>] => [NOMI_ALTRI_COSTI[voce], altriCosti[voce]]),
-    ...VOCI_SOVRASCRIVIBILI.map((voce): [string, PerScenario<Importo>] => [NOMI_VOCI_SPESA[voce], sovrascritture[voce]]),
-  ];
-  const negative = tutteLeVoci
-    .filter(([, valori]) => SCENARI.some((s) => (valori[s] ?? 0) < 0))
-    .map(([nome]) => nome);
+  // Un valore scritto ma non numerico (testo, NaN, infinito) non è una voce vuota: è un errore, e
+  // nello scenario dove compare i totali non si calcolano.
+  const nonValide = tutteLeVoci.filter((voce) => SCENARI.some((s) => voce.stati[s] === "non_valido")).map((voce) => voce.nome);
+  if (nonValide.length > 0) {
+    controlli.push(
+      errore(
+        "dati_non_validi",
+        `Valori che non sono numeri in: ${elenco(nonValide)}. Correggili: finché restano così spese, utile e ROI non si calcolano.`,
+      ),
+    );
+  }
+  const vociNonValide = perOgniScenario((s) => tutteLeVoci.some((voce) => voce.stati[s] === "non_valido"));
+  const negative = tutteLeVoci.filter((voce) => SCENARI.some((s) => (voce.valori[s] ?? 0) < 0)).map((voce) => voce.nome);
   if (negative.length > 0) {
     controlli.push(avviso("importo_negativo", `Importi negativi in: ${elenco(negative)}. Controlla che siano voluti.`));
   }
-  const manuali = VOCI_SOVRASCRIVIBILI.filter((voce) => SCENARI.some((s) => sovrascritture[voce][s] !== null));
+  const manuali = VOCI_SOVRASCRIVIBILI.filter((voce) => SCENARI.some((s) => sovrascritture[voce].valori[s] !== null));
   if (manuali.length > 0) {
     controlli.push(
       avviso(
@@ -444,108 +539,136 @@ export function calcolaRoi(input: InputCalcoloRoi, parametri: ParametriCalcoloRo
     );
   }
 
+  // Rendita catastale: vuota (o zero) vuol dire che manca; negativa o non numerica non è valida.
+  const statoRendita = statoNumero(input.renditaCatastale);
+  const renditaLetta = numeroValido(input.renditaCatastale);
+  const renditaNonValida = statoRendita === "non_valido" || (renditaLetta !== null && renditaLetta < 0);
+  if (renditaNonValida) {
+    controlli.push(
+      errore("dati_non_validi", "La rendita catastale non è valida: deve essere un numero maggiore di zero (vuota se non la sai)."),
+    );
+  }
+
   const contesto: Contesto = {
-    parametri,
+    conti,
     regime,
-    rendita: numeroValido(input.renditaCatastale),
-    senzaProvvigioneAcquisto: canale === "asta" || input.vendutoDaPrivatoSenzaAgenzia === true,
+    rendita: input.renditaCatastale ?? null,
+    senzaProvvigioneAcquisto: canale === "asta" || input.vendutoDaPrivatoSenzaAgenzia === true ? true : canale === null ? null : false,
     vendite,
     durate,
-    notaioOneriAsta,
-    opere,
-    imprevisti,
-    tecnicoPratiche,
-    altriCosti,
-    sovrascritture,
+    notaioOneriAsta: notaioOneriAsta.valori,
+    opere: opere.valori,
+    imprevisti: imprevisti.valori,
+    tecnicoPratiche: tecnicoPratiche.valori,
+    altriCosti: perVoceAltriCosti((voce) => altriCosti[voce].valori),
+    sovrascritture: perVoceSovrascrivibile((voce) => sovrascritture[voce].valori),
+    vociNonValide,
   };
   const scenari = perOgniScenario((scenario) => calcolaScenario(contesto, scenario, prezzo));
 
   // Senza rendita le imposte sono una stima sul prezzo (se non sono state scritte a mano).
-  const imposteStimate = SCENARI.find(
-    (s) => scenari[s].dettaglioImposte.stimataSulPrezzo && !scenari[s].sovrascritte.includes("imposte"),
-  );
-  if (imposteStimate !== undefined) {
-    const testo = scenari[imposteStimate].dettaglioImposte.avvisi[0] ?? "Imposte stimate sul prezzo.";
-    controlli.push(avviso("senza_rendita", testo));
+  const regola = conti === null || regime === null ? null : conti.imposte.regimi[regime];
+  const renditaMancante = !renditaNonValida && !(renditaLetta !== null && renditaLetta > 0);
+  if (
+    regola !== null &&
+    regola.base === "valore_catastale" &&
+    renditaMancante &&
+    SCENARI.some((s) => sovrascritture.imposte.valori[s] === null)
+  ) {
+    controlli.push(avviso("senza_rendita", messaggioSenzaRendita(regola.aliquota)));
   }
 
   // Costo dei lavori al mq commerciale.
-  const mqCommerciali = numeroValido(input.superfici?.commerciali);
-  const mqValidi = mqCommerciali !== null && mqCommerciali > 0 ? mqCommerciali : null;
-  const lavoriEuroMq = perOgniScenario((s) => (mqValidi === null ? null : dividi(scenari[s].lavori, mqValidi)));
-  if (mqValidi === null) {
+  const statoMq = statoNumero(input.superfici?.commerciali);
+  const mqLetti = numeroValido(input.superfici?.commerciali);
+  const mqValidi = mqLetti !== null && mqLetti > 0 ? mqLetti : null;
+  const lavoriEuroMq = perOgniScenario((s) =>
+    mqValidi === null || vociNonValide[s] ? null : dividi(scenari[s].lavori, mqValidi),
+  );
+  if (statoMq === "mancante") {
     controlli.push(
       avviso("mq_commerciali_mancanti", "Mancano i mq commerciali: non si può controllare il costo dei lavori al mq."),
     );
-  } else {
+  } else if (mqValidi === null) {
+    controlli.push(
+      avviso(
+        "mq_commerciali_non_validi",
+        "I mq commerciali non sono validi (devono essere un numero maggiore di zero): non si può controllare il costo dei lavori al mq.",
+      ),
+    );
+  } else if (conti !== null) {
     let piuBasso: Scenario | null = null;
     for (const scenario of SCENARI) {
-      const valore = lavoriEuroMq[scenario] ?? 0;
-      if (piuBasso === null || valore < (lavoriEuroMq[piuBasso] ?? 0)) piuBasso = scenario;
+      const valore = lavoriEuroMq[scenario];
+      if (valore === null) continue;
+      const minimo = piuBasso === null ? null : lavoriEuroMq[piuBasso];
+      if (minimo === null || minimo === undefined || valore < minimo) piuBasso = scenario;
     }
     const valore = piuBasso === null ? null : lavoriEuroMq[piuBasso];
-    if (piuBasso !== null && valore !== null && valore < calcolo.sogliaLavoriEuroMq) {
+    if (piuBasso !== null && valore !== null && valore < conti.calcolo.sogliaLavoriEuroMq) {
       controlli.push(
         avviso(
           "computo_da_verificare",
           `Lavori (opere + imprevisti) a ${testoEuro(valore, 0)}/mq commerciale nello scenario ${NOMI_SCENARI[piuBasso]}: ` +
-            `sotto la soglia di ${testoEuro(calcolo.sogliaLavoriEuroMq, 0)}/mq. Computo da verificare.`,
+            `sotto la soglia di ${testoEuro(conti.calcolo.sogliaLavoriEuroMq, 0)}/mq. Computo da verificare.`,
           piuBasso,
         ),
       );
     }
   }
 
-  // Offerta max e prezzo limite: il prezzo a cui il ROI del peggiore vale la soglia.
+  // Offerta max e prezzo limite: il prezzo a cui il ROI del peggiore vale la soglia. Si cerca solo se,
+  // prezzo a parte, il peggiore si calcola (una prova a prezzo zero lo dice): altrimenti il ROI non
+  // si sa a nessun prezzo e la soglia non c'entra.
   const peggiore = "peggiore";
-  const oneriCalcolabili =
-    calcolo.tassoDenaroAnnuo === 0 ||
-    durataValida(durate[peggiore]) !== null ||
-    sovrascritture.oneriFinanziari[peggiore] !== null;
-  const ricercaPossibile = parametriValidi && vendite.totali[peggiore] !== null && oneriCalcolabili;
+  const ricercaPossibile =
+    conti !== null && vendite.totali[peggiore] !== null && calcolaScenario(contesto, peggiore, 0).speseTotali !== null;
   const roiPeggioreAlPrezzo = (prova: number): number | null => calcolaScenario(contesto, peggiore, prova).roi;
-  const offertaMax = ricercaPossibile ? cercaUltimoSopraSoglia(roiPeggioreAlPrezzo, calcolo.roiOffertaMax) : null;
-  const prezzoLimite = ricercaPossibile ? cercaUltimoSopraSoglia(roiPeggioreAlPrezzo, calcolo.roiPrezzoLimite) : null;
-  if (ricercaPossibile && prezzoLimite === null) {
+  const offertaMax =
+    ricercaPossibile && conti !== null ? cercaUltimoSopraSoglia(roiPeggioreAlPrezzo, conti.calcolo.roiOffertaMax) : null;
+  const prezzoLimite =
+    ricercaPossibile && conti !== null ? cercaUltimoSopraSoglia(roiPeggioreAlPrezzo, conti.calcolo.roiPrezzoLimite) : null;
+  if (ricercaPossibile && conti !== null && prezzoLimite === null) {
     controlli.push(
       avviso(
         "soglia_non_raggiungibile",
-        `Nemmeno a prezzo zero lo scenario peggiore arriva al ROI del prezzo limite (${testoPercentuale(calcolo.roiPrezzoLimite, 0)}).`,
+        `Nemmeno a prezzo zero lo scenario peggiore arriva al ROI del prezzo limite (${testoPercentuale(conti.calcolo.roiPrezzoLimite, 0)}).`,
       ),
     );
-  } else if (ricercaPossibile && offertaMax === null) {
+  } else if (ricercaPossibile && conti !== null && offertaMax === null) {
     controlli.push(
       avviso(
         "soglia_non_raggiungibile",
-        `Nemmeno a prezzo zero lo scenario peggiore arriva al ROI dell'offerta max (${testoPercentuale(calcolo.roiOffertaMax, 0)}).`,
+        `Nemmeno a prezzo zero lo scenario peggiore arriva al ROI dell'offerta max (${testoPercentuale(conti.calcolo.roiOffertaMax, 0)}).`,
       ),
     );
   }
 
   // Esito: si guarda il peggiore, coerente con offerta max e prezzo limite.
   const roiPeggiore = scenari.peggiore.roi;
-  const esito: Esito = ciSonoErrori(controlli) || roiPeggiore === null ? "incompleto" : esitoDaRoi(roiPeggiore, calcolo);
+  const esito: Esito =
+    conti === null || ciSonoErrori(controlli) || roiPeggiore === null ? "incompleto" : esitoDaRoi(roiPeggiore, conti.calcolo);
 
   // Obiettivi di ROI e ROE: l'avviso guarda lo scenario target, quello atteso.
   const obiettivi = perOgniScenario((s) => ({
-    roi: raggiunge(scenari[s].roi, calcolo.obiettivoRoi),
-    roeAnnuo: raggiunge(scenari[s].roeAnnuo, calcolo.obiettivoRoeAnnuo),
+    roi: conti === null ? null : raggiunge(scenari[s].roi, conti.calcolo.obiettivoRoi),
+    roeAnnuo: conti === null ? null : raggiunge(scenari[s].roeAnnuo, conti.calcolo.obiettivoRoeAnnuo),
   }));
   const target = scenari.target;
-  if (obiettivi.target.roi === false && target.roi !== null) {
+  if (conti !== null && obiettivi.target.roi === false && target.roi !== null) {
     controlli.push(
       avviso(
         "roi_sotto_obiettivo",
-        `ROI dello scenario target al ${testoPercentuale(target.roi)}: sotto l'obiettivo del ${testoPercentuale(calcolo.obiettivoRoi, 0)}.`,
+        `ROI dello scenario target al ${testoPercentuale(target.roi)}: sotto l'obiettivo del ${testoPercentuale(conti.calcolo.obiettivoRoi, 0)}.`,
         "target",
       ),
     );
   }
-  if (obiettivi.target.roeAnnuo === false && target.roeAnnuo !== null) {
+  if (conti !== null && obiettivi.target.roeAnnuo === false && target.roeAnnuo !== null) {
     controlli.push(
       avviso(
         "roe_sotto_obiettivo",
-        `ROE annuo dello scenario target al ${testoPercentuale(target.roeAnnuo)}: sotto l'obiettivo del ${testoPercentuale(calcolo.obiettivoRoeAnnuo, 0)}.`,
+        `ROE annuo dello scenario target al ${testoPercentuale(target.roeAnnuo)}: sotto l'obiettivo del ${testoPercentuale(conti.calcolo.obiettivoRoeAnnuo, 0)}.`,
         "target",
       ),
     );
@@ -554,9 +677,9 @@ export function calcolaRoi(input: InputCalcoloRoi, parametri: ParametriCalcoloRo
   return {
     etichettaFiscale: ETICHETTA_STIMA_FISCALE,
     parametriValidiDal: {
-      calcolo: parametri.calcolo.validiDal,
-      vendite: parametri.vendite.validiDal,
-      imposte: parametri.imposte.validiDal,
+      calcolo: validoDal(parametri, "calcolo"),
+      vendite: validoDal(parametri, "vendite"),
+      imposte: validoDal(parametri, "imposte"),
     },
     regime,
     canale,
@@ -567,7 +690,7 @@ export function calcolaRoi(input: InputCalcoloRoi, parametri: ParametriCalcoloRo
     esito,
     obiettivi,
     indicatori: {
-      prezzoAcquistoEuroMq: mqValidi === null || prezzoInserito === null ? null : dividi(prezzoInserito, mqValidi),
+      prezzoAcquistoEuroMq: mqValidi === null || prezzo === null ? null : dividi(prezzo, mqValidi),
       lavoriEuroMq,
       venditaEuroMq: perOgniScenario((s) => {
         const vendita = scenari[s].vendita;

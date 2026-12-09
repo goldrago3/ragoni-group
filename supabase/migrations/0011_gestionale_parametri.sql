@@ -169,7 +169,7 @@ insert into public.parametri (chiave, valore, valido_dal, esempio, nota) values 
           "aliquota": 0.09
         },
         {
-          "fino": 320000,
+          "fino": 350000,
           "aliquota": 0.06
         },
         {

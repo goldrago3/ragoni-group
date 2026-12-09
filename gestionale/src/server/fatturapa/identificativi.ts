@@ -1,6 +1,6 @@
-// Controlli formali di partita IVA, codice fiscale e IBAN. Dicono se il codice è scritto bene
-// (lunghezza, caratteri, carattere di controllo), non se esiste davvero: quello lo verifica lo SDI
-// con l'Anagrafe tributaria.
+// Controlli formali di partita IVA, codice fiscale, IBAN e indirizzi email. Dicono se il codice è
+// scritto bene (lunghezza, caratteri, carattere di controllo), non se esiste davvero: quello lo
+// verifica lo SDI con l'Anagrafe tributaria.
 
 /** Toglie spazi e prefisso IT da una partita IVA italiana. */
 export function normalizzaPartitaIva(valore: string): string {
@@ -59,11 +59,76 @@ export function carattereControlloCodiceFiscale(primiQuindici: string): string {
   return String.fromCharCode(65 + (somma % 26));
 }
 
+/** Un codice fiscale di persona ha la forma giusta (lettere e cifre al loro posto), controllo a parte? */
+export function strutturaCodiceFiscaleValida(valore: string): boolean {
+  return STRUTTURA_CODICE_FISCALE.test(valore);
+}
+
 /** Codice fiscale di persona (16 caratteri) o di società ed enti (11 cifre), con il controllo giusto. */
 export function codiceFiscaleValido(valore: string): boolean {
   if (/^\d{11}$/.test(valore)) return partitaIvaValida(valore);
   if (!STRUTTURA_CODICE_FISCALE.test(valore)) return false;
   return carattereControlloCodiceFiscale(valore.slice(0, 15)) === valore.charAt(15);
+}
+
+// I prefissi delle partite IVA diverse dal codice ISO della nazione. La Grecia usa EL (nel file resta
+// GR, il codice ISO). Le partite IVA dell'Irlanda del Nord (nazione GB) cominciano con XI e valgono
+// per gli scambi di beni con l'UE: nel file vanno con il paese XI, come nel VIES.
+const PREFISSI_IVA_PARTICOLARI: readonly { nazione: string; prefisso: string; paese: string }[] = [
+  { nazione: "GR", prefisso: "EL", paese: "GR" },
+  { nazione: "GB", prefisso: "XI", paese: "XI" },
+];
+
+/**
+ * Paese e codice dell'identificativo IVA di un cliente estero, senza il prefisso del paese se c'è:
+ * nazione FR e FR12345678901 → FR e 12345678901; nazione GR e EL123456789 → GR e 123456789.
+ * `codice` è già senza spazi e in maiuscolo.
+ */
+export function identificativoIvaEstero(codice: string, nazione: string): { paese: string; codice: string } {
+  const prefissi = [{ nazione, prefisso: nazione, paese: nazione }, ...PREFISSI_IVA_PARTICOLARI];
+  for (const voce of prefissi) {
+    // Solo se dopo il prefisso resta un codice vero (almeno due caratteri).
+    if (voce.nazione === nazione && codice.startsWith(voce.prefisso) && codice.length > voce.prefisso.length + 1) {
+      return { paese: voce.paese, codice: codice.slice(voce.prefisso.length) };
+    }
+  }
+  return { paese: nazione, codice };
+}
+
+/** La lunghezza massima degli indirizzi email nello schema (PECDestinatario ed Email dei contatti). */
+export const MASSIMO_EMAIL = 256;
+
+// Il tipo EmailType dello schema, usato per PECDestinatario: parti di caratteri ASCII separate da
+// punti, una @, poi un dominio dello stesso tipo o un indirizzo tra parentesi quadre. La variante
+// dello schema con la parte prima della @ tra virgolette non si usa e qui non c'è.
+const PARTE_EMAIL = "[!#-'*+/-9=?A-Z^-~-]+(?:\\.[!#-'*+/-9=?A-Z^-~-]+)*";
+const EMAIL_TYPE = new RegExp(`^${PARTE_EMAIL}@(?:${PARTE_EMAIL}|\\[[\\t -Z^-~]*\\])$`);
+// Una PEC vera ha un dominio: niente indirizzi tra parentesi quadre.
+const EMAIL_CON_DOMINIO = new RegExp(`^${PARTE_EMAIL}@${PARTE_EMAIL}$`);
+
+/** Il valore ha il formato del tipo EmailType dello schema, in al massimo 256 caratteri? */
+export function formatoEmailSchema(valore: string): boolean {
+  // La lunghezza prima del pattern: su un testo enorme anche un pattern semplice è lento.
+  return valore.length <= MASSIMO_EMAIL && EMAIL_TYPE.test(valore);
+}
+
+/**
+ * Una PEC da scrivere in PECDestinatario: il formato EmailType dello schema (quindi solo caratteri
+ * ASCII, senza spazi né punti all'inizio, alla fine o di fila), con un dominio che ha almeno un punto.
+ */
+export function pecValida(valore: string): boolean {
+  return valore.length <= MASSIMO_EMAIL && EMAIL_CON_DOMINIO.test(valore) && valore.slice(valore.indexOf("@") + 1).includes(".");
+}
+
+/**
+ * Un'email per i contatti della società (tipo EmailContattiType: da 7 a 256 caratteri, una @ e un
+ * punto dopo). Lo schema accetta quasi ogni carattere; qui in più niente spazi, niente @ ripetute e
+ * niente caratteri invisibili o di controllo, che in un XML non possono stare o non si vedono.
+ */
+export function emailContattiValida(valore: string): boolean {
+  if (valore.length > 2 * MASSIMO_EMAIL) return false;
+  const lunghezza = [...valore].length;
+  return lunghezza >= 7 && lunghezza <= MASSIMO_EMAIL && /^[^\s@\p{C}]+@[^\s@\p{C}]+\.[^\s@\p{C}]+$/u.test(valore);
 }
 
 /** Toglie spazi e mette in maiuscolo. */

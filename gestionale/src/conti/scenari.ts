@@ -1,5 +1,5 @@
 // Comodità per i valori per scenario (peggiore, target, migliore).
-import { numeroValido } from "./numeri";
+import { numeroValido, statoNumero, type StatoNumero } from "./numeri";
 import { SCENARI, type Importo, type PerScenario, type Scenario, type ValoreScenari } from "./tipi";
 
 /** Lo stesso valore nei tre scenari. */
@@ -29,4 +29,13 @@ export function eValorePerScenario(valore: unknown): valore is Partial<Record<Sc
 export function espandiImporto(valore: ValoreScenari<Importo> | undefined): PerScenario<Importo> {
   if (eValorePerScenario(valore)) return perOgniScenario((scenario) => numeroValido(valore[scenario]));
   return uguale(numeroValido(valore));
+}
+
+/**
+ * Per ogni scenario, com'era il dato: valido, mancante (vuoto) o non valido (testo, NaN, infinito,
+ * un oggetto senza gli scenari). Va con espandiImporto, che per i due ultimi casi dà null.
+ */
+export function statoPerScenario(valore: unknown): PerScenario<StatoNumero> {
+  if (eValorePerScenario(valore)) return perOgniScenario((scenario) => statoNumero(valore[scenario]));
+  return uguale(statoNumero(valore));
 }

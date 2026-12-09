@@ -48,7 +48,7 @@ export function maiuscola(testo: string): string {
 export interface RegolaTesto {
   /** Il campo nel modello, es. "righe[0].descrizione". */
   campo: string;
-  /** Come si chiama il campo nei messaggi, es. "la descrizione della riga 1". */
+  /** Come si chiama il campo nei messaggi, es. "la descrizione della riga 1": al singolare («ha 81 caratteri»). */
   etichetta: string;
   massimo: number;
   minimo?: number;
@@ -75,7 +75,9 @@ export function pulisciTesto(valore: unknown, regola: RegolaTesto, segnalazioni:
   const sostituiti = new Map<string, string>();
   const nonAmmessi = new Set<string>();
   let pulito = "";
-  for (const carattere of valore.replace(/[\t\r\n]+/g, " ")) {
+  // NFC: le lettere accentate scritte come lettera più accento (testi copiati da Mac o da PDF)
+  // tornano un carattere solo, quello del latino-1.
+  for (const carattere of valore.normalize("NFC").replace(/[\t\r\n]+/g, " ")) {
     let nuovo = SOSTITUZIONI[carattere] ?? carattere;
     // Lo spazio indivisibile è latino-1, ma non latino di base.
     if (alfabeto === "base" && nuovo === " ") nuovo = " ";
@@ -114,13 +116,73 @@ export function pulisciTesto(valore: unknown, regola: RegolaTesto, segnalazioni:
   return pulito;
 }
 
-/** I caratteri invisibili o di controllo si mostrano col loro codice, gli altri come sono. */
-function descriviCarattere(carattere: string): string {
-  const codice = carattere.codePointAt(0) ?? 0;
-  if (codice < 0x20 || (codice >= 0x7f && codice < 0xa0)) {
-    return `U+${codice.toString(16).toUpperCase().padStart(4, "0")}`;
-  }
+/** Il codice di un carattere, U+0301. */
+export function codiceCarattere(codice: number): string {
+  return `U+${codice.toString(16).toUpperCase().padStart(4, "0")}`;
+}
+
+/**
+ * I caratteri che non si vedono o non stanno da soli (controlli, accenti staccati dalla lettera,
+ * spazi speciali, surrogati spaiati) si mostrano col loro codice, gli altri come sono.
+ */
+export function descriviCarattere(carattere: string): string {
+  if (carattere === " ") return carattere;
+  const codice = codiceCarattere(carattere.codePointAt(0) ?? 0);
+  // Un accento che dopo la normalizzazione resta da solo non si capirebbe: lo si dice a parole.
+  if (/^\p{M}$/u.test(carattere)) return `${codice}, un accento staccato dalla lettera`;
+  if (/^[\p{C}\p{Z}]$/u.test(carattere)) return codice;
   return carattere;
+}
+
+/** Un valore lungo, accorciato per i messaggi (al massimo 60 caratteri). */
+export function accorcia(valore: string): string {
+  // Si guarda solo l'inizio: 122 unità UTF-16 contengono almeno 61 caratteri, se ce ne sono di più.
+  const caratteri = [...valore.slice(0, 122)];
+  return caratteri.length > 60 ? `${caratteri.slice(0, 57).join("")}...` : valore;
+}
+
+/** Il carattere può stare in un documento XML 1.0? */
+export function carattereXmlAmmesso(codice: number): boolean {
+  return (
+    codice === 0x09 ||
+    codice === 0x0a ||
+    codice === 0x0d ||
+    (codice >= 0x20 && codice <= 0xd7ff) ||
+    (codice >= 0xe000 && codice <= 0xfffd) ||
+    (codice >= 0x10000 && codice <= 0x10ffff)
+  );
+}
+
+/**
+ * La posizione del primo carattere che in un XML non può stare (controlli, U+FFFE, U+FFFF,
+ * surrogati spaiati), o -1. Un surrogato spaiato non si può nemmeno scrivere in UTF-8.
+ */
+export function primoCarattereNonXml(testo: string): number {
+  for (let i = 0; i < testo.length; i++) {
+    const codice = testo.charCodeAt(i);
+    if (codice >= 0xd800 && codice <= 0xdbff) {
+      const seguente = testo.charCodeAt(i + 1);
+      if (seguente >= 0xdc00 && seguente <= 0xdfff) i++;
+      else return i;
+    } else if (!carattereXmlAmmesso(codice)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/** Il motivo, per i messaggi, per cui il carattere alla posizione data non può stare in un XML. */
+export function motivoCarattereNonXml(testo: string, posizione: number): string {
+  const codice = testo.charCodeAt(posizione);
+  if (codice >= 0xd800 && codice <= 0xdfff) return `c'è un carattere non valido (${codiceCarattere(codice)})`;
+  return `c'è un carattere di controllo non ammesso (${codiceCarattere(codice)})`;
+}
+
+/** Il numero di riga (da 1) di una posizione nel testo. */
+export function rigaDi(testo: string, posizione: number): number {
+  let riga = 1;
+  for (let i = 0; i < posizione && i < testo.length; i++) if (testo.charCodeAt(i) === 10) riga++;
+  return riga;
 }
 
 /** Le cinque entità predefinite di XML. */

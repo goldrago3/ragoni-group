@@ -5,8 +5,9 @@
 //
 // con V = uscita del peggiore = mq × uscita €/mq della zona. Il prezzo limite usa il ROI limite.
 // I lavori di riferimento sono un intervallo (mq × lavori €/mq minimi e massimi): si calcolano entrambi.
-import { avviso, errore } from "./controlli";
-import { numeroValido } from "./numeri";
+import { avviso, eOggetto, errore } from "./controlli";
+import { eDataIso } from "./date";
+import { numeroValido, statoNumero } from "./numeri";
 import { controllaParametriMaxVeloce, type ParametriMaxVeloce } from "./parametri";
 import { ETICHETTA_STIMA_FISCALE, type Controllo, type EtichettaStimaFiscale } from "./tipi";
 
@@ -31,11 +32,18 @@ export interface EstremoMaxVeloce {
   prezzoLimite: number | null;
 }
 
-export type CodiceControlloMaxVeloce = "parametri_non_validi" | "dati_mancanti" | "zona_sconosciuta" | "pratiche_non_indicate" | "non_regge";
+export type CodiceControlloMaxVeloce =
+  | "parametri_non_validi"
+  | "dati_mancanti"
+  | "dati_non_validi"
+  | "zona_sconosciuta"
+  | "pratiche_non_indicate"
+  | "non_regge";
 
 export interface RisultatoMaxVeloce {
   etichettaFiscale: EtichettaStimaFiscale;
-  validiDal: string;
+  /** Da quando valgono i parametri usati. Null se i parametri non hanno una data valida. */
+  validiDal: string | null;
   uscitaEuroMq: number | null;
   /** V: l'uscita del peggiore. */
   uscita: number | null;
@@ -75,36 +83,59 @@ export function formulaMaxVeloce(dati: {
   return numeratore / (1 + parametri.imposte + provvigioneAcquisto);
 }
 
+/**
+ * Il max veloce di un annuncio. Non lancia eccezioni: con parametri non validi o dati sbagliati
+ * (mq, uscita o pratiche negativi o non numerici) i prezzi sono null e i controlli dicono perché.
+ */
 export function calcolaMaxVeloce(input: InputMaxVeloce, parametri: ParametriMaxVeloce): RisultatoMaxVeloce {
   const controlli: Controllo<CodiceControlloMaxVeloce>[] = [...controllaParametriMaxVeloce(parametri)];
-  const parametriValidi = controlli.length === 0;
+  // Con parametri non validi non si legge nemmeno la tabella delle zone: potrebbe non esserci.
+  const validi = controlli.length === 0 ? parametri : null;
 
-  const mq = numeroValido(input.mq);
-  if (mq === null || mq <= 0) controlli.push(errore("dati_mancanti", "Mancano i mq dell'annuncio."));
+  const mqLetti = numeroValido(input.mq);
+  const mq = mqLetti !== null && mqLetti > 0 ? mqLetti : null;
+  if (statoNumero(input.mq) === "mancante") controlli.push(errore("dati_mancanti", "Mancano i mq dell'annuncio."));
+  else if (mq === null) {
+    controlli.push(errore("dati_non_validi", "I mq dell'annuncio non sono validi: devono essere un numero maggiore di zero."));
+  }
 
-  let uscitaEuroMq = numeroValido(input.uscitaEuroMq);
-  if (uscitaEuroMq === null) {
-    const zona = input.zona?.trim() ?? "";
+  // L'uscita scritta a mano vale più della zona; scritta male è un errore, non si ripiega sulla zona.
+  const uscitaScritta = numeroValido(input.uscitaEuroMq);
+  let uscitaEuroMq: number | null = null;
+  if (statoNumero(input.uscitaEuroMq) === "non_valido" || (uscitaScritta !== null && uscitaScritta <= 0)) {
+    controlli.push(
+      errore("dati_non_validi", "L'uscita €/mq scritta a mano non è valida: deve essere un numero maggiore di zero."),
+    );
+  } else if (uscitaScritta !== null) {
+    uscitaEuroMq = uscitaScritta;
+  } else {
+    const zona = typeof input.zona === "string" ? input.zona.trim() : "";
     if (zona === "") {
       controlli.push(errore("dati_mancanti", "Manca la zona (o l'uscita €/mq del peggiore)."));
-    } else {
-      uscitaEuroMq = uscitaDellaZona(zona, parametri.uscitePerZona);
+    } else if (validi !== null) {
+      uscitaEuroMq = uscitaDellaZona(zona, validi.uscitePerZona);
       if (uscitaEuroMq === null) {
         controlli.push(errore("zona_sconosciuta", `La zona «${zona}» non è tra quelle dei parametri.`));
       }
     }
   }
 
-  let pratiche = numeroValido(input.pratiche);
-  if (pratiche === null) {
+  // Pratiche: vuote contano zero (con avviso); negative o non numeriche sono un errore, perché
+  // farebbero salire il prezzo massimo.
+  const praticheScritte = numeroValido(input.pratiche);
+  let pratiche: number | null = praticheScritte;
+  if (statoNumero(input.pratiche) === "mancante") {
     controlli.push(avviso("pratiche_non_indicate", "Tecnico e pratiche non indicati: contati zero."));
     pratiche = 0;
+  } else if (praticheScritte === null || praticheScritte < 0) {
+    controlli.push(errore("dati_non_validi", "Tecnico e pratiche non sono validi: devono essere un numero non negativo."));
+    pratiche = null;
   }
 
-  const uscita = parametriValidi && mq !== null && mq > 0 && uscitaEuroMq !== null ? mq * uscitaEuroMq : null;
+  const uscita = validi !== null && mq !== null && uscitaEuroMq !== null ? mq * uscitaEuroMq : null;
 
   const estremo = (lavoriEuroMq: number): EstremoMaxVeloce | null => {
-    if (uscita === null || mq === null) return null;
+    if (validi === null || uscita === null || mq === null || pratiche === null) return null;
     const lavori = mq * lavoriEuroMq;
     const prezzo = (roi: number): number | null => {
       const valore = formulaMaxVeloce({
@@ -113,15 +144,15 @@ export function calcolaMaxVeloce(input: InputMaxVeloce, parametri: ParametriMaxV
         lavori,
         pratiche,
         senzaProvvigioneAcquisto: input.senzaProvvigioneAcquisto === true,
-        parametri,
+        parametri: validi,
       });
       return valore >= 0 ? valore : null;
     };
-    return { lavoriEuroMq, lavori, prezzoMax: prezzo(parametri.roiMax), prezzoLimite: prezzo(parametri.roiLimite) };
+    return { lavoriEuroMq, lavori, prezzoMax: prezzo(validi.roiMax), prezzoLimite: prezzo(validi.roiLimite) };
   };
 
-  const conLavoriMinimi = estremo(parametri.lavoriEuroMq.minimo);
-  const conLavoriMassimi = estremo(parametri.lavoriEuroMq.massimo);
+  const conLavoriMinimi = validi === null ? null : estremo(validi.lavoriEuroMq.minimo);
+  const conLavoriMassimi = validi === null ? null : estremo(validi.lavoriEuroMq.massimo);
   // Il ROI limite è più basso del ROI max: se manca il prezzo limite manca anche il prezzo max.
   if (conLavoriMassimi !== null && conLavoriMassimi.prezzoMax === null) {
     controlli.push(
@@ -136,7 +167,7 @@ export function calcolaMaxVeloce(input: InputMaxVeloce, parametri: ParametriMaxV
 
   return {
     etichettaFiscale: ETICHETTA_STIMA_FISCALE,
-    validiDal: parametri.validiDal,
+    validiDal: eOggetto(parametri) && eDataIso(parametri.validiDal) ? parametri.validiDal : null,
     uscitaEuroMq,
     uscita,
     conLavoriMinimi,

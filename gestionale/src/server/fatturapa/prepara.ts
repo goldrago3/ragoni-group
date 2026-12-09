@@ -4,10 +4,14 @@
 
 import {
   codiceFiscaleValido,
+  emailContattiValida,
   ibanValido,
+  identificativoIvaEstero,
   normalizzaIban,
   normalizzaPartitaIva,
   partitaIvaValida,
+  pecValida,
+  strutturaCodiceFiscaleValida,
 } from "./identificativi";
 import {
   arrotonda,
@@ -20,7 +24,7 @@ import {
   percentualeAlCentesimo,
   prodottoAlCentesimo,
 } from "./importi";
-import { dividiTesto, maiuscola, pulisciTesto, Segnalazioni } from "./testo";
+import { accorcia, descriviCarattere, dividiTesto, maiuscola, pulisciTesto, Segnalazioni } from "./testo";
 import {
   CAUSALI_PAGAMENTO,
   CONDIZIONI_PAGAMENTO,
@@ -80,6 +84,13 @@ export interface ClientePronto {
   sede: IndirizzoPronto;
 }
 
+/** Un blocco AltriDatiGestionali della riga (per esempio la dichiarazione d'intento). */
+export interface AltroDatoGestionale {
+  tipoDato: string;
+  riferimentoTesto?: string;
+  riferimentoData?: string;
+}
+
 export interface RigaPronta {
   numero: number;
   descrizione: string;
@@ -91,6 +102,7 @@ export interface RigaPronta {
   aliquota: bigint;
   natura?: Natura;
   ritenuta: boolean;
+  altriDati: AltroDatoGestionale[];
 }
 
 export interface RiepilogoPronto {
@@ -139,6 +151,7 @@ export interface FatturaPronta {
     iva: bigint;
     totale: bigint;
     ritenuta: bigint;
+    /** Totale meno ritenuta e meno l'IVA in scissione dei pagamenti (la versa il cliente). */
     nettoAPagare: bigint;
     bollo: bigint;
   };
@@ -162,11 +175,69 @@ export const IMPORTO_BOLLO = euro(2);
 const ALIQUOTE_ITALIANE = [euro(4), euro(5), euro(10), euro(22)];
 
 const DATA_ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Codici di nazione che si scrivono spesso ma non sono ISO 3166: EL è il prefisso IVA della Grecia.
+const NAZIONI_SBAGLIATE = new Map([
+  ["EL", "per la Grecia si usa GR (EL è solo il prefisso della partita IVA)"],
+  ["UK", "per il Regno Unito si usa GB"],
+]);
+
+// Il protocollo della ricevuta di una dichiarazione d'intento: 17 cifre, «-» o «/», 6 cifre.
+const PROTOCOLLO_INTENTO = /^\d{17}[-/]\d{6}$/;
 
 /** Il valore è una chiave dell'elenco di codici (senza passare dal prototipo). */
 function inElenco<T extends string>(valore: unknown, elenco: Readonly<Record<T, string>>): valore is T {
   return typeof valore === "string" && Object.hasOwn(elenco, valore);
+}
+
+/**
+ * Un testo facoltativo che arriva dal database o da un modulo: undefined se manca; se c'è ma non è
+ * un testo (un numero, un oggetto) è un errore sul campo, invece di un'eccezione più avanti.
+ */
+function testoFacoltativo(valore: unknown, campo: string, etichetta: string, s: Segnalazioni): string | undefined {
+  if (valore === undefined || valore === null) return undefined;
+  if (typeof valore === "string") return valore;
+  s.errore(campo, `${maiuscola(etichetta)} deve essere un testo.`);
+  return undefined;
+}
+
+/** Il valore c'è ma non è un testo: l'errore l'ha già segnalato testoFacoltativo. */
+function nonTesto(valore: unknown): boolean {
+  return valore !== undefined && valore !== null && typeof valore !== "string";
+}
+
+/** La data di oggi in Italia (AAAA-MM-GG): è quella con cui lo SDI confronta la data della fattura. */
+export function oggiInItalia(adesso: Date): string {
+  const parti = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(adesso);
+  const parte = (tipo: Intl.DateTimeFormatPartTypes) => parti.find((voce) => voce.type === tipo)?.value ?? "";
+  return `${parte("year")}-${parte("month")}-${parte("day")}`;
+}
+
+/**
+ * Controlla un indirizzo email (PEC del cliente, email della società). I caratteri invisibili o di
+ * controllo, che arrivano copiando da altri programmi, si nominano uno per uno: nel messaggio non si
+ * vedrebbero. Restituisce l'indirizzo senza spazi ai lati, o undefined se manca o è sbagliato.
+ */
+function controllaEmail(
+  valore: string | undefined,
+  regola: { campo: string; etichetta: string; valida: (indirizzo: string) => boolean; suggerimento: string },
+  s: Segnalazioni,
+): string | undefined {
+  const indirizzo = valore?.trim();
+  if (!indirizzo) return undefined;
+  const { campo, etichetta, valida, suggerimento } = regola;
+  // Solo l'inizio: un indirizzo così lungo è comunque sbagliato, e il problema si trova lì.
+  const invisibili = [...new Set([...indirizzo.slice(0, 600)].filter((carattere) => /^\p{C}$/u.test(carattere)))];
+  if (invisibili.length > 0) {
+    const elenco = invisibili.slice(0, 5).map((carattere) => `«${descriviCarattere(carattere)}»`).join(", ");
+    s.errore(campo, `${maiuscola(etichetta)} contiene caratteri invisibili o non ammessi (${elenco}): riscrivila a mano invece di copiarla.`);
+    return undefined;
+  }
+  if (!valida(indirizzo)) {
+    s.errore(campo, `${maiuscola(etichetta)} «${accorcia(indirizzo)}» non è un indirizzo valido: ${suggerimento}.`);
+    return undefined;
+  }
+  return indirizzo;
 }
 
 /** Una data AAAA-MM-GG che esiste davvero, dal 1970 in poi (limite dello schema). */
@@ -264,10 +335,15 @@ function preparaIndirizzo(
     return undefined;
   }
   const errori = s.errori.length;
-  const nazione = compatta(indirizzo.nazione);
-  if (!nazione) s.errore(`${campo}.nazione`, `Manca la nazione ${di} (IT per l'Italia).`);
-  else if (!/^[A-Z]{2}$/.test(nazione)) {
-    s.errore(`${campo}.nazione`, `La nazione ${di} va indicata con il codice di due lettere (IT, FR, DE...): «${indirizzo.nazione}».`);
+  const nazioneScritta = testoFacoltativo(indirizzo.nazione, `${campo}.nazione`, `la nazione ${di}`, s);
+  const nazione = compatta(nazioneScritta);
+  const nazioneSbagliata = nazione === undefined ? undefined : NAZIONI_SBAGLIATE.get(nazione);
+  if (!nazione) {
+    if (!nonTesto(indirizzo.nazione)) s.errore(`${campo}.nazione`, `Manca la nazione ${di} (IT per l'Italia).`);
+  } else if (!/^[A-Z]{2}$/.test(nazione)) {
+    s.errore(`${campo}.nazione`, `La nazione ${di} va indicata con il codice di due lettere (IT, FR, DE...): «${accorcia(nazioneScritta ?? "")}».`);
+  } else if (nazioneSbagliata) {
+    s.errore(`${campo}.nazione`, `La nazione ${di} «${nazione}» non è un codice di paese valido: ${nazioneSbagliata}.`);
   }
   const via = pulisciTesto(indirizzo.indirizzo, { campo: `${campo}.indirizzo`, etichetta: `l'indirizzo ${di}`, massimo: 60, obbligatorio: true }, s);
   const numeroCivico = pulisciTesto(
@@ -276,25 +352,40 @@ function preparaIndirizzo(
     s,
   );
   let comune = pulisciTesto(indirizzo.comune, { campo: `${campo}.comune`, etichetta: `il comune ${di}`, massimo: 60, obbligatorio: true }, s);
-  const capScritto = typeof indirizzo.cap === "string" ? indirizzo.cap.trim() : undefined;
+  // Un CAP scritto come numero perderebbe lo zero iniziale (09100 → 9100): va scritto come testo.
+  const capScritto = testoFacoltativo(indirizzo.cap, `${campo}.cap`, `il CAP ${di}`, s)?.trim();
   let cap = "00000";
   let provincia: string | undefined;
 
   if (nazione === "IT") {
-    if (!capScritto) s.errore(`${campo}.cap`, `Manca il CAP ${di}.`);
-    else if (!/^\d{5}$/.test(capScritto)) s.errore(`${campo}.cap`, `Il CAP ${di} deve avere 5 cifre: «${capScritto}».`);
+    if (!capScritto) {
+      if (!nonTesto(indirizzo.cap)) s.errore(`${campo}.cap`, `Manca il CAP ${di}.`);
+    } else if (!/^\d{5}$/.test(capScritto)) s.errore(`${campo}.cap`, `Il CAP ${di} deve avere 5 cifre: «${accorcia(capScritto)}».`);
     else cap = capScritto;
-    provincia = compatta(indirizzo.provincia);
-    if (!provincia) s.errore(`${campo}.provincia`, `Manca la sigla della provincia ${di} (per esempio CA).`);
-    else if (!/^[A-Z]{2}$/.test(provincia)) {
-      s.errore(`${campo}.provincia`, `La provincia ${di} va indicata con la sigla di due lettere: «${indirizzo.provincia}».`);
+    const provinciaScritta = testoFacoltativo(indirizzo.provincia, `${campo}.provincia`, `la provincia ${di}`, s);
+    provincia = compatta(provinciaScritta);
+    if (!provincia) {
+      if (!nonTesto(indirizzo.provincia)) s.errore(`${campo}.provincia`, `Manca la sigla della provincia ${di} (per esempio CA).`);
+    } else if (!/^[A-Z]{2}$/.test(provincia)) {
+      s.errore(`${campo}.provincia`, `La provincia ${di} va indicata con la sigla di due lettere: «${accorcia(provinciaScritta ?? "")}».`);
     }
   } else if (capScritto) {
     // Per l'estero il CAP ha sempre 5 cifre: se il codice del paese è diverso si usa 00000 e il
-    // codice va davanti al comune, come si fa di solito.
+    // codice va davanti al comune, come si fa di solito. Se insieme non stanno nei 60 caratteri
+    // del comune, nel file va solo il comune: il comune è il dato che conta.
     if (/^\d{5}$/.test(capScritto)) cap = capScritto;
-    else if (comune) {
-      comune = pulisciTesto(`${capScritto} ${comune}`, { campo: `${campo}.cap`, etichetta: `il codice postale e il comune ${di}`, massimo: 60 }, s);
+    else {
+      const codicePostale = pulisciTesto(capScritto, { campo: `${campo}.cap`, etichetta: `il codice postale ${di}`, massimo: 60 }, s);
+      if (codicePostale && comune) {
+        const insieme = `${codicePostale} ${comune}`;
+        if (insieme.length <= 60) comune = insieme;
+        else {
+          s.avviso(
+            `${campo}.cap`,
+            `Il codice postale ${di} («${codicePostale}») non sta nel file insieme al comune (al massimo 60 caratteri in tutto): nel file c'è solo il comune.`,
+          );
+        }
+      }
     }
   }
 
@@ -314,15 +405,17 @@ function preparaCedente(cedente: Cedente | undefined, s: Segnalazioni): CedenteP
     s,
   );
 
-  const partitaIva = typeof cedente.partitaIva === "string" ? normalizzaPartitaIva(cedente.partitaIva) : "";
-  if (!partitaIva) s.errore("cedente.partitaIva", "Manca la partita IVA della società.");
-  else if (!/^\d{11}$/.test(partitaIva)) {
-    s.errore("cedente.partitaIva", `La partita IVA della società deve avere 11 cifre: «${cedente.partitaIva}».`);
+  const partitaIvaScritta = testoFacoltativo(cedente.partitaIva, "cedente.partitaIva", "la partita IVA della società", s);
+  const partitaIva = partitaIvaScritta === undefined ? "" : normalizzaPartitaIva(partitaIvaScritta);
+  if (!partitaIva) {
+    if (!nonTesto(cedente.partitaIva)) s.errore("cedente.partitaIva", "Manca la partita IVA della società.");
+  } else if (!/^\d{11}$/.test(partitaIva)) {
+    s.errore("cedente.partitaIva", `La partita IVA della società deve avere 11 cifre: «${accorcia(partitaIvaScritta ?? "")}».`);
   } else if (!partitaIvaValida(partitaIva)) {
     s.errore("cedente.partitaIva", `La partita IVA della società «${partitaIva}» non è valida: la cifra di controllo non torna. Controlla di averla scritta bene.`);
   }
 
-  const codiceFiscale = compatta(cedente.codiceFiscale);
+  const codiceFiscale = compatta(testoFacoltativo(cedente.codiceFiscale, "cedente.codiceFiscale", "il codice fiscale della società", s));
   if (codiceFiscale) controllaCodiceFiscale(codiceFiscale, "cedente.codiceFiscale", "della società", s);
 
   if (!inElenco(cedente.regimeFiscale, REGIMI_FISCALI)) {
@@ -368,20 +461,28 @@ function preparaCedente(cedente: Cedente | undefined, s: Segnalazioni): CedenteP
   let contatti: CedentePronto["contatti"];
   if (cedente.contatti) {
     let telefono: string | undefined;
-    if (cedente.contatti.telefono) {
+    const telefonoScritto = testoFacoltativo(cedente.contatti.telefono, "cedente.contatti.telefono", "il telefono della società", s);
+    if (telefonoScritto?.trim()) {
       // Il campo ha al massimo 12 caratteri: via spazi e separatori, e il prefisso italiano se serve.
-      telefono = cedente.contatti.telefono.replace(/[\s./()-]/g, "");
+      // Restano solo cifre e +: niente caratteri che in un XML non possono stare.
+      telefono = telefonoScritto.replace(/[\s./()-]/g, "");
       if (telefono.length > 12) telefono = telefono.replace(/^(\+39|0039)/, "");
       if (!/^\+?\d{5,12}$/.test(telefono) || telefono.length > 12) {
-        s.errore("cedente.contatti.telefono", `Il telefono della società deve avere da 5 a 12 caratteri tra cifre e +: «${cedente.contatti.telefono}».`);
+        s.errore("cedente.contatti.telefono", `Il telefono della società deve avere da 5 a 12 caratteri tra cifre e +: «${accorcia(telefonoScritto)}».`);
         telefono = undefined;
       }
     }
-    const email = cedente.contatti.email?.trim();
-    if (email && (!EMAIL.test(email) || email.length < 7 || email.length > 256)) {
-      s.errore("cedente.contatti.email", `L'email della società «${email}» non è un indirizzo valido.`);
-    }
-    if (telefono || email) contatti = { telefono, email: email || undefined };
+    const email = controllaEmail(
+      testoFacoltativo(cedente.contatti.email, "cedente.contatti.email", "l'email della società", s),
+      {
+        campo: "cedente.contatti.email",
+        etichetta: "l'email della società",
+        valida: emailContattiValida,
+        suggerimento: "serve un indirizzo da 7 a 256 caratteri, con una sola @, un punto dopo la @ e senza spazi",
+      },
+      s,
+    );
+    if (telefono || email) contatti = { telefono, email };
   }
 
   if (s.errori.length > errori || !denominazione || !sede) return undefined;
@@ -398,11 +499,20 @@ function preparaCedente(cedente: Cedente | undefined, s: Segnalazioni): CedenteP
 
 function controllaCodiceFiscale(codice: string, campo: string, di: string, s: Segnalazioni): boolean {
   if (!/^[A-Z0-9]{16}$/.test(codice) && !/^\d{11}$/.test(codice)) {
-    s.errore(campo, `Il codice fiscale ${di} deve avere 16 caratteri (persona) o 11 cifre (società o ente): «${codice}».`);
+    s.errore(campo, `Il codice fiscale ${di} deve avere 16 caratteri (persona) o 11 cifre (società o ente): «${accorcia(codice)}».`);
+    return false;
+  }
+  // Due errori diversi: lettere e cifre fuori posto, o un carattere di controllo che non torna.
+  if (codice.length === 16 && !strutturaCodiceFiscaleValida(codice)) {
+    s.errore(
+      campo,
+      `Il codice fiscale ${di} «${codice}» non ha la forma di un codice fiscale: servono 6 lettere, 2 cifre, la lettera del mese, 2 cifre, una lettera e 3 cifre del comune, e il carattere di controllo. Controlla di averlo scritto bene.`,
+    );
     return false;
   }
   if (!codiceFiscaleValido(codice)) {
-    s.errore(campo, `Il codice fiscale ${di} «${codice}» non è valido: il carattere di controllo non torna. Controlla di averlo scritto bene.`);
+    const controllo = codice.length === 11 ? "la cifra di controllo" : "il carattere di controllo";
+    s.errore(campo, `Il codice fiscale ${di} «${codice}» non è valido: ${controllo} non torna. Controlla di averlo scritto bene.`);
     return false;
   }
   return true;
@@ -420,63 +530,68 @@ function preparaCliente(cliente: Cliente | undefined, s: Segnalazioni): ClienteC
     return undefined;
   }
   const errori = s.errori.length;
-  const persona = Boolean(cliente.nome?.trim() || cliente.cognome?.trim());
-  const societa = Boolean(cliente.denominazione?.trim());
+  const denominazioneScritta = testoFacoltativo(cliente.denominazione, "cliente.denominazione", "la denominazione del cliente", s);
+  const nomeScritto = testoFacoltativo(cliente.nome, "cliente.nome", "il nome del cliente", s);
+  const cognomeScritto = testoFacoltativo(cliente.cognome, "cliente.cognome", "il cognome del cliente", s);
+  const tipiSbagliati = s.errori.length > errori;
+  const persona = Boolean(nomeScritto?.trim() || cognomeScritto?.trim());
+  const societa = Boolean(denominazioneScritta?.trim());
   let denominazione: string | undefined;
   let nome: string | undefined;
   let cognome: string | undefined;
   if (persona && societa) {
     s.errore("cliente.denominazione", "Per il cliente indica la denominazione (società, ente, condominio) oppure nome e cognome (persona), non entrambi.");
   } else if (societa) {
-    denominazione = pulisciTesto(cliente.denominazione, { campo: "cliente.denominazione", etichetta: "la denominazione del cliente", massimo: 80, obbligatorio: true }, s);
+    denominazione = pulisciTesto(denominazioneScritta, { campo: "cliente.denominazione", etichetta: "la denominazione del cliente", massimo: 80, obbligatorio: true }, s);
   } else if (persona) {
-    nome = pulisciTesto(cliente.nome, { campo: "cliente.nome", etichetta: "il nome del cliente", massimo: 60, obbligatorio: true }, s);
-    cognome = pulisciTesto(cliente.cognome, { campo: "cliente.cognome", etichetta: "il cognome del cliente", massimo: 60, obbligatorio: true }, s);
-  } else {
+    nome = pulisciTesto(nomeScritto, { campo: "cliente.nome", etichetta: "il nome del cliente", massimo: 60, obbligatorio: true }, s);
+    cognome = pulisciTesto(cognomeScritto, { campo: "cliente.cognome", etichetta: "il cognome del cliente", massimo: 60, obbligatorio: true }, s);
+  } else if (!tipiSbagliati) {
     s.errore("cliente.denominazione", "Manca il nome del cliente: la denominazione per una società, nome e cognome per una persona.");
   }
 
   const sede = preparaIndirizzo(cliente.sede, "cliente.sede", "del cliente", s);
-  const nazione = sede?.nazione ?? compatta(cliente.sede?.nazione);
+  const nazione = sede?.nazione ?? (typeof cliente.sede?.nazione === "string" ? compatta(cliente.sede.nazione) : undefined);
   const paeseEstero = nazione !== undefined && nazione !== "IT" ? nazione : undefined;
-  const codiceFiscale = compatta(cliente.codiceFiscale);
+  const codiceFiscale = compatta(testoFacoltativo(cliente.codiceFiscale, "cliente.codiceFiscale", "il codice fiscale del cliente", s));
   if (codiceFiscale) controllaCodiceFiscale(codiceFiscale, "cliente.codiceFiscale", "del cliente", s);
+  const partitaIvaScritta = testoFacoltativo(cliente.partitaIva, "cliente.partitaIva", "la partita IVA del cliente", s);
+  const codiceIndicato = compatta(testoFacoltativo(cliente.codiceDestinatario, "cliente.codiceDestinatario", "il codice destinatario del cliente", s));
+  const pecScritta = testoFacoltativo(cliente.pec, "cliente.pec", "la PEC del cliente", s);
 
   let idFiscaleIva: ClientePronto["idFiscaleIva"];
   let codiceDestinatario = "0000000";
   let pec: string | undefined;
 
   if (paeseEstero) {
-    // Identificativo IVA del paese, senza il prefisso del paese se c'è già nella nazione.
-    let codice = typeof cliente.partitaIva === "string" ? cliente.partitaIva.replace(/[\s.\-/]/g, "").toUpperCase() : "";
-    if (codice.startsWith(paeseEstero) && codice.length > paeseEstero.length + 1) codice = codice.slice(paeseEstero.length);
-    if (!codice) {
-      codice = "99999999999";
+    // Identificativo IVA del paese, senza il prefisso del paese se c'è (anche EL per la Grecia).
+    const identificativo = identificativoIvaEstero(partitaIvaScritta?.replace(/[\s.\-/]/g, "").toUpperCase() ?? "", paeseEstero);
+    if (!identificativo.codice) {
+      identificativo.codice = "99999999999";
       s.avviso("cliente.partitaIva", "Il cliente estero non ha un identificativo IVA: nel file va il valore convenzionale 99999999999.");
-    } else if (!/^[A-Z0-9]{2,28}$/.test(codice)) {
-      s.errore("cliente.partitaIva", `L'identificativo IVA del cliente estero può contenere solo lettere e cifre (al massimo 28): «${cliente.partitaIva}».`);
+    } else if (!/^[A-Z0-9]{2,28}$/.test(identificativo.codice)) {
+      s.errore("cliente.partitaIva", `L'identificativo IVA del cliente estero può contenere solo lettere e cifre (al massimo 28): «${accorcia(partitaIvaScritta ?? "")}».`);
     }
-    idFiscaleIva = { paese: paeseEstero, codice };
+    idFiscaleIva = identificativo;
     codiceDestinatario = "XXXXXXX";
-    const indicato = compatta(cliente.codiceDestinatario);
-    if (indicato && indicato !== "XXXXXXX") {
-      s.avviso("cliente.codiceDestinatario", `Per un cliente estero il codice destinatario è sempre XXXXXXX: «${indicato}» non si usa.`);
+    if (codiceIndicato && codiceIndicato !== "XXXXXXX") {
+      s.avviso("cliente.codiceDestinatario", `Per un cliente estero il codice destinatario è sempre XXXXXXX: «${accorcia(codiceIndicato)}» non si usa.`);
     }
   } else {
-    const partitaIva = typeof cliente.partitaIva === "string" ? normalizzaPartitaIva(cliente.partitaIva) : "";
+    const partitaIva = partitaIvaScritta === undefined ? "" : normalizzaPartitaIva(partitaIvaScritta);
     if (partitaIva) {
       if (!/^\d{11}$/.test(partitaIva)) {
-        s.errore("cliente.partitaIva", `La partita IVA del cliente deve avere 11 cifre: «${cliente.partitaIva}».`);
+        s.errore("cliente.partitaIva", `La partita IVA del cliente deve avere 11 cifre: «${accorcia(partitaIvaScritta ?? "")}».`);
       } else if (!partitaIvaValida(partitaIva)) {
         s.errore("cliente.partitaIva", `La partita IVA del cliente «${partitaIva}» non è valida: la cifra di controllo non torna. Controlla di averla scritta bene.`);
       } else {
         idFiscaleIva = { paese: "IT", codice: partitaIva };
       }
-    } else if (!codiceFiscale) {
+    } else if (!codiceFiscale && !nonTesto(cliente.partitaIva) && !nonTesto(cliente.codiceFiscale)) {
       s.errore("cliente.codiceFiscale", "Per un cliente italiano serve la partita IVA o il codice fiscale.");
     }
 
-    const codice = compatta(cliente.codiceDestinatario);
+    const codice = codiceIndicato;
     if (codice) {
       if (codice === "XXXXXXX") {
         s.errore("cliente.codiceDestinatario", "Il codice destinatario XXXXXXX si usa solo per i clienti esteri.");
@@ -486,18 +601,25 @@ function preparaCliente(cliente: Cliente | undefined, s: Segnalazioni): ClienteC
           `Il codice destinatario «${codice}» ha 6 caratteri: è il codice di un ufficio della Pubblica Amministrazione. Le fatture alla PA (formato FPA12) non sono ancora previste.`,
         );
       } else if (!/^[A-Z0-9]{7}$/.test(codice)) {
-        s.errore("cliente.codiceDestinatario", `Il codice destinatario del cliente deve avere 7 caratteri tra lettere e cifre: «${cliente.codiceDestinatario}».`);
+        s.errore("cliente.codiceDestinatario", `Il codice destinatario del cliente deve avere 7 caratteri tra lettere e cifre: «${accorcia(codice)}».`);
       }
     }
-    const pecScritta = cliente.pec?.trim();
-    if (pecScritta && (!EMAIL.test(pecScritta) || pecScritta.length > 256 || /[^\x21-\x7e]/.test(pecScritta))) {
-      s.errore("cliente.pec", `La PEC del cliente «${pecScritta}» non è un indirizzo valido.`);
-    }
+    // La PEC va nel file così com'è: deve rispettare il tipo EmailType dello schema.
+    const pecValidata = controllaEmail(
+      pecScritta,
+      {
+        campo: "cliente.pec",
+        etichetta: "la PEC del cliente",
+        valida: pecValida,
+        suggerimento: "controlla di averla scritta bene (al massimo 256 caratteri, senza spazi né accenti, senza punti all'inizio, alla fine o di fila)",
+      },
+      s,
+    );
     if (codice && codice !== "0000000") {
       // Con il codice destinatario la PEC non va nel file (lo SDI scarterebbe la fattura).
       codiceDestinatario = codice;
-    } else if (pecScritta) {
-      pec = pecScritta;
+    } else if (pecValidata) {
+      pec = pecValidata;
     } else if (partitaIva) {
       s.avviso(
         "cliente.codiceDestinatario",
@@ -585,7 +707,14 @@ function preparaRighe(fattura: FatturaAttiva, conRitenuta: boolean, s: Segnalazi
         `Nella riga ${indice + 1} c'è la natura ${String(riga.natura)} ma l'aliquota è ${formatta(aliquota, 0, 2)}%: la natura si indica solo con l'aliquota zero.`,
       );
     }
-    if (aliquota !== undefined && aliquota > 0n && !ALIQUOTE_ITALIANE.includes(aliquota)) {
+    if (aliquota !== undefined && aliquota > 0n && aliquota < euro(1)) {
+      // 0.22 invece di 22: scritta come decimale, nel file sarebbe lo 0,22% (lo SDI la scarta).
+      const percentuale = formatta(aliquota * 100n, 0, 2);
+      s.errore(
+        `${campo}.aliquotaIva`,
+        `L'aliquota IVA ${della} è ${formatta(aliquota, 0, 2)}: va scritta in percentuale, per esempio ${percentuale} per il ${percentuale}%.`,
+      );
+    } else if (aliquota !== undefined && aliquota > 0n && !ALIQUOTE_ITALIANE.includes(aliquota)) {
       s.avviso(
         `${campo}.aliquotaIva`,
         `L'aliquota IVA ${della} è ${formatta(aliquota, 0, 2)}%: in Italia le aliquote sono 4%, 5%, 10% e 22%. Controlla che sia giusta.`,
@@ -631,6 +760,7 @@ function preparaRighe(fattura: FatturaAttiva, conRitenuta: boolean, s: Segnalazi
       aliquota,
       natura,
       ritenuta: conRitenuta && riga.soggettaARitenuta !== false,
+      altriDati: [],
     });
     riferimenti.push(riferimentoNormativo);
   });
@@ -688,10 +818,10 @@ interface DocumentoPronto {
   fattureCollegate: { numero: string; data?: string }[];
 }
 
-function preparaDocumento(fattura: FatturaAttiva, s: Segnalazioni): DocumentoPronto | undefined {
+function preparaDocumento(fattura: FatturaAttiva, oggi: string, s: Segnalazioni): DocumentoPronto | undefined {
   const errori = s.errori.length;
   if (!inElenco(fattura.tipoDocumento, TIPI_DOCUMENTO)) {
-    s.errore("tipoDocumento", `Il tipo di documento «${String(fattura.tipoDocumento)}» non è previsto: TD01 (fattura), TD04 (nota di credito) o TD06 (parcella).`);
+    s.errore("tipoDocumento", `Il tipo di documento «${accorcia(String(fattura.tipoDocumento))}» non è previsto: TD01 (fattura), TD04 (nota di credito) o TD06 (parcella).`);
   }
   const numero = pulisciTesto(
     fattura.numero,
@@ -700,13 +830,21 @@ function preparaDocumento(fattura: FatturaAttiva, s: Segnalazioni): DocumentoPro
   );
   if (numero && !/\d/.test(numero)) s.errore("numero", `Il numero della fattura deve contenere almeno una cifra: «${numero}».`);
   const data = leggiData(fattura.data, "data", "la data della fattura", s, true);
+  // Lo SDI scarta le fatture con una data successiva a quella in cui le riceve (codice 00403).
+  if (data && data > oggi) {
+    s.errore("data", `La data della fattura (${data}) è nel futuro: oggi è il ${oggi}. Lo SDI scarta le fatture con una data successiva a quella in cui le riceve.`);
+  }
 
   const testoCausale = pulisciTesto(fattura.causale, { campo: "causale", etichetta: "la causale", massimo: 2000 }, s);
   // Ogni elemento Causale ha al massimo 200 caratteri: un testo più lungo va in più elementi.
   const causale = testoCausale ? dividiTesto(testoCausale, 200) : [];
 
   const fattureCollegate: DocumentoPronto["fattureCollegate"] = [];
-  (fattura.fattureCollegate ?? []).forEach((collegata, indice) => {
+  const collegate: unknown = fattura.fattureCollegate;
+  if (collegate !== undefined && collegate !== null && !Array.isArray(collegate)) {
+    s.errore("fattureCollegate", "Le fatture collegate vanno indicate come elenco, ognuna con numero ed eventuale data.");
+  }
+  (Array.isArray(collegate) ? (collegate as FatturaAttiva["fattureCollegate"] & unknown[]) : []).forEach((collegata, indice) => {
     const campo = `fattureCollegate[${indice}]`;
     const numeroCollegato = pulisciTesto(
       collegata?.numero,

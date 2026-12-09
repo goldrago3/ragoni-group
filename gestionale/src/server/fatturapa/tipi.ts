@@ -5,6 +5,12 @@
 /** Il namespace dello schema FatturaPA 1.2 (vale per tutte le versioni 1.2.x). */
 export const NAMESPACE_FATTURAPA = "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2";
 
+/**
+ * Lo SDI non accetta file più grandi di 5 MB. Per prudenza si contano 5.000.000 di byte (non
+ * 5 × 1024 × 1024): un file appena sotto il limite binario potrebbe essere scartato.
+ */
+export const DIMENSIONE_MASSIMA = 5_000_000;
+
 /** Un importo, una quantità o una percentuale: numero (1250.5) o stringa con il punto ("1250.50"). */
 export type Importo = number | string;
 
@@ -208,6 +214,17 @@ export interface RitenutaAcconto {
   causalePagamento: CausalePagamento;
 }
 
+/**
+ * La dichiarazione d'intento dell'esportatore abituale, per le righe non imponibili N3.5: dal 2022
+ * protocollo e data vanno nel file (AltriDatiGestionali con TipoDato INTENTO).
+ */
+export interface DichiarazioneIntento {
+  /** Il protocollo della ricevuta dell'Agenzia delle Entrate: 17 cifre, un trattino (o /) e 6 cifre. */
+  protocollo: string;
+  /** La data della ricevuta, AAAA-MM-GG. */
+  data: string;
+}
+
 export interface Scadenza {
   /** AAAA-MM-GG. */
   data?: string;
@@ -245,8 +262,13 @@ export interface FatturaAttiva {
    * bollo superano 77,47 €.
    */
   bollo?: "automatico" | "si" | "no";
-  /** Predefinita: I (immediata). */
+  /**
+   * Predefinita: I (immediata). Con S (scissione dei pagamenti) l'IVA la versa il cliente
+   * all'Erario: il netto da pagare è senza IVA.
+   */
   esigibilitaIva?: EsigibilitaIva;
+  /** Obbligatoria se ci sono righe con natura N3.5. */
+  dichiarazioneIntento?: DichiarazioneIntento;
   /** Le fatture a cui si riferisce il documento: per una nota di credito, quella che si corregge. */
   fattureCollegate?: { numero: string; data?: string }[];
   /** I totali come li mostra il gestionale: se ci sono, devono coincidere al centesimo con quelli calcolati. */
@@ -258,6 +280,11 @@ export interface OpzioniGenerazione {
   trasmittente?: { paese: string; codice: string };
   /** Progressivo del nome del file, fino a 5 lettere o cifre. Predefinito: il progressivo d'invio. */
   progressivoFile?: string;
+  /**
+   * L'ora corrente, per controllare che la data della fattura non sia nel futuro (lo SDI la
+   * scarterebbe). Predefinito: l'ora vera; nelle prove un orologio fisso.
+   */
+  orologio?: () => Date;
 }
 
 /** Un errore o un avviso legato a un campo del modello (es. "righe[0].descrizione"). */
@@ -270,8 +297,13 @@ export interface Segnalazione {
 export interface TotaliFattura {
   imponibile: string;
   iva: string;
+  /** Imponibile più IVA: l'ImportoTotaleDocumento del file. */
   totale: string;
   ritenuta: string;
+  /**
+   * Quello che il cliente paga a chi emette la fattura: il totale meno la ritenuta e, con la
+   * scissione dei pagamenti (S), meno l'IVA, che il cliente versa direttamente all'Erario.
+   */
   nettoAPagare: string;
   bollo: string;
 }

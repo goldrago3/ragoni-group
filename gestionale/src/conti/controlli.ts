@@ -15,6 +15,20 @@ export function ciSonoErrori(controlli: readonly Controllo[]): boolean {
   return controlli.some((controllo) => controllo.livello === "errore");
 }
 
+/**
+ * Vero se il valore è un oggetto (non null, non un elenco). Parametri e dati arrivano anche come JSON
+ * dal database: prima di leggerne i campi si controlla che ci siano, così niente eccezioni.
+ */
+export function eOggetto(valore: unknown): valore is Record<string, unknown> {
+  return typeof valore === "object" && valore !== null && !Array.isArray(valore);
+}
+
+/**
+ * Tetto di buon senso ai tassi annui scritti a mano (prestiti, costo del denaro): oltre il 100% l'anno
+ * è quasi sempre un errore di battitura (8 invece di 0,08). Non è un parametro del conto, è un controllo.
+ */
+export const TASSO_ANNUO_MASSIMO = 1;
+
 /** Elenco leggibile: "a, b e c". */
 export function elenco(voci: readonly string[]): string {
   if (voci.length <= 1) return voci.join("");

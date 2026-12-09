@@ -107,7 +107,7 @@ export const PARAMETRI_ESEMPIO: ParametriConti = {
       // Esempio: scaglioni progressivi marginali sul budget lavori approvato.
       scaglioni: [
         { fino: 120000, aliquota: 0.09 },
-        { fino: 320000, aliquota: 0.06 },
+        { fino: 350000, aliquota: 0.06 },
         { fino: null, aliquota: 0.04 },
       ],
       minimo: 8000, // esempio, più IVA
