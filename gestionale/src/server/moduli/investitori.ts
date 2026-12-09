@@ -283,8 +283,9 @@ export interface RigaPersona {
   id: string;
   nome: string;
   categorie: string[];
-  /** Posizioni firmate e in bozza. */
+  /** Posizioni firmate (escluse le bozze, che si contano a parte). */
   posizioni: number;
+  /** Posizioni in bozza, da firmare. */
   bozze: number;
   versato: number;
   restituito: number;
@@ -891,7 +892,6 @@ function rilanciaDoppione(errore: unknown): never {
   throw errore;
 }
 
-/** Una posizione nuova, in bozza: l'investitore la vede solo dopo la firma. Restituisce l'id. */
 const CONTRATTO_ESTRANEO = "Il contratto si sceglie tra i documenti «contratto» della persona o dell'operazione.";
 
 /** Un contratto collegato è un documento «contratto» della persona o dell'operazione (se chi scrive lo vede). */
@@ -905,6 +905,7 @@ async function controllaContratto(tx: Transazione, contrattoId: string | null, c
   if (!trovato) throw new ErroreDati("regola", CONTRATTO_ESTRANEO);
 }
 
+/** Una posizione nuova, in bozza: l'investitore la vede solo dopo la firma. Restituisce l'id. */
 export async function creaPosizione(utente: Utente, dati: DatiPosizione): Promise<string> {
   const campi = campiPosizione(dati);
   try {
@@ -928,14 +929,25 @@ export async function creaPosizione(utente: Utente, dati: DatiPosizione): Promis
 
 /** Modifica i dati di una posizione (persona e operazione restano quelle). */
 export async function modificaPosizione(utente: Utente, posizioneId: string, dati: Omit<DatiPosizione, "operazioneId" | "contattoId">): Promise<void> {
-  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato");
+  // Solo gli interni modificano una posizione: per gli altri non c'è (anche la sua, l'investitore la legge e basta).
+  if (!eUuid(posizioneId) || !eInterno(utente.ruolo)) throw new ErroreDati("non_trovato", "Posizione non trovata.");
   const campi = campiPosizione({ ...dati, operazioneId: "", contattoId: "" });
   try {
     const toccate = await comeUtente(utente, async (tx) => {
-      const attuale = await tx.una<{ contatto_id: string; operazione_id: string; contratto_id: string | null }>(sql`
-        select p.contatto_id, p.operazione_id, p.contratto_id from public.posizioni p where p.id = ${posizioneId}
+      const attuale = await tx.una<{
+        contatto_id: string;
+        operazione_id: string;
+        contratto_id: string | null;
+        stato: StatoPosizione;
+        formula: Formula;
+      }>(sql`
+        select p.contatto_id, p.operazione_id, p.contratto_id, p.stato, p.formula from public.posizioni p where p.id = ${posizioneId}
       `);
       if (!attuale) return 0;
+      // Firmata, la formula è quella del contratto: le stime all'avvio sono scritte per lei.
+      if (attuale.stato !== "bozza" && attuale.formula !== dati.formula) {
+        throw new ErroreDati("regola", "La posizione è firmata: la formula non cambia più. Se il contratto è un altro, chiudi questa posizione e aprine una nuova.");
+      }
       // Il contratto già collegato resta com'è; uno nuovo dev'essere della persona o dell'operazione.
       if (dati.contrattoId !== attuale.contratto_id) {
         await controllaContratto(tx, dati.contrattoId, attuale.contatto_id, attuale.operazione_id);
@@ -996,6 +1008,7 @@ const NON_TROVATA = "Posizione non trovata.";
 const FLUSSO_NON_TROVATO = "Flusso non trovato.";
 const BOZZA_SENZA_PAGAMENTI = "Prima si firma la posizione: su una bozza non si registrano pagamenti.";
 const DATA_PAGAMENTO_FUTURA = "La data non può essere nel futuro: un pagamento si segna quando è fatto.";
+const FLUSSO_GIA_FATTO = "Questo flusso è già segnato come fatto: prima annulla il pagamento.";
 
 /**
  * La firma: in una sola transazione si scrive la stima all'avvio (tutte le voci della formula,
@@ -1139,7 +1152,9 @@ export async function modificaFlusso(utente: Utente, flussoId: string, dati: Nuo
 
 /**
  * Segna un flusso come fatto (pagato, ricevuto o trattenuto) con data e importo veri. Solo su una
- * posizione firmata e con una data non futura. Restituisce la sua posizione.
+ * posizione firmata, su un flusso ancora da fare e con una data non futura. Restituisce la sua
+ * posizione. Un pagamento già segnato non si riscrive: si annulla prima, come per modifica e
+ * cancellazione, così una scheda aperta da prima o un doppio invio non cancellano il dato vero.
  */
 export async function segnaFlussoFatto(utente: Utente, flussoId: string, fatto: { data: string; importo: number }): Promise<string> {
   if (!eUuid(flussoId)) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
@@ -1147,10 +1162,16 @@ export async function segnaFlussoFatto(utente: Utente, flussoId: string, fatto: 
   return comeUtente(utente, async (tx) => {
     const riga = await flussoConPosizione(tx, flussoId);
     if (riga.stato === "bozza") throw new ErroreDati("regola", BOZZA_SENZA_PAGAMENTI);
+    if (riga.fatto) throw new ErroreDati("regola", FLUSSO_GIA_FATTO);
+    // «data_effettiva is null» anche qui: se nel frattempo un altro l'ha segnato, vale il suo.
     const toccate = await tx.esegui(sql`
-      update public.flussi set data_effettiva = ${fatto.data}, importo_effettivo = ${fatto.importo} where id = ${flussoId}
+      update public.flussi set data_effettiva = ${fatto.data}, importo_effettivo = ${fatto.importo}
+      where id = ${flussoId} and data_effettiva is null
     `);
-    if (toccate === 0) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+    if (toccate === 0) {
+      const ora = await flussoConPosizione(tx, flussoId);
+      throw ora.fatto ? new ErroreDati("regola", FLUSSO_GIA_FATTO) : new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+    }
     return riga.posizione_id;
   });
 }
@@ -1164,7 +1185,7 @@ export async function segnaFlussoFattoOggi(utente: Utente, flussoId: string): Pr
     `),
   );
   if (!riga) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
-  if (riga.fatto) throw new ErroreDati("regola", "Questo flusso è già segnato come fatto.");
+  if (riga.fatto) throw new ErroreDati("regola", FLUSSO_GIA_FATTO);
   return segnaFlussoFatto(utente, flussoId, { data: dataIso(adesso()), importo: Number(riga.importo) });
 }
 

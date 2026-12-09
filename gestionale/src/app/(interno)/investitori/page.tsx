@@ -71,7 +71,7 @@ const COLONNE: Colonna<RigaPersona>[] = [
     tipo: "numero",
     cella: (r) => (
       <span className={stili.rendimento}>
-        <Numero valore={r.posizioni - r.bozze} />
+        <Numero valore={r.posizioni} />
         {r.bozze > 0 ? <span className={stili.dettagli}>{r.bozze === 1 ? "1 da firmare" : `${r.bozze} da firmare`}</span> : null}
       </span>
     ),

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Assente, Data, EtichettaStato, Importo, Percentuale, Pulsante, Schede, type Tono } from "@/ui";
 import { segnaFattoOggiAzione } from "./azioni";
 import {
+  annualizzatoDaMostrare,
   comandoFatto,
   DESCRIZIONE_VOCI,
   NOMI_STATI_POSIZIONE,
@@ -99,7 +100,9 @@ export function ValoreStima({ voce, valore }: { voce: VoceStima; valore: string 
 /**
  * Il rendimento di UNA posizione (mai di più posizioni insieme): quello realizzato a posizione
  * conclusa, quello del contratto (prestito senza stime) o quello stimato nei due scenari.
- * Rendimento sul capitale e, sotto, quanto fa in un anno (semplice).
+ * Rendimento sul capitale e, sotto, quanto fa in un anno: per il contratto il suo tasso annuo,
+ * com'è scritto; per il realizzato l'annualizzato, solo da tre mesi in su (annualizzatoDaMostrare,
+ * lo stesso numero della scheda della posizione).
  */
 export function RendimentoCella({ posizione }: { posizione: Pick<PosizioneConConti, "rendiconto" | "previsione"> }) {
   const rendimento = rendimentoDaMostrare(posizione);
@@ -115,16 +118,33 @@ export function RendimentoCella({ posizione }: { posizione: Pick<PosizioneConCon
     );
   }
   const { valore } = rendimento;
+  if (rendimento.tipo === "contratto") {
+    const tasso = posizione.rendiconto.tassoContrattuale ?? valore.tassoAnnuoSemplice;
+    return (
+      <span className={stili.rendimento}>
+        <Percentuale frazione={valore.rendimento} decimali={1} />
+        <span className={stili.dettagli}>
+          {tasso !== null ? (
+            <>
+              <Percentuale frazione={tasso} decimali={2} minimiDecimali={0} /> annuo,{" "}
+            </>
+          ) : null}
+          da contratto
+        </span>
+      </span>
+    );
+  }
+  const annualizzato = annualizzatoDaMostrare(valore, posizione.rendiconto.mesi);
   return (
     <span className={stili.rendimento}>
       <Percentuale frazione={valore.rendimento} decimali={1} />
       <span className={stili.dettagli}>
-        {valore.tassoAnnuoSemplice !== null ? (
+        {annualizzato !== null ? (
           <>
-            <Percentuale frazione={valore.tassoAnnuoSemplice} decimali={1} /> annuo,{" "}
+            <Percentuale frazione={annualizzato} decimali={1} /> annualizzato,{" "}
           </>
         ) : null}
-        {rendimento.tipo === "realizzato" ? "realizzato" : "da contratto"}
+        realizzato
       </span>
     </span>
   );

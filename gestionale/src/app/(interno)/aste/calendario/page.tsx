@@ -85,8 +85,7 @@ function Voce({ voce }: { voce: VoceCalendario }) {
   );
 }
 
-function Giorno({ giorno, oggi, fine, livello }: { giorno: GiornoCalendario; oggi: string; fine: string; livello: 2 | 3 }) {
-  const Titolo = livello === 2 ? "h2" : "h3";
+function Giorno({ giorno, oggi, fine }: { giorno: GiornoCalendario; oggi: string; fine: string }) {
   const eOggi = giorno.giorno === oggi;
   const domani = giorno.giorno === aggiungiGiorni(oggi, 1);
   const passato = giorno.giorno < oggi;
@@ -99,11 +98,11 @@ function Giorno({ giorno, oggi, fine, livello }: { giorno: GiornoCalendario; ogg
       data-prossimi={prossimo ? "" : undefined}
       data-passato={passato ? "" : undefined}
     >
-      <Titolo className={stili.giornoTitolo}>
+      <h3 className={stili.giornoTitolo}>
         <time dateTime={giorno.giorno}>{formatoGiorno(giorno.giorno)}</time>
         {eOggi ? <span className={stili.segnaGiorno}>Oggi</span> : domani ? <span className={stili.segnaGiorno}>Domani</span> : null}
         {passato ? <span className={stili.segnaGiorno}>Passato</span> : null}
-      </Titolo>
+      </h3>
       <ul className={stili.voci}>
         {giorno.voci.map((voce) => (
           <Voce key={voce.chiave} voce={voce} />
@@ -117,7 +116,7 @@ function Agenda({ voci, oggi, fine, etichetta }: { voci: readonly VoceCalendario
   return (
     <ol className={stili.agenda} aria-label={etichetta}>
       {raggruppaPerGiorno(voci).map((giorno) => (
-        <Giorno key={giorno.giorno} giorno={giorno} oggi={oggi} fine={fine} livello={3} />
+        <Giorno key={giorno.giorno} giorno={giorno} oggi={oggi} fine={fine} />
       ))}
     </ol>
   );
@@ -205,7 +204,7 @@ export default async function PaginaCalendario({ searchParams }: { searchParams:
           <Kpi
             etichetta="Visite"
             valore={<Numero valore={nelPeriodo("visita")} />}
-            nota={`E ${nelPeriodo("visita_entro")} da chiedere`}
+            nota={nelPeriodo("visita_entro") > 0 ? `Più ${nelPeriodo("visita_entro")} da chiedere` : "Nessuna da chiedere"}
             href={conTipo("visita")}
           />
           <Kpi etichetta="Gare" valore={<Numero valore={nelPeriodo("gara")} />} nota={`Prossimi ${GIORNI_IN_EVIDENZA} giorni`} href={conTipo("gara")} />

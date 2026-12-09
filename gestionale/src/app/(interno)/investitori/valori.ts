@@ -229,9 +229,17 @@ export interface Rendiconto {
   tassoContrattuale: number | null;
 }
 
+/** Uno scenario della previsione: guadagno e rendimento (motore dei conti) sulla sua durata. */
+export interface ScenarioPrevisione {
+  guadagno: number;
+  rendimento: RendimentoPosizione;
+  /** La durata dello scenario in mesi (della stima o del contratto); null se non si sa. */
+  mesi: number | null;
+}
+
 export interface Previsione {
-  peggiore: { guadagno: number; rendimento: RendimentoPosizione } | null;
-  target: { guadagno: number; rendimento: RendimentoPosizione } | null;
+  peggiore: ScenarioPrevisione | null;
+  target: ScenarioPrevisione | null;
   /** Da dove viene: le stime scritte o il contratto (prestito senza stime). */
   fonte: "stime" | "contratto";
 }
@@ -569,21 +577,23 @@ export function previsionePosizione(posizione: Posizione, rendiconto: Rendiconto
       });
       // Dati fuori misura: il motore lo dice nei controlli e non dà numeri.
       if (rendimento.guadagno === null) return null;
-      const scenario = { guadagno: rendimento.guadagno, rendimento };
+      const scenario = { guadagno: rendimento.guadagno, rendimento, mesi: durataContratto };
       return { peggiore: scenario, target: scenario, fonte: "contratto" };
     }
-    const scenario = (s: "peggiore" | "target") => {
+    const scenario = (s: "peggiore" | "target"): ScenarioPrevisione => {
       const guadagno = somma([rendiconto.interessi, Number(stimaInteressi[s])]);
-      return { guadagno, rendimento: rendimentoDaImporti(base, base + guadagno, durata(s)) };
+      const mesi = durata(s);
+      return { guadagno, rendimento: rendimentoDaImporti(base, base + guadagno, mesi), mesi };
     };
     return { peggiore: scenario("peggiore"), target: scenario("target"), fonte: "stime" };
   }
 
   const stimaUtile = stime.utile;
   if (!stimaUtile) return null;
-  const scenario = (s: "peggiore" | "target") => {
+  const scenario = (s: "peggiore" | "target"): ScenarioPrevisione => {
     const guadagno = Number(stimaUtile[s]);
-    return { guadagno, rendimento: rendimentoDaImporti(base, base + guadagno, durata(s)) };
+    const mesi = durata(s);
+    return { guadagno, rendimento: rendimentoDaImporti(base, base + guadagno, mesi), mesi };
   };
   return { peggiore: scenario("peggiore"), target: scenario("target"), fonte: "stime" };
 }
@@ -811,6 +821,20 @@ export function leggiStimeDalModulo(
     stime.push({ voce, peggiore: letturaPeggiore.valore, target: letturaTarget.valore });
   }
   return { stime, errori };
+}
+
+/** Sotto i tre mesi un rendimento portato all'anno dice poco (un 5% in un mese farebbe quasi l'80%): non si mostra. */
+export const MESI_MINIMI_ANNUALIZZATO = 3;
+
+/**
+ * Il rendimento annualizzato da mostrare accanto a quello di UNA posizione, uguale in tutte le
+ * pagine: l'annuo composto del motore dei conti, solo con una durata di almeno tre mesi;
+ * altrimenti null, e non si mostra. Vale per il realizzato e per gli scenari delle stime; il tasso
+ * del contratto di un prestito non passa di qui: si mostra com'è scritto.
+ */
+export function annualizzatoDaMostrare(rendimento: RendimentoPosizione | null | undefined, mesi: number | null | undefined): number | null {
+  if (!rendimento || mesi === null || mesi === undefined || !Number.isFinite(mesi) || mesi < MESI_MINIMI_ANNUALIZZATO) return null;
+  return rendimento.rendimentoAnnuo;
 }
 
 /** Come si mostra il rendimento di una posizione: realizzato, del contratto o stimato nei due scenari. */

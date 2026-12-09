@@ -10,9 +10,11 @@ import {
   descriviTriage,
   filtraEsiti,
   filtraLotti,
+  inCorsa,
   linkEsterno,
   meseValido,
   mesiTra,
+  nomeSeguito,
   offertaMinimaDaBase,
   offertaMinimaDopoRibassi,
   ordinale,
@@ -21,6 +23,7 @@ import {
   paginaValida,
   passaggiDa,
   perCampoDataOra,
+  prossimoEsperimento,
   rientroDi,
   righeDellaPagina,
   ritornoSicuro,
@@ -68,6 +71,26 @@ describe("conti di legge", () => {
     expect(offertaMinimaDopoRibassi(75_000, RIBASSO, -1)).toBeNull();
     expect(offertaMinimaDopoRibassi(75_000, RIBASSO, 1.5)).toBeNull();
     expect(offertaMinimaDopoRibassi(null, RIBASSO, 1)).toBeNull();
+  });
+
+  const PARAMETRI = { frazioneMinima: 0.75, ribasso: RIBASSO };
+
+  it("dopo una deserta base e minima scendono del ribasso; senza base scende la minima di oggi", () => {
+    expect(prossimoEsperimento({ rinvio: false, base: 140_000, minima: 105_000, ...PARAMETRI })).toEqual({ base: 105_000, minima: 78_750 });
+    // Senza base la cifra nota non si perde: 60.000 meno un quarto.
+    expect(prossimoEsperimento({ rinvio: false, base: null, minima: 60_000, ...PARAMETRI })).toEqual({ base: null, minima: 45_000 });
+    expect(prossimoEsperimento({ rinvio: false, base: null, minima: null, ...PARAMETRI })).toEqual({ base: null, minima: null });
+    // Senza parametri niente di inventato: restano mancanti.
+    expect(prossimoEsperimento({ rinvio: false, base: 140_000, minima: 105_000, frazioneMinima: null, ribasso: null })).toEqual({ base: null, minima: null });
+    expect(prossimoEsperimento({ rinvio: false, base: null, minima: 60_000, frazioneMinima: null, ribasso: null })).toEqual({ base: null, minima: null });
+  });
+
+  it("dopo un rinvio restano base e minima di oggi; quello che si scrive vince sempre", () => {
+    expect(prossimoEsperimento({ rinvio: true, base: 260_000, minima: 200_000, ...PARAMETRI })).toEqual({ base: 260_000, minima: 200_000 });
+    expect(prossimoEsperimento({ rinvio: true, base: 260_000, minima: 200_000, nuovaBase: 240_000, ...PARAMETRI })).toEqual({ base: 240_000, minima: 180_000 });
+    expect(prossimoEsperimento({ rinvio: false, base: 140_000, minima: 105_000, nuovaBase: 100_000, ...PARAMETRI })).toEqual({ base: 100_000, minima: 75_000 });
+    expect(prossimoEsperimento({ rinvio: false, base: 140_000, minima: 105_000, nuovaMinima: 70_000, ...PARAMETRI })).toEqual({ base: 105_000, minima: 70_000 });
+    expect(prossimoEsperimento({ rinvio: false, base: null, minima: 60_000, nuovaBase: null, nuovaMinima: null, ...PARAMETRI })).toEqual({ base: null, minima: 45_000 });
   });
 });
 
@@ -127,6 +150,18 @@ describe("censimento", () => {
     expect(passaggiDa("watchlist")).toEqual(["promosso", "nuovo"]);
     expect(passaggiDa("scartato")).toEqual(["promosso", "watchlist", "nuovo"]);
     expect(passaggiDa("chiuso")).toEqual(["riapri"]);
+  });
+
+  it("in corsa sono solo i vivi e la watchlist: gli altri non hanno esiti né scadenze", () => {
+    expect((["nuovo", "promosso", "watchlist", "scartato", "chiuso"] as const).filter(inCorsa)).toEqual(["promosso", "watchlist"]);
+  });
+
+  it("il seguito dopo la gara si dice rispetto a dove sta il lotto adesso", () => {
+    expect(nomeSeguito("vivi", "vivi")).toBe("Resta tra i lotti vivi");
+    expect(nomeSeguito("vivi", "watchlist")).toBe("Passa tra i lotti vivi");
+    expect(nomeSeguito("watchlist", "watchlist")).toBe("Resta in watchlist");
+    expect(nomeSeguito("watchlist", "vivi")).toBe("Va in watchlist");
+    expect(nomeSeguito("chiudi", "vivi")).toBe("Si chiude: non lo seguiamo più");
   });
 });
 

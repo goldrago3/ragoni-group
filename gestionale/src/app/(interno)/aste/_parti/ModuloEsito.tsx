@@ -3,7 +3,8 @@
 // il prezzo di aggiudicazione se è aggiudicata, come prosegue se non lo è, la nostra offerta se
 // l'abbiamo fatta. Accanto, che cosa succede dopo: la percentuale sulla base e il confronto col
 // nostro max (analizzaEsitoAsta del motore), oppure il nuovo esperimento con base ribassata,
-// offerta minima e triage, con le frazioni dei parametri in vigore. Il server rifà tutto.
+// offerta minima e triage, con le frazioni dei parametri in vigore. Le proposte vengono da
+// prossimoEsperimento, la stessa funzione che usa il server, che poi rifà tutto.
 import { startTransition, useActionState, useMemo, useState, type FormEvent } from "react";
 import { analizzaEsitoAsta, triageAsta } from "@/conti";
 import { leggiNumero } from "@/lib/formato";
@@ -17,6 +18,7 @@ import {
   Dato,
   ElencoDati,
   EtichettaStato,
+  EtichettaStima,
   GrigliaCampi,
   Gruppo,
   Importo,
@@ -30,7 +32,6 @@ import { idCampo } from "../../_parti/valori";
 import { registraEsitoAzione } from "../azioni";
 import { NOMI_CAMPI_ESITO } from "../tipi";
 import {
-  baseDopoRibasso,
   COSE_FATTE,
   descriviTriage,
   ESITI,
@@ -38,10 +39,10 @@ import {
   ESITI_RINVIO,
   NOMI_COSA_FATTA,
   NOMI_ESITO,
-  NOMI_SEGUITO,
   NOMI_TRIAGE,
-  offertaMinimaDaBase,
+  nomeSeguito,
   ordinale,
+  prossimoEsperimento,
   SEGUITI,
   type EsitoGara,
   type Seguito,
@@ -62,8 +63,8 @@ export interface ModuloEsitoProps {
   lotto: LottoDellEsito;
   /** La data della gara per il campo (AAAA-MM-GG, giorno di Roma); vuota se il lotto non l'aveva. */
   dataGara: string;
-  /** Dove resta il lotto se l'asta non è aggiudicata, di norma: com'è adesso (vivi o watchlist). */
-  seguitoIniziale: Seguito;
+  /** Dove sta il lotto adesso (vivi o watchlist): di norma ci resta, se l'asta non è aggiudicata. */
+  dove: Exclude<Seguito, "chiudi">;
   /** Offerta minima come frazione della base e ribasso, dai parametri in vigore (null se mancano). */
   frazioneMinima: number | null;
   ribasso: number | null;
@@ -91,10 +92,10 @@ function numero(testo: string): number | null {
   return testo.trim() === "" ? null : leggiNumero(testo);
 }
 
-export function ModuloEsito({ lotto, dataGara, seguitoIniziale, frazioneMinima, ribasso, annulla }: ModuloEsitoProps) {
+export function ModuloEsito({ lotto, dataGara, dove, frazioneMinima, ribasso, annulla }: ModuloEsitoProps) {
   const [stato, invia, inAttesa] = useActionState(registraEsitoAzione, STATO_VUOTO);
   const [esito, setEsito] = useState<EsitoGara | null>(null);
-  const [seguito, setSeguito] = useState<Seguito>(seguitoIniziale);
+  const [seguito, setSeguito] = useState<Seguito>(dove);
   const [cosa, setCosa] = useState("");
   const [aggiudicazione, setAggiudicazione] = useState("");
   const [nuovaBase, setNuovaBase] = useState("");
@@ -106,14 +107,21 @@ export function ModuloEsito({ lotto, dataGara, seguitoIniziale, frazioneMinima, 
   const prosegue = esito !== null && !aggiudicata && seguito !== "chiudi";
   const conOfferta = cosa === "offerta" || cosa === "gara";
 
-  // Le proposte del server quando i campi restano vuoti: base ribassata dopo una deserta, la stessa dopo un rinvio.
-  const baseProposta = rinvio ? lotto.prezzoBase : baseDopoRibasso(lotto.prezzoBase, ribasso);
-  const minimaProposta = rinvio ? lotto.offertaMinima : offertaMinimaDaBase(baseProposta, frazioneMinima);
+  // Che cosa mette il server se i campi restano vuoti: base ribassata dopo una deserta (senza base,
+  // la minima di oggi ribassata), le stesse dopo un rinvio.
+  const proposta = prossimoEsperimento({ rinvio, base: lotto.prezzoBase, minima: lotto.offertaMinima, frazioneMinima, ribasso });
+  const baseScritta = numero(nuovaBase) !== null;
 
   const dopo = useMemo(() => {
-    const base = numero(nuovaBase) ?? baseProposta;
-    const scritta = numero(nuovaMinima);
-    const minima = scritta ?? (rinvio && numero(nuovaBase) === null ? lotto.offertaMinima : offertaMinimaDaBase(base, frazioneMinima));
+    const { base, minima } = prossimoEsperimento({
+      rinvio,
+      base: lotto.prezzoBase,
+      minima: lotto.offertaMinima,
+      nuovaBase: numero(nuovaBase),
+      nuovaMinima: numero(nuovaMinima),
+      frazioneMinima,
+      ribasso,
+    });
     const triage = triageAsta({ offertaMinima: ribasso !== null ? minima : null, prezzoLimite: lotto.prezzoLimite, ribasso });
     const analisi = analizzaEsitoAsta({
       base: lotto.prezzoBase,
@@ -124,7 +132,7 @@ export function ModuloEsito({ lotto, dataGara, seguitoIniziale, frazioneMinima, 
       deserta: false,
     });
     return { base, minima, triage, analisi };
-  }, [nuovaBase, nuovaMinima, aggiudicazione, baseProposta, rinvio, frazioneMinima, ribasso, lotto]);
+  }, [nuovaBase, nuovaMinima, aggiudicazione, rinvio, frazioneMinima, ribasso, lotto]);
 
   function alInvio(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -243,7 +251,7 @@ export function ModuloEsito({ lotto, dataGara, seguitoIniziale, frazioneMinima, 
                   legenda="Dove va"
                   nome="seguito"
                   valore={seguito}
-                  opzioni={SEGUITI.map((s) => ({ valore: s, etichetta: NOMI_SEGUITO[s] }))}
+                  opzioni={SEGUITI.map((s) => ({ valore: s, etichetta: nomeSeguito(s, dove) }))}
                   errore={errore("seguito")}
                   obbligatorio
                 />
@@ -258,9 +266,9 @@ export function ModuloEsito({ lotto, dataGara, seguitoIniziale, frazioneMinima, 
                     onChange={(evento) => setNuovaBase(evento.target.value)}
                     errore={errore("nuovaBase")}
                     aiuto={
-                      baseProposta !== null ? (
+                      proposta.base !== null ? (
                         <>
-                          Vuoto: <Importo valore={baseProposta} decimali={0} />
+                          Vuoto: <Importo valore={proposta.base} decimali={0} />
                           {rinvio ? ", come adesso." : ", ribassata coi parametri in vigore."}
                         </>
                       ) : (
@@ -278,12 +286,15 @@ export function ModuloEsito({ lotto, dataGara, seguitoIniziale, frazioneMinima, 
                     onChange={(evento) => setNuovaMinima(evento.target.value)}
                     errore={errore("nuovaOffertaMinima")}
                     aiuto={
-                      minimaProposta !== null && numero(nuovaBase) === null ? (
+                      baseScritta ? (
+                        "Vuoto: si calcola dalla base con i parametri in vigore."
+                      ) : proposta.minima !== null ? (
                         <>
-                          Vuoto: <Importo valore={minimaProposta} decimali={0} />.
+                          Vuoto: <Importo valore={proposta.minima} decimali={0} />
+                          {rinvio ? ", come adesso." : lotto.prezzoBase === null ? ", la minima di oggi ribassata coi parametri in vigore." : "."}
                         </>
                       ) : (
-                        "Vuoto: si calcola dalla base con i parametri in vigore."
+                        "Come nel nuovo avviso."
                       )
                     }
                     facoltativo
@@ -346,6 +357,9 @@ export function ModuloEsito({ lotto, dataGara, seguitoIniziale, frazioneMinima, 
                   <Importo valore={dopo.analisi.mancavaAlNostroMax} decimali={0} segno />
                 </Dato>
               </ElencoDati>
+              <p className={stili.voloNota}>
+                <EtichettaStima />
+              </p>
             </>
           ) : null}
           {esito !== null && !aggiudicata && seguito === "chiudi" ? (
@@ -372,6 +386,9 @@ export function ModuloEsito({ lotto, dataGara, seguitoIniziale, frazioneMinima, 
                   </EtichettaStato>
                 </Dato>
               </ElencoDati>
+              <p className={stili.voloNota}>
+                <EtichettaStima />
+              </p>
             </>
           ) : null}
         </aside>

@@ -15,6 +15,7 @@ import {
   cambiaCensimento,
   creaLotto,
   eliminaEsito,
+  ImmobileSenzaLotto,
   inserisciLottoRapido,
   registraEsito,
   ricalcolaMaxVeloce,
@@ -58,26 +59,40 @@ function testoMaxVeloce(esito: EsitoMaxVeloce | null): string {
 
 // ── Lotto: nuovo e modifica ─────────────────────────────────────────────────────────────────────
 
-/** Il modulo completo: con il campo nascosto «lotto» modifica, senza crea. Le Note mie solo dall'amministratore. */
+/**
+ * Il modulo completo: con il campo nascosto «lotto» modifica, senza crea. Con «bene» il lotto nuovo
+ * va su un immobile che c'è già: dalla pagina /aste/nuovo?bene=… o dalla casella «Sì, è lo stesso
+ * immobile» che il modulo mostra quando il server trova lo stesso immobile senza lotto. Le Note
+ * mie solo dall'amministratore.
+ */
 export async function salvaLottoAzione(_prima: StatoAzione, dati: FormData): Promise<StatoAzione> {
   const utente = await richiediInterno();
   const daModificare = dati.has("lotto");
   const lottoId = idDa(dati);
   if (daModificare && !lottoId) return { messaggio: "Lotto mancante: riapri la pagina del lotto e riprova." };
+  const conImmobile = !daModificare && dati.has("bene");
+  const beneId = conImmobile ? idDa(dati, "bene") : null;
+  if (conImmobile && !beneId) return { messaggio: "Immobile mancante: riapri la pagina e riprova." };
   const letto = leggiModulo(dati, schemaLotto);
   if (!letto.ok) return letto.stato;
   // Il database rifiuta le Note mie di chiunque non sia l'amministratore: agli altri non si mandano.
   const opzioni = utente.eAdmin ? { noteMie: letto.dati.noteMie ?? null } : {};
   let esito;
   try {
-    esito = lottoId ? await aggiornaLotto(utente, lottoId, letto.dati, opzioni) : await creaLotto(utente, letto.dati, opzioni);
+    esito = lottoId
+      ? await aggiornaLotto(utente, lottoId, letto.dati, opzioni)
+      : await creaLotto(utente, letto.dati, beneId ? { ...opzioni, beneId } : opzioni);
   } catch (errore) {
+    // Lo stesso immobile senza lotto: il modulo propone di aggiungergli il lotto, senza perdere ciò che è scritto.
+    if (errore instanceof ImmobileSenzaLotto) {
+      return { messaggio: messaggioDa(errore), valori: { ...letto.valori, abbinaBene: errore.beneId, abbinaCodice: errore.codiceBene } };
+    }
     return { messaggio: messaggioDa(errore), valori: letto.valori };
   }
   aggiornaPagine();
   await scriviFlash({
     tipo: "successo",
-    testo: lottoId ? `Lotto ${esito.codice} salvato.` : `Lotto ${esito.codice} aggiunto.`,
+    testo: lottoId ? `Lotto ${esito.codice} salvato.` : beneId ? `Lotto aggiunto a ${esito.codice}.` : `Lotto ${esito.codice} aggiunto.`,
     dettaglio: esito.maxVeloce ? `${esito.nome}. ${testoMaxVeloce(esito.maxVeloce)}` : esito.nome,
   });
   redirect(`/aste/${esito.id}`);

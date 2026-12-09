@@ -165,6 +165,8 @@ describe("elenco di soci e investitori e capitale per operazione", () => {
       expect(riga?.versato).toBe(vista?.totali.versato);
       expect(riga?.restituito).toBe(vista?.totali.restituito);
       expect(riga?.inCorso).toBe(vista?.totali.capitaleInCorso);
+      // Le posizioni contate sono le firmate: le bozze stanno a parte, mai tolte due volte.
+      expect(riga?.posizioni).toBe(vista?.firmate.length);
       expect(riga?.bozze).toBe(vista?.bozze.length);
     }
   });
@@ -393,6 +395,47 @@ describe("posizioni: tre formule, campi coerenti, chi scrive", () => {
     expect(await leggi("select 1 from public.flussi where posizione_id = $1", [id])).toEqual([]);
     expect(await leggi("select 1 from public.stime_posizioni where posizione_id = $1", [id])).toEqual([]);
     await expect(eliminaPosizione(socio, POSIZIONI.investitoreO1)).rejects.toMatchObject({ codice: "regola" });
+  });
+
+  it("firmata, la formula resta quella del contratto; il contratto è un documento «contratto» della persona o dell'operazione", async () => {
+    await expect(
+      modificaPosizione(socio, POSIZIONI.investitoreO1, dati({ operazioneId: "", contattoId: "", formula: "prestito", capitale: 60000, tassoAnnuo: 0.05 })),
+    ).rejects.toMatchObject({ codice: "regola", message: expect.stringContaining("formula") });
+    expect((await schedaPosizione(socio, POSIZIONI.investitoreO1))?.posizione.formula).toBe("quota_utile");
+
+    const documento = async (titolo: string, tipo: string, legame: { contatto?: string; operazione?: string }): Promise<string> => {
+      const esito = await comeEConferma(
+        pg,
+        "servizio",
+        `insert into public.documenti (titolo, tipo, percorso, nome_file, mime, dimensione, impronta, operazione_id, contatto_id)
+         values ($1, $2, $3, 'prova.pdf', 'application/pdf', 1000, repeat('9', 64), $4, $5) returning id`,
+        [titolo, tipo, `prove/investitori/${titolo.toLowerCase().replace(/[^a-z]+/g, "-")}.pdf`, legame.operazione ?? null, legame.contatto ?? null],
+      );
+      const [riga] = esito.rows as { id: string }[];
+      if (!riga) throw new Error("documento non scritto");
+      return riga.id;
+    };
+    const dellaPersona = await documento("Contratto Prova della persona", "contratto", { contatto: CONTATTI.agente });
+    const dellOperazione = await documento("Contratto Prova dell'operazione", "contratto", { operazione: OPERAZIONI.o2 });
+    const diUnAltro = await documento("Contratto Prova di un altro", "contratto", { contatto: CONTATTI.partner, operazione: OPERAZIONI.o1 });
+    const ricevuta = await documento("Ricevuta Prova della persona", "ricevuta", { contatto: CONTATTI.agente });
+
+    const base = dati({ operazioneId: OPERAZIONI.o2, contattoId: CONTATTI.agente, formula: "quota_utile", capitale: 7000, quotaUtile: 0.05 });
+    await expect(creaPosizione(socio, { ...base, contrattoId: diUnAltro })).rejects.toMatchObject({
+      codice: "regola",
+      message: expect.stringContaining("contratto"),
+    });
+    await expect(creaPosizione(socio, { ...base, contrattoId: "non-un-id" })).rejects.toMatchObject({ codice: "regola" });
+    const id = await creaPosizione(socio, { ...base, contrattoId: dellaPersona });
+    await expect(modificaPosizione(socio, id, { ...base, contrattoId: ricevuta })).rejects.toMatchObject({ codice: "regola" });
+    await expect(modificaPosizione(socio, id, { ...base, contrattoId: diUnAltro })).rejects.toMatchObject({ codice: "regola" });
+    await modificaPosizione(socio, id, { ...base, contrattoId: dellOperazione });
+    expect((await schedaPosizione(socio, id))?.posizione.contrattoId).toBe(dellOperazione);
+    // In bozza la formula si può ancora cambiare; l'investitore non modifica nemmeno la sua.
+    await modificaPosizione(socio, id, { ...base, formula: "conto_investitore", compensoPercentuale: 0.1, contrattoId: dellOperazione });
+    await expect(
+      modificaPosizione(investitore, POSIZIONI.investitoreO1, dati({ operazioneId: "", contattoId: "", formula: "prestito", capitale: 1, tassoAnnuo: 0.05 })),
+    ).rejects.toMatchObject({ codice: "non_trovato" });
   });
 });
 
@@ -674,6 +717,20 @@ describe("flussi e calendario dei pagamenti", () => {
     });
     expect((await schedaFlusso(socio, extra))?.flusso).toMatchObject({ dataEffettiva: `${annoScorso}-01-12`, importoEffettivo: 20 });
     expect(await eliminaFlusso(socio, rimborso?.id ?? "")).toBe(prestito);
+  });
+
+  it("un pagamento già segnato non si riscrive: prima si annulla", async () => {
+    const versamento = (await schedaPosizione(socio, prestito))?.flussi.find((f) => f.tipo === "versamento");
+    expect(versamento?.dataEffettiva).toBe(`${annoScorso - 1}-06-03`);
+    const id = versamento?.id ?? "";
+    // Una scheda aperta da prima o un doppio invio: il secondo «fatto» non tocca il primo.
+    await expect(segnaFlussoFatto(socio, id, { data: `${annoScorso - 1}-07-01`, importo: 1 })).rejects.toMatchObject({
+      codice: "regola",
+      message: expect.stringContaining("prima annulla il pagamento"),
+    });
+    await expect(segnaFlussoFatto(admin, id, { data: `${annoScorso - 1}-07-01`, importo: 1 })).rejects.toMatchObject({ codice: "regola" });
+    await expect(segnaFlussoFattoOggi(socio, id)).rejects.toMatchObject({ codice: "regola" });
+    expect((await schedaFlusso(socio, id))?.flusso).toMatchObject({ dataEffettiva: `${annoScorso - 1}-06-03`, importoEffettivo: 10000 });
   });
 
   it("l'investitore legge i suoi flussi ma non li scrive; l'altra investitrice non li vede", async () => {

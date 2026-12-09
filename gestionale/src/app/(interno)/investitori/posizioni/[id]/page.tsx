@@ -37,11 +37,11 @@ import { Storico } from "../../../_parti/Storico";
 import { cambiaStatoPosizioneAzione, eliminaPosizioneAzione, generaFlussiAzione } from "../../azioni";
 import { ComandiFlusso, EtichettaFlusso, EtichettaPosizione, NomeOperazione, NomePersona, ValoreStima } from "../../parti";
 import {
+  annualizzatoDaMostrare,
   DESCRIZIONE_VOCI,
   dettaglioFormula,
   NOMI_FORMULE,
   NOMI_PERIODICITA,
-  NOMI_STATI_POSIZIONE,
   NOMI_TIPI_FLUSSO,
   VOCI_PER_FORMULA,
   VOCI_STIMA,
@@ -54,9 +54,6 @@ import {
 import stili from "../../investitori.module.css";
 
 export const metadata: Metadata = { title: "Posizione" };
-
-/** Sotto i tre mesi un rendimento portato all'anno dice poco: non si mostra. */
-const MESI_MINIMI_ANNUALIZZATO = 3;
 
 const COMANDI_STATO = {
   attiva: "Rimetti attiva",
@@ -178,6 +175,8 @@ export default async function PaginaPosizione({ params, searchParams }: { params
   const conRate = flussi.some((f) => f.tipo === "interessi" || f.tipo === "rimborso_capitale");
   const vociStime = VOCI_STIMA.filter((voce) => VOCI_PER_FORMULA[p.formula].includes(voce) || scheda.stimeInVigore[voce] !== undefined);
   const durata = r.mesi;
+  // Lo stesso annualizzato delle altre pagine: solo da tre mesi in su (valori.ts).
+  const annualizzatoRealizzato = annualizzatoDaMostrare(r.rendimento, durata);
 
   return (
     <>
@@ -380,9 +379,9 @@ export default async function PaginaPosizione({ params, searchParams }: { params
                 r.rendimento && durata !== null ? (
                   <>
                     In <Numero valore={durata} decimali={1} /> mesi
-                    {durata >= MESI_MINIMI_ANNUALIZZATO && r.rendimento.rendimentoAnnuo !== null ? (
+                    {annualizzatoRealizzato !== null ? (
                       <>
-                        ; annualizzato <Percentuale frazione={r.rendimento.rendimentoAnnuo} decimali={1} />
+                        ; annualizzato <Percentuale frazione={annualizzatoRealizzato} decimali={1} />
                       </>
                     ) : null}
                   </>
@@ -442,22 +441,37 @@ export default async function PaginaPosizione({ params, searchParams }: { params
             <dl className={stili.scenari}>
               {(["peggiore", "target"] as const).map((scenario) => {
                 const valore = previsione[scenario];
-                return valore ? (
+                if (!valore) return null;
+                const contratto = previsione.fonte === "contratto";
+                const annualizzato = annualizzatoDaMostrare(valore.rendimento, valore.mesi);
+                return (
                   <div key={scenario} className={stili.scenario}>
-                    <dt>{previsione.fonte === "contratto" ? (scenario === "peggiore" ? "Dal contratto" : "Uguale nei due scenari") : scenario === "peggiore" ? "Peggiore" : "Target"}</dt>
+                    <dt>{contratto ? (scenario === "peggiore" ? "Dal contratto" : "Uguale nei due scenari") : scenario === "peggiore" ? "Peggiore" : "Target"}</dt>
                     <dd>
                       <Importo valore={valore.guadagno} decimali={0} segno />
                     </dd>
                     <dd className={stili.dettagli}>
                       Rendimento <Percentuale frazione={valore.rendimento.rendimento} decimali={1} />
-                      {valore.rendimento.rendimentoAnnuo !== null ? (
+                      {valore.mesi === null ? null : valore.mesi === 1 ? (
+                        " in 1 mese"
+                      ) : (
                         <>
-                          , annualizzato <Percentuale frazione={valore.rendimento.rendimentoAnnuo} decimali={1} />
+                          {" "}
+                          in <Numero valore={valore.mesi} decimali={0} /> mesi
+                        </>
+                      )}
+                      {contratto && p.tassoAnnuo !== null ? (
+                        <>
+                          , al tasso annuo del contratto (<Percentuale frazione={p.tassoAnnuo} decimali={2} minimiDecimali={0} />)
+                        </>
+                      ) : annualizzato !== null ? (
+                        <>
+                          , annualizzato <Percentuale frazione={annualizzato} decimali={1} />
                         </>
                       ) : null}
                     </dd>
                   </div>
-                ) : null;
+                );
               })}
             </dl>
           ) : null}
@@ -470,7 +484,7 @@ export default async function PaginaPosizione({ params, searchParams }: { params
               {previsione?.fonte === "contratto"
                 ? "Previsione dal contratto: interessi al tasso fisso per la durata, sul capitale. "
                 : "Previsione dalle stime in vigore: guadagno di interessi e utile sul capitale versato. "}
-              Sono stime, non promesse di rendimento.
+              Sono stime, non promesse di rendimento. Sotto i tre mesi il rendimento non si porta all&apos;anno: direbbe poco.
             </p>
           </div>
         </Riquadro>
@@ -554,7 +568,6 @@ export default async function PaginaPosizione({ params, searchParams }: { params
         </Sezione>
 
         <Storico utente={utente} tabella="posizioni" rigaId={p.id} nomi={NOMI_STORICO} />
-        <p className={stili.legenda}>Stato: {NOMI_STATI_POSIZIONE[p.stato]}. Ultima modifica: {formatoData(p.aggiornatoIl)}.</p>
       </div>
     </>
   );

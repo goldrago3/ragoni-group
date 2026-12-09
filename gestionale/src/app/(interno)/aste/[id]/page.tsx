@@ -50,6 +50,7 @@ import { cambiaCensimentoAzione, eliminaEsitoAzione, ricalcolaMaxVeloceAzione } 
 import { AvvisoParametri, LinkAvviso, PersoneLotto } from "../_parti/parti";
 import {
   descriviTriage,
+  inCorsa,
   NOMI_CENSIMENTO,
   NOMI_COSA_FATTA,
   NOMI_ESITO,
@@ -221,6 +222,8 @@ export default async function PaginaLotto({ params, searchParams }: { params: Pr
   const oggi = dataIso(ora);
   const ribasso = conti.aste?.ribasso ?? null;
   const aperto = lotto.censimento !== "chiuso" && lotto.censimento !== "scartato";
+  // L'esito si registra solo per i lotti in corsa: un nuovo o uno scartato si promuove prima.
+  const esitoRegistrabile = inCorsa(lotto.censimento);
   const garaPassata = gareDaRegistrare([lotto], ora).length > 0;
   const procedura = testoProcedura(lotto);
   const veloce = lotto.fonteMax === null || lotto.fonteMax === "veloce";
@@ -276,7 +279,7 @@ export default async function PaginaLotto({ params, searchParams }: { params: Pr
               <VoceAzione href={`/aste/${lotto.id}/modifica`} icona="matita">
                 Modifica
               </VoceAzione>
-              {aperto ? (
+              {esitoRegistrabile ? (
                 <VoceAzione href={`/aste/${lotto.id}/esito`} icona="aste">
                   Registra l&apos;esito della gara
                 </VoceAzione>
@@ -406,7 +409,7 @@ export default async function PaginaLotto({ params, searchParams }: { params: Pr
               titolo="Esiti delle gare"
               descrizione="Le gare passate di questo lotto: vanno anche nell'archivio e nelle statistiche."
               azioni={
-                aperto ? (
+                esitoRegistrabile ? (
                   <Pulsante href={`/aste/${lotto.id}/esito`} variante="secondario" dimensione="piccolo" icona="piu">
                     Registra l&apos;esito
                   </Pulsante>

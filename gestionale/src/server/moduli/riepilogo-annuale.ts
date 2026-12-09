@@ -139,7 +139,8 @@ interface Testi {
   intestatario: string;
   generato: string;
   introduzione: (anno: number, provvisorio: boolean, finoAl: string) => string;
-  colonne: (finoAl: string, provvisorio: boolean) => [string, string, string, string, string, string, string, string];
+  /** Le otto colonne della tabella; l'anno in corso si dice provvisorio nel titolo. */
+  colonne: (finoAl: string) => [string, string, string, string, string, string, string, string];
   totale: string;
   vuoto: (anno: number) => string;
   note: (conCompenso: boolean) => string[];
@@ -157,7 +158,7 @@ const TESTI: Record<Lingua, Testi> = {
     generato: "Generato il",
     introduzione: (anno, provvisorio, finoAl) =>
       `Le tue operazioni, una per una: importi lordi registrati nel ${anno}${provvisorio ? ` fino al ${formatoData(finoAl)}` : ""}, prima delle imposte.`,
-    colonne: (finoAl, provvisorio) => [
+    colonne: (finoAl) => [
       "Operazione",
       "Formula",
       "Versato",
@@ -165,7 +166,7 @@ const TESTI: Record<Lingua, Testi> = {
       "Interessi",
       "Utile",
       "Compenso trattenuto",
-      provvisorio ? `Capitale in corso al ${formatoData(finoAl)}` : `Capitale in corso al ${formatoData(finoAl)}`,
+      `Capitale in corso al ${formatoData(finoAl)}`,
     ],
     totale: "Totale delle tue posizioni",
     vuoto: (anno) => `Nessun movimento e nessun capitale investito nel ${anno}.`,
@@ -311,7 +312,7 @@ export async function pdfRiepilogoAnnuale(dati: DatiRiepilogo, lingua: Lingua): 
   y -= 8;
 
   // Tabella
-  const intestazioni = testi.colonne(dati.finoAl, dati.provvisorio).map((t) => testoPdf(t, caratteri.grassetto));
+  const intestazioni = testi.colonne(dati.finoAl).map((t) => testoPdf(t, caratteri.grassetto));
   const xColonne = COLONNE.reduce<number[]>((xs, larghezza, i) => [...xs, (xs[i] ?? MARGINE) + larghezza], [MARGINE]);
   const disegnaTesta = () => {
     const righeTesta = intestazioni.map((t, i) => aCapo(t, caratteri.grassetto, 8, (COLONNE[i] ?? 60) - 8));

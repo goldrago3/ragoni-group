@@ -4,13 +4,17 @@
 // censimento si sceglie solo alla nascita (poi lo cambiano i comandi); lo stato solo sui lotti
 // aperti (chiusi e scartati li decidono esito e scarto); le Note mie solo per l'amministratore.
 // L'invio passa da una transizione (come nel Calcolo ROI): dopo un errore il modulo resta com'era,
-// menu a tendina compresi, invece di tornare ai valori di partenza.
+// menu a tendina compresi, invece di tornare ai valori di partenza. Un lotto nuovo può andare su un
+// immobile che c'è già: quello della pagina (?bene=…) o quello che il server trova uguale e senza
+// lotto, proposto con una casella da spuntare prima di inviare di nuovo.
 import { startTransition, useActionState, type FormEvent } from "react";
 import { STATO_VUOTO } from "@/lib/moduli";
 import {
   AreaTesto,
+  Avviso,
   BarraAzioni,
   Campo,
+  Casella,
   CampoData,
   CampoImporto,
   CampoNumero,
@@ -51,11 +55,24 @@ export interface ModuloLottoProps {
   statoModificabile: boolean;
   eAdmin: boolean;
   annulla: string;
+  /** Un lotto nuovo su un immobile che c'è già (/aste/nuovo?bene=…): il codice resta il suo. */
+  immobile?: { id: string; codice: string } | null;
 }
 
 const ID_ZONE = "zone-max-veloce";
 
-export function ModuloLotto({ lottoId, iniziali, delegati, custodi, zone, frazioneMinima, statoModificabile, eAdmin, annulla }: ModuloLottoProps) {
+export function ModuloLotto({
+  lottoId,
+  iniziali,
+  delegati,
+  custodi,
+  zone,
+  frazioneMinima,
+  statoModificabile,
+  eAdmin,
+  annulla,
+  immobile = null,
+}: ModuloLottoProps) {
   const [stato, invia, inAttesa] = useActionState(salvaLottoAzione, STATO_VUOTO);
   const valore = (nome: string) => stato.valori?.[nome] ?? iniziali[nome] ?? "";
   const errore = (nome: string) => stato.errori?.[nome];
@@ -64,6 +81,11 @@ export function ModuloLotto({ lottoId, iniziali, delegati, custodi, zone, frazio
       const nome = nomi[v];
       return { valore: v, etichetta: typeof nome === "string" ? nome : nome.etichetta };
     });
+  // Il server ha trovato lo stesso immobile senza lotto: si propone di aggiungergli questo.
+  const abbinabile =
+    !lottoId && !immobile && stato.valori?.abbinaBene && stato.valori.abbinaCodice
+      ? { id: stato.valori.abbinaBene, codice: stato.valori.abbinaCodice }
+      : null;
 
   function alInvio(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -74,7 +96,28 @@ export function ModuloLotto({ lottoId, iniziali, delegati, custodi, zone, frazio
   return (
     <form action={invia} onSubmit={alInvio} noValidate className={stili.modulo}>
       {lottoId ? <input type="hidden" name="lotto" value={lottoId} /> : null}
+      {immobile ? <input type="hidden" name="bene" value={immobile.id} /> : null}
       <RiepilogoErrori stato={stato} nomi={NOMI_CAMPI_LOTTO} />
+      {abbinabile ? (
+        // Una casella e non un secondo pulsante: Invio in un campo resta «Aggiungi il lotto», mai l'abbinamento.
+        // I due campi nascosti tengono la proposta (e la spunta) se poi torna sbagliato un altro campo;
+        // il server non si fida di loro: abbina solo l'immobile della casella, se lo vede e non ha un lotto.
+        <Avviso tipo="attenzione" titolo={`Aggiungere il lotto a ${abbinabile.codice}?`}>
+          <p>
+            Se è lo stesso immobile, spunta la casella e aggiungi il lotto: resta un immobile solo, con il suo codice, e i campi
+            lasciati vuoti non cancellano i suoi dati. Se è un altro immobile, correggi l&apos;indirizzo o il link.
+          </p>
+          <input type="hidden" name="abbinaBene" value={abbinabile.id} />
+          <input type="hidden" name="abbinaCodice" value={abbinabile.codice} />
+          <Casella
+            key={abbinabile.id}
+            nome="bene"
+            valore={abbinabile.id}
+            defaultChecked={stato.valori?.bene === abbinabile.id}
+            etichetta={`Sì, è lo stesso immobile: aggiungi il lotto a ${abbinabile.codice}`}
+          />
+        </Avviso>
+      ) : null}
       <datalist id={ID_ZONE}>
         {zone.map((zona) => (
           <option key={zona} value={zona} />
@@ -369,7 +412,14 @@ export function ModuloLotto({ lottoId, iniziali, delegati, custodi, zone, frazio
       </Gruppo>
 
       {eAdmin ? (
-        <Gruppo legenda="Note mie" descrizione="Le scrivi solo tu; i soci le leggono.">
+        <Gruppo
+          legenda="Note mie"
+          descrizione={
+            immobile || abbinabile
+              ? "Le scrivi solo tu; i soci le leggono. Si aggiungono in fondo a quelle che l'immobile ha già."
+              : "Le scrivi solo tu; i soci le leggono."
+          }
+        >
           <AreaTesto
             id={idCampo("noteMie")}
             nome="noteMie"
@@ -388,7 +438,7 @@ export function ModuloLotto({ lottoId, iniziali, delegati, custodi, zone, frazio
           Annulla
         </Pulsante>
         <Pulsante type="submit" disabled={inAttesa}>
-          {inAttesa ? "Salvataggio…" : lottoId ? "Salva il lotto" : "Aggiungi il lotto"}
+          {inAttesa ? "Salvataggio…" : lottoId ? "Salva il lotto" : immobile ? `Aggiungi il lotto a ${immobile.codice}` : "Aggiungi il lotto"}
         </Pulsante>
       </BarraAzioni>
     </form>

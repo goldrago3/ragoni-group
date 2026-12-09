@@ -37,6 +37,13 @@
   gap: 2px;
 }
 
+/* Il nome porta alla rubrica: alto quanto il telefono accanto, così i due bersagli non si toccano. */
+.nomePersona {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+}
+
 .ruolo {
   color: var(--grigio);
   font-size: var(--t-micro);
@@ -178,23 +185,7 @@
   font-size: var(--t-piccolo);
 }
 
-.ancora {
-  scroll-margin-top: calc(var(--sopra-fisso) + var(--spazio-4));
-}
-
 /* ---------- Scheda del lotto ---------- */
-
-.sopratitolo {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spazio-2) var(--spazio-3);
-}
-
-.codice {
-  font-weight: 650;
-  letter-spacing: 0.02em;
-}
 
 .testo {
   margin: 0;
@@ -212,10 +203,18 @@
   gap: var(--spazio-3);
 }
 
+/* Comandi affiancati dentro un avviso (esito di un lotto non in corsa); sul telefono uno per riga. */
 .comandi {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spazio-3);
+  gap: var(--spazio-2) var(--spazio-3);
+}
+
+/* Avviso e tabella dentro una sezione: la sezione non ha spazi suoi. */
+.blocco {
+  display: grid;
+  gap: var(--spazio-4);
+  min-width: 0;
 }
 
 .elenco {
@@ -354,6 +353,13 @@
 }
 
 /* ---------- Schermi ---------- */
+
+/* Sul telefono il nome di delegato e custode si tocca con il pollice: almeno 44 px. */
+@media (pointer: coarse) {
+  .nomePersona {
+    min-height: var(--tocco);
+  }
+}
 
 @media (min-width: 1024px) {
   .conVolo {

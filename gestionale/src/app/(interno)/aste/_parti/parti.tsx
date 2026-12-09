@@ -8,7 +8,6 @@ import type { ParametriModulo, PersonaLotto } from "@/server/moduli/aste";
 import {
   Assente,
   Avviso,
-  EtichettaStato,
   Importo,
   MenuAzioni,
   Pulsante,
@@ -20,6 +19,7 @@ import { Telefono } from "../../_parti/Telefono";
 import { cambiaCensimentoAzione } from "../azioni";
 import {
   descriviTriage,
+  inCorsa,
   linkEsterno,
   NOMI_PASSAGGIO,
   NOMI_TRIAGE,
@@ -68,11 +68,6 @@ export function MinimaConTriage({ lotto }: { lotto: DatiTriage }) {
   );
 }
 
-/** Il triage come etichetta: segno e parola. */
-export function EtichettaTriage({ lotto }: { lotto: DatiTriage }) {
-  return <EtichettaStato tono={NOMI_TRIAGE[lotto.triage.colore].tono}>{descriviTriage(lotto.triage, lotto)}</EtichettaStato>;
-}
-
 /** Il link dell'avviso di vendita, con il nome corto del sito; si apre in un'altra finestra. */
 export function LinkAvviso({ link }: { link: string | null }) {
   const sicuro = linkEsterno(link);
@@ -89,7 +84,10 @@ function Persona({ ruolo, persona }: { ruolo: string; persona: PersonaLotto }) {
   return (
     <span className={stili.persona}>
       <span className={stili.ruolo}>{ruolo}</span>
-      <Link href={`/rubrica/${persona.id}`}>{persona.nome}</Link>
+      {/* Un bersaglio da pollice, staccato dal telefono: nella scheda del telefono la riga intera porta al lotto. */}
+      <Link href={`/rubrica/${persona.id}`} className={stili.nomePersona}>
+        {persona.nome}
+      </Link>
       <Telefono numero={persona.telefono} />
     </span>
   );
@@ -147,9 +145,10 @@ export interface LottoDelMenu {
 }
 
 /**
- * I comandi di una riga: apri, modifica, esito, passaggi del censimento (un pulsante per
- * passaggio, tutti nello stesso modulo), scheda dell'immobile, scarto col motivo (pagina di
- * conferma). Dopo il comando si torna a `torna`, con filtri e pagina com'erano.
+ * I comandi di una riga: apri, modifica, esito (solo dei lotti in corsa: vivi e watchlist),
+ * passaggi del censimento (un pulsante per passaggio, tutti nello stesso modulo), scheda
+ * dell'immobile, scarto col motivo (pagina di conferma). Dopo il comando si torna a `torna`, con
+ * filtri e pagina com'erano.
  */
 export function MenuLotto({ lotto, torna }: { lotto: LottoDelMenu; torna: string }) {
   const aperto = lotto.censimento !== "chiuso" && lotto.censimento !== "scartato";
@@ -164,7 +163,7 @@ export function MenuLotto({ lotto, torna }: { lotto: LottoDelMenu; torna: string
         <VoceAzione href={`/aste/${lotto.id}/modifica`} icona="matita">
           Modifica
         </VoceAzione>
-        {aperto ? (
+        {inCorsa(lotto.censimento) ? (
           <VoceAzione href={`/aste/${lotto.id}/esito`} icona="aste">
             Registra l&apos;esito della gara
           </VoceAzione>

@@ -2,8 +2,10 @@
 // (src/server/moduli/aste.ts). I valori ammessi sono gli stessi dei check del database
 // (migrazione 0006); ognuno ha il suo nome in italiano e il suo tono. Qui stanno anche il triage
 // in parole, i conti di legge che il motore non ha ancora (offerta minima dalla base, base dopo
-// un ribasso, offerta minima al rientro: le frazioni vengono sempre dai parametri), filtri e
-// ordinamenti degli elenchi, i mesi del calendario. Niente database e niente React.
+// un ribasso, offerta minima al rientro, base e minima dell'esperimento dopo la gara: le frazioni
+// vengono sempre dai parametri; server e moduli nel browser usano le stesse funzioni, così non
+// divergono), filtri e ordinamenti degli elenchi, i mesi del calendario. Niente database e
+// niente React.
 import { arrotonda, RIBASSI_MASSIMI, type ColoreTriage, type RisultatoTriageAsta } from "@/conti";
 import { FUSO } from "@/lib/formato";
 import type { Tono, Verso } from "@/ui";
@@ -29,6 +31,14 @@ export const NOMI_CENSIMENTO: Record<Censimento, Voce> = {
 
 /** Come si può nascere: un lotto chiuso o scartato non si crea, ci si arriva. */
 export const CENSIMENTI_INIZIALI = ["nuovo", "promosso", "watchlist"] as const satisfies readonly Censimento[];
+
+/**
+ * I lotti in corsa: tra i vivi o in watchlist. Solo questi hanno scadenze nel calendario e un
+ * esito da registrare; un nuovo o uno scartato si promuove (o va in watchlist) prima.
+ */
+export function inCorsa(censimento: Censimento): boolean {
+  return censimento === "promosso" || censimento === "watchlist";
+}
 
 /** I passaggi del censimento con un tocco, dalla riga o dalla scheda. Lo scarto vuole il motivo: ha la sua pagina. */
 export const PASSAGGI_RAPIDI = ["promosso", "watchlist", "nuovo", "riapri"] as const;
@@ -143,14 +153,21 @@ export const NOMI_COSA_FATTA: Record<CosaFatta, string> = {
   gara: "Gara",
 };
 
-/** Dopo un'asta senza aggiudicazione: il lotto resta tra i vivi, va in watchlist o si chiude. */
+/** Dopo un'asta senza aggiudicazione: il lotto sta tra i vivi, sta in watchlist o si chiude. */
 export const SEGUITI = ["vivi", "watchlist", "chiudi"] as const;
 export type Seguito = (typeof SEGUITI)[number];
-export const NOMI_SEGUITO: Record<Seguito, string> = {
-  vivi: "Resta tra i lotti vivi",
-  watchlist: "Va in watchlist",
-  chiudi: "Si chiude: non lo seguiamo più",
-};
+
+/** Il seguito in parole, rispetto a dove sta il lotto adesso: «Resta in watchlist», «Passa tra i lotti vivi». */
+export function nomeSeguito(seguito: Seguito, adesso: Exclude<Seguito, "chiudi">): string {
+  switch (seguito) {
+    case "vivi":
+      return adesso === "vivi" ? "Resta tra i lotti vivi" : "Passa tra i lotti vivi";
+    case "watchlist":
+      return adesso === "watchlist" ? "Resta in watchlist" : "Va in watchlist";
+    default:
+      return "Si chiude: non lo seguiamo più";
+  }
+}
 
 // ── Triage ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -237,6 +254,38 @@ export function offertaMinimaDopoRibassi(
   if (ribassi === 0) return arrotonda(minima, 2);
   if (!frazioneValida(ribasso, { inclusoUno: false })) return null;
   return arrotonda(minima * (1 - ribasso) ** ribassi, 2);
+}
+
+export interface DatiProssimoEsperimento {
+  /** Rinviata o sospesa: si resta allo stesso esperimento, con le stesse condizioni. */
+  rinvio: boolean;
+  /** Base e offerta minima di oggi. */
+  base: number | null;
+  minima: number | null;
+  /** Quelle scritte da chi registra l'esito: vincono sempre. */
+  nuovaBase?: number | null | undefined;
+  nuovaMinima?: number | null | undefined;
+  /** Dai parametri in vigore: offerta minima come frazione della base e ribasso. */
+  frazioneMinima: number | null | undefined;
+  ribasso: number | null | undefined;
+}
+
+/**
+ * Base e offerta minima dopo la gara, quando chi registra l'esito non le scrive. Dopo un rinvio
+ * restano quelle di oggi. Dopo un'asta deserta la base scende del ribasso e la minima si rifà
+ * dalla base con la frazione; senza base scende del ribasso la minima di oggi (è la stessa regola:
+ * la minima è una frazione fissa della base), così la cifra nota non si perde. Una base scritta a
+ * mano rifà la minima con la frazione. Senza parametri resta mancante: mai un numero inventato.
+ */
+export function prossimoEsperimento(dati: DatiProssimoEsperimento): { base: number | null; minima: number | null } {
+  const baseScritta = dati.nuovaBase ?? null;
+  const base = baseScritta ?? (dati.rinvio ? dati.base : baseDopoRibasso(dati.base, dati.ribasso));
+  const minimaScritta = dati.nuovaMinima ?? null;
+  if (minimaScritta !== null) return { base, minima: minimaScritta };
+  if (baseScritta !== null) return { base, minima: offertaMinimaDaBase(baseScritta, dati.frazioneMinima) };
+  if (dati.rinvio) return { base, minima: dati.minima };
+  if (dati.base === null) return { base, minima: offertaMinimaDopoRibassi(dati.minima, dati.ribasso, 1) };
+  return { base, minima: offertaMinimaDaBase(base, dati.frazioneMinima) };
 }
 
 /** Il rientro di un lotto che oggi non regge: dopo quanti ribassi, a quale esperimento, con quale offerta minima. */

@@ -44,16 +44,6 @@
   overflow-wrap: anywhere;
 }
 
-.notaBreve {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  min-width: 10rem;
-  max-width: 20rem;
-}
-
 .legenda {
   display: flex;
   flex-direction: column;
@@ -97,16 +87,9 @@
   font-weight: 600;
 }
 
-.coppia {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--spazio-2);
-  white-space: nowrap;
-}
-
-.coppia span:first-child::after {
-  content: " ·";
-  color: var(--grigio);
+.scenario dd.dettagli {
+  font-size: var(--t-piccolo);
+  font-weight: 400;
 }
 
 .rendimento {

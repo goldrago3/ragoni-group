@@ -38,7 +38,7 @@ import {
 } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import { NomeImmobile } from "../../_parti/NomeImmobile";
-import { MinimaConTriage, SchedeAste } from "../_parti/parti";
+import { AvvisoParametri, MinimaConTriage, SchedeAste } from "../_parti/parti";
 import {
   anniDegliEsiti,
   ESITI,
@@ -204,7 +204,7 @@ export default async function PaginaEsiti({ searchParams }: { searchParams: Prom
   const ordinamento = leggiOrdinamento(parametri, { percorso: PERCORSO, consentite: ORDINI_ESITI, predefinito: { chiave: "data", verso: "desc" } });
   const chiaveOrdine: OrdineEsiti = ORDINI_ESITI.find((o) => o === ordinamento.chiave) ?? "data";
 
-  const { esiti, daRegistrare } = await archivioEsiti(utente, testo);
+  const { esiti, daRegistrare, parametri: conti } = await archivioEsiti(utente, testo);
   const anni = anniDegliEsiti(esiti);
   const anno = parametroTra(parametri, "anno", anni);
   const filtrati = ordinaEsiti(filtraEsiti(esiti, { esito, anno }), chiaveOrdine, ordinamento.verso);
@@ -248,13 +248,16 @@ export default async function PaginaEsiti({ searchParams }: { searchParams: Prom
             titolo="Gare da registrare"
             descrizione="Gare già passate di lotti vivi o in watchlist: registra com'è finita, così il lotto passa all'archivio o all'esperimento dopo."
           >
-            <Tabella
-              didascalia={`Gare da registrare: ${daRegistrare.length}`}
-              colonne={colonneDaRegistrare()}
-              righe={daRegistrare}
-              chiave={(l) => l.id}
-              collegamento={(l) => `/aste/${l.id}/esito`}
-            />
+            <div className={stili.blocco}>
+              <AvvisoParametri parametri={conti} />
+              <Tabella
+                didascalia={`Gare da registrare: ${daRegistrare.length}`}
+                colonne={colonneDaRegistrare()}
+                righe={daRegistrare}
+                chiave={(l) => l.id}
+                collegamento={(l) => `/aste/${l.id}/esito`}
+              />
+            </div>
           </Sezione>
         ) : null}
 

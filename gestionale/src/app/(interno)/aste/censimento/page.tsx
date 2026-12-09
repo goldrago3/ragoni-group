@@ -222,7 +222,7 @@ export default async function PaginaCensimento({ searchParams }: { searchParams:
           <Kpi
             etichetta="Scartati"
             valore={<Numero valore={quanti("scartato")} />}
-            nota={`E ${quanti("chiuso")} chiusi dopo la gara`}
+            nota={quanti("chiuso") === 1 ? "Più 1 chiuso dopo la gara" : `Più ${quanti("chiuso")} chiusi dopo la gara`}
             href={conCensimento("scartato")}
           />
         </GruppoKpi>

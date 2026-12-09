@@ -379,8 +379,10 @@ export default async function PaginaPersona({ params, searchParams }: { params: 
           percorso={percorso}
           titolo="Contratti e documenti"
           tipoPredefinito="contratto"
-          visibilita={{ investitori: true }}
         />
+        {/* Senza caselle di visibilità: un documento legato solo alla persona lo vedono solo gli
+            interni (la policy dell'investitore chiede l'operazione), e la casella prometterebbe il contrario. */}
+        <p className={stili.legenda}>Questi documenti restano interni: non compaiono nell&apos;area investitori.</p>
 
       </div>
     </>
