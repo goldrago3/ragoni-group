@@ -55,9 +55,17 @@
   white-space: nowrap;
 }
 
-/* Sul telefono il numero si tocca con il pollice: almeno 44 px. */
+.email {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Sul telefono il numero e l'email si toccano con il pollice: almeno 44 px. */
 @media (pointer: coarse) {
-  .telefono {
+  .telefono,
+  .email {
     min-height: var(--tocco);
   }
 }
@@ -191,6 +199,26 @@
   border-bottom: 0;
 }
 
+.recapiti {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spazio-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Sul telefono il pulsante «Chiama» prende tutta la riga: si centra con il pollice. */
+@media (max-width: 699px) {
+  .recapiti {
+    width: 100%;
+  }
+
+  .recapiti .telefonoGrande {
+    width: 100%;
+  }
+}
+
 .voceChiamata {
   display: flex;
   flex-direction: column;
@@ -201,12 +229,27 @@
 .datiChiamata {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: var(--spazio-1) var(--spazio-4);
+  margin: 0;
   font-size: var(--t-tabella);
+}
+
+.mossa {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
 }
 
 /* ---------- Archivio ---------- */
 
 .rimetti {
   display: inline-block;
+}
+
+/* Nell'Archivio: «Rimetti in Pipeline» e, accanto, il menu con gli altri stati. */
+.comandiRiga {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spazio-2);
 }

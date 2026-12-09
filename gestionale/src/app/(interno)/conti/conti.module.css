@@ -1,0 +1,585 @@
+/*
+ * Il modulo conti: elenco dei calcoli, risultato, modulo del Calcolo ROI e max veloce.
+ * Variabili e classi globali di src/ui/base.css. Telefono sotto i 700 px, schermo largo da 1024.
+ * Niente stili in linea: le varianti che vengono dai dati passano da attributi data-*.
+ */
+
+.nota {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+/* Solo sul telefono: il selettore dello scenario da vedere. */
+.soloTelefono {
+  display: none;
+}
+
+@media (max-width: 699px) {
+  .soloTelefono {
+    display: block;
+  }
+}
+
+/* ── Elenco dei calcoli ─────────────────────────────────────────────────────────────────────── */
+
+.nomeCalcolo {
+  display: grid;
+  gap: 2px;
+}
+
+.titoloCalcolo {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.segnali {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  margin-top: var(--spazio-1);
+}
+
+.autore {
+  display: block;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+/* ── Tabella voci × scenari ─────────────────────────────────────────────────────────────────── */
+
+.matriceContenitore {
+  display: grid;
+  gap: var(--spazio-3);
+  min-width: 0;
+}
+
+.scorrimento {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.matrice {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-tabella);
+  font-variant-numeric: tabular-nums;
+}
+
+.didascaliaMatrice {
+  padding-bottom: var(--spazio-2);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  text-align: left;
+}
+
+.testaVoce,
+.testaScenario {
+  padding: var(--spazio-2) var(--spazio-3);
+  border-bottom: var(--filo-nero);
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.testaScenario {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cellaGruppo {
+  padding: var(--spazio-5) var(--spazio-3) var(--spazio-1);
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.voceRiga {
+  padding: var(--spazio-2) var(--spazio-3);
+  border-bottom: var(--filo);
+  font-weight: 400;
+  text-align: left;
+}
+
+.cellaScenario {
+  padding: var(--spazio-2) var(--spazio-3);
+  border-bottom: var(--filo);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rigaConto[data-tipo="dettaglio"] .voceRiga {
+  padding-left: var(--spazio-6);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.rigaConto[data-tipo="dettaglio"] .cellaScenario {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.rigaConto[data-tipo="totale"] .voceRiga,
+.rigaConto[data-tipo="totale"] .cellaScenario {
+  border-top: var(--filo-nero);
+  font-weight: 600;
+}
+
+.rigaConto[data-tipo="risultato"] .voceRiga,
+.rigaConto[data-tipo="risultato"] .cellaScenario {
+  font-weight: 600;
+}
+
+.manuale {
+  display: block;
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 400;
+}
+
+.segnoStima {
+  margin-left: var(--spazio-1);
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 400;
+}
+
+/* Il selettore dello scenario: solo sul telefono, dove si vede uno scenario alla volta. */
+.selettoreScenari {
+  display: none;
+}
+
+.bottoneScenario {
+  flex: 1;
+  min-height: var(--tocco);
+  padding: 0 var(--spazio-2);
+  border: 0;
+  background: var(--bianco);
+  color: var(--nero);
+  font: inherit;
+  font-size: var(--t-tabella);
+  cursor: pointer;
+}
+
+.bottoneScenario + .bottoneScenario {
+  border-left: var(--filo-nero);
+}
+
+.bottoneScenario[aria-pressed="true"] {
+  background: var(--nero);
+  color: var(--bianco);
+}
+
+.bottoneScenario:focus-visible {
+  outline: 2px solid var(--anello);
+  outline-offset: 2px;
+}
+
+@media (max-width: 699px) {
+  .selettoreScenari {
+    display: flex;
+    border: var(--filo-nero);
+  }
+
+  .matrice[data-scelto="peggiore"] .cellaScenario:not([data-scenario="peggiore"]),
+  .matrice[data-scelto="peggiore"] .testaScenario:not([data-scenario="peggiore"]),
+  .matrice[data-scelto="target"] .cellaScenario:not([data-scenario="target"]),
+  .matrice[data-scelto="target"] .testaScenario:not([data-scenario="target"]),
+  .matrice[data-scelto="migliore"] .cellaScenario:not([data-scenario="migliore"]),
+  .matrice[data-scelto="migliore"] .testaScenario:not([data-scenario="migliore"]) {
+    display: none;
+  }
+
+  .voceRiga,
+  .cellaScenario,
+  .testaVoce,
+  .testaScenario {
+    padding-inline: var(--spazio-2);
+  }
+
+  .rigaConto[data-tipo="dettaglio"] .voceRiga {
+    padding-left: var(--spazio-4);
+  }
+}
+
+/* ── Controlli del motore ───────────────────────────────────────────────────────────────────── */
+
+.controlli {
+  display: grid;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.controllo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--spazio-2);
+  align-items: baseline;
+  padding-bottom: var(--spazio-2);
+  border-bottom: var(--filo);
+}
+
+.controllo[data-livello="errore"] {
+  font-weight: 600;
+}
+
+.scenarioControllo {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+}
+
+/* ── Modulo del Calcolo ROI ─────────────────────────────────────────────────────────────────── */
+
+.modulo {
+  display: grid;
+  gap: var(--spazio-6);
+}
+
+.indice {
+  position: sticky;
+  z-index: 5;
+  top: var(--sopra-fisso);
+  margin: 0;
+  padding: var(--spazio-2) 0;
+  border-bottom: var(--filo);
+  background: var(--bianco);
+}
+
+.indiceElenco {
+  display: flex;
+  gap: var(--spazio-4);
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.indiceElenco::-webkit-scrollbar {
+  display: none;
+}
+
+.indiceElenco li {
+  flex-shrink: 0;
+}
+
+.indiceVoce {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+  text-decoration: none;
+}
+
+.indiceVoce:hover {
+  color: var(--nero);
+}
+
+.indiceVoce:focus-visible {
+  outline: 2px solid var(--anello);
+  outline-offset: 2px;
+}
+
+.disposizione {
+  display: grid;
+  gap: var(--spazio-7);
+  align-items: start;
+}
+
+.campiModulo {
+  display: grid;
+  gap: var(--spazio-7);
+  min-width: 0;
+}
+
+.sezioneModulo {
+  scroll-margin-top: calc(var(--sopra-fisso) + 64px);
+}
+
+.laterale {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .disposizione {
+    grid-template-columns: minmax(0, 1fr) 19rem;
+  }
+
+  .laterale {
+    position: sticky;
+    top: calc(var(--sopra-fisso) + 72px);
+    display: grid;
+    gap: var(--spazio-4);
+    padding-top: var(--spazio-3);
+    border-top: var(--filo-nero);
+  }
+}
+
+.lateraleTitolo {
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.numeriChiave {
+  display: grid;
+  gap: var(--spazio-3);
+  margin: 0;
+}
+
+.numeroChiave {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  align-items: baseline;
+}
+
+.numeroChiave dt {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.numeroChiave dd {
+  margin: 0;
+  font-family: var(--titoli);
+  font-size: var(--t-medio);
+  font-variant-numeric: tabular-nums;
+}
+
+.miniTabella {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-piccolo);
+  font-variant-numeric: tabular-nums;
+}
+
+.miniTesta,
+.miniCella,
+.miniVoce {
+  padding: var(--spazio-1) 0;
+  border-bottom: var(--filo);
+}
+
+.miniTesta {
+  font-weight: 600;
+  text-align: right;
+}
+
+.miniTesta:first-child,
+.miniVoce {
+  font-weight: 400;
+  text-align: left;
+}
+
+.miniCella {
+  padding-left: var(--spazio-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Una voce di spesa: un campo uguale nei tre scenari, oppure tre campi. */
+.voci {
+  display: grid;
+  gap: var(--spazio-5);
+}
+
+.voce {
+  display: grid;
+  gap: var(--spazio-2);
+  padding-bottom: var(--spazio-4);
+  border-bottom: var(--filo);
+}
+
+.voceScenari {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.voceLegenda {
+  margin-bottom: var(--spazio-2);
+  padding: 0;
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+}
+
+.voceTre {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spazio-4);
+}
+
+.voceUguale {
+  max-width: 22rem;
+}
+
+@media (max-width: 699px) {
+  .voceTre {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spazio-3);
+  }
+
+  .voceUguale {
+    max-width: none;
+  }
+}
+
+/* Righe che si aggiungono e si tolgono: unità iniziali e finali. */
+.righe {
+  display: grid;
+  gap: var(--spazio-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rigaUnita {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: var(--spazio-4);
+  align-items: end;
+  padding-bottom: var(--spazio-4);
+  border-bottom: var(--filo);
+}
+
+.rigaUnita[data-colonne="3"] {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+}
+
+.calcolate {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--spazio-1) var(--spazio-5);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.calcolate strong {
+  color: var(--nero);
+  font-weight: 600;
+}
+
+.togli {
+  display: flex;
+  align-items: flex-end;
+  min-height: var(--tocco);
+}
+
+@media (max-width: 699px) {
+  .rigaUnita,
+  .rigaUnita[data-colonne="3"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .rigaUnita > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .togli {
+    grid-column: 1 / -1;
+  }
+}
+
+.totaliVendite {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--spazio-4);
+  margin: 0;
+  padding-top: var(--spazio-3);
+  border-top: var(--filo-nero);
+}
+
+.totaleVendita {
+  display: grid;
+  gap: 2px;
+}
+
+.totaleVendita dt {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.totaleVendita dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Le parti facoltative che si aprono: valori scritti a mano, come si calcola. */
+.apribile {
+  border-top: var(--filo);
+  border-bottom: var(--filo);
+}
+
+.apribileTitolo {
+  display: flex;
+  align-items: center;
+  min-height: var(--tocco);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.apribileTitolo:focus-visible {
+  outline: 2px solid var(--anello);
+  outline-offset: 2px;
+}
+
+.apribileCorpo {
+  display: grid;
+  gap: var(--spazio-5);
+  padding-bottom: var(--spazio-5);
+}
+
+/* ── Max veloce ─────────────────────────────────────────────────────────────────────────────── */
+
+.calcolatore {
+  display: grid;
+  gap: var(--spazio-7);
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .calcolatore {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  }
+}
+
+.colonnaCalcolatore {
+  display: grid;
+  gap: var(--spazio-6);
+  min-width: 0;
+}
+
+.estremi {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-tabella);
+  font-variant-numeric: tabular-nums;
+}
+
+.estremi .testaScenario:first-child {
+  text-align: left;
+}
+
+/* ── Risultato ──────────────────────────────────────────────────────────────────────────────── */
+
+.formaInRiga {
+  display: contents;
+}
+
+.zonaPericolo {
+  display: grid;
+  gap: var(--spazio-3);
+  justify-items: start;
+}

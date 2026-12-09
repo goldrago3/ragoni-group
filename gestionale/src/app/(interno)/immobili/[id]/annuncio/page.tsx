@@ -1,13 +1,14 @@
 // L'annuncio dell'immobile: link, prezzo richiesto, stato, struttura, categoria, prossima mossa,
-// fonte e contatto. Per un immobile che non è ancora in Pipeline, ce lo mette (un lotto d'asta
-// no: ha il suo flusso nelle Aste).
+// fonte e contatto. Per un immobile che non è ancora in Pipeline, ce lo mette; non se ha già un
+// altro flusso (lotto d'asta, operazione, immobile di un cliente): la stessa regola della scheda,
+// che vale anche nel server per chi arriva qui scrivendo l'indirizzo a mano.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { formatoNumero } from "@/lib/formato";
 import { richiediInterno } from "@/server/contesto";
 import { annuncioDaModificare, contattiPerAnnuncio } from "@/server/moduli/mercato";
 import { Avviso, IntestazionePagina, Pila, Pulsante } from "@/ui";
-import { NOMI_STATI } from "../../../mercato/valori";
+import { NOMI_STATI, SPIEGAZIONI_ESCLUSIONE } from "../../../mercato/valori";
 import { eUuid } from "../../valori";
 import { ModuloAnnuncio } from "./ModuloAnnuncio";
 
@@ -23,20 +24,33 @@ export default async function PaginaAnnuncio({ params }: { params: Promise<{ id:
   const scheda = `/immobili/${id}`;
   const briciole = [{ etichetta: "Mercato libero" }, { etichetta: "Pipeline", href: "/mercato" }, { etichetta: dati.codice, href: scheda }];
 
-  if (!annuncio && dati.eLotto) {
+  if (!annuncio && dati.esclusione) {
+    const { titolo, testo } = SPIEGAZIONI_ESCLUSIONE[dati.esclusione];
     return (
       <>
         <IntestazionePagina briciole={briciole} titolo="Metti in Pipeline" sottotitolo={`${dati.codice} · ${dati.nome}`} />
         <Avviso
           tipo="info"
-          titolo={`${dati.codice} è un lotto d'asta`}
+          titolo={`${dati.codice} ${titolo}`}
           azioni={
-            <Pulsante href={scheda} variante="secondario" icona="sinistra">
-              Torna alla scheda
-            </Pulsante>
+            <>
+              {dati.esclusione === "operazione" && dati.operazioneId ? (
+                <Pulsante href={`/operazioni/${dati.operazioneId}`} variante="secondario">
+                  Apri l&apos;operazione
+                </Pulsante>
+              ) : null}
+              {dati.esclusione === "lotto" ? (
+                <Pulsante href="/aste" variante="secondario">
+                  Vai alle Aste
+                </Pulsante>
+              ) : null}
+              <Pulsante href={scheda} variante="secondario" icona="sinistra">
+                Torna alla scheda
+              </Pulsante>
+            </>
           }
         >
-          I lotti si seguono dalle Aste, non dalla Pipeline del mercato libero.
+          {testo}
         </Avviso>
       </>
     );
@@ -67,8 +81,8 @@ export default async function PaginaAnnuncio({ params }: { params: Promise<{ id:
       <Pila spazio="sezioni">
         {archiviato ? (
           <Avviso tipo="info" titolo="È nell'Archivio">
-            Qui si correggono i campi; lo stato resta «{NOMI_STATI.archiviato}». Per riportarlo in Pipeline c&apos;è «Rimetti in Pipeline» sulla scheda o
-            nell&apos;Archivio.
+            Qui si correggono i campi; lo stato resta «{NOMI_STATI.archiviato}». Per riportarlo in Pipeline ci sono «Rimetti in Pipeline» e «Cambia
+            stato» sulla scheda, o l&apos;Archivio.
           </Avviso>
         ) : null}
         <ModuloAnnuncio

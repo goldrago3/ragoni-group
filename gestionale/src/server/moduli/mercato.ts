@@ -6,12 +6,17 @@
 // vuoti e i comandi non trovano niente da cambiare.
 import "server-only";
 import {
-  STATI_IN_VALUTAZIONE,
+  esclusioneDallaPipeline,
   PREAVVISO_GIORNI,
+  SPIEGAZIONI_ESCLUSIONE,
+  STATI_IN_VALUTAZIONE,
   type Categoria,
+  type Esclusione,
+  type EsitoContatto,
   type Motivo,
   type Occupazione,
   type Ordine,
+  type Recapito,
   type StatoAnnuncio,
   type StatoVivo,
   type Struttura,
@@ -21,6 +26,7 @@ import { normalizzaLink } from "@/lib/link";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
 import { comeUtente, type Utente } from "../contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "../db";
+import { eInterno } from "../ruoli";
 
 // ---------------------------------------------------------------------------------------------
 // Tipi
@@ -105,6 +111,7 @@ export interface RigaChiamata {
   codice: string;
   nome: string;
   link: string | null;
+  mq: number | null;
   prezzo: number | null;
   offertaMax: number | null;
   prezzoLimite: number | null;
@@ -129,8 +136,10 @@ export interface RigaArchivio {
   archiviatoIl: string | null;
   /** Fin dove eravamo arrivati: lo stato prima dell'archivio. */
   statoPrima: StatoVivo | null;
+  /** L'ultima prossima mossa scritta prima di archiviare. */
   prossimaMossa: string | null;
-  contatto: string | null;
+  categoria: Categoria | null;
+  contatto: { id: string; nome: string } | null;
 }
 
 export interface NuovoContatto {
@@ -174,7 +183,14 @@ export interface Doppione {
   stato: StatoAnnuncio | null;
 }
 
-export type EsitoNuovoAnnuncio = { creato: true; beneId: string; codice: string; nome: string } | { creato: false; doppione: Doppione };
+/** Il contatto finito sull'annuncio, per dirlo nel messaggio dopo il salvataggio (notaContatto). */
+export interface ContattoUsato extends EsitoContatto {
+  id: string;
+}
+
+export type EsitoNuovoAnnuncio =
+  | { creato: true; beneId: string; codice: string; nome: string; contatto: ContattoUsato | null }
+  | { creato: false; doppione: Doppione };
 
 export interface DatiAnnuncio {
   link?: string;
@@ -206,19 +222,29 @@ export interface AnnuncioDaModificare {
     quando: string | null;
     fonte: string | null;
   } | null;
-  /** Un lotto d'asta non va in Pipeline: ha il suo flusso nelle Aste. */
-  eLotto: boolean;
+  /**
+   * Perché l'immobile non può entrare in Pipeline (lotto d'asta, operazione, immobile di un
+   * cliente); null se può. Conta solo quando l'annuncio non c'è ancora.
+   */
+  esclusione: Esclusione | null;
+  /** L'operazione dell'immobile, se c'è: la pagina ci manda chi voleva metterlo in Pipeline. */
+  operazioneId: string | null;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Lettura
 
-/** In valutazione, oppure con la prossima mossa scaduta o entro 7 giorni (la regola di motivoEvidenza). */
-function inEvidenza(oggi: string): Frammento {
-  return sql`(a.stato <> 'archiviato' and (a.stato in (${sql.unisci(
+/** Da offrire, Offerta fatta, Trattativa: la stessa lista per l'evidenza e per il riepilogo. */
+function statoInValutazione(): Frammento {
+  return sql`a.stato in (${sql.unisci(
     STATI_IN_VALUTAZIONE.map((s) => sql`${s}`),
     ", ",
-  )}) or a.quando <= ${oggi}::date + ${PREAVVISO_GIORNI}::int))`;
+  )})`;
+}
+
+/** In valutazione, oppure con la prossima mossa scaduta o entro 7 giorni (la regola di motivoEvidenza). */
+function inEvidenza(oggi: string): Frammento {
+  return sql`(a.stato <> 'archiviato' and (${statoInValutazione()} or a.quando <= ${oggi}::date + ${PREAVVISO_GIORNI}::int))`;
 }
 
 /** Parole in qualsiasi ordine su indirizzo, codice, link e nome del contatto; oppure il codice breve. */
@@ -377,7 +403,7 @@ export async function riepilogoPipeline(utente: Utente, oggi: string): Promise<R
       select
         count(*) filter (where a.stato <> 'archiviato')::int as in_pipeline,
         count(*) filter (where a.stato = 'da_chiamare')::int as da_chiamare,
-        count(*) filter (where a.stato in ('da_offrire', 'offerta_fatta', 'trattativa'))::int as in_valutazione,
+        count(*) filter (where ${statoInValutazione()})::int as in_valutazione,
         count(*) filter (where a.stato <> 'archiviato' and a.quando < ${oggi}::date)::int as scaduti,
         count(*) filter (where a.stato <> 'archiviato'
           and a.quando between ${oggi}::date and ${oggi}::date + ${PREAVVISO_GIORNI}::int)::int as entro_settimana,
@@ -423,6 +449,7 @@ export async function chiamate(utente: Utente): Promise<GruppoChiamate[]> {
       codice: string;
       nome: string;
       link: string | null;
+      mq: number | null;
       prezzo: number | null;
       offerta_max: number | null;
       prezzo_limite: number | null;
@@ -435,7 +462,7 @@ export async function chiamate(utente: Utente): Promise<GruppoChiamate[]> {
       contatto_telefono: string | null;
       contatto_email: string | null;
     }>(sql`
-      select a.id as annuncio_id, b.id as bene_id, b.codice, b.nome, b.link,
+      select a.id as annuncio_id, b.id as bene_id, b.codice, b.nome, b.link, b.mq_commerciali::float8 as mq,
         a.prezzo_richiesto::float8 as prezzo, b.offerta_max::float8 as offerta_max, b.prezzo_limite::float8 as prezzo_limite,
         a.prossima_mossa, a.quando::text as quando, a.categoria,
         k.id as contatto_id, k.nome as contatto_nome, k.azienda as contatto_azienda,
@@ -460,6 +487,7 @@ export async function chiamate(utente: Utente): Promise<GruppoChiamate[]> {
       codice: r.codice,
       nome: r.nome,
       link: r.link,
+      mq: r.mq,
       prezzo: r.prezzo,
       offertaMax: r.offerta_max,
       prezzoLimite: r.prezzo_limite,
@@ -500,10 +528,13 @@ export async function elencoArchivio(
       archiviato_il: string | null;
       stato_prima: StatoVivo | null;
       prossima_mossa: string | null;
-      contatto: string | null;
+      categoria: Categoria | null;
+      contatto_id: string | null;
+      contatto_nome: string | null;
     }>(sql`
       select a.id as annuncio_id, b.id as bene_id, b.codice, b.nome, b.link, a.prezzo_richiesto::float8 as prezzo,
-        a.motivo, a.archiviato_il::text as archiviato_il, a.stato_prima, a.prossima_mossa, k.nome as contatto
+        a.motivo, a.archiviato_il::text as archiviato_il, a.stato_prima, a.prossima_mossa, a.categoria,
+        k.id as contatto_id, k.nome as contatto_nome
       ${DA_ANNUNCI}
       where ${dove}
       order by a.archiviato_il desc nulls last, b.codice
@@ -522,10 +553,24 @@ export async function elencoArchivio(
         archiviatoIl: r.archiviato_il,
         statoPrima: r.stato_prima,
         prossimaMossa: r.prossima_mossa,
-        contatto: r.contatto,
+        categoria: r.categoria,
+        contatto: r.contatto_id && r.contatto_nome ? { id: r.contatto_id, nome: r.contatto_nome } : null,
       })),
     };
   });
+}
+
+/** Quanti immobili ci sono in Archivio per ogni motivo, dal più frequente: dice perché si lascia. */
+export async function motiviArchivio(utente: Utente): Promise<{ motivo: Motivo; quanti: number }[]> {
+  return comeUtente(utente, (tx) =>
+    tx.righe<{ motivo: Motivo; quanti: number }>(sql`
+      select a.motivo, count(*)::int as quanti
+      from public.annunci a
+      where a.stato = 'archiviato' and a.motivo is not null
+      group by a.motivo
+      order by quanti desc, a.motivo
+    `),
+  );
 }
 
 /**
@@ -533,6 +578,8 @@ export async function elencoArchivio(
  * il contatto già scelto (che può avere un'altra categoria).
  */
 export async function contattiPerAnnuncio(utente: Utente, incluso?: string | null): Promise<ContattoBreve[]> {
+  // I collaboratori vedono le persone dei loro cantieri, ma la Pipeline non è affar loro.
+  if (!eInterno(utente.ruolo)) return [];
   return comeUtente(utente, (tx) =>
     tx.righe<ContattoBreve>(sql`
       select id, nome, azienda, telefono from public.contatti
@@ -544,13 +591,36 @@ export async function contattiPerAnnuncio(utente: Utente, incluso?: string | nul
   );
 }
 
+type BeneDellAnnuncio = {
+  id: string;
+  codice: string;
+  nome: string;
+  link: string | null;
+  canale: string;
+  e_lotto: boolean;
+  operazione_id: string | null;
+};
+
+/** Il bene di un annuncio, con quello che decide se può entrare in Pipeline: lotto, operazione, canale. */
+function beneDellAnnuncio(tx: Transazione, beneId: string): Promise<BeneDellAnnuncio | null> {
+  return tx.una<BeneDellAnnuncio>(sql`
+    select b.id, b.codice, b.nome, b.link, b.canale,
+      exists (select 1 from public.lotti l where l.bene_id = b.id) as e_lotto,
+      (select o.id from public.operazioni o where o.bene_id = b.id) as operazione_id
+    from public.beni b where b.id = ${beneId}
+  `);
+}
+
+function esclusioneDi(bene: BeneDellAnnuncio): Esclusione | null {
+  return esclusioneDallaPipeline({ lotto: bene.e_lotto, operazione: bene.operazione_id !== null, canale: bene.canale });
+}
+
 /** L'annuncio di un immobile come serve al modulo di modifica; null se l'immobile non si vede. */
 export async function annuncioDaModificare(utente: Utente, beneId: string): Promise<AnnuncioDaModificare | null> {
+  // Un collaboratore legge l'immobile del suo cantiere, ma la Pipeline è solo degli interni.
+  if (!eInterno(utente.ruolo)) return null;
   return comeUtente(utente, async (tx) => {
-    const bene = await tx.una<{ id: string; codice: string; nome: string; link: string | null; e_lotto: boolean }>(sql`
-      select b.id, b.codice, b.nome, b.link, exists (select 1 from public.lotti l where l.bene_id = b.id) as e_lotto
-      from public.beni b where b.id = ${beneId}
-    `);
+    const bene = await beneDellAnnuncio(tx, beneId);
     if (!bene) return null;
     const a = await tx.una<{
       contatto_id: string | null;
@@ -572,7 +642,8 @@ export async function annuncioDaModificare(utente: Utente, beneId: string): Prom
       codice: bene.codice,
       nome: bene.nome,
       link: bene.link,
-      eLotto: bene.e_lotto,
+      esclusione: esclusioneDi(bene),
+      operazioneId: bene.operazione_id,
       annuncio: a
         ? {
             contattoId: a.contatto_id,
@@ -614,28 +685,80 @@ async function cercaDoppione(
   return riga ? { beneId: riga.id, codice: riga.codice, nome: riga.nome, per: riga.per, stato: riga.stato } : null;
 }
 
-/** Una persona in rubrica per email, telefono o nome; se non c'è, la crea (come lo strumento MCP). */
-async function trovaOCreaContatto(tx: Transazione, dati: NuovoContatto): Promise<string> {
-  const telefono = dati.telefono?.replace(/[^\d+]/g, "") || null;
+const RANGHI = { 1: "email", 2: "telefono", 3: "nome" } as const;
+
+/** Le sole cifre (e il +) di un telefono, per confrontare «+39 000 111» e «+39000111». */
+const cifreTelefono = sql`regexp_replace(coalesce(telefono, ''), '[^0-9+]', '', 'g')`;
+
+/**
+ * Il contatto scritto nel modulo: una persona già in rubrica oppure una nuova. Come lo strumento
+ * MCP aggiungi_annuncio si cerca per email, telefono o nome, ma con un ordine preciso (prima
+ * l'email, poi il telefono, poi il nome) e con una cautela: lo stesso nome con un telefono o
+ * un'email diversi è un'altra persona (due filiali della stessa agenzia), non la stessa. Al
+ * contatto trovato si aggiungono i recapiti scritti che gli mancavano; quelli che non coincidono
+ * non si toccano e il messaggio dopo il salvataggio lo dice (notaContatto).
+ */
+async function trovaOCreaContatto(tx: Transazione, dati: NuovoContatto): Promise<ContattoUsato> {
+  const telefonoScritto = dati.telefono?.trim() || null;
+  const telefono = telefonoScritto?.replace(/[^\d+]/g, "") || null;
   const email = dati.email?.trim().toLowerCase() || null;
-  const esistente = await tx.una<{ id: string }>(sql`
-    select id from public.contatti
-    where anonimizzato_il is null and (
-      (${email}::text is not null and email = ${email})
-      or (${telefono}::text is not null and regexp_replace(coalesce(telefono, ''), '[^0-9+]', '', 'g') = ${telefono})
-      or public.normalizza(nome) = public.normalizza(${dati.nome})
-    )
-    order by (email = ${email}) desc nulls last
+  const trovato = await tx.una<{ id: string; nome: string; telefono: string | null; email: string | null; rango: 1 | 2 | 3 }>(sql`
+    select id, nome, telefono, email, rango from (
+      select id, nome, telefono, email, archiviato, creato_il,
+        case
+          when ${email}::text is not null and email = ${email} then 1
+          when ${telefono}::text is not null and ${cifreTelefono} = ${telefono} then 2
+          when public.normalizza(nome) = public.normalizza(${dati.nome})
+            and (${telefono}::text is null or ${cifreTelefono} = '')
+            and (${email}::text is null or email is null) then 3
+        end as rango
+      from public.contatti
+      where anonimizzato_il is null
+    ) c
+    where rango is not null
+    order by rango, archiviato, creato_il, id
     limit 1
   `);
-  if (esistente) return esistente.id;
-  const nuovo = await tx.una<{ id: string }>(sql`
-    insert into public.contatti (tipo, nome, categorie, telefono, email)
-    values ('persona', ${dati.nome}, array[${dati.privato ? "venditore" : "agente"}]::text[], ${dati.telefono ?? null}, ${email})
-    returning id
-  `);
-  if (!nuovo) throw new ErroreDati("sconosciuto");
-  return nuovo.id;
+
+  if (!trovato) {
+    const nuovo = await tx.una<{ id: string }>(sql`
+      insert into public.contatti (tipo, nome, categorie, telefono, email)
+      values ('persona', ${dati.nome}, array[${dati.privato ? "venditore" : "agente"}]::text[], ${telefonoScritto}, ${email})
+      returning id
+    `);
+    if (!nuovo) throw new ErroreDati("sconosciuto");
+    return { id: nuovo.id, nome: dati.nome, trovatoPer: null, aggiunti: [], nonSalvati: [] };
+  }
+
+  const trovatoPer = RANGHI[trovato.rango];
+  const aggiunti: Recapito[] = [];
+  const nonSalvati: Recapito[] = [];
+  if (telefono && telefonoScritto) {
+    if (!trovato.telefono?.trim()) {
+      // Trovato per email: il numero scritto può essere già di un'altra persona della rubrica.
+      // Negli altri casi no: avrebbe vinto quella persona, che si cerca prima del nome.
+      const altrui =
+        trovatoPer === "email" &&
+        (await tx.una(sql`select 1 from public.contatti where anonimizzato_il is null and id <> ${trovato.id} and ${cifreTelefono} = ${telefono} limit 1`));
+      (altrui ? nonSalvati : aggiunti).push("telefono");
+    } else if (trovato.telefono.replace(/[^\d+]/g, "") !== telefono) {
+      nonSalvati.push("telefono");
+    }
+  }
+  if (email) {
+    // Un'email scritta che fosse di un'altra persona avrebbe vinto: si cerca per prima.
+    if (!trovato.email) aggiunti.push("email");
+    else if (trovato.email !== email) nonSalvati.push("email");
+  }
+  if (aggiunti.length > 0) {
+    await tx.esegui(sql`
+      update public.contatti set
+        telefono = case when ${aggiunti.includes("telefono")}::boolean then ${telefonoScritto}::text else telefono end,
+        email = case when ${aggiunti.includes("email")}::boolean then ${email}::text else email end
+      where id = ${trovato.id}
+    `);
+  }
+  return { id: trovato.id, nome: trovato.nome, trovatoPer, aggiunti, nonSalvati };
 }
 
 function linkNormalizzato(link: string | undefined): string | null {
@@ -664,13 +787,14 @@ export async function creaAnnuncio(utente: Utente, d: NuovoAnnuncio): Promise<Es
       returning id, codice, nome
     `);
     if (!bene) throw new ErroreDati("sconosciuto");
-    const contattoId = d.contattoId ?? (d.nuovoContatto ? await trovaOCreaContatto(tx, d.nuovoContatto) : null);
+    const contatto = d.nuovoContatto ? await trovaOCreaContatto(tx, d.nuovoContatto) : null;
+    const contattoId = d.contattoId ?? contatto?.id ?? null;
     await tx.esegui(sql`
       insert into public.annunci (bene_id, contatto_id, prezzo_richiesto, struttura, stato, prossima_mossa, quando, categoria, fonte)
       values (${bene.id}, ${contattoId}, ${d.prezzoRichiesto ?? null}, ${d.struttura}, ${d.stato},
         ${d.prossimaMossa ?? null}, ${d.quando ?? null}, ${d.categoria ?? null}, ${d.fonte ?? null})
     `);
-    return { creato: true, beneId: bene.id, codice: bene.codice, nome: bene.nome };
+    return { creato: true, beneId: bene.id, codice: bene.codice, nome: bene.nome, contatto };
   });
 }
 
@@ -730,27 +854,38 @@ export async function rimettiInPipeline(utente: Utente, beneId: string): Promise
 
 /**
  * Salva i campi della Pipeline di un immobile (e il link dell'annuncio, che sta sul bene). Se
- * l'immobile non ha ancora un annuncio, lo mette in Pipeline. I campi lasciati vuoti si svuotano.
+ * l'immobile non ha ancora un annuncio, lo mette in Pipeline, ma solo se non ha già un altro
+ * flusso (lotto d'asta, operazione, cliente). I campi lasciati vuoti si svuotano.
  */
-export async function salvaAnnuncio(utente: Utente, beneId: string, d: DatiAnnuncio): Promise<{ codice: string; nome: string; creato: boolean }> {
+export async function salvaAnnuncio(
+  utente: Utente,
+  beneId: string,
+  d: DatiAnnuncio,
+): Promise<{ codice: string; nome: string; creato: boolean; contatto: ContattoUsato | null }> {
+  // Un collaboratore legge l'immobile del suo cantiere, ma la Pipeline è solo degli interni.
+  if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso", "La Pipeline la gestiscono l'amministratore e i soci.");
   if (d.contattoId && d.nuovoContatto) throw new ErroreDati("regola", "Scegli un contatto della rubrica oppure scrivine uno nuovo, non tutti e due.");
   const link = linkNormalizzato(d.link);
   return comeUtente(utente, async (tx) => {
-    const bene = await tx.una<{ codice: string; nome: string; e_lotto: boolean }>(sql`
-      select codice, nome, exists (select 1 from public.lotti l where l.bene_id = beni.id) as e_lotto
-      from public.beni where id = ${beneId}
-    `);
+    const bene = await beneDellAnnuncio(tx, beneId);
     if (!bene) throw new ErroreDati("non_trovato", "Immobile non trovato.");
+    const attuale = await tx.una<{ id: string; stato: StatoAnnuncio }>(sql`select id, stato from public.annunci where bene_id = ${beneId}`);
+    // La scheda non offre «Metti in Pipeline» a questi immobili; la regola vale anche per chi
+    // scrive a mano l'indirizzo della pagina. Un annuncio che c'è già si può sempre correggere.
+    const esclusione = attuale ? null : esclusioneDi(bene);
+    if (esclusione) {
+      const { titolo, testo } = SPIEGAZIONI_ESCLUSIONE[esclusione];
+      throw new ErroreDati("regola", `${bene.codice} ${titolo}. ${testo}`);
+    }
     if (link) {
       const altro = await tx.una<{ codice: string }>(sql`select codice from public.beni where link = ${link} and id <> ${beneId}`);
       if (altro) throw new ErroreDati("doppione", `Questo link è già dell'immobile ${altro.codice}.`);
     }
     await tx.esegui(sql`update public.beni set link = ${link} where id = ${beneId} and link is distinct from ${link}`);
 
-    const contattoId = d.contattoId ?? (d.nuovoContatto ? await trovaOCreaContatto(tx, d.nuovoContatto) : null);
-    const attuale = await tx.una<{ id: string; stato: StatoAnnuncio }>(sql`select id, stato from public.annunci where bene_id = ${beneId}`);
+    const contatto = d.nuovoContatto ? await trovaOCreaContatto(tx, d.nuovoContatto) : null;
+    const contattoId = d.contattoId ?? contatto?.id ?? null;
     if (!attuale) {
-      if (bene.e_lotto) throw new ErroreDati("regola", `${bene.codice} è un lotto d'asta: si segue dalle Aste, non dalla Pipeline.`);
       await tx.esegui(sql`
         insert into public.annunci (bene_id, contatto_id, prezzo_richiesto, struttura, stato, prossima_mossa, quando, categoria, fonte)
         values (${beneId}, ${contattoId}, ${d.prezzoRichiesto ?? null}, ${d.struttura}, ${d.stato ?? "da_chiamare"},
@@ -765,6 +900,6 @@ export async function salvaAnnuncio(utente: Utente, beneId: string, d: DatiAnnun
         where id = ${attuale.id}
       `);
     }
-    return { codice: bene.codice, nome: bene.nome, creato: !attuale };
+    return { codice: bene.codice, nome: bene.nome, creato: !attuale, contatto };
   });
 }

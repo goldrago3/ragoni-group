@@ -32,7 +32,7 @@ import { MessaggioFlash } from "@/ui/server";
 import { NoteAi } from "../../_parti/NoteAi";
 import { Storico } from "../../_parti/Storico";
 import { SezioneDocumenti } from "../../_parti/documenti/SezioneDocumenti";
-import { giudizioPrezzo, nomeDi, NOMI_STATI, TONI_STATI } from "../../mercato/valori";
+import { esclusioneDallaPipeline, giudizioPrezzo, nomeDi, NOMI_STATI, TONI_STATI } from "../../mercato/valori";
 import { Calcoli } from "../_parti/Calcoli";
 import { Checklist } from "../_parti/Checklist";
 import { Collegamenti } from "../_parti/Collegamenti";
@@ -41,7 +41,17 @@ import { NoteMie } from "../_parti/NoteMie";
 import { SezioneAnnuncio } from "../_parti/SezioneAnnuncio";
 import { SezioneAsta } from "../_parti/SezioneAsta";
 import { Sopralluoghi } from "../_parti/Sopralluoghi";
-import { avanzamentoChecklist, eCodiceBene, eUuid, NOMI_CAMPI_BENE, NOMI_CANALI, NOMI_FONTI_MAX, NOMI_STATI_LOTTO, NOMI_TIPOLOGIE } from "../valori";
+import {
+  avanzamentoChecklist,
+  eCodiceBene,
+  eUuid,
+  maxStimato,
+  NOMI_CAMPI_BENE,
+  NOMI_CANALI,
+  NOMI_FONTI_MAX,
+  NOMI_STATI_LOTTO,
+  NOMI_TIPOLOGIE,
+} from "../valori";
 import stili from "../scheda.module.css";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -108,10 +118,12 @@ export default async function PaginaImmobile({ params, searchParams }: { params:
 
   const giudizio = giudizioPrezzo(annuncio?.prezzoRichiesto ?? null, bene.offertaMax, bene.prezzoLimite);
   const fonte = nomeDi(NOMI_FONTI_MAX, bene.fonteMax);
-  const stimati = bene.fonteMax === "calcolo" || bene.fonteMax === "veloce";
+  const stimati = maxStimato(bene.fonteMax);
   const checklist = avanzamentoChecklist(scheda.checklist);
   const conNumeri = bene.offertaMax !== null || bene.prezzoLimite !== null || scheda.calcoli.length > 0;
-  const fuoriPipeline = !annuncio && !lotto && !scheda.operazione && bene.canale !== "cliente";
+  // «Metti in Pipeline» solo per chi non ha già un altro flusso: la stessa regola del server.
+  const fuoriPipeline =
+    !annuncio && esclusioneDallaPipeline({ lotto: lotto !== null, operazione: scheda.operazione !== null, canale: bene.canale }) === null;
 
   return (
     <>

@@ -191,14 +191,13 @@ export function perOgni<K extends string, T>(chiavi: readonly K[], crea: (chiave
   return Object.fromEntries(chiavi.map((chiave) => [chiave, crea(chiave)])) as Record<K, T>;
 }
 
-/** Il nome di un campo nel modulo: il percorso dei dati con i punti («voci.opere.peggiore»). */
+/**
+ * Il nome di un campo nel modulo: il percorso dei dati con i punti («voci.opere.peggiore»). È anche
+ * la chiave dei suoi errori (leggiModulo unisce il percorso di Zod con i punti), e l'id HTML del
+ * campo è idCampo(nome) del modulo mercato: il riepilogo degli errori ci porta con un collegamento.
+ */
 export function nomeCampo(...parti: (string | number)[]): string {
   return parti.join(".");
-}
-
-/** L'id HTML di un campo, per i collegamenti del riepilogo degli errori. */
-export function idCampo(nome: string): string {
-  return `campo-${nome.replace(/[^a-zA-Z0-9]+/g, "-")}`;
 }
 
 function eOggetto(valore: unknown): valore is Record<string, unknown> {
@@ -653,9 +652,9 @@ function nomeScenario(parte: string | undefined): string {
 /** Come si legge il nome di un campo nel riepilogo degli errori: «Opere, scenario peggiore». */
 export function etichettaCampo(nome: string): string {
   const [primo = "", secondo, terzo] = nome.split(".");
-  const semplice = NOMI_CAMPI_SEMPLICI[primo];
+  const semplice = Object.hasOwn(NOMI_CAMPI_SEMPLICI, primo) ? NOMI_CAMPI_SEMPLICI[primo] : undefined;
   if (semplice && secondo === undefined) return semplice;
-  if (primo === "superfici" && secondo && secondo in NOMI_SUPERFICI) return NOMI_SUPERFICI[secondo as Superficie];
+  if (primo === "superfici" && secondo && Object.hasOwn(NOMI_SUPERFICI, secondo)) return NOMI_SUPERFICI[secondo as Superficie];
   if (primo === "durataMesi") return `Durata in mesi${nomeScenario(secondo)}`;
   if ((primo === "unitaIniziali" || primo === "unitaFinali") && secondo !== undefined) {
     const numero = Number(secondo) + 1;
@@ -663,15 +662,18 @@ export function etichettaCampo(nome: string): string {
     return `${primo === "unitaFinali" ? "Unità finale" : "Unità iniziale"} ${numero}, ${cosa}`;
   }
   if (primo === "unitaIniziali" || primo === "unitaFinali") return primo === "unitaFinali" ? "Unità finali" : "Unità iniziali";
-  if (primo === "voci" && secondo && secondo in NOMI_VOCI_SPESA) {
+  if (primo === "voci" && secondo && Object.hasOwn(NOMI_VOCI_SPESA, secondo)) {
     return `${NOMI_VOCI_SPESA[secondo as VoceSemplice]}${nomeScenario(terzo)}`;
   }
-  if (primo === "altriCosti" && secondo && secondo in NOMI_ALTRI_COSTI) {
+  if (primo === "altriCosti" && secondo && Object.hasOwn(NOMI_ALTRI_COSTI, secondo)) {
     return `${NOMI_ALTRI_COSTI[secondo as VoceAltriCosti]}${nomeScenario(terzo)}`;
   }
-  if (primo === "sovrascritture" && secondo && secondo in NOMI_VOCI_SPESA) {
+  if (primo === "sovrascritture" && secondo && Object.hasOwn(NOMI_VOCI_SPESA, secondo)) {
     return `${NOMI_VOCI_SPESA[secondo as VoceSovrascrivibile]} scritta a mano${nomeScenario(terzo)}`;
   }
-  if (primo === "cessione" && secondo) return `Cessione: ${(NOMI_CESSIONE[secondo] ?? secondo).toLowerCase()}`;
+  if (primo === "cessione" && secondo) {
+    const parte = (Object.hasOwn(NOMI_CESSIONE, secondo) ? NOMI_CESSIONE[secondo] : undefined) ?? secondo;
+    return `Cessione: ${parte.toLowerCase()}`;
+  }
   return nome;
 }

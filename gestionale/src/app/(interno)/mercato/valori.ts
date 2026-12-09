@@ -106,10 +106,6 @@ export function nomeDi<T extends string>(nomi: Record<T, string>, valore: string
   return Object.hasOwn(nomi, valore) ? nomi[valore as T] : valore;
 }
 
-export function eStatoVivo(stato: string): stato is StatoVivo {
-  return (STATI_VIVI as readonly string[]).includes(stato);
-}
-
 export function inValutazione(stato: string): boolean {
   return (STATI_IN_VALUTAZIONE as readonly string[]).includes(stato);
 }
@@ -190,4 +186,84 @@ export function destinazioneRitorno(torna: string | null | undefined, ripiego: s
   const percorso = sicura.split(/[?#]/)[0] ?? "";
   const ammessa = RITORNI.some((inizio) => percorso === inizio || percorso.startsWith(inizio.endsWith("/") ? inizio : `${inizio}/`));
   return ammessa ? sicura : ripiego;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Chi entra nella Pipeline
+
+/** Perché un immobile senza annuncio non entra nella Pipeline: ha già un altro flusso. */
+export type Esclusione = "lotto" | "operazione" | "cliente";
+
+/**
+ * Un immobile entra nella Pipeline del mercato libero solo se non ha già un altro flusso: un lotto
+ * si segue dalle Aste, un immobile con l'operazione dall'operazione, quello di un cliente di Ragoni
+ * Renovation dal suo percorso. La stessa regola nasconde «Metti in Pipeline» nella scheda e ferma
+ * salvaAnnuncio nel server (chi scrive l'indirizzo a mano non la scavalca).
+ */
+export function esclusioneDallaPipeline(bene: { lotto: boolean; operazione: boolean; canale: string }): Esclusione | null {
+  if (bene.lotto) return "lotto";
+  if (bene.operazione) return "operazione";
+  if (bene.canale === "cliente") return "cliente";
+  return null;
+}
+
+/** «AS-010 è un lotto d'asta.» e che cosa fare: per l'avviso della pagina e per l'errore del server. */
+export const SPIEGAZIONI_ESCLUSIONE: Record<Esclusione, { titolo: string; testo: string }> = {
+  lotto: { titolo: "è un lotto d'asta", testo: "I lotti si seguono dalle Aste, non dalla Pipeline del mercato libero." },
+  operazione: { titolo: "ha già un'operazione", testo: "Un immobile con l'operazione si segue da lì, non dalla Pipeline del mercato libero." },
+  cliente: {
+    titolo: "è l'immobile di un cliente",
+    testo: "Gli immobili dei clienti di Ragoni Renovation non passano dalla Pipeline del mercato libero.",
+  },
+};
+
+// ---------------------------------------------------------------------------------------------
+// Il contatto di un annuncio
+
+export type Recapito = "telefono" | "email";
+
+/** Come si è usato il contatto scritto nel modulo: trovato in rubrica (e con che cosa) o creato ora. */
+export interface EsitoContatto {
+  nome: string;
+  /** null: non c'era, è stato creato ora. */
+  trovatoPer: "email" | "telefono" | "nome" | null;
+  /** Recapiti scritti che al contatto trovato mancavano: aggiunti in rubrica. */
+  aggiunti: readonly Recapito[];
+  /** Recapiti scritti che non coincidono con il contatto trovato: non salvati, da controllare. */
+  nonSalvati: readonly Recapito[];
+}
+
+const TROVATO_PER: Record<"email" | "telefono" | "nome", string> = {
+  email: "stessa email",
+  telefono: "stesso telefono",
+  nome: "stesso nome",
+};
+
+function fraseRecapiti(recapiti: readonly Recapito[], frasi: { telefono: string; email: string; entrambi: string }): string | null {
+  if (recapiti.length === 0) return null;
+  if (recapiti.length > 1) return frasi.entrambi;
+  return recapiti[0] === "telefono" ? frasi.telefono : frasi.email;
+}
+
+/**
+ * La frase del messaggio dopo il salvataggio: dice quale contatto della rubrica è finito
+ * sull'annuncio, così un omonimo o un recapito diverso non passano in silenzio.
+ */
+export function notaContatto(contatto: EsitoContatto | null | undefined): string | null {
+  if (!contatto) return null;
+  if (contatto.trovatoPer === null) return `Contatto nuovo in rubrica: «${contatto.nome}».`;
+  const frasi = [`Contatto già in rubrica: «${contatto.nome}» (${TROVATO_PER[contatto.trovatoPer]}).`];
+  const aggiunti = fraseRecapiti(contatto.aggiunti, {
+    telefono: "Aggiunto in rubrica il telefono scritto.",
+    email: "Aggiunta in rubrica l'email scritta.",
+    entrambi: "Aggiunti in rubrica il telefono e l'email scritti.",
+  });
+  const nonSalvati = fraseRecapiti(contatto.nonSalvati, {
+    telefono: "Il telefono scritto non è stato salvato: controllalo nella rubrica.",
+    email: "L'email scritta non è stata salvata: controllala nella rubrica.",
+    entrambi: "Telefono ed email scritti non sono stati salvati: controllali nella rubrica.",
+  });
+  if (aggiunti) frasi.push(aggiunti);
+  if (nonSalvati) frasi.push(nonSalvati);
+  return frasi.join(" ");
 }

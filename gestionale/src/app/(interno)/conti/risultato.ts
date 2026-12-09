@@ -8,15 +8,26 @@ import {
   calcolaCessionePreliminare,
   calcolaMaxVeloce,
   calcolaRoi,
+  NOMI_ALTRI_COSTI,
+  NOMI_VOCI_SPESA,
+  SCENARI,
+  statoNumero,
+  VOCI_ALTRI_COSTI,
+  VOCI_SOVRASCRIVIBILI,
+  VOCI_SPESA,
   type Esito,
   type InputCalcoloRoi,
   type InputCessionePreliminare,
   type InputMaxVeloce,
   type ParametriCalcoloRoi,
   type ParametriMaxVeloce,
+  type PerScenario,
   type RisultatoCalcoloRoi,
   type RisultatoCessionePreliminare,
   type RisultatoMaxVeloce,
+  type RisultatoScenario,
+  type Scenario,
+  type VoceSovrascrivibile,
 } from "@/conti";
 
 function eOggetto(valore: unknown): valore is Record<string, unknown> {
@@ -169,8 +180,138 @@ export function differenzeVeloce(salvato: Pick<NumeriSalvati, "offertaMax" | "pr
   return diverse;
 }
 
-/** «offerta max, prezzo limite ed esito»: un elenco in italiano. */
+/** «offerta max, prezzo limite ed esito»: un elenco in italiano, con la d eufonica davanti a una e. */
 export function elencoParole(parole: readonly string[]): string {
-  if (parole.length <= 1) return parole[0] ?? "";
-  return `${parole.slice(0, -1).join(", ")} e ${parole[parole.length - 1]}`;
+  const ultima = parole[parole.length - 1];
+  if (parole.length <= 1 || ultima === undefined) return ultima ?? "";
+  return `${parole.slice(0, -1).join(", ")} ${/^[eèé]/i.test(ultima) ? "ed" : "e"} ${ultima}`;
+}
+
+// ── Cessione del preliminare ────────────────────────────────────────────────────────────────────
+
+/** Le voci facoltative della cessione che il conto mostra una per una. */
+export const VOCI_CESSIONE_FACOLTATIVE = [
+  "notaioRegistrazione",
+  "agenziaPreliminare",
+  "lavori",
+  "provvigioneCessione",
+  "costoDenaro",
+] as const;
+export type VoceCessioneFacoltativa = (typeof VOCI_CESSIONE_FACOLTATIVE)[number];
+
+/**
+ * Le voci facoltative della cessione lasciate vuote (null, undefined o testo vuoto). Il motore le
+ * conta zero e le elenca nell'avviso voci_non_compilate con la stessa regola: il conto le mostra
+ * mancanti, non «€ 0», perché mancante non è zero.
+ */
+export function vociCessioneVuote(input: InputCessionePreliminare): ReadonlySet<VoceCessioneFacoltativa> {
+  return new Set(VOCI_CESSIONE_FACOLTATIVE.filter((voce) => statoNumero(input[voce]) === "mancante"));
+}
+
+// ── La tabella voci × scenari ───────────────────────────────────────────────────────────────────
+// Le righe del conto come nel foglio: ricavo, spese voce per voce (con il dettaglio degli altri
+// costi), totale, risultato, tempi e valori al mq. Solo dati: la tabella la disegna MatriceScenari,
+// uguale nella pagina del risultato (server) e nell'anteprima del modulo (browser).
+
+export type FormatoCella = "euro" | "percentuale" | "mesi" | "euroMq";
+
+/** Voce normale; dettaglio (rientrato, «di cui»); totale (filetto nero sopra); risultato (in neretto). */
+export type TipoRigaConto = "voce" | "dettaglio" | "totale" | "risultato";
+
+export interface RigaConto {
+  chiave: string;
+  etichetta: string;
+  formato: FormatoCella;
+  tipo: TipoRigaConto;
+  /** Null = il valore manca o non si calcola: si mostra «—», mai zero. */
+  valori: PerScenario<number | null>;
+  /** Gli scenari dove il valore è scritto a mano invece che calcolato. */
+  aMano: Scenario[];
+  /** Stima fiscale: porta l'etichetta «stima, da validare col commercialista». */
+  stima: boolean;
+  /** È il ROI: si giudica con le soglie dell'offerta max e del prezzo limite. */
+  roi: boolean;
+}
+
+export interface GruppoConto {
+  chiave: string;
+  titolo: string;
+  righe: RigaConto[];
+}
+
+const SOVRASCRIVIBILI: readonly string[] = VOCI_SOVRASCRIVIBILI;
+
+function eSovrascrivibile(voce: string): voce is VoceSovrascrivibile {
+  return SOVRASCRIVIBILI.includes(voce);
+}
+
+/** Le righe della tabella voci × scenari di un Calcolo ROI. */
+export function contoPerScenari(risultato: RisultatoCalcoloRoi): GruppoConto[] {
+  const valori = (leggi: (scenario: RisultatoScenario) => number | null): PerScenario<number | null> => ({
+    peggiore: leggi(risultato.scenari.peggiore),
+    target: leggi(risultato.scenari.target),
+    migliore: leggi(risultato.scenari.migliore),
+  });
+  const riga = (
+    chiave: string,
+    etichetta: string,
+    formato: FormatoCella,
+    leggi: (scenario: RisultatoScenario) => number | null,
+    extra: Partial<Pick<RigaConto, "tipo" | "aMano" | "stima" | "roi">> = {},
+  ): RigaConto => ({ chiave, etichetta, formato, tipo: "voce", valori: valori(leggi), aMano: [], stima: false, roi: false, ...extra });
+
+  const spese: RigaConto[] = [];
+  for (const voce of VOCI_SPESA) {
+    const aMano = eSovrascrivibile(voce) ? SCENARI.filter((scenario) => risultato.scenari[scenario].sovrascritte.includes(voce)) : [];
+    spese.push(riga(voce, NOMI_VOCI_SPESA[voce], "euro", (scenario) => scenario.voci[voce], { aMano, stima: voce === "imposte" }));
+    if (voce === "altriCosti") {
+      for (const altro of VOCI_ALTRI_COSTI) {
+        spese.push(riga(`altriCosti.${altro}`, NOMI_ALTRI_COSTI[altro], "euro", (scenario) => scenario.dettaglioAltriCosti[altro], { tipo: "dettaglio" }));
+      }
+    }
+  }
+  spese.push(riga("speseTotali", "Spese totali", "euro", (scenario) => scenario.speseTotali, { tipo: "totale" }));
+
+  return [
+    { chiave: "ricavo", titolo: "Ricavo", righe: [riga("vendita", "Vendita", "euro", (scenario) => scenario.vendita, { tipo: "risultato" })] },
+    { chiave: "spese", titolo: "Spese", righe: spese },
+    {
+      chiave: "risultato",
+      titolo: "Risultato",
+      righe: [
+        riga("utile", "Utile", "euro", (scenario) => scenario.utile, { tipo: "risultato" }),
+        riga("roi", "ROI", "percentuale", (scenario) => scenario.roi, { tipo: "risultato", roi: true }),
+        riga("cashOut", "Cash out", "euro", (scenario) => scenario.cashOut),
+        riga("roeAnnuo", "ROE annuo", "percentuale", (scenario) => scenario.roeAnnuo),
+        riga("utileNetto", "Utile netto", "euro", (scenario) => scenario.utileNetto, { stima: true }),
+        riga("roeNettoAnnuo", "ROE netto annuo", "percentuale", (scenario) => scenario.roeNettoAnnuo, { stima: true }),
+      ],
+    },
+    {
+      chiave: "tempi",
+      titolo: "Tempi e valori al mq",
+      righe: [
+        riga("durataMesi", "Durata", "mesi", (scenario) => scenario.durataMesi),
+        riga("venditaEuroMq", "Vendita al mq", "euroMq", (scenario) => risultato.indicatori.venditaEuroMq[scenario.scenario]),
+        riga("lavoriEuroMq", "Opere e imprevisti al mq", "euroMq", (scenario) => risultato.indicatori.lavoriEuroMq[scenario.scenario]),
+        riga("prezzoEuroMq", "Prezzo d'acquisto al mq", "euroMq", () => risultato.indicatori.prezzoAcquistoEuroMq),
+      ],
+    },
+  ];
+}
+
+/** Quanti errori e quanti avvisi ci sono tra i controlli. */
+export function contaControlli(controlli: readonly { livello: "errore" | "avviso" }[]): { errori: number; avvisi: number } {
+  let errori = 0;
+  for (const controllo of controlli) if (controllo.livello === "errore") errori += 1;
+  return { errori, avvisi: controlli.length - errori };
+}
+
+/** «1 errore e 3 avvisi», «nessun controllo da segnalare». */
+export function testoControlli(controlli: readonly { livello: "errore" | "avviso" }[]): string {
+  const { errori, avvisi } = contaControlli(controlli);
+  const parti: string[] = [];
+  if (errori > 0) parti.push(errori === 1 ? "1 errore" : `${errori} errori`);
+  if (avvisi > 0) parti.push(avvisi === 1 ? "1 avviso" : `${avvisi} avvisi`);
+  return parti.length > 0 ? elencoParole(parti) : "nessun controllo da segnalare";
 }

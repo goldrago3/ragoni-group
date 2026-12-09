@@ -374,7 +374,7 @@ async function checklistDi(tx: Transazione, beneId: string): Promise<VoceCheckli
     left join public.contatti k on k.id = v.fornitore_id
     left join public.documenti d on d.id = v.documento_id
     where v.bene_id = ${beneId}
-    order by array_position(${sql.grezzo(`array[${SEZIONI.map((s) => `'${s}'`).join(", ")}]::text[]`)}, v.sezione),
+    order by array_position(${[...SEZIONI]}::text[], v.sezione),
       v.posizione, v.voce
   `);
   return righe.map((r) => ({

@@ -1,13 +1,14 @@
 // La sezione «Annuncio» della scheda: i campi della Pipeline dell'immobile, con i comandi per
 // cambiare stato (un tocco, anche dal telefono), modificare, archiviare con il motivo o rimettere
-// in Pipeline. Gli stessi comandi della riga della Pipeline: dopo il comando si torna qui.
+// in Pipeline (nello stato a cui eravamo arrivati o in un altro). Gli stessi comandi della riga
+// della Pipeline: dopo il comando si torna qui.
 import Link from "next/link";
 import type { Utente } from "@/server/contesto";
 import type { AnnuncioScheda, Bene } from "@/server/moduli/immobili";
-import { Assente, Data, DataRelativa, Dato, ElencoDati, EtichettaStato, Importo, MenuAzioni, Pulsante, Sezione, VoceAzione } from "@/ui";
+import { Assente, Data, DataRelativa, Dato, ElencoDati, EtichettaStato, EtichettaStima, Importo, MenuAzioni, Pulsante, Sezione, VoceAzione } from "@/ui";
 import { Storico } from "../../_parti/Storico";
 import { cambiaStatoAzione, rimettiAzione } from "../../mercato/azioni";
-import { Telefono } from "../../mercato/parti";
+import { Email, Telefono } from "../../mercato/parti";
 import {
   collegamentoEsterno,
   giudizioPrezzo,
@@ -22,14 +23,15 @@ import {
   TONI_STATI,
   type StatoAnnuncio,
 } from "../../mercato/valori";
-import { NOMI_CAMPI_ANNUNCIO } from "../valori";
+import { maxStimato, NOMI_COLONNE_ANNUNCIO } from "../valori";
 import stili from "../scheda.module.css";
 
 function ComandiAnnuncio({ beneId, stato }: { beneId: string; stato: StatoAnnuncio }) {
   const torna = `/immobili/${beneId}`;
-  if (stato === "archiviato") {
-    return (
-      <div className={stili.comandi}>
+  const archiviato = stato === "archiviato";
+  return (
+    <div className={stili.comandi}>
+      {archiviato ? (
         <form action={rimettiAzione} className={stili.comandoInLinea}>
           <input type="hidden" name="bene" value={beneId} />
           <input type="hidden" name="torna" value={torna} />
@@ -37,14 +39,8 @@ function ComandiAnnuncio({ beneId, stato }: { beneId: string; stato: StatoAnnunc
             Rimetti in Pipeline
           </Pulsante>
         </form>
-        <Pulsante href={`/immobili/${beneId}/annuncio`} variante="filo" icona="matita">
-          Modifica
-        </Pulsante>
-      </div>
-    );
-  }
-  return (
-    <div className={stili.comandi}>
+      ) : null}
+      {/* Da un archiviato si può anche tornare in uno stato diverso da quello a cui eravamo arrivati. */}
       <form action={cambiaStatoAzione} className={stili.comandoInLinea}>
         <input type="hidden" name="bene" value={beneId} />
         <input type="hidden" name="torna" value={torna} />
@@ -59,9 +55,11 @@ function ComandiAnnuncio({ beneId, stato }: { beneId: string; stato: StatoAnnunc
       <Pulsante href={`/immobili/${beneId}/annuncio`} variante="filo" icona="matita">
         Modifica
       </Pulsante>
-      <Pulsante href={`/immobili/${beneId}/archivia?torna=${encodeURIComponent(torna)}`} variante="filo">
-        Archivia…
-      </Pulsante>
+      {archiviato ? null : (
+        <Pulsante href={`/immobili/${beneId}/archivia?torna=${encodeURIComponent(torna)}`} variante="filo">
+          Archivia…
+        </Pulsante>
+      )}
     </div>
   );
 }
@@ -74,6 +72,8 @@ export function SezioneAnnuncio({ utente, bene, annuncio, oggi }: { utente: Uten
   const contatto = annuncio.contatto;
   const notaPrezzo =
     giudizio.parola ?? (annuncio.prezzoRichiesto !== null ? "Senza offerta max e prezzo limite non si giudica." : undefined);
+  // Come i numeri in testa alla scheda: venuti da un calcolo sono stime, scritti a mano no.
+  const stimati = maxStimato(bene.fonteMax);
 
   return (
     <Sezione
@@ -100,10 +100,10 @@ export function SezioneAnnuncio({ utente, bene, annuncio, oggi }: { utente: Uten
         <Dato termine="Prezzo richiesto" numero nota={notaPrezzo}>
           <Importo valore={annuncio.prezzoRichiesto} decimali={0} tono={giudizio.tono} descrizione={giudizio.parola ?? undefined} />
         </Dato>
-        <Dato termine="Offerta max" numero>
+        <Dato termine="Offerta max" numero nota={stimati && bene.offertaMax !== null ? <EtichettaStima /> : undefined}>
           <Importo valore={bene.offertaMax} decimali={0} />
         </Dato>
-        <Dato termine="Prezzo limite" numero>
+        <Dato termine="Prezzo limite" numero nota={stimati && bene.prezzoLimite !== null ? <EtichettaStima /> : undefined}>
           <Importo valore={bene.prezzoLimite} decimali={0} />
         </Dato>
         <Dato termine="Categoria">{nomeDi(NOMI_CATEGORIE, annuncio.categoria) ?? <Assente />}</Dato>
@@ -119,7 +119,7 @@ export function SezioneAnnuncio({ utente, bene, annuncio, oggi }: { utente: Uten
               <Link href={`/rubrica/${contatto.id}`}>{contatto.nome}</Link>
               {contatto.azienda ? <span className={stili.sotto}>{contatto.azienda}</span> : null}
               <Telefono numero={contatto.telefono} />
-              {contatto.email ? <a href={`mailto:${contatto.email}`}>{contatto.email}</a> : null}
+              <Email indirizzo={contatto.email} />
             </span>
           ) : (
             <Assente />
@@ -140,7 +140,7 @@ export function SezioneAnnuncio({ utente, bene, annuncio, oggi }: { utente: Uten
           <Data valore={annuncio.creatoIl} />
         </Dato>
       </ElencoDati>
-      <Storico utente={utente} tabella="annunci" rigaId={annuncio.id} nomi={NOMI_CAMPI_ANNUNCIO} />
+      <Storico utente={utente} tabella="annunci" rigaId={annuncio.id} nomi={NOMI_COLONNE_ANNUNCIO} />
     </Sezione>
   );
 }

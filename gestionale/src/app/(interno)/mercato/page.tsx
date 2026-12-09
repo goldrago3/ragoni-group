@@ -21,7 +21,6 @@ import {
   IntestazionePagina,
   Kpi,
   leggiOrdinamento,
-  MenuAzioni,
   MenuOrdina,
   Numero,
   Paginazione,
@@ -34,14 +33,13 @@ import {
   Superficie,
   Tabella,
   TESTO_STIMA,
-  VoceAzione,
   Vuoto,
   type Colonna,
   type FiltroAttivo,
   type Parametri,
 } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
-import { ContattoCella, MenuAnnuncio, NomeImmobile } from "./parti";
+import { ContattoCella, MenuAnnuncio, NomeImmobile, SchedeMercato } from "./parti";
 import {
   CATEGORIE,
   collegamentoEsterno,
@@ -230,26 +228,23 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
         titolo="Pipeline"
         sottotitolo="Gli immobili del mercato libero che stiamo seguendo, dalla prima chiamata alla trattativa."
         azioni={
-          <>
-            <Pulsante href="/mercato/chiamate" variante="secondario">
-              Chiamate
-            </Pulsante>
-            <MenuAzioni>
-              <VoceAzione href="/mercato/archivio" icona="documenti">
-                Archivio ({riepilogo.archiviati})
-              </VoceAzione>
-              <VoceAzione href={conParametri(PERCORSO, {}, { evidenza: "1" })} icona="filtri">
-                Solo in evidenza
-              </VoceAzione>
-            </MenuAzioni>
-          </>
+          // Un tocco per restare sulle righe che chiedono attenzione, con gli altri filtri com'erano.
+          <Pulsante
+            href={conParametri(PERCORSO, parametri, { evidenza: soloEvidenza ? null : "1", pagina: null, esito: null })}
+            variante="secondario"
+            icona="filtri"
+          >
+            {soloEvidenza ? "Mostra tutte le righe" : "Solo in evidenza"}
+          </Pulsante>
         }
         azionePrincipale={
           <Pulsante href="/mercato/nuovo" icona="piu">
             Nuovo annuncio
           </Pulsante>
         }
-      />
+      >
+        <SchedeMercato attiva={PERCORSO} conteggi={{ pipeline: riepilogo.inPipeline, chiamate: riepilogo.daChiamare, archivio: riepilogo.archiviati }} />
+      </IntestazionePagina>
 
       <div className={stili.pagina}>
         <MessaggioFlash parametri={parametri} />

@@ -106,7 +106,10 @@ export function CampiContatto({ valori, errori, contatti }: CampiProps & { conta
           errore={errori.contattoId}
           facoltativo
         />
-        <p className={stili.oppure}>Oppure un contatto nuovo: se c&apos;è già in rubrica (stessa email, telefono o nome) si usa quello.</p>
+        <p className={stili.oppure}>
+          Oppure un contatto nuovo. Se è già in rubrica si usa quello, e il messaggio dopo il salvataggio lo dice: stessa email, stesso
+          telefono, o stesso nome senza recapiti diversi.
+        </p>
         <Campo
           id={idCampo("contattoNome")}
           etichetta="Nome"

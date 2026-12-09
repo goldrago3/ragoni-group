@@ -50,6 +50,14 @@ export const NOMI_FONTI: Record<FonteMax, string> = {
 };
 
 /**
+ * La regola di offerta max e prezzo limite dell'immobile, la stessa del server (salvaRoi,
+ * salvaMaxVeloce e riallineaBene in src/server/moduli/conti.ts): un Calcolo ROI li aggiorna se non
+ * sono scritti a mano, un max veloce solo se sono vuoti o vengono già da un max veloce.
+ */
+export const REGOLA_MAX_IMMOBILE =
+  "Offerta max e prezzo limite dell'immobile vengono dall'ultimo Calcolo ROI con un'offerta, altrimenti dall'ultimo max veloce; quelli scritti a mano restano.";
+
+/**
  * Il parametro dell'indirizzo per il filtro sull'esito. Non «esito»: quello è dei messaggi dopo le
  * azioni (MessaggioFlash lo legge e il browser lo toglie dall'indirizzo).
  */

@@ -53,6 +53,13 @@ export function daPiatto(campi: Record<string, unknown>): Record<string, unknown
 // ── Pezzi ───────────────────────────────────────────────────────────────────────────────────────
 
 const comeOggetto = (valore: unknown) => (eOggetto(valore) ? valore : {});
+
+/**
+ * I controlli tra più campi girano anche quando un altro campo è sbagliato: così il riepilogo dice
+ * tutti gli errori in una volta, non uno per ogni invio. Per questo leggono i dati con prudenza (un
+ * campo sbagliato può valere ancora il testo scritto).
+ */
+const sempre = (passaggio: { value: unknown }) => eOggetto(passaggio.value);
 const comeElenco = (valore: unknown) => (Array.isArray(valore) ? valore : []);
 
 const importo = () => campo.importo();
@@ -102,15 +109,18 @@ const cessione = z.preprocess(
       denaroEsposizione: importo(),
       denaroImporto: importo(),
     })
-    .superRefine((dati, contesto) => {
-      const percentuale = "Una percentuale va da 0 a 100.";
-      if (dati.agenziaTipo === "percentuale" && (dati.agenziaValore ?? 0) > 100) {
-        contesto.addIssue({ code: "custom", path: ["agenziaValore"], message: percentuale });
-      }
-      if (dati.provvigioneTipo === "percentuale" && (dati.provvigioneValore ?? 0) > 100) {
-        contesto.addIssue({ code: "custom", path: ["provvigioneValore"], message: percentuale });
-      }
-    }),
+    .superRefine(
+      (dati, contesto) => {
+        const percentuale = "Una percentuale va da 0 a 100.";
+        if (dati.agenziaTipo === "percentuale" && (dati.agenziaValore ?? 0) > 100) {
+          contesto.addIssue({ code: "custom", path: ["agenziaValore"], message: percentuale });
+        }
+        if (dati.provvigioneTipo === "percentuale" && (dati.provvigioneValore ?? 0) > 100) {
+          contesto.addIssue({ code: "custom", path: ["provvigioneValore"], message: percentuale });
+        }
+      },
+      { when: sempre },
+    ),
 );
 
 const calcolo = z.object({
@@ -169,11 +179,14 @@ export const schemaMaxVeloce = z
     pratiche: importo(),
     senza: campo.casella(),
   })
-  .superRefine((dati, contesto) => {
-    if (dati.aMano && dati.uscita === undefined) {
-      contesto.addIssue({ code: "custom", path: ["uscita"], message: "Scrivi l'uscita €/mq del peggiore, oppure togli la spunta e scegli la zona." });
-    }
-    if (!dati.aMano && dati.zona === undefined) {
-      contesto.addIssue({ code: "custom", path: ["zona"], message: "Scegli la zona, oppure spunta «Scrivo io l'uscita €/mq»." });
-    }
-  });
+  .superRefine(
+    (dati, contesto) => {
+      if (dati.aMano === true && dati.uscita === undefined) {
+        contesto.addIssue({ code: "custom", path: ["uscita"], message: "Scrivi l'uscita €/mq del peggiore, oppure togli la spunta e scegli la zona." });
+      }
+      if (dati.aMano !== true && dati.zona === undefined) {
+        contesto.addIssue({ code: "custom", path: ["zona"], message: "Scegli la zona, oppure spunta «Scrivo io l'uscita €/mq»." });
+      }
+    },
+    { when: sempre },
+  );

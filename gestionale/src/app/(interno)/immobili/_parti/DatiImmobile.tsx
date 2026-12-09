@@ -1,9 +1,9 @@
 // I dati dell'immobile sulla scheda: dove si trova, com'è (superfici, unità, piano), i dati
 // catastali, l'occupazione e il link. Si modificano dalla pagina «Dati dell'immobile».
 import type { Bene } from "@/server/moduli/immobili";
-import { Assente, Data, Dato, ElencoDati, Importo, Numero, Pulsante, Sezione, Superficie } from "@/ui";
+import { Assente, Data, Dato, ElencoDati, EtichettaStima, Importo, Numero, Pulsante, Sezione, Superficie } from "@/ui";
 import { collegamentoEsterno, nomeDi, NOMI_OCCUPAZIONI, sitoDi } from "../../mercato/valori";
-import { NOMI_CANALI, NOMI_FONTI_MAX, NOMI_TIPOLOGIE } from "../valori";
+import { maxStimato, NOMI_CANALI, NOMI_FONTI_MAX, NOMI_TIPOLOGIE } from "../valori";
 
 /** «Foglio 12, particella 345, sub 6»: solo le parti scritte. */
 export function datiCatastali(bene: Pick<Bene, "foglio" | "particella" | "subalterno">): string | null {
@@ -27,6 +27,25 @@ export function DatiImmobile({ bene }: { bene: Bene }) {
   const link = collegamentoEsterno(bene.link);
   const catasto = datiCatastali(bene);
   const fonte = nomeDi(NOMI_FONTI_MAX, bene.fonteMax);
+  // Venuti da un calcolo sono stime (come nei numeri in testa alla scheda); scritti a mano no.
+  const stimati = maxStimato(bene.fonteMax) && (bene.offertaMax !== null || bene.prezzoLimite !== null);
+  const notaMax =
+    fonte || stimati ? (
+      <>
+        {fonte ? (
+          <>
+            {fonte.charAt(0).toUpperCase() + fonte.slice(1)}
+            {bene.maxAggiornatoIl ? (
+              <>
+                , il <Data valore={bene.maxAggiornatoIl} />
+              </>
+            ) : null}
+          </>
+        ) : null}
+        {fonte && stimati ? " " : null}
+        {stimati ? <EtichettaStima /> : null}
+      </>
+    ) : undefined;
 
   return (
     <Sezione
@@ -83,10 +102,7 @@ export function DatiImmobile({ bene }: { bene: Bene }) {
           )}
         </Dato>
         <Dato termine="Canale">{nomeDi(NOMI_CANALI, bene.canale) ?? <Assente />}</Dato>
-        <Dato
-          termine="Offerta max e prezzo limite"
-          nota={fonte ? <>{fonte.charAt(0).toUpperCase() + fonte.slice(1)}{bene.maxAggiornatoIl ? <>, il <Data valore={bene.maxAggiornatoIl} /></> : null}</> : undefined}
-        >
+        <Dato termine="Offerta max e prezzo limite" nota={notaMax}>
           <Importo valore={bene.offertaMax} decimali={0} /> / <Importo valore={bene.prezzoLimite} decimali={0} />
         </Dato>
       </ElencoDati>

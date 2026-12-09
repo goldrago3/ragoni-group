@@ -19,6 +19,7 @@ import {
   MOTIVI,
   NOMI_MOTIVI,
   NOMI_STATI,
+  notaContatto,
   OCCUPAZIONI,
   STATI_VIVI,
   STRUTTURE,
@@ -136,7 +137,8 @@ export async function creaAnnuncioAzione(_prima: StatoNuovoAnnuncio, dati: FormD
     };
   }
   aggiornaPagine(esito.beneId);
-  await scriviFlash({ tipo: "successo", testo: `${esito.codice} aggiunto alla Pipeline.`, dettaglio: esito.nome });
+  const nota = notaContatto(esito.contatto);
+  await scriviFlash({ tipo: "successo", testo: `${esito.codice} aggiunto alla Pipeline.`, dettaglio: nota ? `${esito.nome}. ${nota}` : esito.nome });
   redirect(`/immobili/${esito.beneId}`);
 }
 
@@ -174,7 +176,11 @@ export async function salvaAnnuncioAzione(_prima: StatoAzione, dati: FormData): 
     return { messaggio: messaggioDa(errore), valori: letto.valori };
   }
   aggiornaPagine(d.bene);
-  await scriviFlash({ tipo: "successo", testo: esito.creato ? `${esito.codice} messo in Pipeline.` : `Annuncio di ${esito.codice} salvato.` });
+  await scriviFlash({
+    tipo: "successo",
+    testo: esito.creato ? `${esito.codice} messo in Pipeline.` : `Annuncio di ${esito.codice} salvato.`,
+    dettaglio: notaContatto(esito.contatto) ?? undefined,
+  });
   redirect(`/immobili/${d.bene}`);
 }
 

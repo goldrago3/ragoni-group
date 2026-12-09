@@ -43,6 +43,14 @@ export const NOMI_FONTI_MAX: Record<(typeof FONTI_MAX)[number], string> = {
   manuale: "scritti a mano",
 };
 
+/**
+ * Offerta max e prezzo limite venuti da un calcolo (completo o veloce) sono stime fatte con i
+ * parametri in vigore: si mostrano con l'etichetta «stima». Quelli scritti a mano sono una scelta.
+ */
+export function maxStimato(fonteMax: string | null | undefined): boolean {
+  return fonteMax === "calcolo" || fonteMax === "veloce";
+}
+
 // ---------------------------------------------------------------------------------------------
 // Check list documentale
 
@@ -227,7 +235,8 @@ export const NOMI_CAMPI_BENE: Record<string, string> = {
   canale: "Canale",
 };
 
-export const NOMI_CAMPI_ANNUNCIO: Record<string, string> = {
+/** Le colonne della tabella annunci per lo storico (i campi dei moduli sono in mercato/tipi.ts). */
+export const NOMI_COLONNE_ANNUNCIO: Record<string, string> = {
   contatto_id: "Contatto",
   prezzo_richiesto: "Prezzo richiesto",
   struttura: "Struttura",
