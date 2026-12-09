@@ -1,5 +1,5 @@
 // Aste: triage dei lotti vivi e statistiche degli esiti.
-import { errore } from "./controlli";
+import { eOggetto, errore } from "./controlli";
 import { dividi, numeroValido, statoNumero } from "./numeri";
 import type { Controllo } from "./tipi";
 
@@ -153,43 +153,63 @@ export function euroMqAllaMinima(offertaMinima: number | null, mq: number | null
   return dividi(minima, superficie);
 }
 
-/** Mediana di un elenco di numeri (media dei due centrali se sono pari). Null se è vuoto. */
+/**
+ * Mediana di un elenco di numeri (media dei due centrali se sono pari). Null se è vuoto. Le voci che
+ * non sono numeri finiti non contano: un NaN rovinerebbe l'ordinamento e quindi la mediana.
+ */
 export function mediana(valori: readonly number[]): number | null {
-  if (valori.length === 0) return null;
-  const ordinati = [...valori].sort((a, b) => a - b);
+  const elencoLetto: unknown = valori;
+  const voci: readonly unknown[] = Array.isArray(elencoLetto) ? elencoLetto : [];
+  const ordinati = voci
+    .filter((valore): valore is number => typeof valore === "number" && Number.isFinite(valore))
+    .sort((a, b) => a - b);
+  if (ordinati.length === 0) return null;
   const meta = Math.floor(ordinati.length / 2);
   const centrale = ordinati[meta] ?? 0;
   return ordinati.length % 2 === 1 ? centrale : ((ordinati[meta - 1] ?? 0) + centrale) / 2;
 }
 
+/**
+ * Un esito letto senza fidarsi della forma (arriva anche da dati salvati): una voce che non è un oggetto
+ * vale come un esito senza dati, e solo `deserta: true` vuol dire deserta.
+ */
+function leggiEsito(esito: unknown): { campi: Partial<Record<keyof EsitoAsta, unknown>>; deserta: boolean } {
+  const campi: Partial<Record<keyof EsitoAsta, unknown>> = eOggetto(esito) ? esito : {};
+  return { campi, deserta: campi.deserta === true };
+}
+
 export function analizzaEsitoAsta(esito: EsitoAsta): AnalisiEsitoAsta {
-  const base = importoAsta(esito.base);
-  const mq = importoAsta(esito.mq);
-  const nostroMax = importoAsta(esito.nostroMax);
+  const { campi, deserta } = leggiEsito(esito);
+  const base = importoAsta(campi.base);
+  const mq = importoAsta(campi.mq);
+  const nostroMax = importoAsta(campi.nostroMax);
   // Un'asta deserta non ha aggiudicazione, anche se per errore il campo è compilato.
-  const aggiudicazione = esito.deserta ? null : importoAsta(esito.aggiudicazione);
+  const aggiudicazione = deserta ? null : importoAsta(campi.aggiudicazione);
   return {
     percentualeSullaBase: aggiudicazione === null || base === null || base <= 0 ? null : dividi(aggiudicazione, base),
     euroMq: aggiudicazione === null || mq === null || mq <= 0 ? null : dividi(aggiudicazione, mq),
-    euroMqAllaMinima: euroMqAllaMinima(esito.offertaMinima, esito.mq),
+    euroMqAllaMinima: euroMqAllaMinima(numeroValido(campi.offertaMinima), numeroValido(campi.mq)),
     mancavaAlNostroMax: aggiudicazione === null || nostroMax === null ? null : aggiudicazione - nostroMax,
     nostroMaxAvrebbeVinto: aggiudicazione === null || nostroMax === null ? null : nostroMax > aggiudicazione,
   };
 }
 
 export function statisticheEsitiAste(esiti: readonly EsitoAsta[]): StatisticheEsitiAste {
-  const analisi = esiti.map(analizzaEsitoAsta);
-  const deserte = esiti.filter((esito) => esito.deserta).length;
-  const aggiudicate = esiti.filter((esito) => !esito.deserta && importoAsta(esito.aggiudicazione) !== null).length;
+  const elencoLetto: unknown = esiti;
+  const voci: readonly unknown[] = Array.isArray(elencoLetto) ? elencoLetto : [];
+  const letti = voci.map(leggiEsito);
+  const analisi = voci.map((voce) => analizzaEsitoAsta(voce as EsitoAsta));
+  const deserte = letti.filter((esito) => esito.deserta).length;
+  const aggiudicate = letti.filter((esito) => !esito.deserta && importoAsta(esito.campi.aggiudicazione) !== null).length;
   const rapporti = analisi
     .map((voce) => voce.percentualeSullaBase)
     .filter((valore): valore is number => valore !== null);
   return {
     esiti: analisi,
-    totale: esiti.length,
+    totale: voci.length,
     aggiudicate,
     deserte,
-    percentualeDeserte: esiti.length === 0 ? null : deserte / esiti.length,
+    percentualeDeserte: voci.length === 0 ? null : deserte / voci.length,
     medianaAggiudicazioneSuBase: mediana(rapporti),
     vinteColNostroMax: analisi.filter((voce) => voce.nostroMaxAvrebbeVinto === true).length,
   };

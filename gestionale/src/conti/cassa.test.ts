@@ -95,6 +95,20 @@ describe("saldi e quadratura", () => {
     expect(saldiPerSalvadanaio([{ data: "2026-01-01", tipo: "versamento", importo: 100, salvadanaio: "altrove" }]).saldi).toEqual({ altrove: 100 });
   });
 
+  it("elenchi letti male dal database: niente eccezioni", () => {
+    // Un elenco dei salvadanai che non è un elenco vale come non passato.
+    expect(saldiPerSalvadanaio(MOVIMENTI, null as unknown as Salvadanaio[])).toEqual(saldiPerSalvadanaio(MOVIMENTI));
+    expect(saldiPerSalvadanaio(MOVIMENTI, "salvadanai" as unknown as Salvadanaio[])).toEqual(saldiPerSalvadanaio(MOVIMENTI));
+    // Le voci scritte male (senza id di testo) si saltano, le altre contano.
+    const conVociRotte = [null, "op-1", { nome: "Senza id" }, ...SALVADANAI] as unknown as Salvadanaio[];
+    expect(saldiPerSalvadanaio(MOVIMENTI, conVociRotte)).toEqual(saldiPerSalvadanaio(MOVIMENTI, SALVADANAI));
+    // Movimenti che non sono un elenco: nessun movimento.
+    expect(saldiPerSalvadanaio(null as unknown as MovimentoCassa[], SALVADANAI)).toEqual({
+      saldi: { "p-mario": 0, "p-lucia": 0, "op-1": 0 },
+      scartati: [],
+    });
+  });
+
   it("la somma dei saldi quadra con la banca", () => {
     const saldi = saldiPerSalvadanaio(MOVIMENTI, SALVADANAI);
     // Banca: +30.000 +15.000 -12.000 -2.000 = 31.000
@@ -261,6 +275,14 @@ describe("chi ha messo cosa", () => {
     );
     expect(apporti.map((voce) => [voce.persona, voce.versamenti, voce.restituzioni, voce.netto])).toEqual([[MARIO, 500, 0, 500]]);
   });
+
+  it("elenchi letti male dal database: niente eccezioni, contano solo i salvadanai scritti bene", () => {
+    expect(chiHaMessoCosa(MOVIMENTI, null as unknown as Salvadanaio[])).toEqual([]);
+    expect(chiHaMessoCosa(MOVIMENTI, "salvadanai" as unknown as Salvadanaio[])).toEqual([]);
+    expect(chiHaMessoCosa(null as unknown as MovimentoCassa[], SALVADANAI)).toEqual([]);
+    const conVociRotte = [null, 7, { nome: "Senza id" }, ...SALVADANAI] as unknown as Salvadanaio[];
+    expect(chiHaMessoCosa(MOVIMENTI, conVociRotte)).toEqual(chiHaMessoCosa(MOVIMENTI, SALVADANAI));
+  });
 });
 
 describe("validazione dei movimenti", () => {
@@ -285,6 +307,14 @@ describe("validazione dei movimenti", () => {
     expect(codici(null as unknown as MovimentoCassa)).toEqual(["movimento_non_valido"]);
     expect(codici({ ...base, salvadanaio: "" }, SALVADANAI)).toEqual(["salvadanaio_mancante"]);
     expect(codici({ ...base, salvadanaio: undefined as unknown as string })).toEqual(["salvadanaio_mancante"]);
+  });
+
+  it("elenco dei salvadanai letto male: se non è un elenco vale come non passato, le voci rotte si saltano", () => {
+    expect(codici({ ...base, salvadanaio: "boh" }, null as unknown as Salvadanaio[])).toEqual([]);
+    expect(codici({ ...base, salvadanaio: "boh" }, "salvadanai" as unknown as Salvadanaio[])).toEqual([]);
+    const conVociRotte = [null, { nome: "Senza id" }, ...SALVADANAI] as unknown as Salvadanaio[];
+    expect(codici({ ...base, salvadanaio: "boh" }, conVociRotte)).toEqual(["salvadanaio_sconosciuto"]);
+    expect(validaMovimento(base, conVociRotte)).toEqual([]);
   });
 
   it("verso quale salvadanaio: solo e sempre per gli spostamenti", () => {

@@ -10,7 +10,10 @@ Lo schema con cui `valida.ts` controlla ogni fattura prima dell'invio allo SDI.
 - **Versione:** schema 1.2.3, in vigore dal 1° aprile 2025 (Allegato A alle specifiche tecniche 1.9,
   specifiche del formato FatturaPA 1.4). Rispetto alla 1.2.2 aggiunge il tipo documento `TD29` e il
   regime fiscale `RF20`.
-- **Scaricati il:** 07/12/2026.
+- **Scaricati il:** 07/12/2026. Confronto con la copia indipendente della 1.2.2: 09/12/2026.
+- **Da ricontrollare:** appena fatturapa.gov.it è raggiungibile, scaricare lo schema ufficiale e
+  confrontarne l'impronta con quella della tabella (passi più sotto). Finché non è fatto, questi
+  file sono copie pubbliche confrontate fra loro, non file presi alla fonte.
 - **I file sono copie esatte, da non modificare.** L'import di xmldsig punta all'indirizzo del W3C:
   `valida.ts` lo fa puntare al file locale solo in memoria, al momento della validazione.
   `.gitattributes` impedisce a git di cambiare i fine riga (lo schema ufficiale ha CRLF e BOM).
@@ -22,7 +25,7 @@ Lo schema con cui `valida.ts` controlla ogni fattura prima dell'invio allo SDI.
 I siti ufficiali (fatturapa.gov.it, agenziaentrate.gov.it, w3.org) non erano raggiungibili dalla rete
 in cui è stato fatto il lavoro. I file vengono da copie pubbliche, confrontate fra loro.
 
-Schema FatturaPA 1.2.3, da due fonti indipendenti:
+Schema FatturaPA 1.2.3, da due fonti:
 
 1. <https://raw.githubusercontent.com/nicorini/fattura-elettronica-ts/main/specs/fatturapa-1.2.3/Schema_VFPR12_v1.2.3.xsd>
    (libreria fattura-elettronica-ts, che lo dichiara copia esatta di
@@ -32,6 +35,26 @@ Schema FatturaPA 1.2.3, da due fonti indipendenti:
    (libreria gobl.fatturapa di Invopop). Differisce solo nella riga 8, dove Invopop ha cambiato
    l'indirizzo dell'import di xmldsig in un file locale: rimessa la riga originale, l'impronta
    coincide byte per byte con la fonte 1.
+
+Le due fonti però potrebbero non essere indipendenti: la libreria della fonte 1 è recente (il
+pacchetto npm `fattura-elettronica-ts` è stato pubblicato la prima volta il 05/11/2026) e potrebbe
+aver preso il file dalla fonte 2, che ha gli stessi fine riga (CRLF) e lo stesso BOM. Che le due copie
+coincidano dice che sono lo stesso file, non che sia quello dell'Agenzia.
+
+Per questo c'è un terzo confronto, con una fonte davvero indipendente e molto più vecchia: la copia
+della versione **1.2.2** nel repository della comunità Odoo Italia (OCA), ramo 12.0:
+<https://raw.githubusercontent.com/OCA/l10n-italy/12.0/l10n_it_fatturapa/bindings/xsd/Schema_del_file_xml_FatturaPA_versione_1.2.2.xsd>
+(SHA-256 `56dd2dc2accdbc3b991c614abf06508e801d99a4b5c93f48df707a376a2dc3f0`). Messi i due file con
+gli stessi fine riga e senza BOM, le sole differenze sono quelle attese dalla 1.2.2 alla 1.2.3:
+
+- la versione (attributo `version` e testo della documentazione iniziale);
+- il nuovo tipo documento `TD29`;
+- il nuovo regime fiscale `RF20` (e `RF18` spostato prima di `RF19`);
+- il testo della documentazione di `TD20`;
+- spazi in due righe vuote.
+
+Elementi, tipi, lunghezze, pattern ed elenchi di valori sono per il resto identici, e anche la riga
+dell'import di xmldsig coincide.
 
 `xmldsig-core-schema.xsd`, da tre fonti con la stessa impronta:
 
@@ -63,10 +86,20 @@ Schema FatturaPA 1.2.3, da due fonti indipendenti:
 
 Nella cartella indicata da `FATTURAPA_CARTELLA_SCHEMA`, se c'è, altrimenti in
 `src/server/fatturapa/schema` a partire dalla cartella da cui parte il server (`gestionale`).
-Se non trova lo schema non si ferma: fa il controllo strutturale di ripiego (`strutturale.ts`),
-più limitato, e lo dice nel risultato con `schemaUfficiale: false`.
+Se non trova lo schema:
 
-In produzione Next.js non copia da solo questi file nel pacchetto del server: va aggiunto in
-`next.config.ts` qualcosa come
-`outputFileTracingIncludes: { "/**": ["./src/server/fatturapa/schema/*.xsd"] }`, e conviene
-controllare che le fatture inviate siano state validate con `schemaUfficiale: true`.
+- **in produzione** (`NODE_ENV=production`) `validaFatturaPA` lancia un errore: una fattura va allo
+  SDI solo dopo il controllo con lo schema ufficiale;
+- **in sviluppo e nelle prove** fa il controllo strutturale di ripiego (`strutturale.ts`), più
+  limitato, e lo dice nel risultato con `schemaUfficiale: false`.
+
+L'opzione `ripiegoSenzaSchema` di `validaFatturaPA` cambia questo comportamento caso per caso.
+
+Next.js non copia da solo questi file nel pacchetto del server, perché si leggono da disco al momento
+della validazione: `next.config.ts` li include con `outputFileTracingIncludes` per la pagina
+`/fatture`. Se la validazione si fa anche da altre route (sottopagine come `/fatture/[id]`, una route
+per le notifiche dell'intermediario), la chiave va allargata, per esempio a `/fatture/**`; se mancano,
+in produzione l'errore di `validaFatturaPA` lo dice subito.
+
+`FATTURAPA_CARTELLA_SCHEMA` si legge direttamente da `process.env`: non è ancora tra le variabili di
+`src/server/ambiente.ts` né in `.env.example`, da aggiungere lì se la si usa.

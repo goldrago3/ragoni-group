@@ -2,9 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { OROLOGIO_DI_PROVA, SOCIETA_DI_PROVA, fatturaDiProva } from "./dati-di-prova";
 import { generaFatturaPA } from "./genera";
+import { validazioneStrutturale } from "./strutturale";
 import { DIMENSIONE_MASSIMA, caricaSchema, traduciErrori, validaFatturaPA } from "./valida";
 
 const XML = generaFatturaPA(fatturaDiProva(), SOCIETA_DI_PROVA, { orologio: OROLOGIO_DI_PROVA }).xml;
@@ -96,15 +97,59 @@ describe("validaFatturaPA con lo schema ufficiale", () => {
   });
 });
 
+describe("caratteri che in un XML non possono stare", () => {
+  /** Il numero di riga, nella fattura di prova, del primo pezzo di testo indicato. */
+  const rigaDel = (pezzo: string) => XML.slice(0, XML.indexOf(pezzo)).split("\n").length;
+
+  it("un surrogato spaiato si ferma prima di xmllint, che lo unirebbe al carattere dopo", async () => {
+    // Prima della @ dell'email: passato a xmllint diventerebbe un carattere solo con la @ (U+10040).
+    const conSurrogato = XML.replace("amministrazione@", "amministrazione\uD800@");
+    const atteso = `Riga ${rigaDel("amministrazione@")}: il file non è un XML ben formato (c'è un carattere non valido (U+D800)).`;
+    expect(await validaFatturaPA(conSurrogato)).toEqual({ valida: false, errori: [atteso], schemaUfficiale: true, versioneSchema: "1.2.3" });
+    // Il controllo di ripiego dice lo stesso.
+    expect(validazioneStrutturale(conSurrogato).errori).toEqual([atteso]);
+  });
+
+  it("caratteri di controllo e U+FFFE", async () => {
+    const riga = rigaDel("Sopralluogo tecnico");
+    expect((await validaFatturaPA(XML.replace("Sopralluogo tecnico", "Sopralluogo￾tecnico"))).errori).toEqual([
+      `Riga ${riga}: il file non è un XML ben formato (c'è un carattere non valido (U+FFFE)).`,
+    ]);
+    expect((await validaFatturaPA(XML.replace("Sopralluogo tecnico", "Sopralluogo\u0001tecnico"))).errori).toEqual([
+      `Riga ${riga}: il file non è un XML ben formato (c'è un carattere di controllo non ammesso (U+0001)).`,
+    ]);
+  });
+});
+
 describe("validaFatturaPA senza lo schema", () => {
-  it("fa il controllo strutturale e lo dice con schemaUfficiale: false", async () => {
-    expect(await validaFatturaPA(XML, { cartellaSchema: SENZA_SCHEMA })).toEqual({ valida: true, errori: [], schemaUfficiale: false });
-    const rotto = await validaFatturaPA(XML.replace("<CAP>09100</CAP>", "<CAP>9100</CAP>"), { cartellaSchema: SENZA_SCHEMA });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("con il ripiego fa il controllo strutturale e lo dice con schemaUfficiale: false", async () => {
+    const senzaSchema = { cartellaSchema: SENZA_SCHEMA, ripiegoSenzaSchema: true };
+    expect(await validaFatturaPA(XML, senzaSchema)).toEqual({ valida: true, errori: [], schemaUfficiale: false });
+    const rotto = await validaFatturaPA(XML.replace("<CAP>09100</CAP>", "<CAP>9100</CAP>"), senzaSchema);
     expect(rotto).toEqual({
       valida: false,
       errori: ["Riga 27: il valore «9100» di CAP non ha il formato richiesto (5 cifre)."],
       schemaUfficiale: false,
     });
+  });
+
+  it("senza il ripiego si ferma con un errore, invece di dire «valida» a una fattura controllata a metà", async () => {
+    await expect(validaFatturaPA(XML, { cartellaSchema: SENZA_SCHEMA, ripiegoSenzaSchema: false })).rejects.toThrow(
+      /^Sul server manca lo schema ufficiale FatturaPA \(Schema_VFPR12\*\.xsd\)/,
+    );
+  });
+
+  it("il ripiego c'è in sviluppo e nelle prove, non in produzione", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    expect((await validaFatturaPA(XML, { cartellaSchema: SENZA_SCHEMA })).schemaUfficiale).toBe(false);
+    vi.stubEnv("NODE_ENV", "production");
+    await expect(validaFatturaPA(XML, { cartellaSchema: SENZA_SCHEMA })).rejects.toThrow(/^Sul server manca lo schema ufficiale FatturaPA/);
+    // Con lo schema al suo posto, in produzione si valida come sempre.
+    expect(await validaFatturaPA(XML)).toEqual({ valida: true, errori: [], schemaUfficiale: true, versioneSchema: "1.2.3" });
   });
 });
 

@@ -66,10 +66,11 @@ export function calcolaImposteAcquisto(dati: DatiImposteAcquisto, parametri: Par
   });
 
   // Parametri arrivati incompleti (es. da un salvataggio vecchio): niente eccezioni, imposte non calcolate.
+  // Si leggono solo le chiavi proprie: un regime come «toString» non deve pescare dal prototipo.
   const regimi: unknown = eOggetto(parametri) ? parametri.regimi : undefined;
-  const regola: unknown = eOggetto(regimi) ? regimi[dati.regime] : undefined;
-  const nomeRegime: string | undefined = NOMI_REGIMI[dati.regime];
-  const problemi = controllaRegolaImposte(regola, nomeRegime ?? String(dati.regime));
+  const regola: unknown = eOggetto(regimi) && Object.hasOwn(regimi, dati.regime) ? regimi[dati.regime] : undefined;
+  const nomeRegime = Object.hasOwn(NOMI_REGIMI, dati.regime) ? NOMI_REGIMI[dati.regime] : String(dati.regime);
+  const problemi = controllaRegolaImposte(regola, nomeRegime);
   if (problemi.length > 0) {
     return nonCalcolate("prezzo", [...problemi.map((problema) => problema.messaggio), "Imposte non calcolate."]);
   }

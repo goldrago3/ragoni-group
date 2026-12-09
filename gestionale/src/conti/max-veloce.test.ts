@@ -59,6 +59,15 @@ describe("max veloce da annuncio", () => {
     expect(senzaZona.controlli.map((c) => c.codice)).toContain("dati_mancanti");
   });
 
+  it("una zona col nome di una proprietà di ogni oggetto è sconosciuta: non pesca dal prototipo", () => {
+    for (const zona of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      const conti = calcolaMaxVeloce({ mq: 60, zona, pratiche: 0 }, PARAMETRI);
+      expect(conti.controlli.map((c) => c.codice)).toEqual(["zona_sconosciuta"]);
+      expect(conti.uscita).toBeNull();
+      expect(conti.conLavoriMinimi).toBeNull();
+    }
+  });
+
   it("pratiche non indicate: contano zero, con avviso", () => {
     const risultatoSenza = calcolaMaxVeloce({ mq: 80, zona: "Semicentro" }, PARAMETRI);
     expect(risultatoSenza.controlli.map((c) => c.codice)).toEqual(["pratiche_non_indicate"]);

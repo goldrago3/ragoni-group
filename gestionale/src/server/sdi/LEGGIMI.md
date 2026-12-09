@@ -122,7 +122,9 @@ Una volta scelto, servono:
    `Ricevuta`. Gli errori di rete e di credenziali sono `ErroreSdi`; gli scarti sono lo stato
    `scartata`. Prima di trasmettere, `invia()` controlla il file con `validaFatturaPA` (come fa la
    simulazione) e non lo manda se non è valido: in produzione, se sul server manca lo schema
-   ufficiale, `validaFatturaPA` lancia un errore invece di ripiegare sul controllo ridotto.
+   ufficiale, `validaFatturaPA` lancia un errore invece di ripiegare sul controllo ridotto. Per
+   questo la pagina o la route da cui si invia deve avere gli XSD nel pacchetto del server
+   (`outputFileTracingIncludes` in `next.config.ts`, vedi `src/server/fatturapa/schema/LEGGIMI.md`).
 2. In `scegli.ts` il caso con il suo nome, che oggi risponde «non ancora collegato».
 3. Prove con un `fetch` finto (nelle prove nessuna chiamata vera) e una prova a mano nell'ambiente di
    prova dell'intermediario.

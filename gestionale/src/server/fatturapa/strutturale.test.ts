@@ -85,6 +85,19 @@ const VARIANTI: Variante[] = [
   { nome: "una seconda radice", xml: `${XML}<altro/>`, valida: false },
   { nome: "commento non chiuso", xml: cambia("<Numero>", "<!-- <Numero>"), valida: false, stessoMessaggio: false },
   { nome: "CDATA fuori dalla radice", xml: cambia("\n<p:", "\n<![CDATA[x]]><p:"), valida: false, stessoMessaggio: false },
+  { nome: "surrogato spaiato", xml: cambia("Sopralluogo tecnico", "Sopralluogo\uD800tecnico"), valida: false },
+  { nome: "carattere U+FFFE", xml: cambia("Sopralluogo tecnico", "Sopralluogo￾tecnico"), valida: false },
+  // Nomi che ogni oggetto JavaScript ha nel prototipo: non devono passare per entità o attributi ammessi.
+  ...["toString", "constructor", "__proto__", "valueOf", "hasOwnProperty"].map((nome) => ({
+    nome: `entità &${nome};`,
+    xml: cambia("Sopralluogo tecnico", `Sopralluogo &${nome}; tecnico`),
+    valida: false,
+  })),
+  ...["hasOwnProperty", "__proto__", "toString", "constructor", "isPrototypeOf", "valueOf"].map((nome) => ({
+    nome: `attributo ${nome} sulla radice`,
+    xml: cambia(RADICE, `${RADICE} ${nome}="x"`),
+    valida: false,
+  })),
 ];
 
 describe("validazioneStrutturale", () => {
@@ -111,6 +124,17 @@ describe("validazioneStrutturale", () => {
     ]);
     expect(validazioneStrutturale(cambia(/<DatiRiepilogo>[\s\S]*?<\/DatiRiepilogo>\s*/g, "")).errori).toEqual([
       "Riga 72: in DatiBeniServizi manca DatiRiepilogo.",
+    ]);
+  });
+
+  it("i nomi del prototipo di JavaScript non sono entità né attributi ammessi, e non fanno cadere il controllo", () => {
+    expect(validazioneStrutturale(cambia("Sopralluogo tecnico", "Sopralluogo &toString; tecnico")).errori).toEqual([
+      "Riga 84: il file non è un XML ben formato (l'entità &toString; non esiste: sono ammesse solo &amp; &lt; &gt; &apos; &quot;).",
+    ]);
+    expect(validazioneStrutturale(cambia(RADICE, `${RADICE} hasOwnProperty="x" __proto__="y" toString="z"`)).errori).toEqual([
+      "Riga 2: l'attributo hasOwnProperty non è ammesso in FatturaElettronica.",
+      "Riga 2: l'attributo __proto__ non è ammesso in FatturaElettronica.",
+      "Riga 2: l'attributo toString non è ammesso in FatturaElettronica.",
     ]);
   });
 

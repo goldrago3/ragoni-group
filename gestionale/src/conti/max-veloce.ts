@@ -52,10 +52,9 @@ export interface RisultatoMaxVeloce {
   controlli: Controllo<CodiceControlloMaxVeloce>[];
 }
 
-/** Cerca la zona com'è scritta, poi senza badare a maiuscole e spazi. */
+/** Cerca la zona com'è scritta, poi senza badare a maiuscole e spazi. Solo le zone vere, non il prototipo. */
 function uscitaDellaZona(zona: string, uscite: Record<string, number>): number | null {
-  const esatta = uscite[zona];
-  if (esatta !== undefined) return numeroValido(esatta);
+  if (Object.hasOwn(uscite, zona)) return numeroValido(uscite[zona]);
   const pulita = zona.trim().toLowerCase();
   for (const [nome, valore] of Object.entries(uscite)) {
     if (nome.trim().toLowerCase() === pulita) return numeroValido(valore);
