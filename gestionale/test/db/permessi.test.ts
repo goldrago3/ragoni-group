@@ -172,6 +172,8 @@ const MATRICE: Record<string, RigaMatrice> = {
   righe_estratto: SOLO_INTERNI,
   posizioni: { lettura: interniEPoi({ investitore: 1, investitore2: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
   flussi: { lettura: interniEPoi({ investitore: 2, investitore2: 2 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  // 0019: le stime si aggiungono e basta (nessun update né delete per nessuno).
+  stime_posizioni: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_interni" },
 
   // --- 0008 Renovation e cantieri ---
   clienti_renovation: { lettura: interniEPoi({ cliente: 1, cliente2: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },

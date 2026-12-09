@@ -1,0 +1,212 @@
+/* Le pagine del mercato libero: Pipeline, Chiamate, Archivio. */
+
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-7);
+}
+
+.elenco {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+  min-width: 0;
+}
+
+/* ---------- Nome dell'immobile: codice in grassetto, nome sotto ---------- */
+
+.immobile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 14rem;
+}
+
+.codice {
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.nome {
+  font-weight: 400;
+}
+
+.dettagli {
+  display: block;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+}
+
+/* ---------- Contatto e telefono ---------- */
+
+.contatto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 9rem;
+}
+
+.telefono {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  white-space: nowrap;
+}
+
+/* Sul telefono il numero si tocca con il pollice: almeno 44 px. */
+@media (pointer: coarse) {
+  .telefono {
+    min-height: var(--tocco);
+  }
+}
+
+.telefonoGrande {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tocco);
+  padding: 0 var(--spazio-4);
+  border: var(--filo-nero);
+  font-size: var(--t-medio);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .telefonoGrande:hover {
+    background: var(--carta);
+  }
+}
+
+/* ---------- Celle della Pipeline ---------- */
+
+.menuRiga {
+  display: inline-block;
+}
+
+/* Note lunghe: tre righe nella tabella, il testo intero nella scheda. */
+.nota {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  min-width: 12rem;
+  max-width: 22rem;
+  white-space: pre-line;
+}
+
+.notaAi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 12rem;
+  max-width: 22rem;
+}
+
+.prossima {
+  display: block;
+  min-width: 10rem;
+}
+
+.etichettaCategoria {
+  font-size: var(--t-piccolo);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.legenda {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-1);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.legenda svg {
+  margin-inline: 2px 1px;
+}
+
+/* ---------- Chiamate: una scheda per contatto ---------- */
+
+.gruppi {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spazio-6);
+}
+
+@media (min-width: 1024px) {
+  .gruppi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.gruppo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+  padding-top: var(--spazio-4);
+  border-top: var(--filo-nero);
+}
+
+.testaGruppo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+}
+
+.chi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chiNome {
+  font-family: var(--titoli);
+  font-size: 1.25rem;
+  font-weight: var(--peso-titoli);
+}
+
+.immobiliGruppo {
+  display: flex;
+  flex-direction: column;
+}
+
+.immobiliGruppo > li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  padding: var(--spazio-3) 0;
+  border-bottom: var(--filo);
+}
+
+.immobiliGruppo > li:last-child {
+  border-bottom: 0;
+}
+
+.voceChiamata {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-1);
+  min-width: 0;
+}
+
+.datiChiamata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-1) var(--spazio-4);
+  font-size: var(--t-tabella);
+}
+
+/* ---------- Archivio ---------- */
+
+.rimetti {
+  display: inline-block;
+}

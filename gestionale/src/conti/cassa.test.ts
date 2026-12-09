@@ -40,23 +40,88 @@ describe("effetto in banca", () => {
     expect(effettoBanca({ tipo: "spesa", importo: 100 })).toBe(-100);
     expect(effettoBanca({ tipo: "spostamento", importo: 100 })).toBe(0);
     expect(effettoBanca({ tipo: "spesa", importo: 100, fuoriBanca: true })).toBe(0);
-    expect(effettoBanca({ tipo: "regalo" as string as TipoMovimento, importo: 100 })).toBe(0);
+  });
+
+  it("tipo sconosciuto o importo non valido: null, non un numero a caso", () => {
+    expect(effettoBanca({ tipo: "regalo" as string as TipoMovimento, importo: 100 })).toBeNull();
+    // Una spesa negativa non deve far salire la banca.
+    expect(effettoBanca({ tipo: "spesa", importo: -50 })).toBeNull();
+    expect(effettoBanca({ tipo: "versamento", importo: Number.NaN })).toBeNull();
+    expect(effettoBanca({ tipo: "versamento", importo: 0 })).toBeNull();
+    expect(effettoBanca({ tipo: "spesa", importo: Number.POSITIVE_INFINITY, fuoriBanca: true })).toBeNull();
   });
 });
 
 describe("saldi e quadratura", () => {
   it("saldo di ogni salvadanaio, anche di quelli senza movimenti", () => {
-    expect(saldiPerSalvadanaio(MOVIMENTI, SALVADANAI)).toEqual({ "p-mario": 11000, "p-lucia": 0, "op-1": 20000 });
-    expect(saldiPerSalvadanaio(MOVIMENTI)).toEqual({ "p-mario": 11000, "op-1": 20000 });
+    expect(saldiPerSalvadanaio(MOVIMENTI, SALVADANAI)).toEqual({
+      saldi: { "p-mario": 11000, "p-lucia": 0, "op-1": 20000 },
+      scartati: [],
+    });
+    expect(saldiPerSalvadanaio(MOVIMENTI).saldi).toEqual({ "p-mario": 11000, "op-1": 20000 });
+  });
+
+  it("i movimenti con errori non toccano i saldi: sono scartati, con il motivo", () => {
+    const sbagliati: MovimentoCassa[] = [
+      { id: "m1", data: "2026-01-01", tipo: "spesa", importo: -500, salvadanaio: "op-1", voce: "Opere" },
+      { id: "m2", data: "2026-01-01", tipo: "versamento", importo: Number.NaN, salvadanaio: "op-1", persona: MARIO },
+      { id: "m3", data: "2026-01-01", tipo: "spostamento", importo: 100, salvadanaio: "p-mario" },
+      { id: "m4", data: "2026-01-01", tipo: "regalo" as string as TipoMovimento, importo: 100, salvadanaio: "op-1" },
+      null as unknown as MovimentoCassa,
+    ];
+    const risultato = saldiPerSalvadanaio([...MOVIMENTI, ...sbagliati], SALVADANAI);
+    // I saldi sono quelli dei soli movimenti buoni: la spesa negativa non fa salire l'operazione.
+    expect(risultato.saldi).toEqual({ "p-mario": 11000, "p-lucia": 0, "op-1": 20000 });
+    expect(risultato.scartati.map((scartato) => [scartato.indice, scartato.id, scartato.controlli[0]?.codice])).toEqual([
+      [8, "m1", "importo_non_valido"],
+      [9, "m2", "importo_non_valido"],
+      [10, "m3", "verso_mancante"],
+      [11, "m4", "tipo_non_valido"],
+      [12, null, "movimento_non_valido"],
+    ]);
+  });
+
+  it("con l'elenco dei salvadanai, un movimento su un salvadanaio che non c'è è scartato", () => {
+    const risultato = saldiPerSalvadanaio(
+      [
+        { data: "2026-01-01", tipo: "versamento", importo: 100, salvadanaio: "altrove", persona: MARIO },
+        { data: "2026-01-01", tipo: "spostamento", importo: 100, salvadanaio: "p-mario", versoSalvadanaio: "altrove" },
+      ],
+      SALVADANAI,
+    );
+    expect(risultato.saldi).toEqual({ "p-mario": 0, "p-lucia": 0, "op-1": 0 });
+    expect(risultato.scartati.map((scartato) => scartato.controlli[0]?.codice)).toEqual(["salvadanaio_sconosciuto", "salvadanaio_sconosciuto"]);
+    // Senza l'elenco non si può sapere: il salvadanaio compare nei saldi.
+    expect(saldiPerSalvadanaio([{ data: "2026-01-01", tipo: "versamento", importo: 100, salvadanaio: "altrove" }]).saldi).toEqual({ altrove: 100 });
   });
 
   it("la somma dei saldi quadra con la banca", () => {
     const saldi = saldiPerSalvadanaio(MOVIMENTI, SALVADANAI);
     // Banca: +30.000 +15.000 -12.000 -2.000 = 31.000
-    const bancaDaiMovimenti = MOVIMENTI.reduce((somma, movimento) => somma + effettoBanca(movimento), 0);
+    const bancaDaiMovimenti = MOVIMENTI.reduce((somma, movimento) => somma + (effettoBanca(movimento) ?? 0), 0);
     expect(bancaDaiMovimenti).toBe(31000);
-    expect(quadratura(saldi, 31000)).toEqual({ sommaSaldi: 31000, saldoBanca: 31000, differenza: 0, quadra: true });
-    expect(quadratura(saldi, 31000.5)).toEqual({ sommaSaldi: 31000, saldoBanca: 31000.5, differenza: 0.5, quadra: false });
+    expect(quadratura(saldi, 31000)).toEqual({ sommaSaldi: 31000, saldoBanca: 31000, differenza: 0, quadra: true, controlli: [] });
+    expect(quadratura(saldi.saldi, 31000.5)).toEqual({
+      sommaSaldi: 31000,
+      saldoBanca: 31000.5,
+      differenza: 0.5,
+      quadra: false,
+      controlli: [],
+    });
+  });
+
+  it("saldo della banca mancante o non valido, saldi non validi, movimenti scartati: la quadratura lo dice", () => {
+    const saldi = saldiPerSalvadanaio(MOVIMENTI, SALVADANAI);
+    expect(quadratura(saldi, null)).toMatchObject({ differenza: null, quadra: false, controlli: [{ codice: "dati_mancanti" }] });
+    expect(quadratura(saldi, Number.NaN)).toMatchObject({ saldoBanca: null, differenza: null, quadra: false, controlli: [{ codice: "dati_non_validi" }] });
+    expect(quadratura({ x: 100, y: Number.NaN }, 100)).toMatchObject({ sommaSaldi: null, quadra: false, controlli: [{ codice: "dati_non_validi" }] });
+    const conScartati = saldiPerSalvadanaio(
+      [...MOVIMENTI, { data: "2026-01-01", tipo: "spesa", importo: -500, salvadanaio: "op-1", voce: "Opere" }],
+      SALVADANAI,
+    );
+    const risultato = quadratura(conScartati, 31000);
+    expect(risultato.quadra).toBe(true);
+    expect(risultato.controlli).toEqual([expect.objectContaining({ codice: "movimenti_scartati", livello: "avviso" })]);
   });
 
   it("in centesimi interi: 0,10 + 0,20 fa 0,30", () => {
@@ -64,7 +129,7 @@ describe("saldi e quadratura", () => {
       { data: "2026-01-01", tipo: "versamento", importo: 0.1, salvadanaio: "x" },
       { data: "2026-01-01", tipo: "versamento", importo: 0.2, salvadanaio: "x" },
     ]);
-    expect(saldi.x).toBe(0.3);
+    expect(saldi.saldi.x).toBe(0.3);
     expect(quadratura(saldi, 0.3).quadra).toBe(true);
   });
 });
@@ -83,7 +148,21 @@ describe("stato del salvadanaio di un'operazione", () => {
       margine: -17200,
       serveCapitale: true,
       capitaleMancante: 17200,
+      scartati: [],
+      controlli: [],
     });
+  });
+
+  it("budget o soldi bloccati non validi e movimenti con errori: segnalati, non contati", () => {
+    const operazione: Salvadanaio = { id: "op-1", nome: "Via delle Prove 1", tipo: "operazione", budget: -1, bloccato: Number.NaN };
+    const movimenti: MovimentoCassa[] = [
+      ...MOVIMENTI,
+      { data: "2026-04-01", tipo: "spesa", importo: -3000, salvadanaio: "op-1", voce: "Opere" },
+    ];
+    const stato = statoSalvadanaioOperazione(operazione, movimenti);
+    expect(stato).toMatchObject({ budget: null, bloccato: 0, saldo: 20000, speso: 12800, serveCapitale: false });
+    expect(stato.scartati).toHaveLength(1);
+    expect(stato.controlli.map((controllo) => controllo.codice).sort()).toEqual(["dati_non_validi", "dati_non_validi", "movimenti_scartati"]);
   });
 
   it("senza budget non si sa se serve capitale", () => {
@@ -153,6 +232,35 @@ describe("chi ha messo cosa", () => {
     }));
     expect(chiHaMessoCosa(movimenti, salvadanai).map((voce) => voce.persona)).toEqual(["Alfa", "alfa", "beta"]);
   });
+
+  it("nell'ordine accenti e maiuscole non spostano i nomi in fondo", () => {
+    const salvadanai: Salvadanaio[] = [{ id: "op", nome: "Op", tipo: "operazione", operazione: "Op" }];
+    const movimenti: MovimentoCassa[] = ["Zeno Prova", "Élise Esempio", "elena Esempio", "Ugo Finto"].map((persona) => ({
+      data: "2026-01-01",
+      tipo: "versamento",
+      importo: 1,
+      salvadanaio: "op",
+      persona,
+    }));
+    expect(chiHaMessoCosa(movimenti, salvadanai).map((voce) => voce.persona)).toEqual([
+      "elena Esempio",
+      "Élise Esempio",
+      "Ugo Finto",
+      "Zeno Prova",
+    ]);
+  });
+
+  it("i movimenti con errori non contano in «chi ha messo cosa»", () => {
+    const apporti = chiHaMessoCosa(
+      [
+        { data: "2026-01-10", tipo: "versamento", importo: 500, salvadanaio: "op-1", persona: MARIO },
+        { data: "2026-01-11", tipo: "versamento", importo: -500, salvadanaio: "op-1", persona: MARIO },
+        { data: "2026-01-12", tipo: "restituzione", importo: Number.NaN, salvadanaio: "op-1", persona: MARIO },
+      ],
+      SALVADANAI,
+    );
+    expect(apporti.map((voce) => [voce.persona, voce.versamenti, voce.restituzioni, voce.netto])).toEqual([[MARIO, 500, 0, 500]]);
+  });
 });
 
 describe("validazione dei movimenti", () => {
@@ -171,6 +279,12 @@ describe("validazione dei movimenti", () => {
     expect(codici({ ...base, importo: 0 })).toEqual(["importo_non_valido"]);
     expect(codici({ ...base, importo: -5 })).toEqual(["importo_non_valido"]);
     expect(codici({ ...base, importo: Number.NaN })).toEqual(["importo_non_valido"]);
+  });
+
+  it("movimento letto male: niente eccezioni", () => {
+    expect(codici(null as unknown as MovimentoCassa)).toEqual(["movimento_non_valido"]);
+    expect(codici({ ...base, salvadanaio: "" }, SALVADANAI)).toEqual(["salvadanaio_mancante"]);
+    expect(codici({ ...base, salvadanaio: undefined as unknown as string })).toEqual(["salvadanaio_mancante"]);
   });
 
   it("verso quale salvadanaio: solo e sempre per gli spostamenti", () => {

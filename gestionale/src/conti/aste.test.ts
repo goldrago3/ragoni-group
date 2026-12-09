@@ -9,6 +9,7 @@ describe("triage delle aste", () => {
       oltreIlMassimo: false,
       cifraRientro: 120000,
       offertaMinimaDopoUnRibasso: 75000,
+      controlli: [],
     });
     expect(triageAsta({ offertaMinima: 120000, prezzoLimite: 120000 }).colore).toBe("verde");
   });
@@ -32,15 +33,37 @@ describe("triage delle aste", () => {
       oltreIlMassimo: true,
     });
     expect(triageAsta({ offertaMinima: 100000, prezzoLimite: 5700 }).ribassiNecessari).toBe(10);
-    expect(triageAsta({ offertaMinima: 100000, prezzoLimite: -1 }).oltreIlMassimo).toBe(true);
   });
 
-  it("nd se manca un dato o il ribasso non ha senso", () => {
-    expect(triageAsta({ offertaMinima: null, prezzoLimite: 100000 }).colore).toBe("nd");
-    expect(triageAsta({ offertaMinima: 100000, prezzoLimite: undefined })).toMatchObject({ colore: "nd", cifraRientro: null });
-    expect(triageAsta({ offertaMinima: Number.NaN, prezzoLimite: 1 }).colore).toBe("nd");
-    expect(triageAsta({ offertaMinima: 100000, prezzoLimite: 90000, ribasso: 0 }).colore).toBe("nd");
-    expect(triageAsta({ offertaMinima: 100000, prezzoLimite: 90000, ribasso: 1 }).colore).toBe("nd");
+  it("nd con un errore se manca un dato", () => {
+    expect(triageAsta({ offertaMinima: null, prezzoLimite: 100000 })).toMatchObject({
+      colore: "nd",
+      cifraRientro: 100000,
+      controlli: [{ codice: "dati_mancanti", livello: "errore" }],
+    });
+    expect(triageAsta({ offertaMinima: 100000, prezzoLimite: undefined })).toMatchObject({
+      colore: "nd",
+      cifraRientro: null,
+      controlli: [{ codice: "dati_mancanti" }],
+    });
+  });
+
+  it("nd con un errore se un dato non è valido: prezzo limite zero o negativo, ribasso fuori misura", () => {
+    // Un prezzo limite negativo non è «grigio»: è un dato sbagliato, e la cifra di rientro non c'è.
+    for (const prezzoLimite of [-1, 0, Number.NaN]) {
+      const risultato = triageAsta({ offertaMinima: 100000, prezzoLimite });
+      expect(risultato).toMatchObject({ colore: "nd", oltreIlMassimo: false, cifraRientro: null, controlli: [{ codice: "dati_non_validi" }] });
+      expect(risultato.controlli[0]?.messaggio).toContain("prezzo limite");
+    }
+    expect(triageAsta({ offertaMinima: Number.NaN, prezzoLimite: 1 })).toMatchObject({ colore: "nd", controlli: [{ codice: "dati_non_validi" }] });
+    expect(triageAsta({ offertaMinima: -5, prezzoLimite: 1 })).toMatchObject({ colore: "nd", controlli: [{ codice: "dati_non_validi" }] });
+    for (const ribasso of [0, 1, 25, -0.25, Number.NaN]) {
+      const risultato = triageAsta({ offertaMinima: 100000, prezzoLimite: 90000, ribasso });
+      expect(risultato).toMatchObject({ colore: "nd", controlli: [{ codice: "dati_non_validi" }] });
+      expect(risultato.controlli[0]?.messaggio).toContain("ribasso");
+    }
+    // Vuoto vale il ribasso di legge, un quarto.
+    expect(triageAsta({ offertaMinima: 100000, prezzoLimite: 75000, ribasso: null })).toMatchObject({ colore: "giallo", controlli: [] });
   });
 
   it("il ribasso si può cambiare", () => {
@@ -97,6 +120,16 @@ describe("esiti delle aste", () => {
       mancavaAlNostroMax: null,
       nostroMaxAvrebbeVinto: null,
     });
+    // Importi negativi o non numerici non si contano (darebbero percentuali ed €/mq negativi).
+    const sbagliato = analizzaEsitoAsta({ base: 100000, offertaMinima: -1, nostroMax: Number.NaN, aggiudicazione: -94000, mq: 50, deserta: false });
+    expect(sbagliato).toEqual({
+      percentualeSullaBase: null,
+      euroMq: null,
+      euroMqAllaMinima: null,
+      mancavaAlNostroMax: null,
+      nostroMaxAvrebbeVinto: null,
+    });
+    expect(statisticheEsitiAste([{ base: 100000, offertaMinima: 75000, nostroMax: 90000, aggiudicazione: -1, mq: 50, deserta: false }]).aggiudicate).toBe(0);
   });
 
   it("mediana ed €/mq alla minima", () => {

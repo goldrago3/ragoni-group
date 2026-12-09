@@ -1,11 +1,11 @@
 // I moduli delle pagine: lo stato dopo l'invio (useActionState) e i campi più comuni come
-// schemi Zod che leggono i valori come li scrive una persona: «185.000», «3,66» nel campo
+// schemi Zod che leggono i valori come li scrive una persona: «185.000», «4,75» nel campo
 // percentuale, una casella spuntata, una data del selettore. Vale nel server (le azioni
 // controllano sempre i dati con questi schemi) e nel browser (tipi): nessuna dipendenza dal server.
 //
 //   const schema = z.object({
 //     prezzo: campo.importo({ obbligatorio: "Scrivi il prezzo richiesto." }),
-//     provvigione: campo.percentuale(),        // «3,66» → 0.0366
+//     provvigione: campo.percentuale(),        // «4,75» → 0.0475
 //     quando: campo.data(),                     // facoltativa
 //     note: campo.testo({ massimo: 2000 }),     // facoltativo
 //     libero: campo.casella(),
@@ -112,10 +112,10 @@ export const campo = {
     return forma(opzioni, comeNumero, base);
   },
 
-  /** Percentuale scritta come la legge una persona («3,66» nel campo con «%») e salvata come frazione (0,0366). */
+  /** Percentuale scritta come la legge una persona («4,75» nel campo con «%») e salvata come frazione (0,0475). */
   percentuale: <O extends OpzioniNumero>(opzioni?: O): Schema<O, number> => {
     const { obbligatorio, minimo = 0, massimo = 100 } = opzioni ?? {};
-    const messaggio = "Scrivi una percentuale, per esempio 3,66.";
+    const messaggio = "Scrivi una percentuale, per esempio 4,75.";
     const base = z
       .number(errore(obbligatorio, messaggio))
       .refine(Number.isFinite, messaggio)

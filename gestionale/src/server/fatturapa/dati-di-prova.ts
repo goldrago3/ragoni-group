@@ -7,6 +7,12 @@ import type { Cedente, Cliente, FatturaAttiva } from "./tipi";
 
 export const IBAN_DI_PROVA = "IT60X0542811101000000123456";
 
+/**
+ * Un orologio fermo al 31 dicembre 2026, mezzogiorno in Italia: le date delle fatture di prova
+ * (dicembre 2026) non diventano «nel futuro» a seconda del giorno in cui girano le prove.
+ */
+export const OROLOGIO_DI_PROVA = (): Date => new Date("2026-12-31T11:00:00.000Z");
+
 export const SOCIETA_DI_PROVA: Cedente = {
   denominazione: "Società di Prova Srl",
   partitaIva: "12345678903",

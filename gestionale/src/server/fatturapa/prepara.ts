@@ -544,8 +544,13 @@ function preparaCliente(cliente: Cliente | undefined, s: Segnalazioni): ClienteC
   } else if (societa) {
     denominazione = pulisciTesto(denominazioneScritta, { campo: "cliente.denominazione", etichetta: "la denominazione del cliente", massimo: 80, obbligatorio: true }, s);
   } else if (persona) {
-    nome = pulisciTesto(nomeScritto, { campo: "cliente.nome", etichetta: "il nome del cliente", massimo: 60, obbligatorio: true }, s);
-    cognome = pulisciTesto(cognomeScritto, { campo: "cliente.cognome", etichetta: "il cognome del cliente", massimo: 60, obbligatorio: true }, s);
+    // Un nome che non è un testo è già segnalato: niente «Manca il nome» in più.
+    if (!nonTesto(cliente.nome)) {
+      nome = pulisciTesto(nomeScritto, { campo: "cliente.nome", etichetta: "il nome del cliente", massimo: 60, obbligatorio: true }, s);
+    }
+    if (!nonTesto(cliente.cognome)) {
+      cognome = pulisciTesto(cognomeScritto, { campo: "cliente.cognome", etichetta: "il cognome del cliente", massimo: 60, obbligatorio: true }, s);
+    }
   } else if (!tipiSbagliati) {
     s.errore("cliente.denominazione", "Manca il nome del cliente: la denominazione per una società, nome e cognome per una persona.");
   }
@@ -840,12 +845,15 @@ function preparaDocumento(fattura: FatturaAttiva, oggi: string, s: Segnalazioni)
   const causale = testoCausale ? dividiTesto(testoCausale, 200) : [];
 
   const fattureCollegate: DocumentoPronto["fattureCollegate"] = [];
+  // Dal database può arrivare di tutto: un testo o un oggetto al posto dell'elenco è un errore sul campo.
   const collegate: unknown = fattura.fattureCollegate;
   if (collegate !== undefined && collegate !== null && !Array.isArray(collegate)) {
-    s.errore("fattureCollegate", "Le fatture collegate vanno indicate come elenco, ognuna con numero ed eventuale data.");
+    s.errore("fattureCollegate", "Le fatture collegate vanno indicate come elenco, ognuna con il numero e, se c'è, la data.");
   }
-  (Array.isArray(collegate) ? (collegate as FatturaAttiva["fattureCollegate"] & unknown[]) : []).forEach((collegata, indice) => {
+  const elenco: unknown[] = Array.isArray(collegate) ? collegate : [];
+  elenco.forEach((voce, indice) => {
     const campo = `fattureCollegate[${indice}]`;
+    const collegata = voce !== null && typeof voce === "object" ? (voce as { numero?: unknown; data?: unknown }) : undefined;
     const numeroCollegato = pulisciTesto(
       collegata?.numero,
       { campo: `${campo}.numero`, etichetta: `il numero della fattura collegata ${indice + 1}`, massimo: 20, alfabeto: "base", obbligatorio: true },
@@ -901,14 +909,15 @@ function preparaPagamento(
   if (!inElenco(pagamento.modalita, MODALITA_PAGAMENTO)) {
     s.errore("pagamento.modalita", `La modalità di pagamento «${String(pagamento.modalita)}» non esiste: per il bonifico è MP05.`);
   }
+  const ibanScritto = testoFacoltativo(pagamento.iban, "pagamento.iban", "l'IBAN", s);
   let iban: string | undefined;
-  if (pagamento.iban) {
-    iban = normalizzaIban(pagamento.iban);
+  if (ibanScritto?.trim()) {
+    iban = normalizzaIban(ibanScritto);
     if (!ibanValido(iban)) {
-      s.errore("pagamento.iban", `L'IBAN «${pagamento.iban}» non è valido: controlla di averlo copiato bene.`);
+      s.errore("pagamento.iban", `L'IBAN «${accorcia(ibanScritto.trim())}» non è valido: controlla di averlo copiato bene.`);
       iban = undefined;
     }
-  } else if (pagamento.modalita === "MP05") {
+  } else if (pagamento.modalita === "MP05" && !nonTesto(pagamento.iban)) {
     s.errore("pagamento.iban", "Per il bonifico serve l'IBAN.");
   }
   const istitutoFinanziario = pulisciTesto(
@@ -962,12 +971,15 @@ function preparaTrasmissione(
   s: Segnalazioni,
 ): { paese: string; codice: string; progressivo: string; nomeFile: string } | undefined {
   const errori = s.errori.length;
-  const progressivo = typeof fattura.progressivoInvio === "string" ? fattura.progressivoInvio.trim() : "";
-  if (!/^[A-Za-z0-9]{1,10}$/.test(progressivo)) {
-    s.errore("progressivoInvio", `Il progressivo d'invio deve avere da 1 a 10 caratteri tra lettere e cifre: «${String(fattura.progressivoInvio ?? "")}».`);
+  const progressivoScritto = testoFacoltativo(fattura.progressivoInvio, "progressivoInvio", "il progressivo d'invio", s);
+  const progressivo = progressivoScritto?.trim() ?? "";
+  if (!nonTesto(fattura.progressivoInvio) && !/^[A-Za-z0-9]{1,10}$/.test(progressivo)) {
+    s.errore("progressivoInvio", `Il progressivo d'invio deve avere da 1 a 10 caratteri tra lettere e cifre: «${accorcia(progressivo)}».`);
   }
-  let progressivoFile = opzioni.progressivoFile?.trim();
-  if (progressivoFile === undefined || progressivoFile === "") {
+  let progressivoFile = testoFacoltativo(opzioni.progressivoFile, "progressivoFile", "il progressivo del nome del file", s)?.trim();
+  if (nonTesto(opzioni.progressivoFile)) {
+    progressivoFile = undefined;
+  } else if (progressivoFile === undefined || progressivoFile === "") {
     if (progressivo.length > 5) {
       s.errore(
         "progressivoInvio",
@@ -976,23 +988,32 @@ function preparaTrasmissione(
     }
     progressivoFile = progressivo;
   } else if (!/^[A-Za-z0-9]{1,5}$/.test(progressivoFile)) {
-    s.errore("progressivoFile", `Il progressivo del nome del file deve avere da 1 a 5 caratteri tra lettere e cifre: «${progressivoFile}».`);
+    s.errore("progressivoFile", `Il progressivo del nome del file deve avere da 1 a 5 caratteri tra lettere e cifre: «${accorcia(progressivoFile)}».`);
   }
 
   // Trasmette la società stessa, salvo un intermediario: per i residenti conta il codice fiscale.
-  const paese = compatta(opzioni.trasmittente?.paese) ?? "IT";
-  const predefinito = compatta(cedente?.codiceFiscale) ?? (cedente?.partitaIva ? normalizzaPartitaIva(cedente.partitaIva) : undefined);
-  const codice = compatta(opzioni.trasmittente?.codice) ?? predefinito ?? "";
-  if (!/^[A-Z]{2}$/.test(paese)) s.errore("trasmittente.paese", `Il paese del trasmittente va indicato con due lettere: «${paese}».`);
-  if (opzioni.trasmittente) {
+  const trasmittente: unknown = opzioni.trasmittente;
+  const datiTrasmittente =
+    trasmittente !== null && typeof trasmittente === "object" ? (trasmittente as { paese?: unknown; codice?: unknown }) : undefined;
+  if (trasmittente !== undefined && trasmittente !== null && !datiTrasmittente) {
+    s.errore("trasmittente", "Il trasmittente va indicato con il paese e il codice.");
+  }
+  const paeseScritto = testoFacoltativo(datiTrasmittente?.paese, "trasmittente.paese", "il paese del trasmittente", s);
+  const codiceScritto = testoFacoltativo(datiTrasmittente?.codice, "trasmittente.codice", "il codice del trasmittente", s);
+  const paese = compatta(paeseScritto) ?? "IT";
+  const partitaIvaCedente = typeof cedente?.partitaIva === "string" ? normalizzaPartitaIva(cedente.partitaIva) : "";
+  const predefinito = compatta(cedente?.codiceFiscale) ?? (partitaIvaCedente || undefined);
+  const codice = compatta(codiceScritto) ?? predefinito ?? "";
+  if (!/^[A-Z]{2}$/.test(paese)) s.errore("trasmittente.paese", `Il paese del trasmittente va indicato con due lettere: «${accorcia(paese)}».`);
+  if (datiTrasmittente && !nonTesto(datiTrasmittente.codice)) {
     if (!/^[A-Z0-9]{2,28}$/.test(codice)) {
-      s.errore("trasmittente.codice", `Il codice del trasmittente può contenere solo lettere e cifre (al massimo 28): «${codice}».`);
+      s.errore("trasmittente.codice", `Il codice del trasmittente può contenere solo lettere e cifre (al massimo 28): «${accorcia(codice)}».`);
     } else if (paese === "IT" && !codiceFiscaleValido(codice)) {
       s.errore("trasmittente.codice", `Il codice fiscale del trasmittente «${codice}» non è valido.`);
     }
   }
 
-  if (s.errori.length > errori || !codice) return undefined;
+  if (s.errori.length > errori || !codice || !progressivoFile) return undefined;
   return {
     paese,
     codice,
@@ -1001,25 +1022,77 @@ function preparaTrasmissione(
   };
 }
 
+/**
+ * La dichiarazione d'intento dell'esportatore abituale: dal 2022 le righe non imponibili N3.5
+ * riportano protocollo e data della ricevuta in AltriDatiGestionali (TipoDato INTENTO).
+ */
+function preparaIntento(fattura: FatturaAttiva, righe: RigaPronta[], dataFattura: string | undefined, s: Segnalazioni): void {
+  const conIntento = righe.filter((riga) => riga.natura === "N3.5");
+  const numeri = conIntento.map((riga) => riga.numero).join(", ");
+  const dichiarazione: unknown = fattura.dichiarazioneIntento;
+  if (dichiarazione === undefined || dichiarazione === null) {
+    if (conIntento.length > 0) {
+      s.errore(
+        "dichiarazioneIntento",
+        `${conIntento.length === 1 ? `La riga ${numeri} ha` : `Le righe ${numeri} hanno`} la natura N3.5 (dichiarazione d'intento): indica il protocollo e la data della ricevuta della dichiarazione del cliente, che vanno nel file.`,
+      );
+    }
+    return;
+  }
+  if (typeof dichiarazione !== "object") {
+    s.errore("dichiarazioneIntento", "La dichiarazione d'intento va indicata con il protocollo e la data della ricevuta.");
+    return;
+  }
+  const dati = dichiarazione as { protocollo?: unknown; data?: unknown };
+  const protocollo = pulisciTesto(
+    dati.protocollo,
+    { campo: "dichiarazioneIntento.protocollo", etichetta: "il protocollo della dichiarazione d'intento", massimo: 60, alfabeto: "base", obbligatorio: true },
+    s,
+  );
+  const data = leggiData(dati.data, "dichiarazioneIntento.data", "la data della dichiarazione d'intento", s, true);
+  if (conIntento.length === 0) {
+    s.avviso("dichiarazioneIntento", "C'è la dichiarazione d'intento, ma nessuna riga ha la natura N3.5: nel file non va.");
+    return;
+  }
+  if (protocollo && !PROTOCOLLO_INTENTO.test(protocollo)) {
+    s.avviso(
+      "dichiarazioneIntento.protocollo",
+      `Il protocollo della dichiarazione d'intento «${protocollo}» non ha la forma solita (17 cifre, un trattino e 6 cifre): controlla di averlo copiato bene dalla ricevuta.`,
+    );
+  }
+  if (data && dataFattura && data > dataFattura) {
+    s.avviso(
+      "dichiarazioneIntento.data",
+      `La dichiarazione d'intento è del ${data}, dopo la data della fattura (${dataFattura}): vale solo per le operazioni successive alla ricevuta. Controlla le date.`,
+    );
+  }
+  if (!protocollo || !data) return;
+  for (const riga of conIntento) riga.altriDati.push({ tipoDato: "INTENTO", riferimentoTesto: protocollo, riferimentoData: data });
+}
+
 /** Controlla la fattura e prepara i dati per l'XML. Senza errori restituisce anche `pronta`. */
 export function preparaFattura(
   fattura: FatturaAttiva,
   cedente: Cedente,
-  opzioni: OpzioniGenerazione = {},
+  opzioniDate: OpzioniGenerazione = {},
 ): EsitoPreparazione {
   const s = new Segnalazioni();
   if (!fattura || typeof fattura !== "object") {
     s.errore("fattura", "Mancano i dati della fattura.");
     return { errori: s.errori, avvisi: s.avvisi };
   }
+  // Chi chiama da JavaScript può passare null.
+  const opzioni: OpzioniGenerazione = opzioniDate ?? {};
+  const orologio = typeof opzioni.orologio === "function" ? opzioni.orologio : () => new Date();
 
   const trasmissione = preparaTrasmissione(fattura, cedente, opzioni, s);
   const cedentePronto = preparaCedente(cedente, s);
   const cliente = preparaCliente(fattura.cliente, s);
-  const documento = preparaDocumento(fattura, s);
+  const documento = preparaDocumento(fattura, oggiInItalia(orologio()), s);
   const ritenuta = preparaRitenuta(fattura, s);
   const conRitenuta = fattura.ritenuta !== undefined;
   const righe = preparaRighe(fattura, conRitenuta, s);
+  if (righe) preparaIntento(fattura, righe.righe, documento?.data, s);
 
   // I conti: si fanno solo se le righe sono buone, per non accumulare errori a cascata.
   let totali: FatturaPronta["totali"] | undefined;
@@ -1063,12 +1136,17 @@ export function preparaFattura(
       s.avviso("bollo", `Le operazioni senza IVA superano ${formattaEuro(SOGLIA_BOLLO)}: di solito la fattura richiede il bollo di ${formattaEuro(IMPORTO_BOLLO)}.`);
     }
 
+    // Con la scissione dei pagamenti il cliente versa l'IVA direttamente all'Erario: a chi emette
+    // la fattura paga solo l'imponibile (meno l'eventuale ritenuta).
+    const ivaInScissione = righe.riepiloghi
+      .filter((riepilogo) => riepilogo.esigibilita === "S")
+      .reduce((somma, riepilogo) => somma + riepilogo.imposta, 0n);
     totali = {
       imponibile,
       iva,
       totale,
       ritenuta: importoRitenuta,
-      nettoAPagare: totale - importoRitenuta,
+      nettoAPagare: totale - importoRitenuta - ivaInScissione,
       bollo: bollo ?? 0n,
     };
 

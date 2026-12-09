@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ParametriVendite } from "./parametri";
 import { PARAMETRI_ESEMPIO } from "./parametri-esempio";
-import { calcolaVendite, prezzoListino, prezzoPeggiore } from "./vendite";
+import { calcolaVendite, prezzoListino, prezzoPeggiore, type UnitaFinale } from "./vendite";
 
 const VENDITE = PARAMETRI_ESEMPIO.vendite;
 
@@ -63,6 +63,26 @@ describe("vendite nei tre scenari", () => {
   it("nessuna unità con prezzo: vendita mancante (null), non zero", () => {
     expect(calcolaVendite([], VENDITE).totali).toEqual({ peggiore: null, target: null, migliore: null });
     expect(calcolaVendite([{ nome: "A", prezzo: null }], VENDITE).totali.target).toBeNull();
+  });
+
+  it("elenco scritto male (voci null, non un elenco) o prezzi non numerici: si saltano e si elencano, niente eccezioni", () => {
+    const risultato = calcolaVendite(
+      [{ nome: "A", prezzo: 100000 }, null, { nome: "B", prezzo: Number.NaN }, "C", { nome: "", prezzo: 50000 }] as unknown as UnitaFinale[],
+      VENDITE,
+    );
+    expect(risultato.unitaNonValide).toEqual(["unità 2", "unità 4"]);
+    expect(risultato.unitaConPrezzoNonValido).toEqual(["B"]);
+    expect(risultato.totali.target).toBe(100000 + 50000);
+    expect(risultato.unita.map((unita) => unita.nome)).toEqual(["A", "B", "Unità 5"]);
+    expect(calcolaVendite(undefined as unknown as UnitaFinale[], VENDITE).totali).toEqual({ peggiore: null, target: null, migliore: null });
+  });
+
+  it("parametri delle vendite mancanti o non validi: si somma solo il target, peggiore e listino restano null", () => {
+    for (const parametri of [null, { ...VENDITE, coefficientePeggiore: -1 }, {} as ParametriVendite]) {
+      const risultato = calcolaVendite([{ nome: "A", prezzo: 100000 }], parametri);
+      expect(risultato.totali).toEqual({ peggiore: null, target: 100000, migliore: null });
+      expect(risultato.unita[0]).toMatchObject({ peggiore: null, listino: null });
+    }
   });
 
   it("un'unità a prezzo zero conta (è un prezzo, non un dato mancante)", () => {

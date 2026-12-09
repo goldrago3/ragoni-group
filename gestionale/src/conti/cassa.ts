@@ -3,9 +3,11 @@
 // un'operazione) e uno per operazione. Ogni movimento ha un importo sempre positivo; il segno lo dà
 // il tipo. Un movimento «fuori banca» (contanti, spese di tasca) non tocca la banca: una spesa fuori
 // banca è un prestito della persona all'operazione, un incasso fuori banca un rientro alla persona.
-import { avviso, errore } from "./controlli";
+// Un movimento con errori (importo negativo o non numerico, tipo sconosciuto, spostamento senza
+// arrivo…) non entra nei conti: si mette tra gli scartati, così non sposta i saldi in silenzio.
+import { avviso, eOggetto, errore } from "./controlli";
 import { eDataIso } from "./date";
-import { daCentesimi, inCentesimi } from "./numeri";
+import { daCentesimi, inCentesimi, numeroValido, statoNumero } from "./numeri";
 import type { Controllo, DataIso } from "./tipi";
 
 export const TIPI_MOVIMENTO = ["versamento", "restituzione", "spesa", "incasso", "spostamento"] as const;
@@ -44,6 +46,59 @@ export interface Salvadanaio {
   bloccato?: number | null;
 }
 
+export type CodiceControlloCassa = "dati_mancanti" | "dati_non_validi" | "movimenti_scartati";
+type ControlloCassa = Controllo<CodiceControlloCassa>;
+
+// ── Movimenti buoni e scartati ──────────────────────────────────────────────────────────────────
+
+export interface MovimentoScartato {
+  /** La posizione del movimento nell'elenco passato (da 0). */
+  indice: number;
+  id: string | null;
+  /** Gli errori che lo tengono fuori dai conti. */
+  controlli: Controllo<CodiceControlloMovimento>[];
+}
+
+/**
+ * Divide i movimenti in buoni e scartati: è scartato chi ha almeno un errore di validaMovimento
+ * (gli avvisi non bastano) o, se si passano gli id dei salvadanai, chi usa un salvadanaio che non c'è.
+ */
+function separaMovimenti(
+  movimenti: readonly MovimentoCassa[],
+  idSalvadanai: ReadonlySet<string> | null,
+): { buoni: MovimentoCassa[]; scartati: MovimentoScartato[] } {
+  const buoni: MovimentoCassa[] = [];
+  const scartati: MovimentoScartato[] = [];
+  const elenco: unknown = movimenti;
+  if (!Array.isArray(elenco)) return { buoni, scartati };
+  (elenco as unknown[]).forEach((movimento, indice) => {
+    const errori = validaMovimento(movimento as MovimentoCassa).filter((controllo) => controllo.livello === "errore");
+    if (errori.length === 0 && idSalvadanai !== null) {
+      const buono = movimento as MovimentoCassa;
+      if (!idSalvadanai.has(buono.salvadanaio)) {
+        errori.push(errore("salvadanaio_sconosciuto", `Salvadanaio sconosciuto: «${buono.salvadanaio}».`));
+      }
+      const verso = buono.versoSalvadanaio;
+      if (buono.tipo === "spostamento" && typeof verso === "string" && !idSalvadanai.has(verso)) {
+        errori.push(errore("salvadanaio_sconosciuto", `Salvadanaio di arrivo sconosciuto: «${verso}».`));
+      }
+    }
+    if (errori.length > 0) {
+      const id = eOggetto(movimento) && typeof movimento.id === "string" ? movimento.id : null;
+      scartati.push({ indice, id, controlli: errori });
+    } else {
+      buoni.push(movimento as MovimentoCassa);
+    }
+  });
+  return { buoni, scartati };
+}
+
+function avvisoScartati(scartati: readonly MovimentoScartato[]): ControlloCassa[] {
+  if (scartati.length === 0) return [];
+  const quanti = scartati.length === 1 ? "Un movimento ha errori e non è contato" : `${scartati.length} movimenti hanno errori e non sono contati`;
+  return [avviso("movimenti_scartati", `${quanti}: correggili perché i saldi tornino.`)];
+}
+
 // ── Effetto in banca e saldi ────────────────────────────────────────────────────────────────────
 
 const SEGNO_IN_BANCA: Record<TipoMovimento, number> = {
@@ -54,57 +109,110 @@ const SEGNO_IN_BANCA: Record<TipoMovimento, number> = {
   spostamento: 0,
 };
 
-/** Quanto il movimento cambia il saldo della banca: versamento +, restituzione -, spesa -, incasso +, spostamento 0. */
-export function effettoBanca(movimento: Pick<MovimentoCassa, "tipo" | "importo" | "fuoriBanca">): number {
-  if (movimento.fuoriBanca === true) return 0;
-  // Un tipo sconosciuto (dati vecchi o sbagliati) non sposta la banca: lo segnala validaMovimento.
-  const segno = (SEGNO_IN_BANCA[movimento.tipo] as number | undefined) ?? 0;
-  return segno === 0 ? 0 : segno * movimento.importo;
+/**
+ * Quanto il movimento cambia il saldo della banca: versamento +, restituzione -, spesa -, incasso +,
+ * spostamento 0, fuori banca 0. Null se il movimento non si può contare: tipo sconosciuto o importo
+ * che non è un numero maggiore di zero (una spesa negativa non deve far salire la banca).
+ */
+export function effettoBanca(movimento: Pick<MovimentoCassa, "tipo" | "importo" | "fuoriBanca">): number | null {
+  if (!eOggetto(movimento)) return null;
+  const segno = (SEGNO_IN_BANCA as Partial<Record<string, number>>)[String(movimento.tipo)];
+  const importo = numeroValido(movimento.importo);
+  if (segno === undefined || importo === null || importo <= 0) return null;
+  if (movimento.fuoriBanca === true || segno === 0) return 0;
+  return segno * importo;
+}
+
+export interface SaldiSalvadanai {
+  /** Il saldo di ogni salvadanaio, al centesimo. */
+  saldi: Record<string, number>;
+  /** Movimenti con errori: non entrano nei saldi finché non si correggono. */
+  scartati: MovimentoScartato[];
 }
 
 /**
  * Il saldo di ogni salvadanaio (soldi in banca). Gli spostamenti tolgono da un salvadanaio e mettono
  * nell'altro; i movimenti fuori banca non cambiano i saldi. Se si passano i salvadanai, compaiono
- * anche quelli senza movimenti.
+ * anche quelli senza movimenti, e un movimento su un salvadanaio che non c'è è scartato.
  */
 export function saldiPerSalvadanaio(
   movimenti: readonly MovimentoCassa[],
-  salvadanai: readonly Pick<Salvadanaio, "id">[] = [],
-): Record<string, number> {
+  salvadanai?: readonly Pick<Salvadanaio, "id">[],
+): SaldiSalvadanai {
+  const elencoSalvadanai: unknown = salvadanai;
+  const conosciuti = Array.isArray(elencoSalvadanai)
+    ? (elencoSalvadanai as unknown[]).filter((voce): voce is Pick<Salvadanaio, "id"> => eOggetto(voce) && typeof voce.id === "string")
+    : null;
+  const { buoni, scartati } = separaMovimenti(movimenti, conosciuti === null ? null : new Set(conosciuti.map((voce) => voce.id)));
   const centesimi = new Map<string, number>();
   const aggiungi = (id: string, valore: number): void => {
     centesimi.set(id, (centesimi.get(id) ?? 0) + valore);
   };
-  for (const salvadanaio of salvadanai) aggiungi(salvadanaio.id, 0);
-  for (const movimento of movimenti) {
+  for (const salvadanaio of conosciuti ?? []) aggiungi(salvadanaio.id, 0);
+  for (const movimento of buoni) {
     const importo = inCentesimi(movimento.importo);
     if (movimento.tipo === "spostamento") {
       aggiungi(movimento.salvadanaio, -importo);
-      if (movimento.versoSalvadanaio) aggiungi(movimento.versoSalvadanaio, importo);
+      aggiungi(movimento.versoSalvadanaio as string, importo);
     } else {
-      aggiungi(movimento.salvadanaio, inCentesimi(effettoBanca(movimento)));
+      aggiungi(movimento.salvadanaio, inCentesimi(effettoBanca(movimento) ?? 0));
     }
   }
-  return Object.fromEntries([...centesimi].map(([id, valore]) => [id, daCentesimi(valore)]));
+  return { saldi: Object.fromEntries([...centesimi].map(([id, valore]) => [id, daCentesimi(valore)])), scartati };
 }
 
 export interface Quadratura {
-  sommaSaldi: number;
-  saldoBanca: number;
+  /** Somma dei saldi dei salvadanai (null se un saldo non è un numero valido). */
+  sommaSaldi: number | null;
+  /** Null se manca o non è un numero valido. */
+  saldoBanca: number | null;
   /** Saldo banca - somma dei saldi: se non è zero manca (o avanza) qualche movimento. */
-  differenza: number;
+  differenza: number | null;
   quadra: boolean;
+  controlli: ControlloCassa[];
 }
 
-/** Confronta la somma dei saldi dei salvadanai con il saldo della banca. */
-export function quadratura(saldi: Record<string, number>, saldoBanca: number): Quadratura {
-  const somma = Object.values(saldi).reduce((totale, saldo) => totale + inCentesimi(saldo), 0);
-  const banca = inCentesimi(saldoBanca);
+function eSaldiSalvadanai(valore: unknown): valore is SaldiSalvadanai {
+  return eOggetto(valore) && eOggetto(valore.saldi) && Array.isArray(valore.scartati);
+}
+
+/**
+ * Confronta la somma dei saldi dei salvadanai con il saldo della banca. Si passano i saldi (o il
+ * risultato di saldiPerSalvadanaio: allora anche i movimenti scartati diventano un avviso, perché la
+ * quadratura non può tornare finché non sono corretti).
+ */
+export function quadratura(saldi: Record<string, number> | SaldiSalvadanai, saldoBanca: number | null): Quadratura {
+  const controlli: ControlloCassa[] = [];
+  const perSalvadanaio: unknown = eSaldiSalvadanai(saldi) ? saldi.saldi : saldi;
+  if (eSaldiSalvadanai(saldi)) controlli.push(...avvisoScartati(saldi.scartati));
+
+  let somma: number | null = 0;
+  if (!eOggetto(perSalvadanaio)) {
+    controlli.push(errore("dati_mancanti", "Mancano i saldi dei salvadanai."));
+    somma = null;
+  } else {
+    for (const [id, saldo] of Object.entries(perSalvadanaio)) {
+      const valore = numeroValido(saldo);
+      if (valore === null) {
+        controlli.push(errore("dati_non_validi", `Il saldo del salvadanaio «${id}» non è un numero valido.`));
+        somma = null;
+      } else if (somma !== null) {
+        somma += inCentesimi(valore);
+      }
+    }
+  }
+
+  const stato = statoNumero(saldoBanca);
+  if (stato === "mancante") controlli.push(errore("dati_mancanti", "Manca il saldo della banca."));
+  else if (stato === "non_valido") controlli.push(errore("dati_non_validi", "Il saldo della banca non è un numero valido."));
+  const banca = stato === "valido" ? inCentesimi(saldoBanca as number) : null;
+  const differenza = banca === null || somma === null ? null : banca - somma;
   return {
-    sommaSaldi: daCentesimi(somma),
-    saldoBanca: daCentesimi(banca),
-    differenza: daCentesimi(banca - somma),
-    quadra: banca === somma,
+    sommaSaldi: somma === null ? null : daCentesimi(somma),
+    saldoBanca: banca === null ? null : daCentesimi(banca),
+    differenza: differenza === null ? null : daCentesimi(differenza),
+    quadra: differenza === 0,
+    controlli,
   };
 }
 
@@ -126,22 +234,44 @@ export interface StatoSalvadanaioOperazione {
   serveCapitale: boolean;
   /** Quanto capitale manca per finire il budget (zero se basta). */
   capitaleMancante: number;
+  /** Movimenti del salvadanaio scartati perché hanno errori: non sono contati. */
+  scartati: MovimentoScartato[];
+  controlli: ControlloCassa[];
 }
 
 export function statoSalvadanaioOperazione(
   salvadanaio: Salvadanaio,
   movimenti: readonly MovimentoCassa[],
 ): StatoSalvadanaioOperazione {
-  const saldo = inCentesimi(saldiPerSalvadanaio(movimenti, [salvadanaio])[salvadanaio.id] ?? 0);
+  const controlli: ControlloCassa[] = [];
+  // Contano solo i movimenti che toccano questo salvadanaio (anche come arrivo di uno spostamento).
+  const elenco: unknown = movimenti;
+  const suQuesto = (Array.isArray(elenco) ? (elenco as unknown[]) : []).filter(
+    (movimento) => eOggetto(movimento) && (movimento.salvadanaio === salvadanaio.id || movimento.versoSalvadanaio === salvadanaio.id),
+  ) as MovimentoCassa[];
+  const { buoni, scartati } = separaMovimenti(suQuesto, null);
+  controlli.push(...avvisoScartati(scartati));
+  // Senza l'elenco dei salvadanai: gli spostamenti arrivano anche da salvadanai che qui non si conoscono.
+  const saldo = inCentesimi(saldiPerSalvadanaio(buoni).saldi[salvadanaio.id] ?? 0);
   let speso = 0;
   let incassato = 0;
-  for (const movimento of movimenti) {
+  for (const movimento of buoni) {
     if (movimento.salvadanaio !== salvadanaio.id) continue;
     if (movimento.tipo === "spesa") speso += inCentesimi(movimento.importo);
     if (movimento.tipo === "incasso") incassato += inCentesimi(movimento.importo);
   }
-  const budget = salvadanaio.budget === null || salvadanaio.budget === undefined ? null : inCentesimi(salvadanaio.budget);
-  const bloccato = inCentesimi(salvadanaio.bloccato ?? 0);
+
+  const statoBudget = statoNumero(salvadanaio.budget);
+  if (statoBudget !== "mancante" && (statoBudget === "non_valido" || (salvadanaio.budget as number) < 0)) {
+    controlli.push(errore("dati_non_validi", "Il budget non è valido (deve essere un numero non negativo): non si sa se serve capitale."));
+  }
+  const budget = statoBudget === "valido" && (salvadanaio.budget as number) >= 0 ? inCentesimi(salvadanaio.budget as number) : null;
+  const statoBloccato = statoNumero(salvadanaio.bloccato);
+  const bloccatoBuono = statoBloccato === "valido" && (salvadanaio.bloccato as number) >= 0;
+  if (statoBloccato !== "mancante" && !bloccatoBuono) {
+    controlli.push(errore("dati_non_validi", "I soldi bloccati non sono validi (deve essere un numero non negativo): contati zero."));
+  }
+  const bloccato = bloccatoBuono ? inCentesimi(salvadanaio.bloccato as number) : 0;
   const budgetResiduo = budget === null ? null : budget - speso;
   const margine = budgetResiduo === null ? null : saldo - budgetResiduo;
   const serveCapitale = margine !== null && margine < 0;
@@ -156,6 +286,8 @@ export function statoSalvadanaioOperazione(
     margine: margine === null ? null : daCentesimi(margine),
     serveCapitale,
     capitaleMancante: serveCapitale && margine !== null ? daCentesimi(-margine) : 0,
+    scartati,
+    controlli,
   };
 }
 
@@ -180,7 +312,8 @@ export interface ApportoPersona {
  * Per ogni persona e operazione, quanto ha messo: versamenti nell'operazione con la persona indicata,
  * spostamenti dal suo salvadanaio a quello dell'operazione, spese fuori banca pagate da lei; meno
  * restituzioni dall'operazione a lei, spostamenti dall'operazione al suo salvadanaio e incassi fuori
- * banca tenuti da lei.
+ * banca tenuti da lei. I movimenti con errori non contano (saldiPerSalvadanaio li elenca tra gli
+ * scartati, con il motivo).
  */
 export function chiHaMessoCosa(movimenti: readonly MovimentoCassa[], salvadanai: readonly Salvadanaio[]): ApportoPersona[] {
   const perId = new Map(salvadanai.map((salvadanaio) => [salvadanaio.id, salvadanaio]));
@@ -206,7 +339,7 @@ export function chiHaMessoCosa(movimenti: readonly MovimentoCassa[], salvadanai:
   };
   const personaDi = (salvadanaio: Salvadanaio): string => salvadanaio.persona ?? salvadanaio.id;
 
-  for (const movimento of movimenti) {
+  for (const movimento of separaMovimenti(movimenti, null).buoni) {
     const importo = inCentesimi(movimento.importo);
     const da = perId.get(movimento.salvadanaio);
     if (da === undefined) continue;
@@ -249,15 +382,28 @@ export function chiHaMessoCosa(movimenti: readonly MovimentoCassa[], salvadanai:
     .sort((a, b) => confrontaTesti(a.persona, b.persona) || confrontaTesti(a.operazione, b.operazione));
 }
 
-// Ordine per codice dei caratteri, non localeCompare: localeCompare dipende dalla lingua del motore
-// e il risultato deve essere identico nel browser e sul server.
+/**
+ * Chiave d'ordine dei nomi: senza accenti e in minuscolo, così «Élise» va tra «Elena» e «Franco» e
+ * «alfa» accanto ad «Alfa». Non si usa localeCompare: dipende dalla lingua del motore, e l'ordine
+ * deve essere identico nel browser e sul server. normalize e toLowerCase non dipendono dalla lingua.
+ */
+function chiaveOrdine(testo: string): string {
+  return testo.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+// A parità di chiave decide il codice dei caratteri: l'ordine resta stabile («Alfa» prima di «alfa»).
 function confrontaTesti(a: string, b: string): number {
+  const chiaveA = chiaveOrdine(a);
+  const chiaveB = chiaveOrdine(b);
+  if (chiaveA !== chiaveB) return chiaveA < chiaveB ? -1 : 1;
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
 // ── Validazione ─────────────────────────────────────────────────────────────────────────────────
 
 export type CodiceControlloMovimento =
+  | "movimento_non_valido"
+  | "salvadanaio_mancante"
   | "tipo_non_valido"
   | "data_non_valida"
   | "importo_non_valido"
@@ -270,16 +416,21 @@ export type CodiceControlloMovimento =
   | "salvadanaio_sconosciuto";
 
 /**
- * I vincoli di un movimento: importo maggiore di zero; «verso quale salvadanaio» solo per gli
- * spostamenti (e obbligatorio per loro); voce solo per spese e incassi; fuori banca solo per spese e
- * incassi, con la persona e su un salvadanaio di operazione. Con l'elenco dei salvadanai controlla
- * anche che esistano.
+ * I vincoli di un movimento: un salvadanaio; importo maggiore di zero; «verso quale salvadanaio» solo
+ * per gli spostamenti (e obbligatorio per loro); voce solo per spese e incassi; fuori banca solo per
+ * spese e incassi, con la persona e su un salvadanaio di operazione. Con l'elenco dei salvadanai
+ * controlla anche che esistano. Accetta anche un movimento letto male dal database: niente eccezioni.
  */
 export function validaMovimento(
   movimento: MovimentoCassa,
   salvadanai?: readonly Salvadanaio[],
 ): Controllo<CodiceControlloMovimento>[] {
+  const letto: unknown = movimento;
+  if (!eOggetto(letto)) return [errore("movimento_non_valido", "Il movimento non è scritto bene: mancano tutti i dati.")];
   const controlli: Controllo<CodiceControlloMovimento>[] = [];
+  if (typeof movimento.salvadanaio !== "string" || movimento.salvadanaio === "") {
+    controlli.push(errore("salvadanaio_mancante", "Manca il salvadanaio del movimento."));
+  }
   const tipo = movimento.tipo;
   const tipoValido = TIPI_MOVIMENTO.includes(tipo);
   if (!tipoValido) controlli.push(errore("tipo_non_valido", `Tipo di movimento sconosciuto: «${String(tipo)}».`));
@@ -317,7 +468,7 @@ export function validaMovimento(
   }
 
   if (salvadanai !== undefined) {
-    if (salvadanaio === undefined) {
+    if (salvadanaio === undefined && typeof movimento.salvadanaio === "string" && movimento.salvadanaio !== "") {
       controlli.push(errore("salvadanaio_sconosciuto", `Salvadanaio sconosciuto: «${movimento.salvadanaio}».`));
     }
     if (tipo === "spostamento" && verso !== null && verso !== "" && !salvadanai.some((voceSalvadanaio) => voceSalvadanaio.id === verso)) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SOCIETA_DI_PROVA, fatturaDiProva } from "./dati-di-prova";
+import { OROLOGIO_DI_PROVA, SOCIETA_DI_PROVA, fatturaDiProva } from "./dati-di-prova";
 import { generaFatturaPA } from "./genera";
 import { validazioneStrutturale } from "./strutturale";
 import { validaFatturaPA } from "./valida";
@@ -7,7 +7,7 @@ import { validaFatturaPA } from "./valida";
 // Il controllo di ripiego deve dire le stesse cose dello schema ufficiale, almeno per quello che il
 // gestionale scrive: qui si confrontano i due su tante modifiche della fattura di prova.
 
-const XML = generaFatturaPA(fatturaDiProva(), SOCIETA_DI_PROVA).xml;
+const XML = generaFatturaPA(fatturaDiProva(), SOCIETA_DI_PROVA, { orologio: OROLOGIO_DI_PROVA }).xml;
 
 /** Sostituisce un pezzo che nella fattura di prova deve esserci, se no la prova non proverebbe nulla. */
 function cambia(da: string | RegExp, a: string, xml = XML): string {

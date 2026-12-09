@@ -24,7 +24,7 @@ describe("campi dei moduli", () => {
   });
 
   it("le percentuali diventano frazioni", () => {
-    expect(campo.percentuale().parse("3,66")).toBeCloseTo(0.0366, 10);
+    expect(campo.percentuale().parse("4,75")).toBeCloseTo(0.0475, 10);
     expect(campo.percentuale().parse("25")).toBe(0.25);
     expect(messaggio(campo.percentuale(), "120")).toBe("La percentuale va da 0 a 100.");
   });

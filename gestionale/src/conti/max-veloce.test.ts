@@ -78,6 +78,46 @@ describe("max veloce da annuncio", () => {
     expect(conti.conLavoriMinimi).toBeNull();
   });
 
+  it("pratiche o uscita negative o non numeriche: errore e niente prezzi (non un prezzo più alto)", () => {
+    // Pratiche negative farebbero salire il prezzo massimo: sono un errore, non «non regge».
+    const casi = [
+      { mq: 80, zona: "Semicentro", pratiche: -50000 },
+      { mq: 80, zona: "Semicentro", pratiche: Number.NaN },
+      { mq: 80, zona: "Semicentro", pratiche: 5000, uscitaEuroMq: -2000 },
+      { mq: 80, zona: "Semicentro", pratiche: 5000, uscitaEuroMq: Number.POSITIVE_INFINITY },
+      { mq: -100, zona: "Semicentro", pratiche: 5000 },
+      { mq: Number.NaN, zona: "Semicentro", pratiche: 5000 },
+    ];
+    for (const input of casi) {
+      const conti = calcolaMaxVeloce(input, PARAMETRI);
+      expect(conti.controlli.map((c) => c.codice)).toEqual(["dati_non_validi"]);
+      expect(conti.controlli[0]?.livello).toBe("errore");
+      expect(conti.conLavoriMinimi).toBeNull();
+      expect(conti.conLavoriMassimi).toBeNull();
+    }
+    expect(calcolaMaxVeloce({ mq: 80, zona: "Semicentro", pratiche: -1 }, PARAMETRI).controlli[0]?.messaggio).toContain("pratiche");
+    expect(calcolaMaxVeloce({ mq: -100, zona: "Semicentro", pratiche: 1 }, PARAMETRI).controlli[0]?.messaggio).toContain("non sono validi");
+  });
+
+  it("parametri incompleti o scritti male: errore nei controlli, nessuna eccezione", () => {
+    const rotti: unknown[] = [
+      null,
+      { ...PARAMETRI, uscitePerZona: undefined },
+      { ...PARAMETRI, lavoriEuroMq: null },
+      { ...PARAMETRI, roiLimite: 0.3 },
+      { ...PARAMETRI, imprevisti: "12%" },
+      { ...PARAMETRI, validiDal: "ieri" },
+      { validiDal: "2026-01-01" },
+    ];
+    for (const parametri of rotti) {
+      const conti = calcolaMaxVeloce({ mq: 80, zona: "Semicentro", pratiche: 5000 }, parametri as ParametriMaxVeloce);
+      expect(conti.controlli.map((c) => c.codice)).toContain("parametri_non_validi");
+      expect(conti.conLavoriMinimi).toBeNull();
+      expect(conti.conLavoriMassimi).toBeNull();
+    }
+    expect(calcolaMaxVeloce({ mq: 80, zona: "Semicentro" }, { ...PARAMETRI, validiDal: "ieri" }).validiDal).toBeNull();
+  });
+
   it("la formula da sola può venire negativa", () => {
     expect(
       formulaMaxVeloce({ uscita: 50000, roi: 0.22, lavori: 60000, pratiche: 0, senzaProvvigioneAcquisto: false, parametri: PARAMETRI }),

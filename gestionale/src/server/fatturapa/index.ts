@@ -10,4 +10,4 @@ import "server-only";
 export { controllaFattura, generaFatturaPA } from "./genera";
 export { codiceFiscaleValido, ibanValido, normalizzaIban, normalizzaPartitaIva, partitaIvaValida } from "./identificativi";
 export * from "./tipi";
-export { DIMENSIONE_MASSIMA, validaFatturaPA, type EsitoValidazione, type OpzioniValidazione } from "./valida";
+export { validaFatturaPA, type EsitoValidazione, type OpzioniValidazione } from "./valida";

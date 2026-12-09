@@ -5,6 +5,7 @@ import { formatta } from "./importi";
 import { preparaFattura, type FatturaPronta, type IndirizzoPronto } from "./prepara";
 import { escapeXml } from "./testo";
 import {
+  DIMENSIONE_MASSIMA,
   FatturaNonValida,
   NAMESPACE_FATTURAPA,
   type Cedente,
@@ -17,21 +18,21 @@ import {
 const NAMESPACE_FIRMA = "http://www.w3.org/2000/09/xmldsig#";
 
 /** Un elemento XML: con testo (foglia) o con figli. */
-interface Elemento {
+interface ElementoXml {
   nome: string;
   testo?: string;
-  figli?: Elemento[];
+  figli?: ElementoXml[];
   attributi?: [string, string][];
 }
 
-type Figlio = Elemento | undefined | Figlio[];
+type Figlio = ElementoXml | undefined | Figlio[];
 
 /** Una foglia; senza valore non c'è (gli elementi facoltativi si omettono). */
-function f(nome: string, valore: string | undefined): Elemento | undefined {
+function foglia(nome: string, valore: string | undefined): ElementoXml | undefined {
   return valore === undefined ? undefined : { nome, testo: valore };
 }
 
-function appiattisci(figli: Figlio[], presenti: Elemento[] = []): Elemento[] {
+function appiattisci(figli: Figlio[], presenti: ElementoXml[] = []): ElementoXml[] {
   for (const figlio of figli) {
     if (Array.isArray(figlio)) appiattisci(figlio, presenti);
     else if (figlio !== undefined) presenti.push(figlio);
@@ -40,154 +41,163 @@ function appiattisci(figli: Figlio[], presenti: Elemento[] = []): Elemento[] {
 }
 
 /** Un elemento con figli; senza figli non c'è. */
-function e(nome: string, ...figli: Figlio[]): Elemento | undefined {
+function elemento(nome: string, ...figli: Figlio[]): ElementoXml | undefined {
   const presenti = appiattisci(figli);
   return presenti.length > 0 ? { nome, figli: presenti } : undefined;
 }
 
-function serializza(elemento: Elemento, livello = 0): string {
+function serializza(nodo: ElementoXml, livello = 0): string {
   const rientro = "  ".repeat(livello);
-  const attributi = (elemento.attributi ?? []).map(([nome, valore]) => ` ${nome}="${escapeXml(valore)}"`).join("");
-  if (elemento.testo !== undefined) {
-    return `${rientro}<${elemento.nome}${attributi}>${escapeXml(elemento.testo)}</${elemento.nome}>\n`;
+  const attributi = (nodo.attributi ?? []).map(([nome, valore]) => ` ${nome}="${escapeXml(valore)}"`).join("");
+  if (nodo.testo !== undefined) {
+    return `${rientro}<${nodo.nome}${attributi}>${escapeXml(nodo.testo)}</${nodo.nome}>\n`;
   }
-  const figli = (elemento.figli ?? []).map((figlio) => serializza(figlio, livello + 1)).join("");
-  return `${rientro}<${elemento.nome}${attributi}>\n${figli}${rientro}</${elemento.nome}>\n`;
+  const figli = (nodo.figli ?? []).map((figlio) => serializza(figlio, livello + 1)).join("");
+  return `${rientro}<${nodo.nome}${attributi}>\n${figli}${rientro}</${nodo.nome}>\n`;
 }
 
 // Formati degli importi: 2 decimali per gli importi, da 2 a 8 per prezzi unitari e quantità.
 const importo = (valore: bigint | undefined) => (valore === undefined ? undefined : formatta(valore, 2, 2));
 const prezzo = (valore: bigint | undefined) => (valore === undefined ? undefined : formatta(valore, 2, 8));
 
-function sede(nome: string, indirizzo: IndirizzoPronto): Elemento | undefined {
-  return e(
+function sede(nome: string, indirizzo: IndirizzoPronto): ElementoXml | undefined {
+  return elemento(
     nome,
-    f("Indirizzo", indirizzo.indirizzo),
-    f("NumeroCivico", indirizzo.numeroCivico),
-    f("CAP", indirizzo.cap),
-    f("Comune", indirizzo.comune),
-    f("Provincia", indirizzo.provincia),
-    f("Nazione", indirizzo.nazione),
+    foglia("Indirizzo", indirizzo.indirizzo),
+    foglia("NumeroCivico", indirizzo.numeroCivico),
+    foglia("CAP", indirizzo.cap),
+    foglia("Comune", indirizzo.comune),
+    foglia("Provincia", indirizzo.provincia),
+    foglia("Nazione", indirizzo.nazione),
   );
 }
 
-function intestazione(pronta: FatturaPronta): Elemento | undefined {
+function intestazione(pronta: FatturaPronta): ElementoXml | undefined {
   const { trasmissione, cedente, cliente } = pronta;
-  return e(
+  return elemento(
     "FatturaElettronicaHeader",
-    e(
+    elemento(
       "DatiTrasmissione",
-      e("IdTrasmittente", f("IdPaese", trasmissione.paese), f("IdCodice", trasmissione.codice)),
-      f("ProgressivoInvio", trasmissione.progressivo),
-      f("FormatoTrasmissione", "FPR12"),
-      f("CodiceDestinatario", trasmissione.codiceDestinatario),
-      f("PECDestinatario", trasmissione.pec),
+      elemento("IdTrasmittente", foglia("IdPaese", trasmissione.paese), foglia("IdCodice", trasmissione.codice)),
+      foglia("ProgressivoInvio", trasmissione.progressivo),
+      foglia("FormatoTrasmissione", "FPR12"),
+      foglia("CodiceDestinatario", trasmissione.codiceDestinatario),
+      foglia("PECDestinatario", trasmissione.pec),
     ),
-    e(
+    elemento(
       "CedentePrestatore",
-      e(
+      elemento(
         "DatiAnagrafici",
-        e("IdFiscaleIVA", f("IdPaese", "IT"), f("IdCodice", cedente.partitaIva)),
-        f("CodiceFiscale", cedente.codiceFiscale),
-        e("Anagrafica", f("Denominazione", cedente.denominazione)),
-        f("RegimeFiscale", cedente.regimeFiscale),
+        elemento("IdFiscaleIVA", foglia("IdPaese", "IT"), foglia("IdCodice", cedente.partitaIva)),
+        foglia("CodiceFiscale", cedente.codiceFiscale),
+        elemento("Anagrafica", foglia("Denominazione", cedente.denominazione)),
+        foglia("RegimeFiscale", cedente.regimeFiscale),
       ),
       sede("Sede", cedente.sede),
       cedente.rea &&
-        e(
+        elemento(
           "IscrizioneREA",
-          f("Ufficio", cedente.rea.ufficio),
-          f("NumeroREA", cedente.rea.numero),
-          f("CapitaleSociale", importo(cedente.rea.capitaleSociale)),
-          f("SocioUnico", cedente.rea.socioUnico),
-          f("StatoLiquidazione", cedente.rea.statoLiquidazione),
+          foglia("Ufficio", cedente.rea.ufficio),
+          foglia("NumeroREA", cedente.rea.numero),
+          foglia("CapitaleSociale", importo(cedente.rea.capitaleSociale)),
+          foglia("SocioUnico", cedente.rea.socioUnico),
+          foglia("StatoLiquidazione", cedente.rea.statoLiquidazione),
         ),
-      cedente.contatti && e("Contatti", f("Telefono", cedente.contatti.telefono), f("Email", cedente.contatti.email)),
+      cedente.contatti && elemento("Contatti", foglia("Telefono", cedente.contatti.telefono), foglia("Email", cedente.contatti.email)),
     ),
-    e(
+    elemento(
       "CessionarioCommittente",
-      e(
+      elemento(
         "DatiAnagrafici",
-        cliente.idFiscaleIva && e("IdFiscaleIVA", f("IdPaese", cliente.idFiscaleIva.paese), f("IdCodice", cliente.idFiscaleIva.codice)),
-        f("CodiceFiscale", cliente.codiceFiscale),
-        e("Anagrafica", f("Denominazione", cliente.denominazione), f("Nome", cliente.nome), f("Cognome", cliente.cognome)),
+        cliente.idFiscaleIva && elemento("IdFiscaleIVA", foglia("IdPaese", cliente.idFiscaleIva.paese), foglia("IdCodice", cliente.idFiscaleIva.codice)),
+        foglia("CodiceFiscale", cliente.codiceFiscale),
+        elemento("Anagrafica", foglia("Denominazione", cliente.denominazione), foglia("Nome", cliente.nome), foglia("Cognome", cliente.cognome)),
       ),
       sede("Sede", cliente.sede),
     ),
   );
 }
 
-function corpo(pronta: FatturaPronta): Elemento | undefined {
+function corpo(pronta: FatturaPronta): ElementoXml | undefined {
   const { documento, righe, riepiloghi, pagamento, totali } = pronta;
-  return e(
+  return elemento(
     "FatturaElettronicaBody",
-    e(
+    elemento(
       "DatiGenerali",
-      e(
+      elemento(
         "DatiGeneraliDocumento",
-        f("TipoDocumento", documento.tipo),
-        f("Divisa", "EUR"),
-        f("Data", documento.data),
-        f("Numero", documento.numero),
+        foglia("TipoDocumento", documento.tipo),
+        foglia("Divisa", "EUR"),
+        foglia("Data", documento.data),
+        foglia("Numero", documento.numero),
         documento.ritenuta &&
-          e(
+          elemento(
             "DatiRitenuta",
-            f("TipoRitenuta", documento.ritenuta.tipo),
-            f("ImportoRitenuta", importo(documento.ritenuta.importo)),
-            f("AliquotaRitenuta", importo(documento.ritenuta.aliquota)),
-            f("CausalePagamento", documento.ritenuta.causalePagamento),
+            foglia("TipoRitenuta", documento.ritenuta.tipo),
+            foglia("ImportoRitenuta", importo(documento.ritenuta.importo)),
+            foglia("AliquotaRitenuta", importo(documento.ritenuta.aliquota)),
+            foglia("CausalePagamento", documento.ritenuta.causalePagamento),
           ),
-        documento.bollo === undefined ? undefined : e("DatiBollo", f("BolloVirtuale", "SI"), f("ImportoBollo", importo(documento.bollo))),
-        f("ImportoTotaleDocumento", importo(totali.totale)),
-        documento.causale.map((pezzo) => f("Causale", pezzo)),
+        documento.bollo === undefined ? undefined : elemento("DatiBollo", foglia("BolloVirtuale", "SI"), foglia("ImportoBollo", importo(documento.bollo))),
+        foglia("ImportoTotaleDocumento", importo(totali.totale)),
+        documento.causale.map((pezzo) => foglia("Causale", pezzo)),
       ),
       documento.fattureCollegate.map((collegata) =>
-        e("DatiFattureCollegate", f("IdDocumento", collegata.numero), f("Data", collegata.data)),
+        elemento("DatiFattureCollegate", foglia("IdDocumento", collegata.numero), foglia("Data", collegata.data)),
       ),
     ),
-    e(
+    elemento(
       "DatiBeniServizi",
       righe.map((riga) =>
-        e(
+        elemento(
           "DettaglioLinee",
-          f("NumeroLinea", String(riga.numero)),
-          f("Descrizione", riga.descrizione),
-          f("Quantita", prezzo(riga.quantita)),
-          f("UnitaMisura", riga.unitaMisura),
-          f("DataInizioPeriodo", riga.periodo?.dal),
-          f("DataFinePeriodo", riga.periodo?.al),
-          f("PrezzoUnitario", prezzo(riga.prezzoUnitario)),
-          f("PrezzoTotale", importo(riga.prezzoTotale)),
-          f("AliquotaIVA", importo(riga.aliquota)),
-          f("Ritenuta", riga.ritenuta ? "SI" : undefined),
-          f("Natura", riga.natura),
+          foglia("NumeroLinea", String(riga.numero)),
+          foglia("Descrizione", riga.descrizione),
+          foglia("Quantita", prezzo(riga.quantita)),
+          foglia("UnitaMisura", riga.unitaMisura),
+          foglia("DataInizioPeriodo", riga.periodo?.dal),
+          foglia("DataFinePeriodo", riga.periodo?.al),
+          foglia("PrezzoUnitario", prezzo(riga.prezzoUnitario)),
+          foglia("PrezzoTotale", importo(riga.prezzoTotale)),
+          foglia("AliquotaIVA", importo(riga.aliquota)),
+          foglia("Ritenuta", riga.ritenuta ? "SI" : undefined),
+          foglia("Natura", riga.natura),
+          // Per ultimo, come vuole lo schema: per esempio la dichiarazione d'intento (TipoDato INTENTO).
+          riga.altriDati.map((dato) =>
+            elemento(
+              "AltriDatiGestionali",
+              foglia("TipoDato", dato.tipoDato),
+              foglia("RiferimentoTesto", dato.riferimentoTesto),
+              foglia("RiferimentoData", dato.riferimentoData),
+            ),
+          ),
         ),
       ),
       riepiloghi.map((riepilogo) =>
-        e(
+        elemento(
           "DatiRiepilogo",
-          f("AliquotaIVA", importo(riepilogo.aliquota)),
-          f("Natura", riepilogo.natura),
-          f("ImponibileImporto", importo(riepilogo.imponibile)),
-          f("Imposta", importo(riepilogo.imposta)),
-          f("EsigibilitaIVA", riepilogo.esigibilita),
-          f("RiferimentoNormativo", riepilogo.riferimentoNormativo),
+          foglia("AliquotaIVA", importo(riepilogo.aliquota)),
+          foglia("Natura", riepilogo.natura),
+          foglia("ImponibileImporto", importo(riepilogo.imponibile)),
+          foglia("Imposta", importo(riepilogo.imposta)),
+          foglia("EsigibilitaIVA", riepilogo.esigibilita),
+          foglia("RiferimentoNormativo", riepilogo.riferimentoNormativo),
         ),
       ),
     ),
     pagamento &&
-      e(
+      elemento(
         "DatiPagamento",
-        f("CondizioniPagamento", pagamento.condizioni),
+        foglia("CondizioniPagamento", pagamento.condizioni),
         pagamento.dettagli.map((dettaglio) =>
-          e(
+          elemento(
             "DettaglioPagamento",
-            f("Beneficiario", dettaglio.beneficiario),
-            f("ModalitaPagamento", dettaglio.modalita),
-            f("DataScadenzaPagamento", dettaglio.scadenza),
-            f("ImportoPagamento", importo(dettaglio.importo)),
-            f("IstitutoFinanziario", dettaglio.istitutoFinanziario),
-            f("IBAN", dettaglio.iban),
+            foglia("Beneficiario", dettaglio.beneficiario),
+            foglia("ModalitaPagamento", dettaglio.modalita),
+            foglia("DataScadenzaPagamento", dettaglio.scadenza),
+            foglia("ImportoPagamento", importo(dettaglio.importo)),
+            foglia("IstitutoFinanziario", dettaglio.istitutoFinanziario),
+            foglia("IBAN", dettaglio.iban),
           ),
         ),
       ),
@@ -199,7 +209,7 @@ export function scriviXml(pronta: FatturaPronta): string {
   const header = intestazione(pronta);
   const body = corpo(pronta);
   if (!header || !body) throw new Error("Fattura incompleta: mancano intestazione o corpo.");
-  const radice: Elemento = {
+  const radice: ElementoXml = {
     nome: "p:FatturaElettronica",
     attributi: [
       ["versione", "FPR12"],
@@ -211,13 +221,54 @@ export function scriviXml(pronta: FatturaPronta): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n${serializza(radice)}`;
 }
 
-/** Controlla la fattura senza generarla: per mostrare errori e avvisi nel modulo. */
+interface EsitoGenerazione {
+  generata?: FatturaGenerata;
+  errori: Segnalazione[];
+  avvisi: Segnalazione[];
+}
+
+/**
+ * Controlli, conti e XML; per ultimo il peso del file, che si conosce solo dopo averlo scritto.
+ * La usano sia controllaFattura sia generaFatturaPA, così danno sempre gli stessi errori.
+ */
+function generaOSegnala(fattura: FatturaAttiva, cedente: Cedente, opzioni: OpzioniGenerazione): EsitoGenerazione {
+  const { pronta, errori, avvisi } = preparaFattura(fattura, cedente, opzioni);
+  if (!pronta) return { errori, avvisi };
+  const xml = scriviXml(pronta);
+  const byte = new TextEncoder().encode(xml).byteLength;
+  if (byte > DIMENSIONE_MASSIMA) {
+    // Arrotondato per eccesso: un file appena sopra il limite non deve sembrare di «5,00 MB».
+    const megabyte = (Math.ceil(byte / 10_000) / 100).toFixed(2).replace(".", ",");
+    const messaggio = `Il file della fattura pesa ${megabyte} MB: lo SDI accetta file fino a 5 MB. Dividi le righe su più fatture o accorcia le descrizioni.`;
+    return { errori: [{ campo: "righe", messaggio }], avvisi };
+  }
+  const { totali } = pronta;
+  return {
+    generata: {
+      xml,
+      nomeFile: pronta.nomeFile,
+      avvisi,
+      totali: {
+        imponibile: formatta(totali.imponibile, 2, 2),
+        iva: formatta(totali.iva, 2, 2),
+        totale: formatta(totali.totale, 2, 2),
+        ritenuta: formatta(totali.ritenuta, 2, 2),
+        nettoAPagare: formatta(totali.nettoAPagare, 2, 2),
+        bollo: formatta(totali.bollo, 2, 2),
+      },
+    },
+    errori,
+    avvisi,
+  };
+}
+
+/** Controlla la fattura senza restituire il file: per mostrare errori e avvisi nel modulo. */
 export function controllaFattura(
   fattura: FatturaAttiva,
   cedente: Cedente,
   opzioni: OpzioniGenerazione = {},
 ): { errori: Segnalazione[]; avvisi: Segnalazione[] } {
-  const { errori, avvisi } = preparaFattura(fattura, cedente, opzioni);
+  const { errori, avvisi } = generaOSegnala(fattura, cedente, opzioni);
   return { errori, avvisi };
 }
 
@@ -230,20 +281,7 @@ export function generaFatturaPA(
   cedente: Cedente,
   opzioni: OpzioniGenerazione = {},
 ): FatturaGenerata {
-  const { pronta, errori, avvisi } = preparaFattura(fattura, cedente, opzioni);
-  if (!pronta) throw new FatturaNonValida(errori);
-  const { totali } = pronta;
-  return {
-    xml: scriviXml(pronta),
-    nomeFile: pronta.nomeFile,
-    avvisi,
-    totali: {
-      imponibile: formatta(totali.imponibile, 2, 2),
-      iva: formatta(totali.iva, 2, 2),
-      totale: formatta(totali.totale, 2, 2),
-      ritenuta: formatta(totali.ritenuta, 2, 2),
-      nettoAPagare: formatta(totali.nettoAPagare, 2, 2),
-      bollo: formatta(totali.bollo, 2, 2),
-    },
-  };
+  const { generata, errori } = generaOSegnala(fattura, cedente, opzioni);
+  if (!generata) throw new FatturaNonValida(errori);
+  return generata;
 }

@@ -4,6 +4,8 @@
 // elementi, formato dei valori. Le parti che il gestionale non scrive (allegati, veicoli, sconti,
 // casse previdenziali, DDT...) si accettano senza guardarne il contenuto: lì conta solo lo schema.
 
+import { formatoEmailSchema, MASSIMO_EMAIL } from "./identificativi";
+import { accorcia, carattereXmlAmmesso, descriviCarattere, motivoCarattereNonXml, primoCarattereNonXml } from "./testo";
 import { NAMESPACE_FATTURAPA } from "./tipi";
 
 const NAMESPACE_FIRMA = "http://www.w3.org/2000/09/xmldsig#";
@@ -48,7 +50,14 @@ const ATTRIBUTO = /\s+([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
 const FINE_TAG = /\s*(\/?)>/y;
 const CHIUSURA = /<\/([^\s>]+)\s*>/y;
 const ENTITA = /&(?:(#x[0-9A-Fa-f]+|#[0-9]+|[A-Za-z_][\w.-]*);)?/g;
-const ENTITA_PREDEFINITE: Record<string, string> = { amp: "&", lt: "<", gt: ">", apos: "'", quot: '"' };
+// Una Map e non un oggetto: &toString; o &__proto__; non devono trovare niente nel prototipo.
+const ENTITA_PREDEFINITE = new Map([
+  ["amp", "&"],
+  ["lt", "<"],
+  ["gt", ">"],
+  ["apos", "'"],
+  ["quot", '"'],
+]);
 
 /** Il numero di riga di una posizione; le posizioni chieste di solito crescono, quindi si conta una volta. */
 function contatoreRighe(testo: string): (posizione: number) => number {
@@ -66,34 +75,6 @@ function contatoreRighe(testo: string): (posizione: number) => number {
   };
 }
 
-/** La posizione del primo carattere che in un XML non può stare (controlli, surrogati spaiati), o -1. */
-function primoCarattereVietato(testo: string): number {
-  for (let i = 0; i < testo.length; i++) {
-    const codice = testo.charCodeAt(i);
-    if (codice < 0x20) {
-      if (codice !== 0x09 && codice !== 0x0a && codice !== 0x0d) return i;
-    } else if (codice >= 0xd800 && codice <= 0xdbff) {
-      const seguente = testo.charCodeAt(i + 1);
-      if (seguente >= 0xdc00 && seguente <= 0xdfff) i++;
-      else return i;
-    } else if ((codice >= 0xdc00 && codice <= 0xdfff) || codice === 0xfffe || codice === 0xffff) {
-      return i;
-    }
-  }
-  return -1;
-}
-
-function carattereXmlAmmesso(codice: number): boolean {
-  return (
-    codice === 0x09 ||
-    codice === 0x0a ||
-    codice === 0x0d ||
-    (codice >= 0x20 && codice <= 0xd7ff) ||
-    (codice >= 0xe000 && codice <= 0xfffd) ||
-    (codice >= 0x10000 && codice <= 0x10ffff)
-  );
-}
-
 function dividiNome(nome: string): { prefisso?: string; locale: string } {
   const duePunti = nome.indexOf(":");
   return duePunti < 0 ? { locale: nome } : { prefisso: nome.slice(0, duePunti), locale: nome.slice(duePunti + 1) };
@@ -105,11 +86,8 @@ function leggiXml(sorgente: string): Nodo {
   const rigaDi = contatoreRighe(testo);
   const errore = (posizione: number, motivo: string) => new XmlMalformato(rigaDi(posizione), motivo);
 
-  const vietato = primoCarattereVietato(testo);
-  if (vietato >= 0) {
-    const codice = testo.charCodeAt(vietato).toString(16).toUpperCase().padStart(4, "0");
-    throw errore(vietato, `c'è un carattere di controllo non ammesso (U+${codice})`);
-  }
+  const vietato = primoCarattereNonXml(testo);
+  if (vietato >= 0) throw errore(vietato, motivoCarattereNonXml(testo, vietato));
 
   const risolvi = (pezzo: string, inizio: number): string =>
     pezzo.replace(ENTITA, (_tutto, riferimento: string | undefined, indice: number) => {
@@ -119,7 +97,7 @@ function leggiXml(sorgente: string): Nodo {
         if (!carattereXmlAmmesso(codice)) throw errore(inizio + indice, `il riferimento &${riferimento}; indica un carattere non ammesso`);
         return String.fromCodePoint(codice);
       }
-      const sostituto = ENTITA_PREDEFINITE[riferimento];
+      const sostituto = ENTITA_PREDEFINITE.get(riferimento);
       if (sostituto === undefined) {
         throw errore(inizio + indice, `l'entità &${riferimento}; non esiste: sono ammesse solo &amp; &lt; &gt; &apos; &quot;`);
       }
@@ -308,11 +286,6 @@ function applicaSpazi(valore: string, spazi: Spazi): string {
   return spazi === "sostituisci" ? sostituito : sostituito.replace(/ +/g, " ").trim();
 }
 
-function mostra(valore: string): string {
-  const caratteri = [...valore];
-  return caratteri.length > 60 ? `${caratteri.slice(0, 57).join("")}...` : valore;
-}
-
 const ALFABETI = {
   base: { limite: 0x7f, spiegazione: "qui vanno solo lettere senza accenti, cifre e simboli semplici" },
   latino: { limite: 0xff, spiegazione: "qui vanno solo lettere latine (anche accentate), cifre e simboli comuni" },
@@ -325,7 +298,7 @@ function stringa(minimo: number, massimo: number, alfabeto: keyof typeof ALFABET
     const { limite, spiegazione } = ALFABETI[alfabeto];
     const estranei = [...new Set(caratteri.filter((carattere) => (carattere.codePointAt(0) ?? 0) > limite))];
     if (estranei.length > 0) {
-      const elenco = estranei.slice(0, 5).map((carattere) => `«${carattere}»`).join(", ");
+      const elenco = estranei.slice(0, 5).map((carattere) => `«${descriviCarattere(carattere)}»`).join(", ");
       return `${soggetto.nome} contiene caratteri non ammessi (${elenco}): ${spiegazione}.`;
     }
     if (caratteri.length > massimo) return `${soggetto.nome} ha ${caratteri.length} caratteri: il massimo è ${massimo}.`;
@@ -339,18 +312,18 @@ function formato(regola: RegExp, descrizione: string, spazi: Spazi = "preserva")
   return (grezzo, soggetto) =>
     regola.test(applicaSpazi(grezzo, spazi))
       ? null
-      : `il valore «${mostra(grezzo)}» ${soggetto.di} non ha il formato richiesto (${descrizione}).`;
+      : `il valore «${accorcia(grezzo)}» ${soggetto.di} non ha il formato richiesto (${descrizione}).`;
 }
 
 function valori(ammessi: readonly string[]): Controllo {
   return (grezzo, soggetto) =>
-    ammessi.includes(grezzo) ? null : `il valore «${mostra(grezzo)}» ${soggetto.di} non è tra quelli ammessi (${ammessi.join(", ")}).`;
+    ammessi.includes(grezzo) ? null : `il valore «${accorcia(grezzo)}» ${soggetto.di} non è tra quelli ammessi (${ammessi.join(", ")}).`;
 }
 
 function decimale(regola: RegExp, atteso: string, massimo?: number): Controllo {
   return (grezzo, soggetto) => {
     const valore = applicaSpazi(grezzo, "comprimi");
-    if (!regola.test(valore)) return `il valore «${mostra(grezzo)}» ${soggetto.di} non è valido: serve ${atteso}.`;
+    if (!regola.test(valore)) return `il valore «${accorcia(grezzo)}» ${soggetto.di} non è valido: serve ${atteso}.`;
     if (massimo !== undefined && Number(valore) > massimo) {
       return `il valore «${valore}» ${soggetto.di} supera il massimo ammesso (${massimo.toFixed(2)}).`;
     }
@@ -362,7 +335,7 @@ function intero(minimo: number, massimo: number): Controllo {
   return (grezzo, soggetto) => {
     const valore = applicaSpazi(grezzo, "comprimi");
     if (!/^[+-]?[0-9]+$/.test(valore)) {
-      return `il valore «${mostra(grezzo)}» ${soggetto.di} non è valido: serve un numero intero da ${minimo} a ${massimo}.`;
+      return `il valore «${accorcia(grezzo)}» ${soggetto.di} non è valido: serve un numero intero da ${minimo} a ${massimo}.`;
     }
     const numero = Number(valore);
     if (numero < minimo) return `il valore «${valore}» ${soggetto.di} è sotto il minimo ammesso (${minimo}).`;
@@ -386,7 +359,7 @@ function data(minima?: string): Controllo {
     const giorno = Number(parti?.[3]);
     if (!parti || anno < 1 || mese < 1 || mese > 12 || giorno < 1 || giorno > giorniDelMese(anno, mese)) {
       const dal = minima ? ` dal ${minima.slice(0, 4)} in poi` : "";
-      return `il valore «${mostra(grezzo)}» ${soggetto.di} non è valido: serve una data AAAA-MM-GG${dal}.`;
+      return `il valore «${accorcia(grezzo)}» ${soggetto.di} non è valido: serve una data AAAA-MM-GG${dal}.`;
     }
     if (minima && valore.slice(0, 10) < minima) return `il valore «${valore}» ${soggetto.di} è sotto il minimo ammesso (${minima}).`;
     return null;
@@ -420,18 +393,22 @@ const DATA = data();
 const CODICE_FISCALE = formato(/^[A-Z0-9]{11,16}$/, "da 11 a 16 lettere maiuscole e cifre");
 const TELEFONO = stringa(5, 12, "base");
 const TITOLO = stringa(2, 10, "base", "comprimi");
-const PARTE_EMAIL = "[!#-'*+/-9=?A-Z^-~-]+(?:\\.[!#-'*+/-9=?A-Z^-~-]+)*";
+// PECDestinatario (EmailType): lo stesso controllo che fa il gestionale prima di scrivere la PEC.
 const EMAIL_PEC: Controllo = (grezzo, soggetto) => {
   const valore = applicaSpazi(grezzo, "comprimi");
-  if ([...valore].length > 256) return `${soggetto.nome} ha ${[...valore].length} caratteri: il massimo è 256.`;
-  const regola = new RegExp(`^${PARTE_EMAIL}@(?:${PARTE_EMAIL}|\\[[\\t -Z^-~]*\\])$`);
-  return regola.test(valore) ? null : `il valore «${mostra(grezzo)}» ${soggetto.di} non ha il formato richiesto (un indirizzo email).`;
+  const lunghezza = [...valore].length;
+  if (lunghezza > MASSIMO_EMAIL) return `${soggetto.nome} ha ${lunghezza} caratteri: il massimo è ${MASSIMO_EMAIL}.`;
+  return formatoEmailSchema(valore) ? null : `il valore «${accorcia(grezzo)}» ${soggetto.di} non ha il formato richiesto (un indirizzo email).`;
 };
+// Email dei contatti (EmailContattiType): il pattern dello schema, dove il punto è ogni carattere
+// tranne gli a capo. La lunghezza si controlla prima, così il pattern lavora su testi corti.
 const EMAIL_CONTATTI: Controllo = (grezzo, soggetto) => {
   const lunghezza = [...grezzo].length;
-  if (lunghezza > 256) return `${soggetto.nome} ha ${lunghezza} caratteri: il massimo è 256.`;
+  if (lunghezza > MASSIMO_EMAIL) return `${soggetto.nome} ha ${lunghezza} caratteri: il massimo è ${MASSIMO_EMAIL}.`;
   if (lunghezza < 7) return `${soggetto.nome} ha ${lunghezza} caratteri: il minimo è 7.`;
-  return /^.+@.+[.]+.+$/.test(grezzo) ? null : `il valore «${mostra(grezzo)}» ${soggetto.di} non ha il formato richiesto (un indirizzo email).`;
+  return /^[^\n\r]+@[^\n\r]+[.]+[^\n\r]+$/.test(grezzo)
+    ? null
+    : `il valore «${accorcia(grezzo)}» ${soggetto.di} non ha il formato richiesto (un indirizzo email).`;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -588,7 +565,13 @@ const MODELLI: Record<string, readonly Voce[]> = {
     forse("Ritenuta", valori(["SI"])),
     forse("Natura", valori(NATURE)),
     forse("RiferimentoAmministrazione", BASE(20)),
-    molti("AltriDatiGestionali", null),
+    molti("AltriDatiGestionali", "AltriDatiGestionali"),
+  ],
+  AltriDatiGestionali: [
+    uno("TipoDato", BASE(10)),
+    forse("RiferimentoTesto", LATINO(60)),
+    forse("RiferimentoNumero", IMPORTO_8),
+    forse("RiferimentoData", DATA),
   ],
   DatiRiepilogo: [
     uno("AliquotaIVA", ALIQUOTA),
@@ -730,7 +713,7 @@ function controllaNodo(nodo: Nodo, tipo: Tipo, errori: string[]): void {
   if (tipo === null) return;
   controllaAttributi(nodo, errori);
   if (typeof tipo === "string") {
-    const voci = MODELLI[tipo];
+    const voci = Object.hasOwn(MODELLI, tipo) ? MODELLI[tipo] : undefined;
     if (!voci) return;
     const prima = errori.length;
     controllaSequenza(nodo, voci, errori);
@@ -752,10 +735,14 @@ function controllaRadice(radice: Nodo, errori: string[]): void {
     );
     return;
   }
-  const attributiRadice: Record<string, Controllo> = { versione: valori(["FPA12", "FPR12"]), SistemaEmittente: BASE(10) };
+  // Una Map: un attributo toString o constructor non deve trovare un controllo nel prototipo.
+  const attributiRadice = new Map<string, Controllo>([
+    ["versione", valori(["FPA12", "FPR12"])],
+    ["SistemaEmittente", BASE(10)],
+  ]);
   for (const attributo of radice.attributi) {
     if (attributoDiServizio(attributo)) continue;
-    const controllo = attributo.namespace === undefined ? attributiRadice[attributo.locale] : undefined;
+    const controllo = attributo.namespace === undefined ? attributiRadice.get(attributo.locale) : undefined;
     if (!controllo) {
       errori.push(`Riga ${radice.riga}: l'attributo ${attributo.nome} non è ammesso in FatturaElettronica.`);
       continue;

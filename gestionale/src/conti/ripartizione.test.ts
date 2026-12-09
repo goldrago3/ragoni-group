@@ -220,7 +220,9 @@ describe("ripartizione di un'operazione", () => {
     expect(riga(negativa, "a").perditaCapitale).toBe(10000);
     expect(codici(negativa)).toContain("cassa_negativa");
 
-    expect(codici(ripartisciOperazione({ cassaFinale: Number.NaN, partecipanti: [] }))).toEqual(["dati_mancanti"]);
+    expect(codici(ripartisciOperazione({ cassaFinale: null as unknown as number, partecipanti: [] }))).toEqual(["dati_mancanti"]);
+    // NaN non è una cassa che manca: c'è scritto qualcosa che non è un numero.
+    expect(codici(ripartisciOperazione({ cassaFinale: Number.NaN, partecipanti: [] }))).toEqual(["dati_non_validi"]);
 
     const sbagliati = ripartisciOperazione({
       cassaFinale: 10000,
@@ -233,6 +235,80 @@ describe("ripartizione di un'operazione", () => {
     });
     expect(codici(sbagliati)).toEqual(expect.arrayContaining(["dati_non_validi", "dati_mancanti"]));
     expect(riga(sbagliati, "p").interessi).toBe(0);
+  });
+
+  it("compenso di gestione fuori misura: errore e non applicato (mai tutto l'utile con un semplice avviso)", () => {
+    // 20 è «20%» scritto senza la virgola: sarebbe il 2.000% dell'utile. 1,5 è il 150%.
+    for (const valore of [20, 1.5, -0.1, Number.NaN]) {
+      const risultato = ripartisciOperazione({
+        cassaFinale: 130000,
+        partecipanti: [
+          {
+            id: "i",
+            nome: "Investitore Esempio",
+            formula: "conto_investitore",
+            capitaleVersato: 100000,
+            compensoGestione: { tipo: "percentuale", valore, beneficiario: "Gestione Finta Srl" },
+          },
+        ],
+      });
+      expect(riga(risultato, "i")).toMatchObject({ quotaUtile: 30000, compensoPagato: 0, totale: 130000 });
+      expect(risultato.beneficiariEsterni).toEqual([]);
+      expect(risultato.controlli).toEqual([expect.objectContaining({ codice: "dati_non_validi", livello: "errore" })]);
+    }
+    const senzaBeneficiario = ripartisciOperazione({
+      cassaFinale: 130000,
+      partecipanti: [
+        {
+          id: "i",
+          nome: "Investitore Esempio",
+          formula: "conto_investitore",
+          capitaleVersato: 100000,
+          compensoGestione: { tipo: "importo", valore: 1000, beneficiario: "" },
+        },
+      ],
+    });
+    expect(riga(senzaBeneficiario, "i").compensoPagato).toBe(0);
+    expect(codici(senzaBeneficiario)).toEqual(["dati_non_validi"]);
+    // Al limite, il 100% dell'utile è un compenso valido.
+    const tutto = ripartisciOperazione({
+      cassaFinale: 130000,
+      partecipanti: [
+        {
+          id: "i",
+          nome: "Investitore Esempio",
+          formula: "conto_investitore",
+          capitaleVersato: 100000,
+          compensoGestione: { tipo: "percentuale", valore: 1, beneficiario: "Gestione Finta Srl" },
+        },
+      ],
+    });
+    expect(riga(tutto, "i")).toMatchObject({ compensoPagato: 30000, totale: 100000 });
+    expect(tutto.controlli).toEqual([]);
+  });
+
+  it("tasso del prestito oltre il 100% l'anno o quota negativa: errore, non conti sbagliati in silenzio", () => {
+    const tasso = ripartisciOperazione({
+      cassaFinale: 120000,
+      partecipanti: [
+        // 8 invece di 0,08: sarebbero interessi dell'800% l'anno.
+        { id: "p", nome: "Prestatore Prova", formula: "prestito_fisso", capitaleVersato: 50000, tassoAnnuo: 8, mesi: 12 },
+        { id: "s", nome: "Socio Unico", formula: "socio", capitaleVersato: 50000 },
+      ],
+    });
+    expect(riga(tasso, "p")).toMatchObject({ interessi: 0, capitaleRestituito: 50000 });
+    expect(tasso.controlli).toEqual([expect.objectContaining({ codice: "dati_non_validi", livello: "errore" })]);
+    expect(tasso.controlli[0]?.messaggio).toContain("100%");
+
+    const quota = ripartisciOperazione({
+      cassaFinale: 20000,
+      partecipanti: [
+        { id: "a", nome: "Socio Alfa", formula: "socio", capitaleVersato: 5000, quota: 1 },
+        { id: "b", nome: "Socio Beta", formula: "socio", capitaleVersato: 5000, quota: -0.5 },
+      ],
+    });
+    expect(riga(quota, "b").quotaUtile).toBe(0);
+    expect(codici(quota)).toEqual(["dati_non_validi"]);
   });
 
   it("proprietà: per partecipanti e casse a caso i conti tornano al centesimo", () => {
@@ -249,9 +325,12 @@ describe("ripartizione di un'operazione", () => {
           tassoAnnuo: Math.round(casuale() * 1500) / 10000,
           mesi: Math.floor(casuale() * 36),
           quota: casuale() < 0.2 ? null : Math.round(casuale() * 100) / 100,
+          // Percentuali anche oltre il 100% (scritte male): non si applicano, ma i conti tornano lo stesso.
           compensoGestione:
             casuale() < 0.5
-              ? { tipo: casuale() < 0.5 ? "percentuale" : "importo", valore: Math.round(casuale() * 3000) / 100, beneficiario: casuale() < 0.5 ? "p0" : "Gestione Finta Srl" }
+              ? casuale() < 0.5
+                ? { tipo: "percentuale", valore: Math.round(casuale() * 120) / 100, beneficiario: casuale() < 0.5 ? "p0" : "Gestione Finta Srl" }
+                : { tipo: "importo", valore: Math.round(casuale() * 3_000_000) / 100, beneficiario: casuale() < 0.5 ? "p0" : "Gestione Finta Srl" }
               : null,
         };
       });
@@ -265,7 +344,12 @@ describe("ripartizione di un'operazione", () => {
         expect(voce.totale).toBeGreaterThanOrEqual(0);
         expect(voce.perditaCapitale).toBeGreaterThanOrEqual(0);
         expect(voce.capitaleRestituito).toBeLessThanOrEqual(voce.capitaleVersato);
+        expect(voce.compensoPagato).toBeLessThanOrEqual(voce.quotaUtile);
       }
+      partecipanti.forEach((partecipante, indice) => {
+        const compenso = partecipante.compensoGestione;
+        if (compenso?.tipo === "percentuale" && compenso.valore > 1) expect(risultato.righe[indice]?.compensoPagato).toBe(0);
+      });
     }
   });
 });

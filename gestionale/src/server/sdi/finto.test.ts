@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLIENTE_ESTERO, CLIENTE_SOCIETA, SOCIETA_DI_PROVA, fatturaDiProva } from "../fatturapa/dati-di-prova";
+import { CLIENTE_ESTERO, CLIENTE_SOCIETA, OROLOGIO_DI_PROVA, SOCIETA_DI_PROVA, fatturaDiProva } from "../fatturapa/dati-di-prova";
 import { generaFatturaPA } from "../fatturapa/genera";
 import type { FatturaAttiva } from "../fatturapa/tipi";
 import { DIMENSIONE_MASSIMA } from "../fatturapa/valida";
@@ -21,7 +21,7 @@ function orologioFinto() {
 }
 
 function file(modifiche: Partial<FatturaAttiva> = {}): FileFattura {
-  const { xml, nomeFile } = generaFatturaPA(fatturaDiProva(modifiche), SOCIETA_DI_PROVA);
+  const { xml, nomeFile } = generaFatturaPA(fatturaDiProva(modifiche), SOCIETA_DI_PROVA, { orologio: OROLOGIO_DI_PROVA });
   return { xml, nomeFile };
 }
 

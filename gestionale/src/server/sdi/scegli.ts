@@ -17,19 +17,25 @@ export interface OpzioniScelta {
   produzione?: boolean;
 }
 
+/**
+ * La simulazione dello SDI del gestionale, la stessa per tutto il processo. In produzione è
+ * rifiutata: farebbe credere inviate fatture che non sono partite. Per una simulazione a parte
+ * (nelle prove, con un orologio finto) c'è creaSdiFinto().
+ */
+export function sdiFinto(opzioni: OpzioniScelta = {}): InvioSdi {
+  if (opzioni.produzione ?? ambiente().NODE_ENV === "production") {
+    throw new ErroreSdi(
+      "In produzione le fatture non si inviano con la simulazione: serve un intermediario vero, da indicare in SDI_FORNITORE (vedi src/server/sdi/LEGGIMI.md).",
+    );
+  }
+  globale.sdiFintoDelGestionale ??= creaSdiFinto();
+  return globale.sdiFintoDelGestionale;
+}
+
 /** L'InvioSdi da usare: quello chiesto, o quello di SDI_FORNITORE, o la simulazione. */
 export function scegliInvioSdi(nome?: string, opzioni: OpzioniScelta = {}): InvioSdi {
   const scelto = (nome ?? ambiente().SDI_FORNITORE ?? "").trim().toLowerCase() || "finto";
-  if (scelto === "finto") {
-    // In produzione la simulazione farebbe credere inviate fatture che non sono partite.
-    if (opzioni.produzione ?? ambiente().NODE_ENV === "production") {
-      throw new ErroreSdi(
-        "In produzione le fatture non si inviano con la simulazione: serve un intermediario vero, da indicare in SDI_FORNITORE (vedi src/server/sdi/LEGGIMI.md).",
-      );
-    }
-    globale.sdiFintoDelGestionale ??= creaSdiFinto();
-    return globale.sdiFintoDelGestionale;
-  }
+  if (scelto === "finto") return sdiFinto(opzioni);
   if ((INTERMEDIARI_PREVISTI as readonly string[]).includes(scelto)) {
     throw new ErroreSdi(
       `L'invio allo SDI tramite «${scelto}» non è ancora collegato: manca l'implementazione per questo intermediario (vedi src/server/sdi/LEGGIMI.md).`,

@@ -2,9 +2,9 @@
 // Firmiamo un preliminare a prezzo P versando la caparra; poi cediamo il contratto a chi subentra.
 // V è il prezzo finale che il cessionario accetta di pagare in totale: al venditore va il residuo
 // (P - caparra), a noi il resto. Modello da confermare: vedi LEGGIMI.md.
-import { avviso, elenco, errore } from "./controlli";
+import { TASSO_ANNUO_MASSIMO, avviso, eOggetto, elenco, errore } from "./controlli";
 import { roiDa } from "./formule";
-import { numeroValido } from "./numeri";
+import { numeroValido, statoNumero } from "./numeri";
 import { cercaUltimoSopraSoglia } from "./risolutore";
 import type { Controllo, ImportoOPercentuale } from "./tipi";
 
@@ -58,11 +58,62 @@ export interface ContoCessione {
 }
 
 export interface RisultatoCessionePreliminare {
-  /** Null se mancano prezzo del preliminare, caparra o valore di cessione. */
+  /** Null se mancano prezzo del preliminare, caparra o valore di cessione, o se un dato non è valido. */
   conto: ContoCessione | null;
   /** Il prezzo del preliminare più alto che dà ancora l'utile minimo. */
   prezzoMaxPreliminare: number | null;
   controlli: Controllo<CodiceControlloCessione>[];
+}
+
+/** Com'è scritto un numero: vuoto, valido (finito e non negativo) o non valido (testo, NaN, negativo). */
+function statoImporto(valore: unknown): "vuoto" | "valido" | "non_valido" {
+  if (statoNumero(valore) === "mancante") return "vuoto";
+  const numero = numeroValido(valore);
+  return numero !== null && numero >= 0 ? "valido" : "non_valido";
+}
+
+/** Agenzia o provvigione scritte bene: percentuale tra 0 e 1, oppure importo non negativo. */
+function voceValida(voce: unknown): boolean {
+  if (!eOggetto(voce)) return false;
+  const valore = numeroValido(voce.valore);
+  if (valore === null || valore < 0) return false;
+  if (voce.tipo === "percentuale") return valore <= 1;
+  return voce.tipo === "importo";
+}
+
+/** I controlli del costo del denaro: tasso tra 0% e 100% l'anno, mesi ed esposizione non negativi. */
+function controlliCostoDenaro(denaro: unknown): Controllo<CodiceControlloCessione>[] {
+  const malScritto = errore<CodiceControlloCessione>(
+    "dati_non_validi",
+    "Il costo del denaro non è scritto bene: va un tasso (con i mesi) oppure un importo.",
+  );
+  if (!eOggetto(denaro)) return [malScritto];
+  if (denaro.tipo === "importo") {
+    const stato = statoImporto(denaro.valore);
+    if (stato === "vuoto") return [errore("dati_mancanti", "Manca l'importo del costo del denaro.")];
+    return stato === "valido" ? [] : [errore("dati_non_validi", "Il costo del denaro deve essere un importo non negativo.")];
+  }
+  if (denaro.tipo !== "tasso") return [malScritto];
+  const controlli: Controllo<CodiceControlloCessione>[] = [];
+  const tasso = numeroValido(denaro.tassoAnnuo);
+  if (statoNumero(denaro.tassoAnnuo) === "mancante") {
+    controlli.push(errore("dati_mancanti", "Manca il tasso del costo del denaro."));
+  } else if (tasso === null || tasso < 0 || tasso > TASSO_ANNUO_MASSIMO) {
+    controlli.push(
+      errore("dati_non_validi", "Il tasso del costo del denaro deve essere tra 0% e 100% l'anno, scritto come frazione (0.05 = 5%)."),
+    );
+  }
+  const mesi = statoImporto(denaro.mesi);
+  if (mesi === "vuoto") controlli.push(errore("dati_mancanti", "Mancano i mesi del costo del denaro."));
+  else if (mesi === "non_valido") {
+    controlli.push(errore("dati_non_validi", "I mesi del costo del denaro devono essere un numero non negativo."));
+  }
+  if (statoImporto(denaro.esposizione) === "non_valido") {
+    controlli.push(
+      errore("dati_non_validi", "L'esposizione del costo del denaro deve essere un importo non negativo (vuota = versato più lavori)."),
+    );
+  }
+  return controlli;
 }
 
 function importoOPercentuale(voce: ImportoOPercentuale | null | undefined, base: number): number {
@@ -114,27 +165,58 @@ export function calcolaCessionePreliminare(input: InputCessionePreliminare): Ris
   const valore = numeroValido(input.valoreCessione);
   const utileMinimo = numeroValido(input.utileMinimo);
 
+  // Si distingue il dato che manca da quello scritto male (testo, NaN, infinito) o negativo.
   const mancanti: string[] = [];
-  if (prezzo === null) mancanti.push("prezzo del preliminare");
-  if (caparra === null) mancanti.push("caparra");
-  if (valore === null) mancanti.push("valore di cessione");
-  if (mancanti.length > 0) controlli.push(errore("dati_mancanti", `Mancano: ${elenco(mancanti)}.`));
-
+  const nonNumeri: string[] = [];
   const negativi: string[] = [];
-  if (prezzo !== null && prezzo < 0) negativi.push("prezzo del preliminare");
-  if (caparra !== null && caparra < 0) negativi.push("caparra");
-  if (valore !== null && valore < 0) negativi.push("valore di cessione");
+  const obbligatori: [unknown, string][] = [
+    [input.prezzoPreliminare, "prezzo del preliminare"],
+    [input.caparra, "caparra"],
+    [input.valoreCessione, "valore di cessione"],
+  ];
+  for (const [dato, nome] of obbligatori) {
+    const stato = statoNumero(dato);
+    if (stato === "mancante") mancanti.push(nome);
+    else if (stato === "non_valido") nonNumeri.push(nome);
+    else if ((numeroValido(dato) ?? 0) < 0) negativi.push(nome);
+  }
+  // Le voci facoltative possono restare vuote (contano zero), ma se scritte devono essere buone.
+  const facoltativi: [unknown, string][] = [
+    [input.notaioRegistrazione, "notaio e registrazione"],
+    [input.lavori, "lavori"],
+    [input.utileMinimo, "utile minimo"],
+  ];
+  for (const [dato, nome] of facoltativi) {
+    if (statoNumero(dato) === "non_valido") nonNumeri.push(nome);
+    else if (statoImporto(dato) === "non_valido") negativi.push(nome);
+  }
+  if (mancanti.length > 0) controlli.push(errore("dati_mancanti", `Mancano: ${elenco(mancanti)}.`));
+  if (nonNumeri.length > 0) controlli.push(errore("dati_non_validi", `Non sono numeri validi: ${elenco(nonNumeri)}.`));
   if (negativi.length > 0) controlli.push(errore("dati_non_validi", `Non possono essere negativi: ${elenco(negativi)}.`));
 
-  const denaro = input.costoDenaro;
-  if (denaro?.tipo === "tasso" && (!(denaro.tassoAnnuo >= 0) || !(denaro.mesi >= 0))) {
-    controlli.push(errore("dati_non_validi", "Tasso e mesi del costo del denaro non possono essere negativi."));
+  const vociNonValide: string[] = [];
+  if (input.agenziaPreliminare !== null && input.agenziaPreliminare !== undefined && !voceValida(input.agenziaPreliminare)) {
+    vociNonValide.push("agenzia al preliminare");
+  }
+  if (input.provvigioneCessione !== null && input.provvigioneCessione !== undefined && !voceValida(input.provvigioneCessione)) {
+    vociNonValide.push("provvigione sulla cessione");
+  }
+  if (vociNonValide.length > 0) {
+    controlli.push(
+      errore(
+        "dati_non_validi",
+        `Non valide: ${elenco(vociNonValide)}. Una percentuale va tra 0% e 100% (frazione: 0.03 = 3%), un importo non può essere negativo.`,
+      ),
+    );
   }
 
+  const denaro = input.costoDenaro;
+  if (denaro !== null && denaro !== undefined) controlli.push(...controlliCostoDenaro(denaro));
+
   const vuote: string[] = [];
-  if (numeroValido(input.notaioRegistrazione) === null) vuote.push("notaio e registrazione");
+  if (statoNumero(input.notaioRegistrazione) === "mancante") vuote.push("notaio e registrazione");
   if (input.agenziaPreliminare === null || input.agenziaPreliminare === undefined) vuote.push("agenzia al preliminare");
-  if (numeroValido(input.lavori) === null) vuote.push("lavori");
+  if (statoNumero(input.lavori) === "mancante") vuote.push("lavori");
   if (input.provvigioneCessione === null || input.provvigioneCessione === undefined) vuote.push("provvigione sulla cessione");
   if (denaro === null || denaro === undefined) vuote.push("costo del denaro");
   if (vuote.length > 0) {

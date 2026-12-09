@@ -10,39 +10,50 @@ usare lo sceglie Luca: qui non ne è stato scelto nessuno. Finché manca, c'è s
 | --- | --- |
 | `tipi.ts` | L'interfaccia `InvioSdi` (`invia`, `stato`), gli stati e le ricevute. |
 | `finto.ts` | La simulazione, `creaSdiFinto()`: nessun file esce dal server. |
-| `scegli.ts` | `scegliInvioSdi()`: l'implementazione da usare, secondo `SDI_FORNITORE`. |
+| `scegli.ts` | `scegliInvioSdi()`: l'implementazione da usare, secondo `SDI_FORNITORE`; `sdiFinto()`: la simulazione condivisa. |
+| `stati.ts` | `statoFatturaDopoInvio()`: dallo stato dell'invio allo stato della fattura (`fatture.stato`). |
 
 ```ts
 import { generaFatturaPA, validaFatturaPA } from "@/server/fatturapa";
-import { scegliInvioSdi } from "@/server/sdi";
+import { scegliInvioSdi, statoFatturaDopoInvio } from "@/server/sdi";
 
 const { xml, nomeFile } = generaFatturaPA(fattura, cedente);
+// Controllo con lo schema ufficiale; in produzione, se lo schema manca, lancia un errore.
+const controllo = await validaFatturaPA(xml);
+if (!controllo.valida) throw new Error(controllo.errori.join("\n"));
 const sdi = scegliInvioSdi(); // SDI_FORNITORE, «finto» se manca (mai in produzione)
 const { identificativo, stato } = await sdi.invia({ xml, nomeFile });
 // Più tardi, o quando arriva una notifica dall'intermediario:
 const esito = await sdi.stato(identificativo); // { stato, ricevute }
+const statoFattura = statoFatturaDopoInvio(esito.stato, statoAttuale); // per fatture.stato
 ```
 
 `identificativo` e `stato` vanno in `fatture.sdi_identificativo` e `fatture.sdi_stato`
-(migrazione `0009_gestionale_fatture.sql`). Uno scarto non è un'eccezione: è lo stato `scartata` con
-la sua ricevuta. Le eccezioni (`ErroreSdi`) sono per i problemi dell'invio in sé: intermediario non
-configurato, credenziali sbagliate, identificativo sconosciuto.
+(migrazione `0009_gestionale_fatture.sql`): `sdi_stato` tiene lo stato dell'invio così com'è,
+`fatture.stato` quello che dà `statoFatturaDopoInvio()` (tabella sotto). Uno scarto non è
+un'eccezione: è lo stato `scartata` con la sua ricevuta. Le eccezioni (`ErroreSdi`) sono per i
+problemi dell'invio in sé: intermediario non configurato, credenziali sbagliate, identificativo
+sconosciuto.
 
 ## Stati e ricevute
 
-| Ricevuta | Stato | Che cosa vuol dire |
-| --- | --- | --- |
-| nessuna | `inviata` | Il file è partito, si aspetta l'esito dello SDI. |
-| NS, notifica di scarto | `scartata` | Il file ha errori e la fattura **non è emessa**. Si corregge e si rimanda con lo stesso numero e la stessa data, ma con un nome di file nuovo (nuovo progressivo). |
-| RC, ricevuta di consegna | `consegnata` | Recapitata al cliente. |
-| MC, mancata consegna | `non_consegnata` | Lo SDI non è riuscito a recapitarla (per esempio un privato senza codice destinatario né PEC). La fattura **è comunque emessa** e il cliente la trova nella sua area riservata del sito dell'Agenzia: conviene mandargliene una copia. |
-| NE, DT, AT | `accettata`, `rifiutata`, `decorrenza_termini` | Solo per la pubblica amministrazione (formato FPA12, che il gestionale oggi non produce). |
+| Ricevuta | Stato dell'invio (`sdi_stato`) | Stato della fattura (`fatture.stato`) | Che cosa vuol dire |
+| --- | --- | --- | --- |
+| nessuna | `inviata` | `inviata` | Il file è partito, si aspetta l'esito dello SDI. |
+| NS, notifica di scarto | `scartata` | `scartata` | Il file ha errori e la fattura **non è emessa**. Si corregge e si rimanda con lo stesso numero e la stessa data, ma con un nome di file nuovo (nuovo progressivo). |
+| RC, ricevuta di consegna | `consegnata` | `consegnata` | Recapitata al cliente. |
+| MC, mancata consegna | `non_consegnata` | `emessa` | Lo SDI non è riuscito a recapitarla (per esempio un privato senza codice destinatario né PEC). La fattura **è comunque emessa** e **non va rimandata** (sarebbe un doppione): il cliente la trova nella sua area riservata del sito dell'Agenzia, conviene mandargliene una copia. «Emessa» con `sdi_stato` vuoto vuol dire invece «non ancora inviata». |
+| NE, DT, AT | `accettata`, `rifiutata`, `decorrenza_termini` | `consegnata` | Solo per la pubblica amministrazione (formato FPA12, che il gestionale oggi non produce). Un rifiuto si sistema con una nota di credito, non con un nuovo invio. |
 
-Di solito lo SDI risponde in pochi minuti, ma può metterci anche alcuni giorni.
+Una fattura già `pagata` o `annullata` resta tale qualunque esito arrivi dopo: l'esito si legge in
+`sdi_stato` (per esempio uno scarto, da sistemare comunque). Di solito lo SDI risponde in pochi
+minuti, ma può metterci anche alcuni giorni.
 
 ## La simulazione
 
-Si usa con `SDI_FORNITORE=finto` o senza la variabile, **solo fuori produzione**.
+Si usa con `SDI_FORNITORE=finto` o senza la variabile, **solo fuori produzione**. `sdiFinto()` dà la
+simulazione condivisa da tutto il processo, la stessa che restituisce `scegliInvioSdi()`;
+`creaSdiFinto()` ne crea una a parte, per le prove.
 
 - Controlla il nome del file (scarto 00001), i nomi già usati (00002: come per lo SDI, un nome non si
   riusa neanche dopo uno scarto), la dimensione oltre 5 MB (00003) e l'XML con `validaFatturaPA`, cioè
@@ -56,7 +67,7 @@ Si usa con `SDI_FORNITORE=finto` o senza la variabile, **solo fuori produzione**
   Anagrafe tributaria, se la fattura è un doppione (stesso cedente, tipo, numero e data), la firma.
 - L'archivio è in memoria: si svuota a ogni riavvio e non è condiviso tra istanze diverse del server
   (su Vercel ogni funzione ha la sua). Anche per questo, e soprattutto perché farebbe credere inviate
-  fatture mai partite, in produzione `scegliInvioSdi()` la rifiuta con un errore.
+  fatture mai partite, in produzione `scegliInvioSdi()` e `sdiFinto()` la rifiutano con un errore.
 
 Nelle prove si usa `creaSdiFinto()` con un orologio finto, senza timer veri:
 
@@ -67,10 +78,15 @@ const sdi = creaSdiFinto({ orologio: () => adesso, attesaConsegnaMs: 60_000 });
 
 ## Che cosa serve per un intermediario vero
 
-Lo SDI riceve i file solo da canali accreditati (servizio web SDICoop o SFTP), che non conviene
-attivare in proprio. Gli intermediari offrono un'API REST: ricevono l'XML, lo trasmettono allo SDI e
-restituiscono le notifiche. Quelli presi in considerazione, in ordine alfabetico e senza preferenze:
-**A-Cube**, **Aruba**, **Fatture in Cloud**, **Openapi**.
+Lo SDI riceve i file da quattro canali: la **PEC**, il portale **«Fatture e Corrispettivi»**
+dell'Agenzia delle Entrate (caricamento a mano), il servizio web **SDICoop** e **SDIFTP**. PEC e
+portale non chiedono accreditamento ma non si prestano a un invio automatico dal gestionale (con la
+PEC le ricevute arrivano come messaggi da leggere e abbinare a mano o quasi); SDICoop e SDIFTP sono
+fatti per i programmi ma richiedono l'accreditamento presso lo SDI (pratica tecnica, certificati,
+prove), che non conviene fare in proprio. Per questo si passa da un intermediario accreditato: offre
+un'API REST, riceve l'XML, lo trasmette allo SDI e restituisce le notifiche. Quelli presi in
+considerazione, in ordine alfabetico e senza preferenze: **A-Cube**, **Aruba**, **Fatture in Cloud**,
+**Openapi**.
 
 Da confrontare prima di scegliere:
 
@@ -104,7 +120,9 @@ Una volta scelto, servono:
 1. Un file `src/server/sdi/<nome>.ts` con una funzione che crea un `InvioSdi`: legge le credenziali
    da `ambiente()`, traduce gli stati dell'intermediario in `StatoInvio` e le sue notifiche in
    `Ricevuta`. Gli errori di rete e di credenziali sono `ErroreSdi`; gli scarti sono lo stato
-   `scartata`.
+   `scartata`. Prima di trasmettere, `invia()` controlla il file con `validaFatturaPA` (come fa la
+   simulazione) e non lo manda se non è valido: in produzione, se sul server manca lo schema
+   ufficiale, `validaFatturaPA` lancia un errore invece di ripiegare sul controllo ridotto.
 2. In `scegli.ts` il caso con il suo nome, che oggi risponde «non ancora collegato».
 3. Prove con un `fetch` finto (nelle prove nessuna chiamata vera) e una prova a mano nell'ambiente di
    prova dell'intermediario.

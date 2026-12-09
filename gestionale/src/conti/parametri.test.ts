@@ -119,6 +119,56 @@ describe("controlli dei parametri del Calcolo ROI", () => {
   });
 });
 
+describe("parametri troncati o di forma sbagliata (JSON dal database): problemi, mai eccezioni", () => {
+  it("Calcolo ROI: gruppi mancanti, acconto senza tipo, regimi senza imposte fisse", () => {
+    const { regimi } = ROI.imposte;
+    const rotti: unknown[] = [
+      undefined,
+      null,
+      "parametri",
+      [],
+      {},
+      { ...ROI, calcolo: undefined },
+      { ...ROI, calcolo: { ...ROI.calcolo, accontoOpere: undefined } },
+      { ...ROI, calcolo: { ...ROI.calcolo, accontoOpere: { valore: 0.8 } } },
+      { ...ROI, vendite: [] },
+      { ...ROI, imposte: null },
+      { ...ROI, imposte: { validiDal: "2026-01-01" } },
+      { ...ROI, imposte: { validiDal: "2026-01-01", regimi: { ...regimi, societa: "9%" } } },
+      { ...ROI, imposte: { validiDal: "2026-01-01", regimi: { ...regimi, societa: { ...regimi.societa, fisse: undefined } } } },
+      { ...ROI, imposte: { validiDal: "2026-01-01", regimi: { ...regimi, societa: { ...regimi.societa, fisse: [null, 50] } } } },
+    ];
+    for (const parametri of rotti) {
+      const problemi = controllaParametriCalcoloRoi(parametri);
+      expect(problemi.length).toBeGreaterThan(0);
+      expect(problemi.every((problema) => problema.codice === "parametri_non_validi" && problema.livello === "errore")).toBe(true);
+    }
+    expect(controllaParametriCalcoloRoi({ ...ROI, calcolo: { ...ROI.calcolo, accontoOpere: undefined } })[0]?.messaggio).toContain(
+      "acconto opere",
+    );
+  });
+
+  it("max veloce e Ragoni Renovation: gruppi e campi mancanti", () => {
+    const MAX = PARAMETRI_ESEMPIO.maxVeloce;
+    for (const parametri of [null, {}, { ...MAX, lavoriEuroMq: undefined }, { ...MAX, uscitePerZona: null }, { ...MAX, roiLimite: 0.5 }]) {
+      expect(controllaParametriMaxVeloce(parametri).length).toBeGreaterThan(0);
+    }
+    const RENOVATION = PARAMETRI_ESEMPIO.renovation;
+    for (const parametri of [
+      null,
+      {},
+      { ...RENOVATION, projectManagement: null },
+      { ...RENOVATION, projectManagement: { minimo: 8000, scaglioni: [null] } },
+      { ...RENOVATION, tranche: "30/40/30" },
+      { ...RENOVATION, tranche: [0.3, "0.4", 0.3] },
+      { ...RENOVATION, partner: undefined },
+      { ...RENOVATION, partner: { percentuale: 0.08, mesi: 12.5 } },
+    ]) {
+      expect(controllaParametriRenovation(parametri).length).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe("controlli dei parametri del max veloce", () => {
   const MAX = PARAMETRI_ESEMPIO.maxVeloce;
 

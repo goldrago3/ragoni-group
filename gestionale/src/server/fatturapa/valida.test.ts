@@ -3,11 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { SOCIETA_DI_PROVA, fatturaDiProva } from "./dati-di-prova";
+import { OROLOGIO_DI_PROVA, SOCIETA_DI_PROVA, fatturaDiProva } from "./dati-di-prova";
 import { generaFatturaPA } from "./genera";
 import { DIMENSIONE_MASSIMA, caricaSchema, traduciErrori, validaFatturaPA } from "./valida";
 
-const XML = generaFatturaPA(fatturaDiProva(), SOCIETA_DI_PROVA).xml;
+const XML = generaFatturaPA(fatturaDiProva(), SOCIETA_DI_PROVA, { orologio: OROLOGIO_DI_PROVA }).xml;
 const CARTELLA_SCHEMA = fileURLToPath(new URL("./schema", import.meta.url));
 const SENZA_SCHEMA = fileURLToPath(new URL("./non-esiste", import.meta.url));
 

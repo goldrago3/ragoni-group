@@ -1,11 +1,18 @@
 // Validazione dell'XML FatturaPA contro lo schema XSD ufficiale (cartella schema/), con xmllint
 // compilato in WebAssembly: nessun programma esterno, nessuna rete. Gli errori di libxml2 diventano
-// frasi in italiano con il numero di riga. Se lo schema manca si fa un controllo strutturale ridotto
-// (strutturale.ts) e l'esito lo dice con `schemaUfficiale: false`.
+// frasi in italiano con il numero di riga. Se lo schema manca, in sviluppo e nelle prove si fa un
+// controllo strutturale ridotto (strutturale.ts) e l'esito lo dice con `schemaUfficiale: false`;
+// in produzione invece validaFatturaPA lancia un errore: una fattura va allo SDI solo se è stata
+// controllata con lo schema ufficiale.
 
 import fs from "node:fs";
 import path from "node:path";
 import { validazioneStrutturale } from "./strutturale";
+import { accorcia, descriviCarattere, motivoCarattereNonXml, primoCarattereNonXml, rigaDi } from "./testo";
+import { DIMENSIONE_MASSIMA } from "./tipi";
+
+// Qui per chi lo importava da questo file (l'invio finto allo SDI e le prove).
+export { DIMENSIONE_MASSIMA } from "./tipi";
 
 export interface EsitoValidazione {
   valida: boolean;
@@ -20,10 +27,12 @@ export interface EsitoValidazione {
 export interface OpzioniValidazione {
   /** Cartella con gli XSD; predefinita: FATTURAPA_CARTELLA_SCHEMA o src/server/fatturapa/schema. */
   cartellaSchema?: string;
+  /**
+   * Se lo schema ufficiale manca: true fa il controllo strutturale ridotto, false lancia un errore.
+   * Predefinito: false in produzione (NODE_ENV=production), true in sviluppo e nelle prove.
+   */
+  ripiegoSenzaSchema?: boolean;
 }
-
-/** Lo SDI non accetta file più grandi di 5 MB. */
-export const DIMENSIONE_MASSIMA = 5 * 1024 * 1024;
 
 const FILE_XMLDSIG = "xmldsig-core-schema.xsd";
 const NOME_FATTURA = "fattura.xml";
@@ -83,18 +92,34 @@ export function caricaSchema(cartella?: string): SchemaCaricato | null {
   return caricato;
 }
 
-/** Controlli che valgono prima di ogni validazione: dimensione e niente DTD. */
+/** Controlli che valgono prima di ogni validazione: dimensione, niente DTD, caratteri ammessi. */
 function controlliPreliminari(xml: unknown): string[] {
   if (typeof xml !== "string" || xml.trim() === "") return ["Il file XML è vuoto."];
   if (Buffer.byteLength(xml, "utf8") > DIMENSIONE_MASSIMA) return ["Il file supera i 5 MB che lo SDI accetta."];
   // Una fattura elettronica non ha DTD: rifiutarle evita anche le entità esterne o esplosive.
   if (/<!DOCTYPE/i.test(xml)) return ["Il file contiene una dichiarazione DOCTYPE, che una fattura elettronica non può avere."];
+  // Un surrogato spaiato non si può scrivere in UTF-8: passando a xmllint diventerebbe U+FFFD e il
+  // file risulterebbe valido, mentre quello salvato o spedito sarebbe un altro. Si ferma qui.
+  const posizione = primoCarattereNonXml(xml);
+  if (posizione >= 0) {
+    return [`Riga ${rigaDi(xml, posizione)}: il file non è un XML ben formato (${motivoCarattereNonXml(xml, posizione)}).`];
+  }
   return [];
 }
 
-/** Valida l'XML di una fattura contro lo schema ufficiale (o, se manca, con il controllo strutturale). */
+/**
+ * Valida l'XML di una fattura contro lo schema ufficiale. Se lo schema manca: in sviluppo e nelle
+ * prove fa il controllo strutturale ridotto, in produzione lancia un errore (vedi ripiegoSenzaSchema).
+ */
 export async function validaFatturaPA(xml: string, opzioni: OpzioniValidazione = {}): Promise<EsitoValidazione> {
   const schema = caricaSchema(opzioni.cartellaSchema);
+  const ripiego = opzioni.ripiegoSenzaSchema ?? process.env.NODE_ENV !== "production";
+  if (!schema && !ripiego) {
+    // Meglio fermarsi che dire «valida» a una fattura controllata solo a metà.
+    throw new Error(
+      "Sul server manca lo schema ufficiale FatturaPA (Schema_VFPR12*.xsd): in produzione le fatture si controllano solo con quello. Vedi src/server/fatturapa/schema/LEGGIMI.md.",
+    );
+  }
   const preliminari = controlliPreliminari(xml);
   if (preliminari.length > 0) {
     return { valida: false, errori: preliminari, schemaUfficiale: schema !== null, versioneSchema: schema?.versione };
@@ -136,7 +161,8 @@ export function traduciErrori(uscita: string): string[] {
   return messaggi;
 }
 
-// Che cosa si aspetta lo schema, detto in parole, per i tipi e i campi più comuni.
+// Che cosa si aspetta lo schema, detto in parole, per i tipi e i campi più comuni. Le chiavi
+// vengono dai messaggi di xmllint: si cercano con Object.hasOwn, mai nel prototipo.
 const TIPI_LEGGIBILI: Record<string, string> = {
   Amount2DecimalType: "un importo con il punto e due decimali, per esempio 1250.00",
   Amount8DecimalType: "un importo con il punto e da 2 a 8 decimali, per esempio 12.50",
@@ -174,11 +200,6 @@ const FORMATI_CAMPI: Record<string, string> = {
   Telefono: "da 5 a 12 caratteri",
   Fax: "da 5 a 12 caratteri",
 };
-
-function accorcia(valore: string): string {
-  const caratteri = [...valore];
-  return caratteri.length > 60 ? `${caratteri.slice(0, 57).join("")}...` : valore;
-}
 
 function traduci(riga: number, originale: string): string {
   const prefisso = `Riga ${riga}: `;
@@ -221,7 +242,7 @@ function traduci(riga: number, originale: string): string {
       const latino = /IsLatin-1Supplement/.test(modello);
       const estranei = [...new Set(caratteri.filter((carattere) => (carattere.codePointAt(0) ?? 0) > (latino ? 0xff : 0x7f)))];
       if (estranei.length > 0) {
-        const elenco = estranei.slice(0, 5).map((carattere) => `«${carattere}»`).join(", ");
+        const elenco = estranei.slice(0, 5).map((carattere) => `«${descriviCarattere(carattere)}»`).join(", ");
         const spiegazione = latino
           ? "qui vanno solo lettere latine (anche accentate), cifre e simboli comuni"
           : "qui vanno solo lettere senza accenti, cifre e simboli semplici";
@@ -236,9 +257,9 @@ function traduci(riga: number, originale: string): string {
     if (limiti && caratteri.length < Number(limiti[1])) {
       return `${prefisso}${soggetto} ha ${caratteri.length} caratteri: il minimo è ${limiti[1]}.`;
     }
-    const tipo = TIPI_DAL_MODELLO[modello];
+    const tipo = Object.hasOwn(TIPI_DAL_MODELLO, modello) ? TIPI_DAL_MODELLO[modello] : undefined;
     if (tipo) return `${prefisso}il valore «${accorcia(valore)}» ${di} non è valido: serve ${tipo}.`;
-    const formato = FORMATI_CAMPI[elemento];
+    const formato = Object.hasOwn(FORMATI_CAMPI, elemento) ? FORMATI_CAMPI[elemento] : undefined;
     return `${prefisso}il valore «${accorcia(valore)}» ${di} non ha il formato richiesto${formato ? ` (${formato})` : ""}.`;
   }
   if ((parti = /^\[facet 'enumeration'\] The value '(.*)' is not an element of the set \{(.*)\}\.$/.exec(resto))) {
@@ -247,7 +268,7 @@ function traduci(riga: number, originale: string): string {
   }
   if ((parti = /^'(.*)' is not a valid value of the (?:atomic|union|list) type '(.*)'\.$/.exec(resto))) {
     const tipo = (parti[2] ?? "").replace(/^xs:/, "");
-    const atteso = TIPI_LEGGIBILI[tipo];
+    const atteso = Object.hasOwn(TIPI_LEGGIBILI, tipo) ? TIPI_LEGGIBILI[tipo] : undefined;
     return `${prefisso}il valore «${accorcia(parti[1] ?? "")}» ${di} non è valido${atteso ? `: serve ${atteso}` : ""}.`;
   }
   if ((parti = /^\[facet '(?:maxLength|minLength|length)'\] The value (?:'.*' )?has a length of '(\d+)'; this (exceeds|underruns|differs from) the allowed (?:maximum |minimum )?length of '(\d+)'\.$/.exec(resto))) {

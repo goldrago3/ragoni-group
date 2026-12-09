@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { pianoPrestito, rendimentoDaImporti, rendimentoPosizione, type PeriodicitaInteressi } from "./investitori";
+import {
+  MESI_MASSIMI_PRESTITO,
+  pianoPrestito,
+  rendimentoDaImporti,
+  rendimentoPosizione,
+  type PeriodicitaInteressi,
+  type PosizioneInvestitore,
+} from "./investitori";
 import { inCentesimi } from "./numeri";
+
+function generatore(seme: number): () => number {
+  let stato = seme >>> 0;
+  return () => {
+    stato = (stato + 0x6d2b79f5) >>> 0;
+    let t = stato;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 describe("piano di un prestito a rendimento fisso", () => {
   it("interessi alla scadenza: una sola riga", () => {
@@ -42,10 +60,11 @@ describe("piano di un prestito a rendimento fisso", () => {
     ]);
   });
 
-  it("l'ultima riga prende il resto: la somma è esatta al centesimo", () => {
-    // 1.000 × 1,01% × 3 / 12 = 2,525 → 2,53 a trimestre; l'anno intero fa 10,10.
+  it("si arrotondano gli interessi maturati: la somma è esatta al centesimo", () => {
+    // 1.000 × 1,01% × 3 / 12 = 2,525 a trimestre. Maturati al centesimo: 2,53 · 5,05 · 7,58 · 10,10;
+    // le righe sono le differenze: 2,53 · 2,52 · 2,53 · 2,52. L'anno intero fa 10,10.
     const piano = pianoPrestito({ capitale: 1000, tassoAnnuo: 0.0101, dataInizio: "2026-01-01", mesi: 12, interessi: "trimestrale" });
-    expect(piano.righe.map((voce) => voce.quotaInteressi)).toEqual([2.53, 2.53, 2.53, 2.51]);
+    expect(piano.righe.map((voce) => voce.quotaInteressi)).toEqual([2.53, 2.52, 2.53, 2.52]);
     expect(piano.totaleInteressi).toBe(10.1);
     for (const interessi of ["scadenza", "trimestrale", "semestrale", "annuale"] as const) {
       for (const mesi of [1, 5, 7, 13, 25, 37]) {
@@ -56,6 +75,45 @@ describe("piano di un prestito a rendimento fisso", () => {
         expect(altro.righe.at(-1)?.quotaCapitale).toBe(12345.67);
       }
     }
+  });
+
+  it("importi piccoli e tante righe: nessuna riga va sotto zero", () => {
+    // 1 € al 2% per 36 mesi: mezzo centesimo a trimestre, 6 centesimi in tutto. Arrotondando riga per
+    // riga sarebbero 11 righe da 0,01 e un'ultima da -0,05.
+    const piano = pianoPrestito({ capitale: 1, tassoAnnuo: 0.02, dataInizio: "2026-01-01", mesi: 36, interessi: "trimestrale" });
+    expect(piano.righe.map((voce) => voce.quotaInteressi)).toEqual([0.01, 0, 0.01, 0, 0.01, 0, 0.01, 0, 0.01, 0, 0.01, 0]);
+    expect(piano.totaleInteressi).toBe(0.06);
+  });
+
+  it("proprietà: per prestiti a caso nessuna riga è negativa e la somma è il totale", () => {
+    const casuale = generatore(23);
+    const periodicita = ["scadenza", "trimestrale", "semestrale", "annuale"] as const;
+    for (let prova = 0; prova < 400; prova += 1) {
+      const capitale = Math.round(casuale() * (casuale() < 0.3 ? 500 : 5_000_000)) / 100;
+      const tassoAnnuo = Math.round(casuale() * 15000) / 100000;
+      const mesi = 1 + Math.floor(casuale() * 120);
+      const interessi = periodicita[Math.floor(casuale() * periodicita.length)] ?? "scadenza";
+      const piano = pianoPrestito({ capitale, tassoAnnuo, dataInizio: "2026-01-31", mesi, interessi });
+      expect(piano.controlli).toEqual([]);
+      for (const riga of piano.righe) expect(riga.quotaInteressi).toBeGreaterThanOrEqual(0);
+      const somma = piano.righe.reduce((totale, voce) => totale + inCentesimi(voce.quotaInteressi), 0);
+      expect(somma).toBe(inCentesimi(piano.totaleInteressi));
+      expect(inCentesimi(piano.totaleInteressi)).toBe(inCentesimi((capitale * tassoAnnuo * mesi) / 12));
+    }
+  });
+
+  it("durata e tasso hanno un tetto: oltre 600 mesi o oltre il 100% l'anno è un errore di battitura", () => {
+    const base = { capitale: 1000, tassoAnnuo: 0.05, dataInizio: "2026-01-01", interessi: "trimestrale" as PeriodicitaInteressi };
+    expect(pianoPrestito({ ...base, mesi: MESI_MASSIMI_PRESTITO }).righe).toHaveLength(MESI_MASSIMI_PRESTITO / 3);
+    expect(pianoPrestito({ ...base, mesi: MESI_MASSIMI_PRESTITO + 1 })).toMatchObject({
+      righe: [],
+      controlli: [{ codice: "dati_non_validi", livello: "errore" }],
+    });
+    expect(pianoPrestito({ ...base, mesi: 1e9 }).righe).toEqual([]);
+    expect(pianoPrestito({ ...base, mesi: 12, tassoAnnuo: 1 }).controlli).toEqual([]);
+    const otto = pianoPrestito({ ...base, mesi: 12, tassoAnnuo: 8 });
+    expect(otto).toMatchObject({ righe: [], controlli: [{ codice: "dati_non_validi" }] });
+    expect(otto.controlli[0]?.messaggio).toContain("100%");
   });
 
   it("fine febbraio negli anni bisestili", () => {
@@ -80,6 +138,9 @@ describe("piano di un prestito a rendimento fisso", () => {
       { capitale: 1000, tassoAnnuo: 0.05, dataInizio: "2026-01-01", mesi: 1.5, interessi: "scadenza" as PeriodicitaInteressi },
       { capitale: 1000, tassoAnnuo: 0.05, dataInizio: "", mesi: 12, interessi: "scadenza" as PeriodicitaInteressi },
       { capitale: 1000, tassoAnnuo: 0.05, dataInizio: "2026-01-01", mesi: 12, interessi: "mensile" as string as PeriodicitaInteressi },
+      { capitale: Number.NaN, tassoAnnuo: 0.05, dataInizio: "2026-01-01", mesi: 12, interessi: "scadenza" as PeriodicitaInteressi },
+      { capitale: 1000, tassoAnnuo: Number.POSITIVE_INFINITY, dataInizio: "2026-01-01", mesi: 12, interessi: "scadenza" as PeriodicitaInteressi },
+      { capitale: null as unknown as number, tassoAnnuo: 0.05, dataInizio: "2026-01-01", mesi: 12, interessi: "scadenza" as PeriodicitaInteressi },
     ];
     for (const input of sbagliati) {
       const piano = pianoPrestito(input);
@@ -104,6 +165,12 @@ describe("rendimento", () => {
     expect(rendimentoDaImporti(0, 1000, 12)).toMatchObject({ guadagno: 1000, rendimento: null, rendimentoAnnuo: null });
     expect(rendimentoDaImporti(1000, 1100, null)).toMatchObject({ rendimento: 0.1, rendimentoAnnuo: null, tassoAnnuoSemplice: null });
     expect(rendimentoDaImporti(1000, 1100, 0).rendimentoAnnuo).toBeNull();
+  });
+
+  it("importi non validi: tutto null e un errore, mai NaN", () => {
+    expect(rendimentoDaImporti(Number.NaN, 1100, 12)).toMatchObject({ guadagno: null, rendimento: null, controlli: [{ codice: "dati_non_validi" }] });
+    expect(rendimentoDaImporti(-1000, 1100, 12)).toMatchObject({ guadagno: null, controlli: [{ codice: "dati_non_validi" }] });
+    expect(rendimentoDaImporti(1000, null as unknown as number, 12)).toMatchObject({ guadagno: null, controlli: [{ codice: "dati_mancanti" }] });
   });
 
   it("prestito fisso: il tasso semplice è il tasso del prestito", () => {
@@ -163,5 +230,38 @@ describe("rendimento", () => {
       mesi: 6,
     });
     expect(mezzaQuota.guadagno).toBe(15000);
+  });
+
+  it("compenso di gestione fuori misura: errore e nessun guadagno, mai un guadagno negativo in silenzio", () => {
+    const base = { formula: "conto_investitore" as const, capitale: 100000, utileOperazione: 30000, mesi: 12 };
+    // 1,5 vorrebbe dire trattenere il 150% dell'utile; 20 è «20%» scritto senza la virgola.
+    for (const valore of [1.5, 20, -0.1, Number.NaN]) {
+      const risultato = rendimentoPosizione({ ...base, compensoGestione: { tipo: "percentuale", valore } });
+      expect(risultato).toMatchObject({ guadagno: null, rendimento: null, controlli: [{ codice: "dati_non_validi", livello: "errore" }] });
+    }
+    const negativo = rendimentoPosizione({ ...base, compensoGestione: { tipo: "importo", valore: -5000 } });
+    expect(negativo).toMatchObject({ guadagno: null, controlli: [{ codice: "dati_non_validi" }] });
+    const sconosciuto = rendimentoPosizione({ ...base, compensoGestione: { tipo: "forfait", valore: 1 } as unknown as { tipo: "importo"; valore: number } });
+    expect(sconosciuto).toMatchObject({ guadagno: null, controlli: [{ codice: "dati_non_validi" }] });
+    // Al limite: il 100% dell'utile lascia all'investitore solo il capitale.
+    expect(rendimentoPosizione({ ...base, compensoGestione: { tipo: "percentuale", valore: 1 } })).toMatchObject({ guadagno: 0, controlli: [] });
+  });
+
+  it("tasso, quota, utile e durata non validi: errore e null", () => {
+    const sbagliate: PosizioneInvestitore[] = [
+      { formula: "prestito_fisso", capitale: 50000, tassoAnnuo: 8, mesi: 12 },
+      { formula: "prestito_fisso", capitale: 50000, tassoAnnuo: -0.01, mesi: 12 },
+      { formula: "prestito_fisso", capitale: 50000, tassoAnnuo: 0.08, mesi: 0 },
+      { formula: "prestito_fisso", capitale: -1, tassoAnnuo: 0.08, mesi: 12 },
+      { formula: "quota_utile", capitale: 40000, quota: 1.4, utileOperazione: 30000, mesi: 12 },
+      { formula: "socio", capitale: 40000, quota: 0.4, utileOperazione: Number.NaN, mesi: 12 },
+      { formula: "conto_investitore", capitale: 40000, quota: 2, utileOperazione: 30000, compensoGestione: null, mesi: 12 },
+    ];
+    for (const posizione of sbagliate) {
+      const risultato = rendimentoPosizione(posizione);
+      expect(risultato.guadagno).toBeNull();
+      expect(risultato.controlli.length).toBeGreaterThan(0);
+      expect(risultato.controlli.every((controllo) => controllo.livello === "errore")).toBe(true);
+    }
   });
 });

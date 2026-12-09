@@ -174,8 +174,9 @@ export function primoCarattereNonXml(testo: string): number {
 /** Il motivo, per i messaggi, per cui il carattere alla posizione data non può stare in un XML. */
 export function motivoCarattereNonXml(testo: string, posizione: number): string {
   const codice = testo.charCodeAt(posizione);
-  if (codice >= 0xd800 && codice <= 0xdfff) return `c'è un carattere non valido (${codiceCarattere(codice)})`;
-  return `c'è un carattere di controllo non ammesso (${codiceCarattere(codice)})`;
+  if (codice < 0x20) return `c'è un carattere di controllo non ammesso (${codiceCarattere(codice)})`;
+  // Surrogati spaiati, U+FFFE e U+FFFF: non sono caratteri veri.
+  return `c'è un carattere non valido (${codiceCarattere(codice)})`;
 }
 
 /** Il numero di riga (da 1) di una posizione nel testo. */

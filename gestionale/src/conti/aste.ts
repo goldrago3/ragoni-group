@@ -1,5 +1,7 @@
 // Aste: triage dei lotti vivi e statistiche degli esiti.
-import { dividi, numeroValido } from "./numeri";
+import { errore } from "./controlli";
+import { dividi, numeroValido, statoNumero } from "./numeri";
+import type { Controllo } from "./tipi";
 
 // ── Triage ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -7,19 +9,27 @@ import { dividi, numeroValido } from "./numeri";
  * verde: l'offerta minima è già entro il nostro prezzo limite.
  * giallo: rientra con un solo ribasso.
  * grigio: servono almeno due ribassi.
- * nd: manca un dato.
+ * nd: manca un dato o non è valido (lo dicono i controlli).
  */
 export type ColoreTriage = "verde" | "giallo" | "grigio" | "nd";
 
 /** Oltre questo numero di ribassi non si conta più. */
 export const RIBASSI_MASSIMI = 10;
 
+/** Il ribasso a ogni asta deserta se non se ne indica un altro: un quarto (art. 591 c.p.c.). */
+export const RIBASSO_PREDEFINITO = 0.25;
+
+export type CodiceControlloAste = "dati_mancanti" | "dati_non_validi";
+
 export interface InputTriageAsta {
   offertaMinima: number | null | undefined;
   /** Il nostro prezzo limite (dal Calcolo ROI). */
   prezzoLimite: number | null | undefined;
-  /** Ribasso a ogni asta deserta: per legge fino a un quarto (art. 591 c.p.c.). Predefinito 0.25. */
-  ribasso?: number;
+  /**
+   * Ribasso a ogni asta deserta, frazione tra 0 e 1 esclusi: per legge di regola fino a un quarto
+   * (art. 591 c.p.c.). Vuoto vale 0.25.
+   */
+  ribasso?: number | null;
 }
 
 export interface RisultatoTriageAsta {
@@ -28,31 +38,52 @@ export interface RisultatoTriageAsta {
   ribassiNecessari: number | null;
   /** Vero se non bastano nemmeno RIBASSI_MASSIMI ribassi. */
   oltreIlMassimo: boolean;
-  /** L'offerta minima a cui il lotto regge: il prezzo limite. */
+  /** L'offerta minima a cui il lotto regge: il prezzo limite (null se manca o non è valido). */
   cifraRientro: number | null;
   /** L'offerta minima dopo un ribasso. */
   offertaMinimaDopoUnRibasso: number | null;
+  controlli: Controllo<CodiceControlloAste>[];
 }
 
 // Tolleranza contro il rumore del binario: 0,75^n non è sempre esatto.
 const MARGINE_EURO = 1e-6;
 
-export function triageAsta({ offertaMinima, prezzoLimite, ribasso = 0.25 }: InputTriageAsta): RisultatoTriageAsta {
+export function triageAsta({ offertaMinima, prezzoLimite, ribasso }: InputTriageAsta): RisultatoTriageAsta {
+  const controlli: Controllo<CodiceControlloAste>[] = [];
+  const statoMinima = statoNumero(offertaMinima);
   const minima = numeroValido(offertaMinima);
+  if (statoMinima === "mancante") controlli.push(errore("dati_mancanti", "Manca l'offerta minima."));
+  else if (minima === null || minima < 0) {
+    controlli.push(errore("dati_non_validi", "L'offerta minima non è valida: deve essere un numero non negativo."));
+  }
+  const statoLimite = statoNumero(prezzoLimite);
   const limite = numeroValido(prezzoLimite);
-  const vuoto: RisultatoTriageAsta = {
-    colore: "nd",
-    ribassiNecessari: null,
-    oltreIlMassimo: false,
-    cifraRientro: limite,
-    offertaMinimaDopoUnRibasso: null,
-  };
-  if (minima === null || limite === null || minima < 0 || !(ribasso > 0 && ribasso < 1)) return vuoto;
+  if (statoLimite === "mancante") controlli.push(errore("dati_mancanti", "Manca il prezzo limite (dal Calcolo ROI)."));
+  else if (limite === null || limite <= 0) {
+    controlli.push(errore("dati_non_validi", "Il prezzo limite non è valido: deve essere un numero maggiore di zero."));
+  }
+  const quota = ribasso === undefined || ribasso === null ? RIBASSO_PREDEFINITO : numeroValido(ribasso);
+  if (quota === null || !(quota > 0 && quota < 1)) {
+    controlli.push(
+      errore("dati_non_validi", "Il ribasso deve essere una percentuale tra 0% e 100%, esclusi (frazione: 0.25 = 25%)."),
+    );
+  }
+  const limiteBuono = limite !== null && limite > 0 ? limite : null;
+  if (controlli.length > 0 || minima === null || limiteBuono === null || quota === null) {
+    return {
+      colore: "nd",
+      ribassiNecessari: null,
+      oltreIlMassimo: false,
+      cifraRientro: limiteBuono,
+      offertaMinimaDopoUnRibasso: null,
+      controlli,
+    };
+  }
 
-  const fattore = 1 - ribasso;
+  const fattore = 1 - quota;
   let ribassiNecessari: number | null = null;
   for (let ribassi = 0; ribassi <= RIBASSI_MASSIMI; ribassi += 1) {
-    if (minima * fattore ** ribassi <= limite + MARGINE_EURO) {
+    if (minima * fattore ** ribassi <= limiteBuono + MARGINE_EURO) {
       ribassiNecessari = ribassi;
       break;
     }
@@ -64,8 +95,9 @@ export function triageAsta({ offertaMinima, prezzoLimite, ribasso = 0.25 }: Inpu
     colore,
     ribassiNecessari,
     oltreIlMassimo: ribassiNecessari === null,
-    cifraRientro: limite,
+    cifraRientro: limiteBuono,
     offertaMinimaDopoUnRibasso: minima * fattore,
+    controlli,
   };
 }
 
@@ -107,11 +139,17 @@ export interface StatisticheEsitiAste {
   vinteColNostroMax: number;
 }
 
+/** Un importo d'asta: un numero maggiore di zero, altrimenti null (vuoto, testo, zero o negativo non si contano). */
+function importoAsta(valore: unknown): number | null {
+  const numero = numeroValido(valore);
+  return numero !== null && numero > 0 ? numero : null;
+}
+
 /** € al mq all'offerta minima: il dato del censimento. */
 export function euroMqAllaMinima(offertaMinima: number | null, mq: number | null): number | null {
-  const minima = numeroValido(offertaMinima);
-  const superficie = numeroValido(mq);
-  if (minima === null || superficie === null || superficie <= 0) return null;
+  const minima = importoAsta(offertaMinima);
+  const superficie = importoAsta(mq);
+  if (minima === null || superficie === null) return null;
   return dividi(minima, superficie);
 }
 
@@ -125,11 +163,11 @@ export function mediana(valori: readonly number[]): number | null {
 }
 
 export function analizzaEsitoAsta(esito: EsitoAsta): AnalisiEsitoAsta {
-  const base = numeroValido(esito.base);
-  const mq = numeroValido(esito.mq);
-  const nostroMax = numeroValido(esito.nostroMax);
+  const base = importoAsta(esito.base);
+  const mq = importoAsta(esito.mq);
+  const nostroMax = importoAsta(esito.nostroMax);
   // Un'asta deserta non ha aggiudicazione, anche se per errore il campo è compilato.
-  const aggiudicazione = esito.deserta ? null : numeroValido(esito.aggiudicazione);
+  const aggiudicazione = esito.deserta ? null : importoAsta(esito.aggiudicazione);
   return {
     percentualeSullaBase: aggiudicazione === null || base === null || base <= 0 ? null : dividi(aggiudicazione, base),
     euroMq: aggiudicazione === null || mq === null || mq <= 0 ? null : dividi(aggiudicazione, mq),
@@ -142,7 +180,7 @@ export function analizzaEsitoAsta(esito: EsitoAsta): AnalisiEsitoAsta {
 export function statisticheEsitiAste(esiti: readonly EsitoAsta[]): StatisticheEsitiAste {
   const analisi = esiti.map(analizzaEsitoAsta);
   const deserte = esiti.filter((esito) => esito.deserta).length;
-  const aggiudicate = esiti.filter((esito) => !esito.deserta && numeroValido(esito.aggiudicazione) !== null).length;
+  const aggiudicate = esiti.filter((esito) => !esito.deserta && importoAsta(esito.aggiudicazione) !== null).length;
   const rapporti = analisi
     .map((voce) => voce.percentualeSullaBase)
     .filter((valore): valore is number => valore !== null);

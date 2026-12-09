@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { CLIENTE_ESTERO, CLIENTE_PRIVATO, CLIENTE_SOCIETA, IBAN_DI_PROVA, SOCIETA_DI_PROVA, fatturaDiProva } from "./dati-di-prova";
+import {
+  CLIENTE_ESTERO,
+  CLIENTE_PRIVATO,
+  CLIENTE_SOCIETA,
+  IBAN_DI_PROVA,
+  OROLOGIO_DI_PROVA,
+  SOCIETA_DI_PROVA,
+  fatturaDiProva,
+} from "./dati-di-prova";
 import { controllaFattura, generaFatturaPA } from "./genera";
 import { validazioneStrutturale } from "./strutturale";
+import { escapeXml } from "./testo";
 import { FatturaNonValida, type Cedente, type Cliente, type FatturaAttiva, type OpzioniGenerazione, type Pagamento, type Segnalazione } from "./tipi";
 import { validaFatturaPA } from "./valida";
 
@@ -20,9 +29,12 @@ function blocco(xml: string, nome: string): string {
   return xml.slice(inizio, fine + nome.length + 3);
 }
 
+/** Le opzioni delle prove: l'orologio fermo al 31/12/2026, così le date di prova non sono mai nel futuro. */
+const conOrologio = (opzioni: OpzioniGenerazione = {}): OpzioniGenerazione => ({ orologio: OROLOGIO_DI_PROVA, ...opzioni });
+
 /** Genera la fattura e controlla che il file sia valido per lo schema ufficiale (e per il ripiego). */
 async function generaValida(fattura: FatturaAttiva, cedente: Cedente = SOCIETA_DI_PROVA, opzioni: OpzioniGenerazione = {}) {
-  const generata = generaFatturaPA(fattura, cedente, opzioni);
+  const generata = generaFatturaPA(fattura, cedente, conOrologio(opzioni));
   const esito = await validaFatturaPA(generata.xml);
   expect(esito.errori).toEqual([]);
   expect(esito).toMatchObject({ valida: true, schemaUfficiale: true, versioneSchema: "1.2.3" });
@@ -33,7 +45,7 @@ async function generaValida(fattura: FatturaAttiva, cedente: Cedente = SOCIETA_D
 /** Gli errori di una fattura che non si deve poter generare. */
 function erroriDi(fattura: FatturaAttiva, cedente: Cedente = SOCIETA_DI_PROVA, opzioni: OpzioniGenerazione = {}): Segnalazione[] {
   try {
-    generaFatturaPA(fattura, cedente, opzioni);
+    generaFatturaPA(fattura, cedente, conOrologio(opzioni));
   } catch (errore) {
     if (errore instanceof FatturaNonValida) return errore.errori;
     throw errore;
@@ -462,7 +474,7 @@ describe("generaFatturaPA: errori chiari prima di generare", () => {
     const fattura = fatturaDiProva({ numero: "", cliente: { ...CLIENTE_SOCIETA, partitaIva: "98765432104" } });
     let lanciato: unknown;
     try {
-      generaFatturaPA(fattura, SOCIETA_DI_PROVA);
+      generaFatturaPA(fattura, SOCIETA_DI_PROVA, conOrologio());
     } catch (errore) {
       lanciato = errore;
     }
@@ -474,7 +486,300 @@ describe("generaFatturaPA: errori chiari prima di generare", () => {
         "- La partita IVA del cliente «98765432104» non è valida: la cifra di controllo non torna. Controlla di averla scritta bene.\n" +
         "- Manca il numero della fattura.",
     );
-    expect(controllaFattura(fattura, SOCIETA_DI_PROVA).errori).toEqual(errore.errori);
-    expect(controllaFattura(fatturaDiProva(), SOCIETA_DI_PROVA)).toEqual({ errori: [], avvisi: [] });
+    expect(controllaFattura(fattura, SOCIETA_DI_PROVA, conOrologio()).errori).toEqual(errore.errori);
+    expect(controllaFattura(fatturaDiProva(), SOCIETA_DI_PROVA, conOrologio())).toEqual({ errori: [], avvisi: [] });
+  });
+});
+
+// Le correzioni dopo la revisione: ogni blocco prova un caso che prima passava senza errori (e lo
+// SDI avrebbe scartato) o faceva cadere il programma.
+
+const RIGA_NON_SOGGETTA = {
+  descrizione: "Consulenza a distanza",
+  prezzoUnitario: 50,
+  aliquotaIva: 0,
+  natura: "N2.1",
+  riferimentoNormativo: "Non soggetta art. 7-ter DPR 633/72",
+} as const;
+
+describe("scissione dei pagamenti (split payment, esigibilità S)", () => {
+  const RIGA_1000 = { descrizione: "Manutenzione degli impianti", prezzoUnitario: 1000, aliquotaIva: 22 };
+
+  it("senza ritenuta il cliente paga l'imponibile: l'IVA la versa lui all'Erario", async () => {
+    const { xml, totali } = await generaValida(fatturaDiProva({ cliente: CLIENTE_SOCIETA, esigibilitaIva: "S", righe: [RIGA_1000] }));
+    expect(totali).toEqual({ imponibile: "1000.00", iva: "220.00", totale: "1220.00", ritenuta: "0.00", nettoAPagare: "1000.00", bollo: "0.00" });
+    expect(valori(xml, "EsigibilitaIVA")).toEqual(["S"]);
+    expect(valori(xml, "ImportoTotaleDocumento")).toEqual(["1220.00"]);
+    expect(valori(xml, "ImportoPagamento")).toEqual(["1000.00"]);
+  });
+
+  it("una scadenza con il totale IVA compresa non torna", () => {
+    const pagamento: Pagamento = { condizioni: "TP02", modalita: "MP05", iban: IBAN_DI_PROVA, scadenze: [{ data: "2027-01-06", importo: "1220.00" }] };
+    expect(erroriDi(fatturaDiProva({ cliente: CLIENTE_SOCIETA, esigibilitaIva: "S", righe: [RIGA_1000], pagamento }))).toEqual([
+      { campo: "pagamento.scadenze", messaggio: "La somma delle scadenze (1.220,00 €) non è il netto da pagare (1.000,00 €)." },
+    ]);
+  });
+
+  it("con la ritenuta d'acconto il netto è il totale meno ritenuta e IVA", async () => {
+    const { xml, totali } = await generaValida(
+      fatturaDiProva({
+        tipoDocumento: "TD06",
+        numero: "4/2026",
+        cliente: CLIENTE_SOCIETA,
+        esigibilitaIva: "S",
+        righe: [{ descrizione: "Progetto e direzione dei lavori", prezzoUnitario: 1000, aliquotaIva: 22 }],
+        ritenuta: { tipo: "RT01", aliquota: 20, causalePagamento: "A" },
+      }),
+      STUDIO_DI_PROVA,
+    );
+    expect(totali).toMatchObject({ totale: "1220.00", ritenuta: "200.00", nettoAPagare: "800.00" });
+    expect(valori(xml, "ImportoPagamento")).toEqual(["800.00"]);
+  });
+});
+
+describe("PEC del cliente: solo indirizzi che lo schema accetta (EmailType)", () => {
+  const PEC_SBAGLIATE = [
+    "mario..rossi@pec.example.it",
+    "mario.@pec.example.it",
+    ".mario@pec.example.it",
+    "a,b@pec.example.it",
+    "a(b)@pec.example.it",
+    "mario@pec..example.it",
+    'a"b@pec.example.it',
+    "a:b@pec.example.it",
+    "a[b]@pec.example.it",
+    "a<b>@pec.example.it",
+  ];
+  const senzaCodice: Cliente = { ...CLIENTE_SOCIETA, codiceDestinatario: undefined };
+  const XML_SENZA_PEC = generaFatturaPA(fatturaDiProva({ cliente: senzaCodice }), SOCIETA_DI_PROVA, conOrologio()).xml;
+
+  it.each(PEC_SBAGLIATE)("«%s»: errore sul campo, e lo schema ufficiale la scarterebbe", async (pec) => {
+    expect(erroriDi(fatturaDiProva({ cliente: { ...senzaCodice, pec } }))).toEqual([
+      {
+        campo: "cliente.pec",
+        messaggio: `La PEC del cliente «${pec}» non è un indirizzo valido: controlla di averla scritta bene (al massimo 256 caratteri, senza spazi né accenti, senza punti all'inizio, alla fine o di fila).`,
+      },
+    ]);
+    // La controprova: con quella PEC nel file, lo schema ufficiale lo dà per non valido.
+    const conPec = XML_SENZA_PEC.replace("</CodiceDestinatario>", `</CodiceDestinatario>\n      <PECDestinatario>${escapeXml(pec)}</PECDestinatario>`);
+    expect((await validaFatturaPA(conPec)).valida).toBe(false);
+  });
+
+  it("un indirizzo lunghissimo si scarta subito", () => {
+    const pec = `${"a".repeat(50_000)}@pec.example.it`;
+    const [errore] = erroriDi(fatturaDiProva({ cliente: { ...senzaCodice, pec } }));
+    expect(errore?.campo).toBe("cliente.pec");
+    expect(errore?.messaggio).toContain(`«${"a".repeat(57)}...»`);
+  });
+});
+
+describe("email della società (EmailContattiType)", () => {
+  it.each([
+    ["\u0001", "U+0001"],
+    ["￾", "U+FFFE"],
+    ["\uD800", "U+D800"],
+  ])("un carattere invisibile o non valido (%#) si nomina col suo codice", (carattere, codice) => {
+    const cedente: Cedente = { ...SOCIETA_DI_PROVA, contatti: { email: `amministrazione${carattere}@societa-di-prova.example` } };
+    expect(erroriDi(fatturaDiProva(), cedente)).toEqual([
+      {
+        campo: "cedente.contatti.email",
+        messaggio: `L'email della società contiene caratteri invisibili o non ammessi («${codice}»): riscrivila a mano invece di copiarla.`,
+      },
+    ]);
+  });
+
+  it("le lettere accentate invece sono ammesse dallo schema", async () => {
+    const email = "contabilità@società-di-prova.example";
+    const { xml } = await generaValida(fatturaDiProva(), { ...SOCIETA_DI_PROVA, contatti: { email } });
+    expect(valori(xml, "Email")).toEqual([email]);
+  });
+});
+
+describe("dati che non sono testi (dal database o da un modulo): errori sul campo, non eccezioni", () => {
+  const campi = (fattura: FatturaAttiva, cedente: Cedente = SOCIETA_DI_PROVA, opzioni: OpzioniGenerazione = {}) =>
+    erroriDi(fattura, cedente, opzioni).map((errore) => errore.campo);
+  const numero = (valore: number) => valore as unknown as string;
+
+  it("cliente", () => {
+    expect(campi(fatturaDiProva({ cliente: { ...CLIENTE_PRIVATO, nome: numero(42) } }))).toEqual(["cliente.nome"]);
+    expect(erroriDi(fatturaDiProva({ cliente: { ...CLIENTE_PRIVATO, nome: numero(42) } }))[0]?.messaggio).toBe("Il nome del cliente deve essere un testo.");
+    expect(campi(fatturaDiProva({ cliente: { ...CLIENTE_SOCIETA, denominazione: numero(12345) } }))).toEqual(["cliente.denominazione"]);
+    expect(campi(fatturaDiProva({ cliente: { ...CLIENTE_SOCIETA, codiceDestinatario: undefined, pec: numero(1) } }))).toEqual(["cliente.pec"]);
+  });
+
+  it("società che emette", () => {
+    expect(campi(fatturaDiProva(), { ...SOCIETA_DI_PROVA, partitaIva: numero(12345678903) })).toEqual(["cedente.partitaIva"]);
+    expect(campi(fatturaDiProva(), { ...SOCIETA_DI_PROVA, contatti: { telefono: numero(70123456) } })).toEqual(["cedente.contatti.telefono"]);
+    expect(campi(fatturaDiProva(), { ...SOCIETA_DI_PROVA, contatti: { email: {} as unknown as string } })).toEqual(["cedente.contatti.email"]);
+  });
+
+  it("documento, pagamento e opzioni", () => {
+    const pagamento: Pagamento = { condizioni: "TP02", modalita: "MP05", iban: numero(60), scadenze: [{}] };
+    expect(campi(fatturaDiProva({ pagamento }))).toEqual(["pagamento.iban"]);
+    const collegateSbagliate = ["1/2026", { numero: "1/2026" }] as unknown as FatturaAttiva["fattureCollegate"][];
+    for (const fattureCollegate of collegateSbagliate) expect(campi(fatturaDiProva({ fattureCollegate }))).toEqual(["fattureCollegate"]);
+    expect(campi(fatturaDiProva({ progressivoInvio: numero(1) }))).toEqual(["progressivoInvio"]);
+    expect(campi(fatturaDiProva(), SOCIETA_DI_PROVA, { progressivoFile: numero(12) })).toEqual(["progressivoFile"]);
+    expect(campi(fatturaDiProva(), SOCIETA_DI_PROVA, { trasmittente: { paese: "IT", codice: numero(12345678903) } })).toEqual(["trasmittente.codice"]);
+    const trasmittente = "IT12345678903" as unknown as OpzioniGenerazione["trasmittente"];
+    expect(campi(fatturaDiProva(), SOCIETA_DI_PROVA, { trasmittente })).toEqual(["trasmittente"]);
+  });
+});
+
+describe("clienti esteri: nazione e identificativo IVA", () => {
+  it("Grecia: nazione GR e partita IVA con il prefisso EL", async () => {
+    const cliente: Cliente = {
+      denominazione: "Paradeigma EPE",
+      partitaIva: "EL123456789",
+      sede: { indirizzo: "Odos Paradeigmatos 1", cap: "10558", comune: "Athina", nazione: "GR" },
+    };
+    const { xml } = await generaValida(fatturaDiProva({ cliente, righe: [RIGA_NON_SOGGETTA] }));
+    const identificativo = blocco(blocco(xml, "CessionarioCommittente"), "IdFiscaleIVA");
+    expect(valori(identificativo, "IdPaese")).toEqual(["GR"]);
+    expect(valori(identificativo, "IdCodice")).toEqual(["123456789"]);
+  });
+
+  it("nazione EL o UK: sono prefissi, non codici di paese", () => {
+    const sede = { indirizzo: "Odos Paradeigmatos 1", cap: "10558", comune: "Athina", nazione: "EL" };
+    expect(erroriDi(fatturaDiProva({ cliente: { denominazione: "Paradeigma EPE", partitaIva: "EL123456789", sede } }))).toEqual([
+      {
+        campo: "cliente.sede.nazione",
+        messaggio: "La nazione del cliente «EL» non è un codice di paese valido: per la Grecia si usa GR (EL è solo il prefisso della partita IVA).",
+      },
+    ]);
+    const londra = { indirizzo: "1 Example Street", cap: "ZZ1 1ZZ", comune: "London", nazione: "UK" };
+    expect(erroriDi(fatturaDiProva({ cliente: { denominazione: "Example Ltd", sede: londra } }))).toEqual([
+      { campo: "cliente.sede.nazione", messaggio: "La nazione del cliente «UK» non è un codice di paese valido: per il Regno Unito si usa GB." },
+    ]);
+  });
+
+  it("codice postale che non sta insieme al comune: nel file solo il comune, con un avviso", async () => {
+    const comune = "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch";
+    expect(comune).toHaveLength(58);
+    const cliente: Cliente = { denominazione: "Example Ltd", sede: { indirizzo: "1 Example Street", cap: "ZZ1 1ZZ", comune, nazione: "GB" } };
+    const { xml, avvisi } = await generaValida(fatturaDiProva({ cliente, righe: [RIGA_NON_SOGGETTA] }));
+    const bloccoCliente = blocco(xml, "CessionarioCommittente");
+    expect(valori(bloccoCliente, "CAP")).toEqual(["00000"]);
+    expect(valori(bloccoCliente, "Comune")).toEqual([comune]);
+    expect(avvisi.find((avviso) => avviso.campo === "cliente.sede.cap")?.messaggio).toBe(
+      "Il codice postale del cliente («ZZ1 1ZZ») non sta nel file insieme al comune (al massimo 60 caratteri in tutto): nel file c'è solo il comune.",
+    );
+  });
+});
+
+describe("testi, aliquote, codici e date", () => {
+  it("lettere accentate scritte come lettera più accento (da Mac o da PDF) tornano normali, senza avvisi", async () => {
+    const { xml, avvisi } = await generaValida(
+      fatturaDiProva({ righe: [{ descrizione: "Caffè e tè per il cantiere", prezzoUnitario: 10, aliquotaIva: 22 }] }),
+    );
+    expect(valori(xml, "Descrizione")).toEqual(["Caffè e tè per il cantiere"]);
+    expect(avvisi).toEqual([]);
+  });
+
+  it("un accento che non si unisce a nessuna lettera si nomina a parole", () => {
+    expect(erroriDi(fatturaDiProva({ righe: [{ descrizione: "Voce x́", prezzoUnitario: 10, aliquotaIva: 22 }] }))).toEqual([
+      {
+        campo: "righe[0].descrizione",
+        messaggio:
+          "La descrizione della riga 1 contiene caratteri non ammessi («U+0301, un accento staccato dalla lettera»): il formato FatturaPA accetta solo lettere latine (anche accentate), cifre e i simboli più comuni.",
+      },
+    ]);
+  });
+
+  it("aliquota scritta come decimale (0.22 invece di 22)", () => {
+    expect(erroriDi(fatturaDiProva({ righe: [{ descrizione: "Sopralluogo tecnico", prezzoUnitario: 100, aliquotaIva: 0.22 }] }))).toEqual([
+      { campo: "righe[0].aliquotaIva", messaggio: "L'aliquota IVA della riga 1 è 0.22: va scritta in percentuale, per esempio 22 per il 22%." },
+    ]);
+  });
+
+  it("codice fiscale con lettere e cifre fuori posto: un messaggio diverso dal carattere di controllo", () => {
+    expect(erroriDi(fatturaDiProva({ cliente: { ...CLIENTE_PRIVATO, codiceFiscale: "SMPMRA8OA01A000R" } }))).toEqual([
+      {
+        campo: "cliente.codiceFiscale",
+        messaggio:
+          "Il codice fiscale del cliente «SMPMRA8OA01A000R» non ha la forma di un codice fiscale: servono 6 lettere, 2 cifre, la lettera del mese, 2 cifre, una lettera e 3 cifre del comune, e il carattere di controllo. Controlla di averlo scritto bene.",
+      },
+    ]);
+  });
+
+  it("data della fattura nel futuro: errore, perché lo SDI la scarterebbe", () => {
+    expect(erroriDi(fatturaDiProva({ data: "2027-01-01" }))).toEqual([
+      {
+        campo: "data",
+        messaggio: "La data della fattura (2027-01-01) è nel futuro: oggi è il 2026-12-31. Lo SDI scarta le fatture con una data successiva a quella in cui le riceve.",
+      },
+    ]);
+  });
+
+  it("conta il giorno in Italia: alle 00:30 del 1° gennaio è già il 2027, anche se a Greenwich no", async () => {
+    const dopoMezzanotte = () => new Date("2026-12-31T23:30:00.000Z");
+    const { xml } = await generaValida(fatturaDiProva({ data: "2027-01-01" }), SOCIETA_DI_PROVA, { orologio: dopoMezzanotte });
+    expect(valori(xml, "Data")).toEqual(["2027-01-01"]);
+  });
+});
+
+describe("dichiarazione d'intento (natura N3.5)", () => {
+  const RIGA_INTENTO = {
+    descrizione: "Fornitura di materiale edile",
+    prezzoUnitario: 1000,
+    aliquotaIva: 0,
+    natura: "N3.5",
+    riferimentoNormativo: "Non imponibile art. 8 c. 1 lett. c DPR 633/72",
+  } as const;
+  const INTENTO = { protocollo: "12345678901234567-000001", data: "2026-11-30" };
+
+  it("protocollo e data vanno in AltriDatiGestionali delle righe N3.5, e il file è valido", async () => {
+    const { xml, avvisi } = await generaValida(
+      fatturaDiProva({
+        cliente: CLIENTE_SOCIETA,
+        righe: [RIGA_INTENTO, { descrizione: "Trasporto", prezzoUnitario: 50, aliquotaIva: 22 }],
+        dichiarazioneIntento: INTENTO,
+      }),
+    );
+    const [riga1, riga2] = [...xml.matchAll(/<DettaglioLinee>[\s\S]*?<\/DettaglioLinee>/g)].map((trovato) => trovato[0]);
+    const altriDati = blocco(riga1 ?? "", "AltriDatiGestionali");
+    expect(valori(altriDati, "TipoDato")).toEqual(["INTENTO"]);
+    expect(valori(altriDati, "RiferimentoTesto")).toEqual(["12345678901234567-000001"]);
+    expect(valori(altriDati, "RiferimentoData")).toEqual(["2026-11-30"]);
+    expect(riga2).not.toContain("<AltriDatiGestionali>");
+    expect(campiDegliAvvisi(avvisi)).toEqual(["bollo"]);
+  });
+
+  it("righe N3.5 senza la dichiarazione: errore", () => {
+    expect(erroriDi(fatturaDiProva({ cliente: CLIENTE_SOCIETA, righe: [RIGA_INTENTO] }))).toEqual([
+      {
+        campo: "dichiarazioneIntento",
+        messaggio:
+          "La riga 1 ha la natura N3.5 (dichiarazione d'intento): indica il protocollo e la data della ricevuta della dichiarazione del cliente, che vanno nel file.",
+      },
+    ]);
+  });
+
+  it("protocollo dalla forma strana o data dopo la fattura: avvisi; dichiarazione senza righe N3.5: avviso e niente nel file", async () => {
+    const strana = await generaValida(
+      fatturaDiProva({ cliente: CLIENTE_SOCIETA, righe: [RIGA_INTENTO], dichiarazioneIntento: { protocollo: "123/2026", data: "2026-12-10" } }),
+    );
+    expect(campiDegliAvvisi(strana.avvisi)).toEqual(["dichiarazioneIntento.protocollo", "dichiarazioneIntento.data", "bollo"]);
+    const senzaRighe = await generaValida(fatturaDiProva({ dichiarazioneIntento: INTENTO }));
+    expect(campiDegliAvvisi(senzaRighe.avvisi)).toEqual(["dichiarazioneIntento"]);
+    expect(senzaRighe.xml).not.toContain("<AltriDatiGestionali>");
+  });
+});
+
+describe("dimensione del file", () => {
+  it("oltre i 5 MB la fattura non si genera (lo SDI la scarterebbe); controllaFattura dice lo stesso", () => {
+    const righe = Array.from({ length: 4500 }, (_, indice) => ({
+      descrizione: `Voce ${indice + 1} ${"x".repeat(990)}`,
+      prezzoUnitario: 1,
+      aliquotaIva: 22,
+    }));
+    const fattura = fatturaDiProva({ righe });
+    const errori = erroriDi(fattura);
+    expect(errori).toHaveLength(1);
+    expect(errori[0]?.campo).toBe("righe");
+    expect(errori[0]?.messaggio).toMatch(
+      /^Il file della fattura pesa \d+,\d\d MB: lo SDI accetta file fino a 5 MB\. Dividi le righe su più fatture o accorcia le descrizioni\.$/,
+    );
+    expect(controllaFattura(fattura, SOCIETA_DI_PROVA, conOrologio()).errori).toEqual(errori);
   });
 });

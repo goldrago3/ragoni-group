@@ -32,8 +32,8 @@ describe("imposte d'acquisto", () => {
     expect(risultato.totale).toBe(1100);
   });
 
-  it("senza rendita: 9% sul prezzo come stima, con avviso", () => {
-    for (const rendita of [null, 0, -10]) {
+  it("senza rendita (vuota o zero): 9% sul prezzo come stima, con avviso", () => {
+    for (const rendita of [null, 0]) {
       const risultato = calcolaImposteAcquisto(
         { regime: "privato_seconda_casa", prezzo: 200000, renditaCatastale: rendita },
         IMPOSTE,
@@ -43,6 +43,17 @@ describe("imposte d'acquisto", () => {
       expect(risultato.totale).toBeCloseTo(18100, 9);
       expect(risultato.avvisi[0]).toContain("Manca la rendita catastale");
     }
+  });
+
+  it("rendita negativa o non numerica: non è «mancante», le imposte non si calcolano", () => {
+    for (const rendita of [-10, Number.NaN, "mille" as unknown as number]) {
+      const risultato = calcolaImposteAcquisto({ regime: "privato_seconda_casa", prezzo: 200000, renditaCatastale: rendita }, IMPOSTE);
+      expect(risultato.totale).toBeNull();
+      expect(risultato.stimataSulPrezzo).toBe(false);
+      expect(risultato.avvisi).toEqual(["La rendita catastale non è valida (deve essere un numero maggiore di zero): imposte non calcolate."]);
+    }
+    // Dove la base è il prezzo, la rendita non serve: una rendita sbagliata non ferma il calcolo.
+    expect(calcolaImposteAcquisto({ regime: "societa", prezzo: 200000, renditaCatastale: -10 }, IMPOSTE).totale).toBeCloseTo(18100, 9);
   });
 
   it("prima casa: 2% su rendita × 115,5, minimo 1.000, più 50 + 50", () => {
@@ -85,12 +96,41 @@ describe("imposte d'acquisto", () => {
     expect(risultato.totale).toBeCloseTo(10080, 9);
   });
 
-  it("prezzo zero o non valido conta zero; un regime che manca nei parametri non fa esplodere", () => {
-    const zero = calcolaImposteAcquisto({ regime: "societa", prezzo: Number.NaN, renditaCatastale: null }, IMPOSTE);
-    expect(zero.totale).toBe(1100);
-    const incompleti = { validiDal: "2026-01-01", regimi: {} } as unknown as ParametriImposte;
-    const vuoto = calcolaImposteAcquisto({ regime: "societa", prezzo: 100000, renditaCatastale: null }, incompleti);
-    expect(vuoto.totale).toBe(0);
-    expect(vuoto.avvisi[0]).toContain("Mancano i parametri");
+  it("prezzo zero: è un prezzo (vale il minimo); prezzo mancante o non valido: imposte non calcolate (null, non zero)", () => {
+    expect(calcolaImposteAcquisto({ regime: "societa", prezzo: 0, renditaCatastale: null }, IMPOSTE).totale).toBe(1100);
+    const mancante = calcolaImposteAcquisto({ regime: "societa", prezzo: null, renditaCatastale: null }, IMPOSTE);
+    expect(mancante.totale).toBeNull();
+    expect(mancante.avvisi).toEqual(["Manca il prezzo: imposte non calcolate."]);
+    for (const prezzo of [Number.NaN, -1, Number.POSITIVE_INFINITY]) {
+      const sbagliato = calcolaImposteAcquisto({ regime: "societa", prezzo, renditaCatastale: null }, IMPOSTE);
+      expect(sbagliato.totale).toBeNull();
+      expect(sbagliato.avvisi).toEqual(["Il prezzo non è valido (deve essere un numero non negativo): imposte non calcolate."]);
+    }
+  });
+
+  it("parametri incompleti o di forma sbagliata: imposte non calcolate e il motivo, mai un'eccezione", () => {
+    const { regimi } = IMPOSTE;
+    const rotti: unknown[] = [
+      null,
+      { validiDal: "2026-01-01" },
+      { validiDal: "2026-01-01", regimi: {} },
+      { validiDal: "2026-01-01", regimi: { ...regimi, societa: null } },
+      { validiDal: "2026-01-01", regimi: { ...regimi, societa: { base: "prezzo", aliquota: 0.09 } } },
+      { validiDal: "2026-01-01", regimi: { ...regimi, societa: { ...regimi.societa, fisse: [null, { nome: "Ipotecaria" }] } } },
+      { validiDal: "2026-01-01", regimi: { ...regimi, societa: { ...regimi.societa, fisse: "50 + 50" } } },
+      { validiDal: "2026-01-01", regimi: { ...regimi, societa: { ...regimi.societa, aliquota: 9 } } },
+      { validiDal: "2026-01-01", regimi: { ...regimi, societa: { ...regimi.societa, base: "valore_catastale", coefficienteCatastale: null } } },
+    ];
+    for (const parametri of rotti) {
+      const risultato = calcolaImposteAcquisto({ regime: "societa", prezzo: 100000, renditaCatastale: 500 }, parametri as ParametriImposte);
+      expect(risultato.totale).toBeNull();
+      expect(risultato.avvisi.at(-1)).toBe("Imposte non calcolate.");
+      expect(risultato.avvisi.length).toBeGreaterThan(1);
+    }
+    const vuoto = calcolaImposteAcquisto(
+      { regime: "societa", prezzo: 100000, renditaCatastale: null },
+      { validiDal: "2026-01-01", regimi: {} } as unknown as ParametriImposte,
+    );
+    expect(vuoto.avvisi[0]).toBe("Mancano le imposte del regime «Acquisto come società».");
   });
 });

@@ -6,8 +6,11 @@
 // basta; 2) capitale degli altri, pro quota del capitale se non basta (perdita, utile zero);
 // 3) utile per quota; 4) compenso di gestione dalle quote «per conto dell'investitore».
 // Tutto in centesimi interi: i totali tornano esatti.
-import { avviso, elenco, errore, testoPercentuale } from "./controlli";
-import { daCentesimi, inCentesimi, numeroValido, ripartisciCentesimi } from "./numeri";
+// Dati fuori misura (un tasso oltre il 100% l'anno, un compenso oltre il 100% dell'utile, una quota
+// negativa) sono errori nei controlli: la voce non si applica, invece di spostare soldi in silenzio.
+import { TASSO_ANNUO_MASSIMO, avviso, eOggetto, elenco, errore, testoPercentuale } from "./controlli";
+import { MESI_MASSIMI_PRESTITO } from "./investitori";
+import { daCentesimi, inCentesimi, numeroValido, ripartisciCentesimi, statoNumero } from "./numeri";
 import type { Controllo } from "./tipi";
 
 export const FORMULE_PARTECIPAZIONE = ["prestito_fisso", "quota_utile", "socio", "conto_investitore"] as const;
@@ -15,7 +18,7 @@ export type FormulaPartecipazione = (typeof FORMULE_PARTECIPAZIONE)[number];
 
 export interface CompensoGestione {
   tipo: "percentuale" | "importo";
-  /** Percentuale sull'utile (frazione) o importo fisso in euro. */
+  /** Percentuale sull'utile (frazione tra 0 e 1: 0.2 = 20%) o importo fisso in euro, non negativo. */
   valore: number;
   /** A chi va: l'id di un partecipante, oppure un nome esterno (es. la società di gestione). */
   beneficiario: string;
@@ -27,11 +30,14 @@ export interface PartecipanteRipartizione {
   formula: FormulaPartecipazione;
   /** Capitale versato netto (versamenti meno restituzioni già fatte). */
   capitaleVersato: number;
-  /** prestito_fisso: tasso annuo, interesse semplice. */
+  /** prestito_fisso: tasso annuo, interesse semplice (frazione, al massimo 1 = 100%). */
   tassoAnnuo?: number | null;
-  /** prestito_fisso: mesi di interesse. */
+  /** prestito_fisso: mesi di interesse (da 0 a 600). */
   mesi?: number | null;
-  /** quota_utile, socio, conto_investitore: quota dell'utile (frazione). Se c'è un solo titolare vale 1. */
+  /**
+   * quota_utile, socio, conto_investitore: quota dell'utile (frazione, non negativa). Se c'è un solo
+   * titolare e manca vale 1; se le quote non sommano a 1 si riportano in proporzione.
+   */
   quota?: number | null;
   /** conto_investitore: il compenso di gestione, a favore del beneficiario indicato. */
   compensoGestione?: CompensoGestione | null;
@@ -100,12 +106,25 @@ interface Conti {
   interessiNonPagati: number;
 }
 
+/**
+ * Il valore di un compenso di gestione se è scritto bene: percentuale tra 0 e 1, importo non negativo,
+ * con un beneficiario. Altrimenti null (il compenso non si applica e lo si dice nei controlli).
+ */
+function valoreCompenso(compenso: unknown): number | null {
+  if (!eOggetto(compenso) || typeof compenso.beneficiario !== "string" || compenso.beneficiario.trim() === "") return null;
+  const valore = numeroValido(compenso.valore);
+  if (valore === null || valore < 0) return null;
+  if (compenso.tipo === "percentuale") return valore <= 1 ? valore : null;
+  return compenso.tipo === "importo" ? valore : null;
+}
+
 export function ripartisciOperazione(input: InputRipartizione): RisultatoRipartizione {
   const controlli: Controllo<CodiceControlloRipartizione>[] = [];
   const partecipanti = input.partecipanti;
 
   const cassaInserita = numeroValido(input.cassaFinale);
-  if (cassaInserita === null) controlli.push(errore("dati_mancanti", "Manca la cassa finale dell'operazione."));
+  if (statoNumero(input.cassaFinale) === "mancante") controlli.push(errore("dati_mancanti", "Manca la cassa finale dell'operazione."));
+  else if (cassaInserita === null) controlli.push(errore("dati_non_validi", "La cassa finale dell'operazione non è un numero valido."));
   else if (cassaInserita < 0) {
     controlli.push(avviso("cassa_negativa", "La cassa finale è negativa: non c'è nulla da restituire, la perdita è di tutti."));
   }
@@ -131,8 +150,12 @@ export function ripartisciOperazione(input: InputRipartizione): RisultatoRiparti
   }));
   const capitali = partecipanti.map((p) => {
     const capitale = numeroValido(p.capitaleVersato);
+    if (statoNumero(p.capitaleVersato) === "mancante") {
+      controlli.push(errore("dati_mancanti", `Manca il capitale versato di ${p.nome}: contato zero.`));
+      return 0;
+    }
     if (capitale === null || capitale < 0) {
-      controlli.push(errore("dati_non_validi", `Capitale versato di ${p.nome} mancante o negativo: contato zero.`));
+      controlli.push(errore("dati_non_validi", `Il capitale versato di ${p.nome} non è valido (deve essere un numero non negativo): contato zero.`));
       return 0;
     }
     return inCentesimi(capitale);
@@ -142,13 +165,30 @@ export function ripartisciOperazione(input: InputRipartizione): RisultatoRiparti
   const prestiti = partecipanti.map((_, i) => i).filter((i) => partecipanti[i]?.formula === "prestito_fisso");
   const interessiDovuti = prestiti.map((i) => {
     const p = partecipanti[i];
-    const tasso = numeroValido(p?.tassoAnnuo);
-    const mesi = numeroValido(p?.mesi);
-    if (p !== undefined && (tasso === null || mesi === null || tasso < 0 || mesi < 0)) {
-      controlli.push(errore("dati_mancanti", `Prestito di ${p.nome}: mancano tasso o mesi validi. Interessi contati zero.`));
+    if (p === undefined) return 0;
+    const tasso = numeroValido(p.tassoAnnuo);
+    const mesi = numeroValido(p.mesi);
+    if (statoNumero(p.tassoAnnuo) === "mancante" || statoNumero(p.mesi) === "mancante") {
+      controlli.push(errore("dati_mancanti", `Prestito di ${p.nome}: mancano tasso o mesi. Interessi contati zero.`));
+      return 0;
+    }
+    if (tasso === null || tasso < 0 || tasso > TASSO_ANNUO_MASSIMO) {
+      controlli.push(
+        errore(
+          "dati_non_validi",
+          `Prestito di ${p.nome}: il tasso deve essere tra 0% e 100% l'anno, scritto come frazione (0.08 = 8%). Interessi contati zero.`,
+        ),
+      );
+      return 0;
+    }
+    if (mesi === null || mesi < 0 || mesi > MESI_MASSIMI_PRESTITO) {
+      controlli.push(
+        errore("dati_non_validi", `Prestito di ${p.nome}: i mesi devono essere tra 0 e ${MESI_MASSIMI_PRESTITO}. Interessi contati zero.`),
+      );
+      return 0;
     }
     const capitale = daCentesimi(capitali[i] ?? 0);
-    return tasso === null || mesi === null || tasso < 0 || mesi < 0 ? 0 : inCentesimi((capitale * tasso * mesi) / 12);
+    return inCentesimi((capitale * tasso * mesi) / 12);
   });
   const dovuti = prestiti.map((i, k) => (capitali[i] ?? 0) + (interessiDovuti[k] ?? 0));
   const totaleDovuto = dovuti.reduce((somma, valore) => somma + valore, 0);
@@ -194,10 +234,16 @@ export function ripartisciOperazione(input: InputRipartizione): RisultatoRiparti
   const titolari = altri;
   const quoteGrezze = titolari.map((i) => {
     const p = partecipanti[i];
-    const quota = numeroValido(p?.quota);
+    if (p === undefined) return 0;
+    const quota = numeroValido(p.quota);
     if (quota !== null && quota >= 0) return quota;
+    if (statoNumero(p.quota) !== "mancante") {
+      // Una quota negativa o che non è un numero è un dato sbagliato, non una quota che manca.
+      controlli.push(errore("dati_non_validi", `La quota dell'utile di ${p.nome} non è valida (deve essere un numero non negativo): contata zero.`));
+      return 0;
+    }
     if (titolari.length === 1) return 1;
-    if (p !== undefined) controlli.push(avviso("quota_mancante", `Manca la quota dell'utile di ${p.nome}: contata zero.`));
+    controlli.push(avviso("quota_mancante", `Manca la quota dell'utile di ${p.nome}: contata zero.`));
     return 0;
   });
   const sommaQuote = quoteGrezze.reduce((somma, quota) => somma + quota, 0);
@@ -228,9 +274,18 @@ export function ripartisciOperazione(input: InputRipartizione): RisultatoRiparti
       controlli.push(avviso("compenso_ignorato", `Il compenso di gestione vale solo per chi investe per conto: ignorato per ${p.nome}.`));
       return;
     }
-    const valore = Math.max(0, numeroValido(compenso.valore) ?? 0);
+    const valore = valoreCompenso(compenso);
+    if (valore === null) {
+      controlli.push(
+        errore(
+          "dati_non_validi",
+          `Il compenso di gestione di ${p.nome} non è valido: va una percentuale tra 0% e 100% dell'utile (frazione: 0.2 = 20%) o un importo non negativo, con il beneficiario. Non applicato.`,
+        ),
+      );
+      return;
+    }
     const richiesto = compenso.tipo === "percentuale" ? inCentesimi(daCentesimi(conto.quotaUtile) * valore) : inCentesimi(valore);
-    const pagato = Math.min(richiesto, conto.quotaUtile);
+    const pagato = Math.max(0, Math.min(richiesto, conto.quotaUtile));
     if (pagato < richiesto) {
       controlli.push(
         avviso("compenso_ridotto", `L'utile di ${p.nome} non basta al compenso di gestione: pagato fin dove arriva.`),

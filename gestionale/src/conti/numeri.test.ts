@@ -124,6 +124,33 @@ describe("arrotondaPerDifetto e arrotondaPerEccesso", () => {
     expect(arrotondaPerDifetto(-1200, 1000)).toBe(-2000);
     expect(arrotondaPerEccesso(-1200, 1000)).toBe(-1000);
   });
+
+  it("con importi grandi il margine contro il rumore resta sotto il centesimo", () => {
+    // Un margine relativo di 1e-9 a 12.345.678,99 valeva più di un centesimo e mandava 12.345.678,99
+    // a 12.345.679 «per difetto».
+    expect(arrotondaPerDifetto(12345678.99, 1)).toBe(12345678);
+    expect(arrotondaPerEccesso(12345678.01, 1)).toBe(12345679);
+    expect(arrotondaPerDifetto(1e12 + 0.5, 1)).toBe(1e12);
+    expect(arrotondaPerEccesso(1e12 + 0.01, 1)).toBe(1e12 + 1);
+    expect(arrotondaPerDifetto(99999999.99, 2500)).toBe(99997500);
+    expect(arrotondaPerEccesso(100000000.01, 2500)).toBe(100002500);
+  });
+
+  it("proprietà: fino a dieci miliardi, al centesimo, danno lo stesso risultato dei conti in interi", () => {
+    const casuale = generatore(1e7);
+    for (let prova = 0; prova < 2000; prova += 1) {
+      // L'importo in centesimi interi (esatti), poi in euro come arriva dal foglio.
+      const centesimiInteri = Math.floor(casuale() * 1e12);
+      const euro = centesimiInteri / 100;
+      for (const multiplo of [1, 2500]) {
+        const passo = multiplo * 100;
+        const sotto = ((centesimiInteri - (centesimiInteri % passo)) / passo) * multiplo;
+        const sopra = centesimiInteri % passo === 0 ? sotto : sotto + multiplo;
+        expect(arrotondaPerDifetto(euro, multiplo)).toBe(sotto);
+        expect(arrotondaPerEccesso(euro, multiplo)).toBe(sopra);
+      }
+    }
+  });
 });
 
 describe("sommaImporti e dividi", () => {
