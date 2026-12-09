@@ -1,0 +1,42 @@
+# Revisione indipendente del gestionale · progresso
+
+Revisore esterno sul ramo `revisione-gestionale` (creato da `origin/gestionale-v1`). Non correggo il
+codice: scrivo rilievi in [RAPPORTO.md](RAPPORTO.md) e prove che falliscono in
+`gestionale/test/revisione/` (si lanciano con
+`npx vitest run --config test/revisione/vitest.config.ts` dalla cartella `gestionale`).
+
+Se la sessione si interrompe: si rilegge questo file e si riparte dal primo punto aperto.
+A ogni ripresa: `git fetch origin gestionale-v1` e, se è andato avanti, si rivede anche il nuovo.
+
+Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare.
+
+## Stato del ramo rivisto
+
+| Quando | Commit di `gestionale-v1` | Note |
+|---|---|---|
+| 09/12/2026 11:16 | `daf86c7` | Migrazioni 0004-0012, 0019, 0020. Suite di base: 992 verdi, 1 rossa (`test/db/moduli/aste.test.ts:208`), 1 saltata |
+
+## Piano
+
+1. [~] Permessi del database (0004 in poi): policy RLS, grant, funzioni security definer, registro in sola aggiunta; prove che provano ad aggirarli
+2. [ ] Accesso: inviti, seconda verifica (aal2), sessioni, blocco, recupero, modalità dimostrativa in produzione
+3. [ ] Server MCP: token, permessi uguali ai ruoli, Note mie, limiti e registro
+4. [ ] Superficie: CSP e nonce, cookie, CSRF, limiti di frequenza; validazione e messaggi d'errore; caricamento file e link firmati; cifratura e chiavi; segreti e `npm audit`
+5. [ ] Motore dei conti: test di accettazione rifatto a mano, casi limite
+6. [ ] Fattura elettronica: XML contro lo schema, campi obbligatori, forfettario
+7. [ ] Privacy: esportazione e cancellazione, conservazione, log senza dati personali
+8. [ ] Prova d'uso con Playwright in modalità dimostrativa, computer e telefono
+9. [ ] RAPPORTO.md finale in ordine di gravità, con le cinque righe in testa
+
+## Fatto finora
+
+- Ramo creato, upstream staccato (nessun push possibile su `gestionale-v1` per sbaglio).
+- Dipendenze installate, suite di base eseguita (vedi tabella).
+- Configurazione delle prove di revisione: `gestionale/test/revisione/vitest.config.ts`.
+- Inventario dal catalogo del database dopo tutte le migrazioni (funzioni, grant, policy, trigger, bucket):
+  nessuna funzione security definer eseguibile da `anon`; tutte hanno `search_path` fisso; le due viste
+  hanno `security_invoker`. Da qui partono i controlli del punto 1.
+
+## Diario
+
+- 09/12/2026 · Primo tentativo interrotto dal limite di utilizzo prima di qualsiasi push: ripartito da zero.
