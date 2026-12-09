@@ -27,7 +27,7 @@ import {
   type Parametri,
 } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
-import { NomeImmobile } from "../../mercato/parti";
+import { NomeImmobile } from "../../_parti/NomeImmobile";
 import { eliminaCalcoloAzione, salvaDefinitivoAzione } from "../azioni";
 import { NOMI_SCENARI } from "../modulo";
 import { differenzeRoi, differenzeVeloce, elencoParole, rileggiRoi, rileggiVeloce } from "../risultato";

@@ -23,7 +23,9 @@ import {
   type Parametri,
 } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
-import { Email, MenuAnnuncio, NomeImmobile, SchedeMercato, Telefono } from "../parti";
+import { NomeImmobile } from "../../_parti/NomeImmobile";
+import { Telefono } from "../../_parti/Telefono";
+import { Email, MenuAnnuncio, SchedeMercato } from "../parti";
 import { collegamentoEsterno, giudizioPrezzo, NOMI_CATEGORIE, sitoDi } from "../valori";
 import stili from "../mercato.module.css";
 
@@ -92,7 +94,7 @@ function GruppoContatto({ gruppo, indice, oggi }: { gruppo: GruppoChiamate; indi
         {contatto ? (
           <div className={stili.recapiti}>
             {contatto.telefono ? (
-              <Telefono numero={contatto.telefono} grande />
+              <Telefono numero={contatto.telefono} grande className={stili.chiama} />
             ) : (
               <span className={stili.dettagli}>
                 Nessun telefono in rubrica: <Link href={`/rubrica/${contatto.id}`}>aggiungilo</Link>

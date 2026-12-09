@@ -13,13 +13,14 @@
 //
 // Ogni file di prova ha il suo database (Vitest gira i file in processi separati). Le funzioni
 // che scrivono lasciano i dati: le prove di uno stesso file non devono dipendere dall'ordine,
-// oppure si prepara lo scenario con comeEConferma e si controlla dopo.
+// oppure si prepara lo scenario con comeEConferma e si controlla dopo. valoriAmmessi confronta le
+// costanti del codice con i vincoli check delle migrazioni.
 import type { PGlite } from "@electric-sql/pglite";
 import type { Utente } from "@/server/contesto";
 import { databasePglite } from "@/server/db/pglite";
 import type { Database } from "@/server/db/tipi";
 import { eRuolo } from "@/server/ruoli";
-import { CONTATTI, UTENTI, creaDatabaseDiProva } from "../aiuto";
+import { CONTATTI, UTENTI, come, creaDatabaseDiProva } from "../aiuto";
 
 const CHIAVE = Symbol.for("ragoni.gestionale.database");
 type ConDatabase = typeof globalThis & { [CHIAVE]?: Promise<Database> };
@@ -77,4 +78,25 @@ export function utenteDiProva(chi: keyof typeof UTENTI, opzioni: { aal?: "aal1" 
     identita: { tipo: "utente", utenteId: UTENTI[chi], aal, canale: opzioni.canale ?? "web" },
     eAdmin: chi === "admin",
   };
+}
+
+/**
+ * I valori ammessi dal vincolo check di una colonna (`colonna = ANY (ARRAY[...])`), letti da
+ * pg_constraint e messi in ordine. Serve alla prova «i valori del codice sono quelli dei vincoli
+ * del database»: se una migrazione aggiunge uno stato e il codice no (o il contrario), lo dice la
+ * prova invece di un errore 23514 davanti a chi usa il gestionale. Una funzione sola per tutti i
+ * moduli, così la lettura del catalogo non si copia (e non si sbaglia) file per file.
+ *
+ *   expect(await valoriAmmessi(pg, "annunci", "stato")).toEqual([...STATI].sort());
+ */
+export async function valoriAmmessi(pg: PGlite, tabella: string, colonna: string): Promise<string[]> {
+  const { righe, errore } = await come<{ definizione: string }>(
+    pg,
+    "admin",
+    "select pg_get_constraintdef(c.oid) as definizione from pg_constraint c where c.conrelid = $1::regclass and c.contype = 'c'",
+    [`public.${tabella}`],
+  );
+  const vincolo = righe.map((r) => r.definizione).find((d) => d.includes(`(${colonna} = ANY`));
+  if (!vincolo) throw new Error(`Nessun vincolo sui valori di ${tabella}.${colonna}${errore ? ` (${errore})` : ""}`);
+  return [...vincolo.matchAll(/'([^']+)'::text/g)].map((m) => m[1] ?? "").sort();
 }

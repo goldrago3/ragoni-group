@@ -194,7 +194,8 @@ export function perOgni<K extends string, T>(chiavi: readonly K[], crea: (chiave
 /**
  * Il nome di un campo nel modulo: il percorso dei dati con i punti («voci.opere.peggiore»). È anche
  * la chiave dei suoi errori (leggiModulo unisce il percorso di Zod con i punti), e l'id HTML del
- * campo è idCampo(nome) del modulo mercato: il riepilogo degli errori ci porta con un collegamento.
+ * campo è idCampo(nome) delle parti comuni (_parti/valori.ts): il riepilogo degli errori ci porta
+ * con un collegamento.
  */
 export function nomeCampo(...parti: (string | number)[]): string {
   return parti.join(".");

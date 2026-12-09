@@ -1,10 +1,9 @@
 // Prove delle regole pure della Pipeline: le etichette leggibili dei valori (come nei fogli di
 // lavoro), che cosa è in evidenza, come si giudica il prezzo richiesto, i collegamenti sicuri
-// (telefono, annuncio) e dove si torna dopo un comando rapido.
+// degli annunci e dove si torna dopo un comando rapido (il telefono: _parti/valori.test.ts).
 import { describe, expect, it } from "vitest";
 import {
   collegamentoEsterno,
-  collegamentoTelefono,
   destinazioneRitorno,
   esclusioneDallaPipeline,
   giudizioPrezzo,
@@ -107,15 +106,6 @@ describe("giudizio del prezzo richiesto", () => {
 });
 
 describe("collegamenti sicuri", () => {
-  it("telefono: tel: con le sole cifre e il + iniziale", () => {
-    expect(collegamentoTelefono("+39 000 0000003")).toBe("tel:+390000000003");
-    expect(collegamentoTelefono("000-123.456")).toBe("tel:000123456");
-    expect(collegamentoTelefono("12345")).toBeNull();
-    expect(collegamentoTelefono("1234567890123456")).toBeNull();
-    expect(collegamentoTelefono(null)).toBeNull();
-    expect(collegamentoTelefono("")).toBeNull();
-  });
-
   it("annuncio: solo http e https; il sito senza www", () => {
     expect(collegamentoEsterno("https://annunci.esempio.test/1")).toBe("https://annunci.esempio.test/1");
     expect(collegamentoEsterno("http://annunci.esempio.test")).toBe("http://annunci.esempio.test/");

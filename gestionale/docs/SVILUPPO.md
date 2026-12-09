@@ -435,8 +435,8 @@ Il modulo è un piccolo componente client, solo per `useActionState`:
 import { useActionState } from "react";
 import { STATO_VUOTO } from "@/lib/moduli";
 import { BarraAzioni, Campo, Pulsante } from "@/ui";
-import { RiepilogoErrori } from "../../../mercato/RiepilogoErrori";
-import { idCampo } from "../../../mercato/tipi";
+import { RiepilogoErrori } from "../../../_parti/RiepilogoErrori";
+import { idCampo } from "../../../_parti/valori";
 import { salvaZonaAzione } from "../../azioni";
 import { NOMI_CAMPI_ZONA } from "../../tipi";
 import stili from "../../esempio.module.css";
@@ -460,9 +460,10 @@ export function ModuloZona({ beneId, zona }: { beneId: string; zona: string }) {
 }
 ```
 
-`RiepilogoErrori({ stato, nomi, azioni?, tipo? })` e `idCampo(campo)` (dà `campo-<nome>`) stanno
-nel modulo mercato e li usano anche gli altri: importali, non copiarli. Un comando distruttivo
-chiede conferma in un `Dialogo` col pulsante `variante="pericolo"` (vedi il kit, `scheda`).
+`RiepilogoErrori({ stato, nomi, azioni?, tipo? })` (`_parti/RiepilogoErrori.tsx`) e `idCampo(campo)`
+(`_parti/valori.ts`, dà `campo-<nome>`) sono parti condivise (sezione 8): importali, non copiarli.
+Un comando distruttivo chiede conferma in un `Dialogo` col pulsante `variante="pericolo"` (vedi il
+kit, `scheda`).
 
 ```css
 /* src/app/(interno)/esempio/esempio.module.css */
@@ -556,6 +557,18 @@ In `src/app/(interno)/_parti/` (D-028): componenti server che fanno da soli lett
 Gli stessi dati in una funzione tua: `documentiDi` (`@/server/moduli/documenti`), `storicoDi`,
 `noteAiDi`, `cambiTra` (`@/server/moduli/storico`).
 
+Accanto, i pezzi senza dati né permessi che servono a più moduli (importali, non copiarli):
+
+- **NomeImmobile** (`_parti/NomeImmobile.tsx`): codice e nome di un immobile, il codice porta alla
+  scheda. Props: `beneId`, `codice`, `nome`, `collegamento = true` (`false` dove tutta la riga è già
+  un collegamento).
+- **Telefono** (`_parti/Telefono.tsx`): il numero come link `tel:`, il testo com'è se non è un
+  numero. Props: `numero`, `grande = false` (il pulsante «Chiama»), `className?` (impaginato della pagina).
+- **RiepilogoErrori** (`_parti/RiepilogoErrori.tsx`, client): in cima a un modulo, prende il fuoco e
+  porta a ogni campo sbagliato (sezione 6, «Modulo»). Props: `stato`, `nomi`, `azioni?`, `tipo?`.
+- `_parti/valori.ts`, funzioni pure provate in `valori.test.ts`: `idCampo(campo)` (l'id del campo,
+  `campo-<nome>`) e `collegamentoTelefono(telefono)` (`tel:…`, o `null` se non è un numero).
+
 ## 9. Parametri e stime
 
 ```ts
@@ -641,14 +654,16 @@ Costanti: `CANALI`, `REGIMI_ACQUISTO`, `NOMI_REGIMI`, `VOCI_SPESA`, `NOMI_VOCI_S
 - **Operazioni** (D-005): `codice` e `nome` del loro immobile. **Cantieri**: `codice`
   dell'immobile (il secondo sullo stesso immobile aggiunge «/2») e il suo `nome`.
 - **Contatti**: nessun codice; si mostra `nome` col link a `/rubrica/<id>`. Il telefono è un link
-  `tel:`: `collegamentoTelefono(telefono)` (`mercato/valori.ts`), `<Telefono numero={…} />`
-  (`mercato/parti.tsx`).
+  `tel:`: `collegamentoTelefono(telefono)` (`_parti/valori.ts`), `<Telefono numero={…} />`
+  (`_parti/Telefono.tsx`).
 - Un immobile si mostra con codice e nome insieme, il codice è il link alla scheda:
-  `<NomeImmobile beneId={…} codice={…} nome={…} />` (`mercato/parti.tsx`). La scheda
+  `<NomeImmobile beneId={…} codice={…} nome={…} />` (`_parti/NomeImmobile.tsx`). La scheda
   `/immobili/<id>` accetta anche il codice (`/immobili/ML-031`).
 - Indirizzi delle schede: `indirizzoDi(tipo, id)` da `@/server/ricerca` (`/immobili/<id>`,
   `/operazioni/<id>`, `/cantieri/<id>`, `/rubrica/<id>`, `/documenti/<id>`, `/fatture/<id>`).
 - Doppioni: confronta il nome calcolato (`nome = public.nome_bene(${comune}, …)`), non i pezzi.
+  Per gli annunci del mercato la regola c'è già, comune al gestionale e allo strumento MCP:
+  `cercaDoppione` e `trovaOCreaContatto` in `src/server/annunci.ts` (con la transazione di chi chiama).
 - **Note mie** (D-006): colonna `beni.note_mie` (fino a 8.000 caratteri). Dal web le scrive solo
   l'amministratore (il trigger `proteggi_note_mie` ferma gli altri, Claude e automazioni
   comprese); i soci le leggono.
@@ -714,6 +729,10 @@ describe("scrittura della zona", () => {
 - `come<T>(pg, chi, testo, parametri = [], opzioni = {})` → `{ righe, toccate, errore, codice }`:
   SQL diretto come `chi` (anche `"anon"` o `"servizio"`), poi annulla tutto. `comeEConferma(…)`
   conferma: serve a preparare i dati.
+- `valoriAmmessi(pg, tabella, colonna): Promise<string[]>` (da `./aiuto-moduli`): i valori ammessi
+  dal vincolo check della colonna, letti da `pg_constraint`, in ordine. Per la prova «i valori del
+  codice sono quelli dei vincoli del database», senza copiarla:
+  `expect(await valoriAmmessi(pg, "annunci", "stato")).toEqual([...STATI].sort())`.
 
 I dati finti di `test/db/aiuto.ts` (usa le chiavi, mai uuid scritti a mano):
 

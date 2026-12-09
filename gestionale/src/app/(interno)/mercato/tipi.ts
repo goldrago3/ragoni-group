@@ -39,8 +39,3 @@ export const NOMI_CAMPI_ANNUNCIO: Record<string, string> = {
   contattoEmail: "Email del contatto",
   noteMie: "Note mie",
 };
-
-/** L'id di un campo nella pagina: il riepilogo degli errori ci porta con un collegamento. */
-export function idCampo(campo: string): string {
-  return `campo-${campo}`;
-}

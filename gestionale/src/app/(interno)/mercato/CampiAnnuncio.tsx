@@ -2,7 +2,7 @@
 // dalla scheda. Componenti senza stato: li usano i moduli client (useActionState) che passano
 // valori ed errori tornati dal server.
 import { AreaTesto, Campo, CampoData, CampoImporto, Casella, GrigliaCampi, Gruppo, Scelta, Selezione, type Opzione } from "@/ui";
-import { idCampo } from "./tipi";
+import { idCampo } from "../_parti/valori";
 import { CATEGORIE, NOMI_CATEGORIE, NOMI_STATI, NOMI_STRUTTURE, STATI_VIVI, STRUTTURE } from "./valori";
 import stili from "./moduli.module.css";
 

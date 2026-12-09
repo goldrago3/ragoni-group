@@ -6,8 +6,9 @@ import { STATO_VUOTO } from "@/lib/moduli";
 import { BarraAzioni, Campo, GrigliaCampi, Gruppo, Pila, Pulsante, type Opzione } from "@/ui";
 import { salvaAnnuncioAzione } from "../../../mercato/azioni";
 import { CampiContatto, CampiPipeline } from "../../../mercato/CampiAnnuncio";
-import { RiepilogoErrori } from "../../../mercato/RiepilogoErrori";
-import { idCampo, NOMI_CAMPI_ANNUNCIO } from "../../../mercato/tipi";
+import { RiepilogoErrori } from "../../../_parti/RiepilogoErrori";
+import { idCampo } from "../../../_parti/valori";
+import { NOMI_CAMPI_ANNUNCIO } from "../../../mercato/tipi";
 import moduli from "../../../mercato/moduli.module.css";
 
 export interface ModuloAnnuncioProps {

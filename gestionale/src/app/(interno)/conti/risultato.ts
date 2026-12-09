@@ -102,9 +102,10 @@ export function rileggiRoi(dati: unknown, parametri: unknown): RoiRiletto {
 // ── Max veloce ──────────────────────────────────────────────────────────────────────────────────
 
 /**
- * I dati salvati di un max veloce. Il gestionale e le aste salvano anche «senza provvigione
- * d'acquisto»; lo strumento MCP no: lì vale «con provvigione», ed è per questo che il ricalcolo
- * può non tornare (la pagina lo dice).
+ * I dati salvati di un max veloce: l'input del motore, nella stessa forma dal gestionale, dalle aste
+ * e dallo strumento MCP. Le righe salvate dall'MCP prima che salvasse anche «senza provvigione
+ * d'acquisto» non ce l'hanno: lì vale «con provvigione», ed è per questo che il loro ricalcolo può
+ * non tornare (la pagina lo dice).
  */
 export function inputVeloceDa(dati: unknown): InputMaxVeloce {
   const d = eOggetto(dati) ? dati : {};

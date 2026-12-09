@@ -7,7 +7,7 @@ import { beneDaId, cercaBeni, eUuid, parametriConti, type BeneBreve, type Parame
 import { messaggioDa } from "@/server/moduli/azioni";
 import { Avviso, Data, Importo, IntestazionePagina, Pila, Pulsante, parametro, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
-import { NomeImmobile } from "../../mercato/parti";
+import { NomeImmobile } from "../../_parti/NomeImmobile";
 import { testoNumero } from "../modulo";
 import { NOMI_FONTI } from "../tipi";
 import { CalcolatoreMaxVeloce, type ValoriMaxVeloce } from "../_parti/CalcolatoreMaxVeloce";

@@ -24,7 +24,7 @@ import {
   type DatiImmobile,
 } from "@/server/moduli/immobili";
 import { BENI, CONTATTI, come, comeEConferma } from "../aiuto";
-import { chiudiModuli, preparaModuli, utenteDiProva } from "./aiuto-moduli";
+import { chiudiModuli, preparaModuli, utenteDiProva, valoriAmmessi } from "./aiuto-moduli";
 
 let pg: PGlite;
 let oggi = "";
@@ -76,19 +76,6 @@ async function beneNelDb(id: string) {
 async function quanteVoci(beneId: string): Promise<number> {
   const { righe } = await come<{ n: number }>(pg, "admin", "select count(*)::int as n from public.checklist_voci where bene_id = $1", [beneId]);
   return righe[0]?.n ?? -1;
-}
-
-/** I valori ammessi da un vincolo check del database, letti dal catalogo. */
-async function valoriAmmessi(tabella: string, colonna: string): Promise<string[]> {
-  const { righe } = await come<{ definizione: string }>(
-    pg,
-    "admin",
-    "select pg_get_constraintdef(c.oid) as definizione from pg_constraint c where c.conrelid = $1::regclass and c.contype = 'c'",
-    [`public.${tabella}`],
-  );
-  const vincolo = righe.map((r) => r.definizione).find((d) => d.includes(`(${colonna} = ANY`));
-  if (!vincolo) throw new Error(`Nessun vincolo sui valori di ${tabella}.${colonna}`);
-  return [...vincolo.matchAll(/'([^']+)'::text/g)].map((m) => m[1] ?? "").sort();
 }
 
 beforeAll(async () => {
@@ -488,7 +475,7 @@ describe("I valori del codice sono quelli dei vincoli del database", () => {
       ["checklist_voci", "stato", STATI_VOCE],
     ];
     for (const [tabella, colonna, valori] of coppie) {
-      expect(await valoriAmmessi(tabella, colonna), `${tabella}.${colonna}`).toEqual([...valori].sort());
+      expect(await valoriAmmessi(pg, tabella, colonna), `${tabella}.${colonna}`).toEqual([...valori].sort());
     }
   });
 

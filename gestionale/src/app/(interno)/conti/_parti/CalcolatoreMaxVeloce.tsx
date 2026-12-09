@@ -27,8 +27,8 @@ import {
   Selezione,
   type GruppoOpzioni,
 } from "@/ui";
-import { RiepilogoErrori } from "../../mercato/RiepilogoErrori";
-import { idCampo } from "../../mercato/tipi";
+import { RiepilogoErrori } from "../../_parti/RiepilogoErrori";
+import { idCampo } from "../../_parti/valori";
 import { salvaMaxVeloceAzione } from "../azioni";
 import { ElencoControlli } from "./ElencoControlli";
 import stili from "../conti.module.css";

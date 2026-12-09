@@ -12,11 +12,13 @@ import {
   calcolaRoi,
   VOCI_ALTRI_COSTI,
   type InputCalcoloRoi,
+  type InputMaxVeloce,
   type RisultatoCalcoloRoi,
   type VoceAltriCosti,
 } from "@/conti";
 import { normalizzaLink } from "@/lib/link";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
+import { inserisciAnnuncio, trovaOCreaContatto, type ContattoUsato } from "@/server/annunci";
 import { ErroreDati } from "@/server/db/errori";
 import { sql, type Frammento } from "@/server/db/sql";
 import type { Database, Transazione } from "@/server/db/tipi";
@@ -85,29 +87,13 @@ async function beneDaCodice(tx: Transazione, valore: string) {
   return bene;
 }
 
-/** Una persona in rubrica per nome, telefono o email; se non c'è, la crea. */
-async function trovaOCreaContatto(
-  tx: Transazione,
-  dati: { nome: string; telefono?: string | undefined; email?: string | undefined; categoria: string },
-): Promise<string> {
-  const telefono = dati.telefono?.replace(/[^\d+]/g, "") || null;
-  const email = dati.email?.trim().toLowerCase() || null;
-  const esistente = await tx.una<{ id: string }>(sql`
-    select id from public.contatti
-    where anonimizzato_il is null and (
-      (${email}::text is not null and email = ${email})
-      or (${telefono}::text is not null and regexp_replace(coalesce(telefono, ''), '[^0-9+]', '', 'g') = ${telefono})
-      or public.normalizza(nome) = public.normalizza(${dati.nome})
-    )
-    order by (email = ${email}) desc nulls last limit 1
-  `);
-  if (esistente) return esistente.id;
-  const nuovo = await tx.una<{ id: string }>(sql`
-    insert into public.contatti (tipo, nome, categorie, telefono, email)
-    values ('persona', ${dati.nome}, array[${dati.categoria}]::text[], ${dati.telefono ?? null}, ${email})
-    returning id
-  `);
-  return nuovo?.id as string;
+/**
+ * Il contatto finito su un annuncio, come lo legge Claude: chi è, se c'era già in rubrica (e per
+ * che cosa), quali recapiti scritti sono stati aggiunti e quali no perché diversi da quelli in
+ * rubrica. La regola è quella del gestionale (trovaOCreaContatto, src/server/annunci.ts).
+ */
+function contattoUsato(c: ContattoUsato) {
+  return { nome: c.nome, trovatoPer: c.trovatoPer, aggiunti: c.aggiunti, nonSalvati: c.nonSalvati };
 }
 
 /** I ROI e ROE chiave vanno in colonne numeric(9,6): fuori scala (dati assurdi) restano solo nel JSON. */
@@ -236,7 +222,7 @@ const aggiungiAnnuncio = strumento({
   nome: "aggiungi_annuncio",
   titolo: "Aggiungi annuncio da link",
   descrizione:
-    "Aggiunge un immobile del mercato libero alla Pipeline (stato «Da chiamare» se non indicato), con il link dell'annuncio. Controlla i doppioni per link e per indirizzo: se esiste già, non crea niente e restituisce il codice esistente.",
+    "Aggiunge un immobile del mercato libero alla Pipeline (stato «Da chiamare» se non indicato), con il link dell'annuncio. Controlla i doppioni per link e per indirizzo, come il gestionale: se esiste già, non crea niente e restituisce il codice esistente. Il contatto si cerca in rubrica come nel gestionale (stessa email, poi stesso telefono, poi stesso nome se telefono ed email non lo contraddicono) e si crea solo se non c'è: il risultato dice quale contatto è stato usato e quali recapiti scritti non sono stati salvati perché diversi da quelli in rubrica.",
   scrive: true,
   input: {
     link: z.string().trim().min(4).max(600),
@@ -260,40 +246,45 @@ const aggiungiAnnuncio = strumento({
   },
   async esegui(d, { db, contesto }) {
     soloScrittura(contesto);
-    const link = normalizzaLink(d.link);
-    if (!link) throw new ErroreDati("vincolo", "Il link non è un indirizzo web valido.");
     return db.come(contesto.identita, async (tx) => {
-      const doppione = await tx.una<{ codice: string; nome: string; per: string }>(sql`
-        select codice, nome, case when link = ${link} then 'link' else 'indirizzo' end as per
-        from public.beni
-        where link = ${link}
-          or nome = public.nome_bene(${d.comune}, ${d.via ?? null}, ${d.civico ?? null}, ${d.interno ?? null}, ${d.zona ?? null})
-        limit 1
-      `);
-      if (doppione) {
-        return { creato: false, doppione: true, codice: doppione.codice, nome: doppione.nome, trovatoPer: doppione.per };
+      // Lo stesso inserimento del gestionale (src/server/annunci.ts): link pulito, doppioni e
+      // contatto si decidono allo stesso modo dai due canali. Le Note mie da qui non passano mai.
+      const esito = await inserisciAnnuncio(tx, {
+        link: d.link,
+        comune: d.comune,
+        via: d.via,
+        civico: d.civico,
+        interno: d.interno,
+        zona: d.zona,
+        tipologia: d.tipologia,
+        mq: d.mq,
+        occupazione: d.occupazione,
+        prezzoRichiesto: d.prezzoRichiesto,
+        struttura: d.struttura,
+        stato: d.stato,
+        categoria: d.categoria,
+        prossimaMossa: d.prossimaMossa,
+        quando: d.quando,
+        fonte: d.fonte,
+        nuovoContatto: d.contatto,
+      });
+      if (!esito.creato) {
+        const { doppione } = esito;
+        return {
+          creato: false,
+          doppione: true,
+          codice: doppione.codice,
+          nome: doppione.nome,
+          trovatoPer: doppione.per,
+          statoPipeline: doppione.stato,
+        };
       }
-      const bene = await tx.una<{ id: string; codice: string; nome: string }>(sql`
-        insert into public.beni (canale, comune, via, civico, interno, zona, tipologia, mq_commerciali, occupazione, link)
-        values ('mercato', ${d.comune}, ${d.via ?? null}, ${d.civico ?? null}, ${d.interno ?? null}, ${d.zona ?? null},
-          ${d.tipologia ?? null}, ${d.mq ?? null}, ${d.occupazione ?? null}, ${link})
-        returning id, codice, nome
-      `);
-      if (!bene) throw new ErroreDati("sconosciuto");
-      const contattoId = d.contatto
-        ? await trovaOCreaContatto(tx, { ...d.contatto, categoria: d.contatto.privato ? "venditore" : "agente" })
-        : null;
-      await tx.esegui(sql`
-        insert into public.annunci (bene_id, contatto_id, prezzo_richiesto, struttura, stato, prossima_mossa, quando, categoria, fonte)
-        values (${bene.id}, ${contattoId}, ${d.prezzoRichiesto ?? null}, ${d.struttura}, ${d.stato},
-          ${d.prossimaMossa ?? null}, ${d.quando ?? null}, ${d.categoria ?? null}, ${d.fonte ?? null})
-      `);
       if (d.notaAi) {
         await tx.esegui(sql`
-          insert into public.note_ai (bene_id, testo, autore) values (${bene.id}, ${d.notaAi}, ${contesto.nomeToken})
+          insert into public.note_ai (bene_id, testo, autore) values (${esito.beneId}, ${d.notaAi}, ${contesto.nomeToken})
         `);
       }
-      return { creato: true, codice: bene.codice, nome: bene.nome };
+      return { creato: true, codice: esito.codice, nome: esito.nome, contatto: esito.contatto ? contattoUsato(esito.contatto) : null };
     });
   },
 });
@@ -302,7 +293,7 @@ const aggiornaImmobile = strumento({
   nome: "aggiorna_immobile",
   titolo: "Aggiorna immobile",
   descrizione:
-    "Aggiorna un immobile dato il codice: dati dell'immobile, campi della Pipeline (prezzo richiesto, stato, prossima mossa, quando, categoria, struttura) o del lotto d'asta (stato, prossima mossa, quando). Per archiviare usa archivia_immobile. Le Note mie non si possono scrivere.",
+    "Aggiorna un immobile dato il codice: dati dell'immobile, campi della Pipeline (prezzo richiesto, stato, prossima mossa, quando, categoria, struttura, contatto) o del lotto d'asta (stato, prossima mossa, quando). Il contatto si cerca in rubrica come in aggiungi_annuncio. Per archiviare usa archivia_immobile. Le Note mie non si possono scrivere.",
   scrive: true,
   input: {
     codice,
@@ -325,6 +316,7 @@ const aggiornaImmobile = strumento({
     return db.come(contesto.identita, async (tx) => {
       const bene = await beneDaCodice(tx, d.codice);
       const cambiati: string[] = [];
+      let contatto: ContattoUsato | null = null;
 
       const campiBene: Frammento[] = [];
       if (d.tipologia !== undefined) campiBene.push(sql`tipologia = ${d.tipologia}`);
@@ -357,8 +349,8 @@ const aggiornaImmobile = strumento({
         if (d.prossimaMossa !== undefined) campi.push(sql`prossima_mossa = ${d.prossimaMossa}`);
         if (d.quando !== undefined) campi.push(sql`quando = ${d.quando}`);
         if (d.contatto) {
-          const id = await trovaOCreaContatto(tx, { ...d.contatto, categoria: d.contatto.privato ? "venditore" : "agente" });
-          campi.push(sql`contatto_id = ${id}`);
+          contatto = await trovaOCreaContatto(tx, d.contatto);
+          campi.push(sql`contatto_id = ${contatto.id}`);
         }
         if (campi.length > 0) {
           await tx.esegui(sql`update public.annunci set ${sql.unisci(campi, ", ")} where id = ${annuncio.id}`);
@@ -374,7 +366,7 @@ const aggiornaImmobile = strumento({
           cambiati.push("asta");
         }
       }
-      return { codice: bene.codice, nome: bene.nome, aggiornati: cambiati };
+      return { codice: bene.codice, nome: bene.nome, aggiornati: cambiati, contatto: contatto ? contattoUsato(contatto) : null };
     });
   },
 });
@@ -475,10 +467,16 @@ const calcolaMaxVeloceStrumento = strumento({
         mq ??= dati?.mq_commerciali ? Number(dati.mq_commerciali) : null;
         zona ??= dati?.zona ?? null;
       }
-      const risultato = calcolaMaxVeloce(
-        { mq, zona, uscitaEuroMq: d.uscitaEuroMq ?? null, pratiche: d.pratiche ?? null, senzaProvvigioneAcquisto: d.senzaProvvigioneAcquisto },
-        parametri.conti.maxVeloce,
-      );
+      // L'input intero del motore: si calcola e si salva questo, nella forma della pagina
+      // /conti/max-veloce, così /conti/[id] rifà lo stesso conto (provvigione d'acquisto compresa).
+      const input: InputMaxVeloce = {
+        mq,
+        zona,
+        uscitaEuroMq: d.uscitaEuroMq ?? null,
+        pratiche: d.pratiche ?? null,
+        senzaProvvigioneAcquisto: d.senzaProvvigioneAcquisto,
+      };
+      const risultato = calcolaMaxVeloce(input, parametri.conti.maxVeloce);
       let salvato = false;
       // Si salva l'estremo prudente: lavori al massimo di riferimento.
       const prudente = risultato.conLavoriMassimi;
@@ -492,7 +490,7 @@ const calcolaMaxVeloceStrumento = strumento({
           insert into public.calcoli (bene_id, tipo, versione, dati, parametri, risultato, parametri_esempio, offerta_max, prezzo_limite)
           values (${bene.id}, 'veloce',
             coalesce((select max(versione) from public.calcoli where bene_id = ${bene.id} and tipo = 'veloce'), 0) + 1,
-            ${JSON.stringify({ mq, zona, uscitaEuroMq: d.uscitaEuroMq ?? null, pratiche: d.pratiche ?? null })}::jsonb,
+            ${JSON.stringify(input)}::jsonb,
             ${JSON.stringify(parametri.conti.maxVeloce)}::jsonb, ${JSON.stringify(risultato)}::jsonb,
             ${parametri.diEsempio.includes("max_veloce")}, ${prudente.prezzoMax}, ${prudente.prezzoLimite})
         `);

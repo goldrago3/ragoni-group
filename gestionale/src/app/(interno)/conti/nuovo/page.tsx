@@ -8,7 +8,7 @@ import { beneDaId, cercaBeni, eUuid, parametriConti, versioniDelBene, type BeneB
 import { messaggioDa } from "@/server/moduli/azioni";
 import { Avviso, Data, Filtri, Importo, IntestazionePagina, Pila, Pulsante, Tabella, Vuoto, parametro, type Colonna, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
-import { NomeImmobile } from "../../mercato/parti";
+import { NomeImmobile } from "../../_parti/NomeImmobile";
 import { valoriIniziali } from "../modulo";
 import { NOMI_FONTI, nomeCalcolo } from "../tipi";
 import { ModuloCalcolo } from "../_parti/ModuloCalcolo";

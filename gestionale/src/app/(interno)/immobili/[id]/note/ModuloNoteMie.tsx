@@ -3,8 +3,8 @@
 import { useActionState } from "react";
 import { STATO_VUOTO } from "@/lib/moduli";
 import { AreaTesto, BarraAzioni, Pulsante } from "@/ui";
-import { RiepilogoErrori } from "../../../mercato/RiepilogoErrori";
-import { idCampo } from "../../../mercato/tipi";
+import { RiepilogoErrori } from "../../../_parti/RiepilogoErrori";
+import { idCampo } from "../../../_parti/valori";
 import { salvaNoteMieAzione } from "../../azioni";
 import { NOMI_CAMPI_NOTE } from "../../tipi";
 import moduli from "../../../mercato/moduli.module.css";

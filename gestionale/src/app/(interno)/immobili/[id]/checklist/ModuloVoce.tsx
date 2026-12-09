@@ -4,8 +4,8 @@
 import { useActionState } from "react";
 import { STATO_VUOTO } from "@/lib/moduli";
 import { AreaTesto, BarraAzioni, Campo, CampoData, GrigliaCampi, Pila, Pulsante, Selezione, type Opzione } from "@/ui";
-import { RiepilogoErrori } from "../../../mercato/RiepilogoErrori";
-import { idCampo } from "../../../mercato/tipi";
+import { RiepilogoErrori } from "../../../_parti/RiepilogoErrori";
+import { idCampo } from "../../../_parti/valori";
 import { aggiungiVoceAzione, modificaVoceAzione } from "../../azioni";
 import { NOMI_CAMPI_VOCE } from "../../tipi";
 import { NOMI_SEZIONI, NOMI_STATI_VOCE, SEZIONI, STATI_VOCE, VOCI_TIPICHE } from "../../valori";

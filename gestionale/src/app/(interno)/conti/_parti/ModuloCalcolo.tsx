@@ -47,8 +47,8 @@ import {
   Sezione,
   Selezione,
 } from "@/ui";
-import { RiepilogoErrori } from "../../mercato/RiepilogoErrori";
-import { idCampo } from "../../mercato/tipi";
+import { RiepilogoErrori } from "../../_parti/RiepilogoErrori";
+import { idCampo } from "../../_parti/valori";
 import { salvaCalcoloAzione } from "../azioni";
 import {
   attivaCessione,

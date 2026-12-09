@@ -1,6 +1,8 @@
 // I calcoli dell'immobile (max veloce, preventivo, definitivo), dal più recente: esito, offerta
 // max e prezzo limite, con il collegamento al calcolo. I numeri li fa il motore dei conti nella
-// pagina del calcolo: qui si leggono e basta.
+// pagina del calcolo: qui si leggono e basta. In testa i comandi per andare al Calcolo ROI già
+// sull'immobile: un calcolo nuovo, un max veloce (parte da mq e zona dell'immobile) e l'elenco
+// con tutte le versioni, dove si confrontano. Le pagine leggono l'immobile dal parametro ?bene=.
 import type { CalcoloBreve } from "@/server/moduli/immobili";
 import { Assente, Data, EtichettaStato, Importo, Pulsante, Sezione, Tabella, TESTO_STIMA, Vuoto, type Colonna } from "@/ui";
 import { nomeDi } from "../../mercato/valori";
@@ -58,9 +60,20 @@ export function Calcoli({ beneId, calcoli, esempio }: { beneId: string; calcoli:
       titolo="Calcoli"
       descrizione="Max veloce, preventivo e definitivo dell'immobile, dal più recente."
       azioni={
-        <Pulsante href={nuovo} variante="filo" icona="piu">
-          Nuovo calcolo
-        </Pulsante>
+        // Pulsanti e non semplici link: alti un pollice, sul telefono vanno a capo sotto il titolo.
+        <>
+          <Pulsante href={nuovo} variante="filo" icona="piu">
+            Nuovo calcolo
+          </Pulsante>
+          <Pulsante href={`/conti/max-veloce?bene=${beneId}`} variante="filo">
+            Max veloce<span className="solo-lettori"> per questo immobile</span>
+          </Pulsante>
+          {calcoli.length > 0 ? (
+            <Pulsante href={`/conti?bene=${beneId}`} variante="filo" icona="destra">
+              Tutte le versioni<span className="solo-lettori"> dei calcoli</span>
+            </Pulsante>
+          ) : null}
+        </>
       }
     >
       <Tabella

@@ -7,7 +7,7 @@ import { richiediInterno } from "@/server/contesto";
 import { calcoloDaId, parametriConti, versioniDelBene, type ParametriModulo } from "@/server/moduli/conti";
 import { messaggioDa } from "@/server/moduli/azioni";
 import { Avviso, Data, IntestazionePagina, Pila, Pulsante } from "@/ui";
-import { NomeImmobile } from "../../../mercato/parti";
+import { NomeImmobile } from "../../../_parti/NomeImmobile";
 import { valoriDaDatiSalvati } from "../../modulo";
 import { nomeCalcolo } from "../../tipi";
 import { ModuloCalcolo } from "../../_parti/ModuloCalcolo";

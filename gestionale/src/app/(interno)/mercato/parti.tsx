@@ -1,45 +1,14 @@
-// Pezzi comuni alle pagine del mercato (Pipeline, Chiamate, Archivio) e alla scheda immobile:
-// il nome dell'immobile con il codice, il contatto con il telefono da toccare, il menu dei comandi
-// rapidi di una riga, le schede che passano da una vista all'altra. Componenti server: i comandi
-// sono moduli con un'azione del server.
+// Pezzi comuni alle pagine del mercato (Pipeline, Chiamate, Archivio) e alla scheda immobile: il
+// contatto con il telefono da toccare, l'email, il menu dei comandi rapidi di una riga, le schede
+// che passano da una vista all'altra. Componenti server: i comandi sono moduli con un'azione del
+// server. Nome dell'immobile e telefono servono anche agli altri moduli: stanno in _parti.
 import Link from "next/link";
 import type { ContattoBreve } from "@/server/moduli/mercato";
 import { Assente, MenuAzioni, Pulsante, Schede, SeparatoreAzioni, VoceAzione } from "@/ui";
+import { Telefono } from "../_parti/Telefono";
 import { cambiaStatoAzione, rimettiAzione } from "./azioni";
-import { collegamentoTelefono, NOMI_STATI, STATI_VIVI, type StatoAnnuncio } from "./valori";
+import { NOMI_STATI, STATI_VIVI, type StatoAnnuncio } from "./valori";
 import stili from "./mercato.module.css";
-
-/** «ML-031 · Città Esempio - Via delle Prove 1 (Centro)»: il codice è il collegamento alla scheda. */
-export function NomeImmobile({ beneId, codice, nome, collegamento = true }: { beneId: string; codice: string; nome: string; collegamento?: boolean }) {
-  return (
-    <span className={stili.immobile}>
-      {collegamento ? (
-        <Link href={`/immobili/${beneId}`} className={stili.codice}>
-          {codice}
-        </Link>
-      ) : (
-        <span className={stili.codice}>{codice}</span>
-      )}
-      <span className={stili.nome}>{nome}</span>
-    </span>
-  );
-}
-
-/**
- * Il telefono come collegamento tel: (si chiama con un tocco); il numero scritto se non si può.
- * `grande` è il pulsante delle Chiamate: alto quanto un pollice, con la parola «Chiama».
- */
-export function Telefono({ numero, grande = false }: { numero: string | null; grande?: boolean }) {
-  if (!numero) return null;
-  const collegamento = collegamentoTelefono(numero);
-  if (!collegamento) return <span className="cifre">{numero}</span>;
-  return (
-    <a href={collegamento} className={grande ? stili.telefonoGrande : stili.telefono}>
-      <span className={grande ? undefined : "solo-lettori"}>Chiama </span>
-      <span className="cifre">{numero}</span>
-    </a>
-  );
-}
 
 /** L'email come collegamento mailto:, alta quanto un pollice quando si tocca con il dito. */
 export function Email({ indirizzo }: { indirizzo: string | null }) {

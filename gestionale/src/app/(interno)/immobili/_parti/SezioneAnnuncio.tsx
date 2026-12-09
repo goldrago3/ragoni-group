@@ -8,7 +8,8 @@ import type { AnnuncioScheda, Bene } from "@/server/moduli/immobili";
 import { Assente, Data, DataRelativa, Dato, ElencoDati, EtichettaStato, EtichettaStima, Importo, MenuAzioni, Pulsante, Sezione, VoceAzione } from "@/ui";
 import { Storico } from "../../_parti/Storico";
 import { cambiaStatoAzione, rimettiAzione } from "../../mercato/azioni";
-import { Email, Telefono } from "../../mercato/parti";
+import { Telefono } from "../../_parti/Telefono";
+import { Email } from "../../mercato/parti";
 import {
   collegamentoEsterno,
   giudizioPrezzo,

@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { CATEGORIE, MOTIVI, OCCUPAZIONI, STATI, STRUTTURE } from "@/app/(interno)/mercato/valori";
+import type { NuovoAnnuncio } from "@/server/annunci";
 import {
   annuncioDaModificare,
   archiviaAnnuncio,
@@ -20,11 +21,10 @@ import {
   riepilogoPipeline,
   rimettiInPipeline,
   salvaAnnuncio,
-  type NuovoAnnuncio,
   type RichiestaPipeline,
 } from "@/server/moduli/mercato";
 import { BENI, CONTATTI, come, comeEConferma, OPERAZIONI } from "../aiuto";
-import { chiudiModuli, preparaModuli, utenteDiProva } from "./aiuto-moduli";
+import { chiudiModuli, preparaModuli, utenteDiProva, valoriAmmessi } from "./aiuto-moduli";
 
 let pg: PGlite;
 let oggi = "";
@@ -64,19 +64,6 @@ async function annuncioNelDb(beneId: string) {
 async function quantiBeni(): Promise<number> {
   const { righe } = await come<{ n: number }>(pg, "admin", "select count(*)::int as n from public.beni");
   return righe[0]?.n ?? -1;
-}
-
-/** I valori ammessi da un vincolo check del database, letti dal catalogo. */
-async function valoriAmmessi(tabella: string, colonna: string): Promise<string[]> {
-  const { righe } = await come<{ definizione: string }>(
-    pg,
-    "admin",
-    "select pg_get_constraintdef(c.oid) as definizione from pg_constraint c where c.conrelid = $1::regclass and c.contype = 'c'",
-    [`public.${tabella}`],
-  );
-  const vincolo = righe.map((r) => r.definizione).find((d) => d.includes(`(${colonna} = ANY`));
-  if (!vincolo) throw new Error(`Nessun vincolo sui valori di ${tabella}.${colonna}`);
-  return [...vincolo.matchAll(/'([^']+)'::text/g)].map((m) => m[1] ?? "").sort();
 }
 
 // Lo scenario della Pipeline, in un comune tutto suo.
@@ -672,10 +659,10 @@ describe("Annuncio dalla scheda", () => {
 
 describe("I valori del codice sono quelli dei vincoli del database", () => {
   it("annunci: stato, struttura, motivo, categoria; beni: occupazione", async () => {
-    expect(await valoriAmmessi("annunci", "stato")).toEqual([...STATI].sort());
-    expect(await valoriAmmessi("annunci", "struttura")).toEqual([...STRUTTURE].sort());
-    expect(await valoriAmmessi("annunci", "motivo")).toEqual([...MOTIVI].sort());
-    expect(await valoriAmmessi("annunci", "categoria")).toEqual([...CATEGORIE].sort());
-    expect(await valoriAmmessi("beni", "occupazione")).toEqual([...OCCUPAZIONI].sort());
+    expect(await valoriAmmessi(pg, "annunci", "stato")).toEqual([...STATI].sort());
+    expect(await valoriAmmessi(pg, "annunci", "struttura")).toEqual([...STRUTTURE].sort());
+    expect(await valoriAmmessi(pg, "annunci", "motivo")).toEqual([...MOTIVI].sort());
+    expect(await valoriAmmessi(pg, "annunci", "categoria")).toEqual([...CATEGORIE].sort());
+    expect(await valoriAmmessi(pg, "beni", "occupazione")).toEqual([...OCCUPAZIONI].sort());
   });
 });

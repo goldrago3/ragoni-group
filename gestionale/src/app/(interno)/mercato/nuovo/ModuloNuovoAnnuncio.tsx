@@ -6,8 +6,9 @@ import { BarraAzioni, Campo, CampoNumero, GrigliaCampi, Gruppo, Pila, Pulsante, 
 import { TIPOLOGIE, NOMI_TIPOLOGIE } from "../../immobili/valori";
 import { creaAnnuncioAzione } from "../azioni";
 import { CampiContatto, CampiPipeline, CampoNoteMie } from "../CampiAnnuncio";
-import { RiepilogoErrori } from "../RiepilogoErrori";
-import { idCampo, NOMI_CAMPI_ANNUNCIO, STATO_NUOVO_ANNUNCIO } from "../tipi";
+import { RiepilogoErrori } from "../../_parti/RiepilogoErrori";
+import { idCampo } from "../../_parti/valori";
+import { NOMI_CAMPI_ANNUNCIO, STATO_NUOVO_ANNUNCIO } from "../tipi";
 import { NOMI_OCCUPAZIONI, OCCUPAZIONI } from "../valori";
 import stili from "../moduli.module.css";
 

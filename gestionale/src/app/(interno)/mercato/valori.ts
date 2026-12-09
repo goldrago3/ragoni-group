@@ -1,6 +1,7 @@
 // I valori della Pipeline del mercato libero, come li scrive il database (migrazione 0006) e
 // come li legge una persona, più le poche regole pure che servono alle pagine: che cosa è «in
-// evidenza», come si giudica il prezzo richiesto, come diventa un collegamento un telefono.
+// evidenza», come si giudica il prezzo richiesto, quali link di un annuncio si possono aprire
+// (il collegamento tel: dei telefoni sta in _parti/valori.ts, comune a tutti i moduli).
 // Niente dipendenze dal server: le stesse regole valgono nelle pagine e nelle prove.
 import { destinazioneSicura } from "@/server/ruoli";
 import { tonoDaSoglie, type Tono } from "@/ui/tono";
@@ -145,15 +146,6 @@ export function giudizioPrezzo(prezzo: number | null, max: number | null, limite
   const tono = tonoDaSoglie(prezzo, { obiettivo: max, limite, meglio: "basso" });
   const parola = tono === "positivo" ? "entro l'offerta max" : tono === "attenzione" ? "tra offerta max e prezzo limite" : "oltre il prezzo limite";
   return { tono, parola };
-}
-
-/** Il numero da chiamare come collegamento tel: (solo cifre e il + iniziale); null se non è un numero. */
-export function collegamentoTelefono(telefono: string | null | undefined): string | null {
-  if (!telefono) return null;
-  const pulito = telefono.trim();
-  const cifre = pulito.replace(/\D/g, "");
-  if (cifre.length < 6 || cifre.length > 15) return null;
-  return `tel:${pulito.startsWith("+") ? "+" : ""}${cifre}`;
 }
 
 /** Un indirizzo web da aprire in un'altra finestra: solo http e https, mai javascript: o data:. */

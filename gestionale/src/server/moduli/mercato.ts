@@ -3,7 +3,9 @@
 // doppioni, cambio di stato, archiviazione con motivo, ritorno in Pipeline, modifica).
 // Tutto gira con i permessi di chi chiede (RLS): annunci, beni e contatti li leggono e li
 // scrivono solo amministratore e soci con la seconda verifica. Per gli altri gli elenchi sono
-// vuoti e i comandi non trovano niente da cambiare.
+// vuoti e i comandi non trovano niente da cambiare. Doppioni e contatto di un annuncio nuovo si
+// decidono in ../annunci.ts, con le stesse regole dello strumento MCP aggiungi_annuncio: qui
+// restano le regole del solo gestionale (le Note mie, la scheda dell'annuncio).
 import "server-only";
 import {
   esclusioneDallaPipeline,
@@ -12,18 +14,24 @@ import {
   STATI_IN_VALUTAZIONE,
   type Categoria,
   type Esclusione,
-  type EsitoContatto,
   type Motivo,
   type Occupazione,
   type Ordine,
-  type Recapito,
   type StatoAnnuncio,
   type StatoVivo,
   type Struttura,
 } from "@/app/(interno)/mercato/valori";
-import type { Tipologia } from "@/app/(interno)/immobili/valori";
-import { normalizzaLink } from "@/lib/link";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
+import {
+  inserisciAnnuncio,
+  linkAnnuncio,
+  trovaOCreaContatto,
+  unSoloContatto,
+  type ContattoUsato,
+  type EsitoNuovoAnnuncio,
+  type NuovoAnnuncio,
+  type NuovoContatto,
+} from "../annunci";
 import { comeUtente, type Utente } from "../contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "../db";
 import { eInterno } from "../ruoli";
@@ -141,56 +149,6 @@ export interface RigaArchivio {
   categoria: Categoria | null;
   contatto: { id: string; nome: string } | null;
 }
-
-export interface NuovoContatto {
-  nome: string;
-  telefono?: string;
-  email?: string;
-  /** true = è il proprietario (categoria «venditore»), false = un'agenzia (categoria «agente»). */
-  privato: boolean;
-}
-
-export interface NuovoAnnuncio {
-  link?: string;
-  comune: string;
-  via?: string;
-  civico?: string;
-  interno?: string;
-  zona?: string;
-  tipologia?: Tipologia;
-  mq?: number;
-  occupazione?: Occupazione;
-  prezzoRichiesto?: number;
-  struttura: Struttura;
-  stato: StatoVivo;
-  categoria?: Categoria;
-  prossimaMossa?: string;
-  quando?: string;
-  fonte?: string;
-  contattoId?: string;
-  nuovoContatto?: NuovoContatto;
-  /** Solo l'amministratore. */
-  noteMie?: string;
-}
-
-export interface Doppione {
-  beneId: string;
-  codice: string;
-  nome: string;
-  /** Trovato per link dell'annuncio o per indirizzo (lo stesso nome leggibile). */
-  per: "link" | "indirizzo";
-  /** Lo stato dell'annuncio del doppione, se ce l'ha: «archiviato» vuol dire che è in Archivio. */
-  stato: StatoAnnuncio | null;
-}
-
-/** Il contatto finito sull'annuncio, per dirlo nel messaggio dopo il salvataggio (notaContatto). */
-export interface ContattoUsato extends EsitoContatto {
-  id: string;
-}
-
-export type EsitoNuovoAnnuncio =
-  | { creato: true; beneId: string; codice: string; nome: string; contatto: ContattoUsato | null }
-  | { creato: false; doppione: Doppione };
 
 export interface DatiAnnuncio {
   link?: string;
@@ -665,137 +623,15 @@ export async function annuncioDaModificare(utente: Utente, beneId: string): Prom
 // Scrittura
 
 /**
- * Un doppione per link o per indirizzo: la stessa regola dello strumento MCP aggiungi_annuncio
- * (mcp/strumenti.ts). L'indirizzo si confronta come nome leggibile, composto da public.nome_bene,
- * quindi «Via Roma 1» a Cagliari è lo stesso immobile comunque lo si scriva negli spazi.
- */
-async function cercaDoppione(
-  tx: Transazione,
-  d: { link: string | null; comune: string; via?: string; civico?: string; interno?: string; zona?: string },
-): Promise<Doppione | null> {
-  const riga = await tx.una<{ id: string; codice: string; nome: string; per: "link" | "indirizzo"; stato: StatoAnnuncio | null }>(sql`
-    select id, codice, nome, case when link = ${d.link} then 'link' else 'indirizzo' end as per,
-      (select a.stato from public.annunci a where a.bene_id = beni.id) as stato
-    from public.beni
-    where link = ${d.link}
-      or nome = public.nome_bene(${d.comune}, ${d.via ?? null}, ${d.civico ?? null}, ${d.interno ?? null}, ${d.zona ?? null})
-    order by (link = ${d.link}) desc nulls last
-    limit 1
-  `);
-  return riga ? { beneId: riga.id, codice: riga.codice, nome: riga.nome, per: riga.per, stato: riga.stato } : null;
-}
-
-const RANGHI = { 1: "email", 2: "telefono", 3: "nome" } as const;
-
-/** Le sole cifre (e il +) di un telefono, per confrontare «+39 000 111» e «+39000111». */
-const cifreTelefono = sql`regexp_replace(coalesce(telefono, ''), '[^0-9+]', '', 'g')`;
-
-/**
- * Il contatto scritto nel modulo: una persona già in rubrica oppure una nuova. Come lo strumento
- * MCP aggiungi_annuncio si cerca per email, telefono o nome, ma con un ordine preciso (prima
- * l'email, poi il telefono, poi il nome) e con una cautela: lo stesso nome con un telefono o
- * un'email diversi è un'altra persona (due filiali della stessa agenzia), non la stessa. Al
- * contatto trovato si aggiungono i recapiti scritti che gli mancavano; quelli che non coincidono
- * non si toccano e il messaggio dopo il salvataggio lo dice (notaContatto).
- */
-async function trovaOCreaContatto(tx: Transazione, dati: NuovoContatto): Promise<ContattoUsato> {
-  const telefonoScritto = dati.telefono?.trim() || null;
-  const telefono = telefonoScritto?.replace(/[^\d+]/g, "") || null;
-  const email = dati.email?.trim().toLowerCase() || null;
-  const trovato = await tx.una<{ id: string; nome: string; telefono: string | null; email: string | null; rango: 1 | 2 | 3 }>(sql`
-    select id, nome, telefono, email, rango from (
-      select id, nome, telefono, email, archiviato, creato_il,
-        case
-          when ${email}::text is not null and email = ${email} then 1
-          when ${telefono}::text is not null and ${cifreTelefono} = ${telefono} then 2
-          when public.normalizza(nome) = public.normalizza(${dati.nome})
-            and (${telefono}::text is null or ${cifreTelefono} = '')
-            and (${email}::text is null or email is null) then 3
-        end as rango
-      from public.contatti
-      where anonimizzato_il is null
-    ) c
-    where rango is not null
-    order by rango, archiviato, creato_il, id
-    limit 1
-  `);
-
-  if (!trovato) {
-    const nuovo = await tx.una<{ id: string }>(sql`
-      insert into public.contatti (tipo, nome, categorie, telefono, email)
-      values ('persona', ${dati.nome}, array[${dati.privato ? "venditore" : "agente"}]::text[], ${telefonoScritto}, ${email})
-      returning id
-    `);
-    if (!nuovo) throw new ErroreDati("sconosciuto");
-    return { id: nuovo.id, nome: dati.nome, trovatoPer: null, aggiunti: [], nonSalvati: [] };
-  }
-
-  const trovatoPer = RANGHI[trovato.rango];
-  const aggiunti: Recapito[] = [];
-  const nonSalvati: Recapito[] = [];
-  if (telefono && telefonoScritto) {
-    if (!trovato.telefono?.trim()) {
-      // Trovato per email: il numero scritto può essere già di un'altra persona della rubrica.
-      // Negli altri casi no: avrebbe vinto quella persona, che si cerca prima del nome.
-      const altrui =
-        trovatoPer === "email" &&
-        (await tx.una(sql`select 1 from public.contatti where anonimizzato_il is null and id <> ${trovato.id} and ${cifreTelefono} = ${telefono} limit 1`));
-      (altrui ? nonSalvati : aggiunti).push("telefono");
-    } else if (trovato.telefono.replace(/[^\d+]/g, "") !== telefono) {
-      nonSalvati.push("telefono");
-    }
-  }
-  if (email) {
-    // Un'email scritta che fosse di un'altra persona avrebbe vinto: si cerca per prima.
-    if (!trovato.email) aggiunti.push("email");
-    else if (trovato.email !== email) nonSalvati.push("email");
-  }
-  if (aggiunti.length > 0) {
-    await tx.esegui(sql`
-      update public.contatti set
-        telefono = case when ${aggiunti.includes("telefono")}::boolean then ${telefonoScritto}::text else telefono end,
-        email = case when ${aggiunti.includes("email")}::boolean then ${email}::text else email end
-      where id = ${trovato.id}
-    `);
-  }
-  return { id: trovato.id, nome: trovato.nome, trovatoPer, aggiunti, nonSalvati };
-}
-
-function linkNormalizzato(link: string | undefined): string | null {
-  if (!link) return null;
-  const pulito = normalizzaLink(link);
-  if (!pulito) throw new ErroreDati("vincolo", "Il link dell'annuncio non è un indirizzo web valido.");
-  return pulito;
-}
-
-/**
  * Aggiunge un immobile del mercato libero alla Pipeline. Se esiste già (stesso link o stesso
  * indirizzo) non crea niente e restituisce il doppione, per mandare chi scrive alla sua scheda.
+ * Doppioni e contatto li decide inserisciAnnuncio (../annunci.ts), lo stesso passo dello strumento
+ * MCP aggiungi_annuncio: qui resta solo la regola del gestionale sulle Note mie.
  */
 export async function creaAnnuncio(utente: Utente, d: NuovoAnnuncio): Promise<EsitoNuovoAnnuncio> {
   // Le Note mie le scrive solo l'amministratore: il database lo controlla comunque (trigger).
   if (d.noteMie && !utente.eAdmin) throw new ErroreDati("permesso", "Le Note mie le scrive solo l'amministratore.");
-  if (d.contattoId && d.nuovoContatto) throw new ErroreDati("regola", "Scegli un contatto della rubrica oppure scrivine uno nuovo, non tutti e due.");
-  const link = linkNormalizzato(d.link);
-  return comeUtente(utente, async (tx): Promise<EsitoNuovoAnnuncio> => {
-    const doppione = await cercaDoppione(tx, { ...d, link });
-    if (doppione) return { creato: false, doppione };
-    const bene = await tx.una<{ id: string; codice: string; nome: string }>(sql`
-      insert into public.beni (canale, comune, via, civico, interno, zona, tipologia, mq_commerciali, occupazione, link, note_mie)
-      values ('mercato', ${d.comune}, ${d.via ?? null}, ${d.civico ?? null}, ${d.interno ?? null}, ${d.zona ?? null},
-        ${d.tipologia ?? null}, ${d.mq ?? null}, ${d.occupazione ?? null}, ${link}, ${d.noteMie ?? null})
-      returning id, codice, nome
-    `);
-    if (!bene) throw new ErroreDati("sconosciuto");
-    const contatto = d.nuovoContatto ? await trovaOCreaContatto(tx, d.nuovoContatto) : null;
-    const contattoId = d.contattoId ?? contatto?.id ?? null;
-    await tx.esegui(sql`
-      insert into public.annunci (bene_id, contatto_id, prezzo_richiesto, struttura, stato, prossima_mossa, quando, categoria, fonte)
-      values (${bene.id}, ${contattoId}, ${d.prezzoRichiesto ?? null}, ${d.struttura}, ${d.stato},
-        ${d.prossimaMossa ?? null}, ${d.quando ?? null}, ${d.categoria ?? null}, ${d.fonte ?? null})
-    `);
-    return { creato: true, beneId: bene.id, codice: bene.codice, nome: bene.nome, contatto };
-  });
+  return comeUtente(utente, (tx) => inserisciAnnuncio(tx, d));
 }
 
 type AnnuncioAttuale = {
@@ -864,8 +700,8 @@ export async function salvaAnnuncio(
 ): Promise<{ codice: string; nome: string; creato: boolean; contatto: ContattoUsato | null }> {
   // Un collaboratore legge l'immobile del suo cantiere, ma la Pipeline è solo degli interni.
   if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso", "La Pipeline la gestiscono l'amministratore e i soci.");
-  if (d.contattoId && d.nuovoContatto) throw new ErroreDati("regola", "Scegli un contatto della rubrica oppure scrivine uno nuovo, non tutti e due.");
-  const link = linkNormalizzato(d.link);
+  unSoloContatto(d);
+  const link = linkAnnuncio(d.link);
   return comeUtente(utente, async (tx) => {
     const bene = await beneDellAnnuncio(tx, beneId);
     if (!bene) throw new ErroreDati("non_trovato", "Immobile non trovato.");

@@ -1,13 +1,16 @@
 // Il server MCP su un database vero (PGlite con tutte le migrazioni e il seme delle prove dei
 // permessi): chi entra con quale token, cosa vede un token di sola lettura, che gli strumenti
-// scrivano davvero e solo dove devono, e che le Note mie restino fuori portata.
+// scrivano davvero e solo dove devono, che le Note mie restino fuori portata, e che gli annunci
+// passati da Claude trovino doppioni e contatti come quelli scritti nel gestionale.
 import type { PGlite } from "@electric-sql/pglite";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BENI, CONTATTI, OPERAZIONI, UTENTI, comeEConferma, creaDatabaseDiProva } from "../test/db/aiuto";
-import { databasePglite } from "@/server/db/pglite";
+import { BENI, CONTATTI, OPERAZIONI, UTENTI, comeEConferma } from "../test/db/aiuto";
+import { chiudiModuli, preparaModuli, utenteDiProva } from "../test/db/moduli/aiuto-moduli";
+import { differenzeVeloce, rileggiVeloce } from "@/app/(interno)/conti/risultato";
 import { sql } from "@/server/db/sql";
 import type { Database } from "@/server/db/tipi";
+import { creaAnnuncio } from "@/server/moduli/mercato";
 import { eseguiStrumento, strumentiPer } from "./server";
 import { autentica, nuovoToken, type ContestoMcp } from "./token";
 
@@ -58,8 +61,9 @@ async function riga<T = Record<string, unknown>>(query: string, parametri: unkno
 }
 
 beforeAll(async () => {
-  pg = await creaDatabaseDiProva();
-  database = databasePglite(pg);
+  // preparaModuli: lo stesso database serve anche alle funzioni del gestionale (comeUtente), così
+  // una prova confronta lo strumento con il modulo web sugli stessi dati.
+  ({ pg, database } = await preparaModuli());
   token.admin = await inserisciToken(UTENTI.admin, "Routine notturna");
   token.socio = await inserisciToken(UTENTI.socio, "Claude del socio");
   token.lettura = await inserisciToken(UTENTI.socio, "Solo lettura", { permesso: "lettura" });
@@ -69,9 +73,7 @@ beforeAll(async () => {
   token.disattivato = await inserisciToken(UTENTI.disattivato, "Socio uscito");
 }, 60_000);
 
-afterAll(async () => {
-  await pg?.close();
-});
+afterAll(chiudiModuli);
 
 describe("autenticazione dei token", () => {
   it("rifiuta intestazioni mancanti, malformate e token sconosciuti con lo stesso messaggio", async () => {
@@ -210,6 +212,127 @@ describe("aggiungi annuncio", () => {
   });
 });
 
+describe("aggiungi annuncio: le stesse regole del gestionale", () => {
+  // Lo stesso annuncio scritto da Claude (lo strumento) o da una persona («Aggiungi alla Pipeline»,
+  // creaAnnuncio) deve trovare lo stesso immobile e lo stesso contatto: la regola sta in un posto
+  // solo, src/server/annunci.ts. Dati suoi, in un comune inventato: l'ordine delle prove non conta.
+  const COMUNE = "Paese dei Due Canali";
+  type Contatto = { nome: string; telefono?: string; email?: string };
+  let progressivo = 0;
+
+  async function nuovoContatto(nome: string, telefono: string | null, email: string | null): Promise<string> {
+    const esito = await comeEConferma(
+      pg,
+      "socio",
+      "insert into public.contatti (tipo, nome, categorie, telefono, email) values ('persona', $1, array['agente']::text[], $2, $3) returning id",
+      [nome, telefono, email],
+    );
+    return (esito.rows[0] as { id: string }).id;
+  }
+
+  /** Un annuncio nuovo da Claude: il contatto scelto (l'id dal database) e come lo racconta lo strumento. */
+  async function daClaude(contatto: Contatto) {
+    progressivo += 1;
+    const esito = dati<{ creato: boolean; codice: string; contatto: { nome: string; trovatoPer: string | null; aggiunti: string[]; nonSalvati: string[] } }>(
+      await usa(token.socio, "aggiungi_annuncio", {
+        link: `https://annunci.esempio.test/due-canali/${progressivo}`,
+        comune: COMUNE,
+        via: "Via di Claude",
+        civico: String(progressivo),
+        contatto,
+      }),
+    );
+    expect(esito.creato).toBe(true);
+    const annuncio = await riga<{ contatto_id: string }>(
+      `select a.contatto_id from public.annunci a join public.beni b on b.id = a.bene_id where b.codice = $1`,
+      [esito.codice],
+    );
+    return { id: annuncio?.contatto_id, ...esito.contatto };
+  }
+
+  /** Lo stesso annuncio dal gestionale, come il socio dal telefono. */
+  async function dalGestionale(contatto: Contatto) {
+    progressivo += 1;
+    const esito = await creaAnnuncio(utenteDiProva("socio"), {
+      comune: COMUNE,
+      via: "Via del Gestionale",
+      civico: String(progressivo),
+      struttura: "da_decidere",
+      stato: "da_chiamare",
+      nuovoContatto: { ...contatto, privato: false },
+    });
+    if (!esito.creato || !esito.contatto) throw new Error("Annuncio o contatto mancante");
+    const { id, nome, trovatoPer, aggiunti, nonSalvati } = esito.contatto;
+    return { id, nome, trovatoPer, aggiunti, nonSalvati };
+  }
+
+  it("trovano lo stesso contatto: prima l'email, poi il telefono, poi il nome se i recapiti non lo contraddicono", async () => {
+    const primaFiliale = await nuovoContatto("Agenzia Gemella Finta", "+39 000 8100001", null);
+    const secondaFiliale = await nuovoContatto("Agenzia Gemella Finta", "+39 000 8100002", "gemella.due@esempio.test");
+    const proprietaria = await nuovoContatto("Proprietaria Gemella Finta", null, null);
+    const casi: [Contatto, string, string, string[]][] = [
+      [{ nome: "Nome Qualunque Finto", email: "Gemella.Due@Esempio.test" }, secondaFiliale, "email", []],
+      [{ nome: "Agenzia Gemella Finta", telefono: "+390008100001" }, primaFiliale, "telefono", []],
+      [{ nome: "proprietaria gemella finta" }, proprietaria, "nome", []],
+      // L'email di una filiale e il telefono dell'altra: vince l'email, il telefono non si copia.
+      [{ nome: "Agenzia Gemella Finta", telefono: "+39 000 8100001", email: "gemella.due@esempio.test" }, secondaFiliale, "email", ["telefono"]],
+    ];
+    for (const [contatto, atteso, trovatoPer, nonSalvati] of casi) {
+      const claude = await daClaude(contatto);
+      expect(claude, JSON.stringify(contatto)).toMatchObject({ id: atteso, trovatoPer, aggiunti: [], nonSalvati });
+      expect(await dalGestionale(contatto), JSON.stringify(contatto)).toEqual(claude);
+    }
+  });
+
+  it("un omonimo con un altro telefono è un'altra persona, e i recapiti che mancano si aggiungono, da tutti e due i canali", async () => {
+    const filiale = await nuovoContatto("Agenzia Omonima Due Canali", "+39 000 8200001", null);
+    // Claude scrive lo stesso nome con un numero nuovo: non è la filiale che c'è, si crea un contatto.
+    const claude = await daClaude({ nome: "Agenzia Omonima Due Canali", telefono: "+39 000 8200002" });
+    expect(claude.trovatoPer).toBeNull();
+    expect(claude.id).not.toBe(filiale);
+    // Dal gestionale gli stessi dati trovano quel contatto nuovo, per telefono.
+    expect(await dalGestionale({ nome: "Agenzia Omonima Due Canali", telefono: "+39 000 8200002" })).toMatchObject({ id: claude.id, trovatoPer: "telefono" });
+
+    // Un contatto senza recapiti, trovato per nome, riceve il telefono scritto anche da Claude.
+    const senzaNumero = await nuovoContatto("Venditrice Senza Numero Finta", null, null);
+    expect(await daClaude({ nome: "Venditrice Senza Numero Finta", telefono: "+39 000 8200003" })).toMatchObject({
+      id: senzaNumero,
+      trovatoPer: "nome",
+      aggiunti: ["telefono"],
+      nonSalvati: [],
+    });
+    expect((await riga<{ telefono: string }>(`select telefono from public.contatti where id = $1`, [senzaNumero]))?.telefono).toBe("+39 000 8200003");
+    expect(await dalGestionale({ nome: "Venditrice Senza Numero Finta", telefono: "+39 000 8200003" })).toMatchObject({
+      id: senzaNumero,
+      trovatoPer: "telefono",
+      aggiunti: [],
+    });
+  });
+
+  it("trovano lo stesso doppione: il link pulito vale più dell'indirizzo", async () => {
+    const crea = async (civico: string, link: string) => {
+      const esito = await creaAnnuncio(utenteDiProva("socio"), { comune: COMUNE, via: "Via dei Doppioni", civico, link, struttura: "da_decidere", stato: "da_chiamare" });
+      if (!esito.creato) throw new Error(`Doppione inatteso: ${esito.doppione.codice}`);
+      return esito.codice;
+    };
+    const primo = await crea("1", "https://annunci.esempio.test/doppioni/1");
+    const secondo = await crea("2", "https://annunci.esempio.test/doppioni/2");
+    // Sempre l'indirizzo del primo: con il link del secondo (scritto con www e tracciamento) vince il link.
+    const casi: [string, string, "link" | "indirizzo"][] = [
+      ["www.annunci.esempio.test/doppioni/2?utm_source=prova#foto", secondo, "link"],
+      ["https://annunci.esempio.test/doppioni/altro", primo, "indirizzo"],
+    ];
+    for (const [link, codice, per] of casi) {
+      const claude = dati(await usa(token.socio, "aggiungi_annuncio", { link, comune: COMUNE, via: "Via dei Doppioni", civico: "1" }));
+      expect(claude, link).toMatchObject({ creato: false, doppione: true, codice, trovatoPer: per, statoPipeline: "da_chiamare" });
+      const gestionale = await creaAnnuncio(utenteDiProva("socio"), { link, comune: COMUNE, via: "Via dei Doppioni", civico: "1", struttura: "da_decidere", stato: "da_chiamare" });
+      expect(gestionale, link).toMatchObject({ creato: false, doppione: { codice, per, stato: "da_chiamare" } });
+    }
+    const quanti = await riga<{ n: number }>(`select count(*)::int as n from public.beni where comune = $1 and via = 'Via dei Doppioni'`, [COMUNE]);
+    expect(quanti?.n).toBe(2);
+  });
+});
+
 describe("aggiorna e archivia", () => {
   it("aggiorna stato, prossima mossa e quando della Pipeline", async () => {
     const codice = (await riga<{ codice: string }>(`select codice from public.beni where id = $1`, [BENI.mercato]))?.codice as string;
@@ -296,6 +419,30 @@ describe("calcoli", () => {
     const esito = await usa(token.lettura, "calcola_max_veloce", { mq: 100, uscitaEuroMq: 2500, salvaSu: "ML-001" });
     expect(esito.isError).toBe(true);
     expect(testo(esito)).toBe("Questo token è di sola lettura.");
+  });
+
+  it("max veloce salvato su un immobile: i dati come dalla pagina, provvigione d'acquisto compresa, e si rileggono uguali", async () => {
+    const creato = await comeEConferma(
+      pg,
+      "socio",
+      "insert into public.beni (canale, comune, via, civico, mq_commerciali) values ('mercato', 'Paese del Veloce', 'Via Svelta', '1', 100) returning id, codice",
+    );
+    const bene = creato.rows[0] as { id: string; codice: string };
+    const esito = dati<{ salvatoSu: string | null }>(
+      await usa(token.socio, "calcola_max_veloce", { uscitaEuroMq: 2500, pratiche: 8000, senzaProvvigioneAcquisto: true, salvaSu: bene.codice }),
+    );
+    expect(esito.salvatoSu).toBe(bene.codice);
+    const calcolo = await riga<{ dati: unknown; parametri: unknown; offerta_max: number; prezzo_limite: number }>(
+      `select dati, parametri, offerta_max::float8 as offerta_max, prezzo_limite::float8 as prezzo_limite
+       from public.calcoli where bene_id = $1 and tipo = 'veloce'`,
+      [bene.id],
+    );
+    // La forma di /conti/max-veloce: l'input intero del motore (i mq letti dall'immobile).
+    expect(calcolo?.dati).toEqual({ mq: 100, zona: null, uscitaEuroMq: 2500, pratiche: 8000, senzaProvvigioneAcquisto: true });
+    // /conti/[id] rifà il conto con i dati e i parametri salvati: i numeri tornano con quelli salvati.
+    const riletto = rileggiVeloce(calcolo?.dati, calcolo?.parametri);
+    expect(riletto.input.senzaProvvigioneAcquisto).toBe(true);
+    expect(differenzeVeloce({ offertaMax: calcolo?.offerta_max ?? null, prezzoLimite: calcolo?.prezzo_limite ?? null }, riletto.risultato)).toEqual([]);
   });
 
   it("calcolo ROI salvato come preventivo, con offerta max sull'immobile", async () => {

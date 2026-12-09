@@ -27,7 +27,8 @@ import {
   type Parametri,
 } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
-import { MenuAnnuncio, NomeImmobile, RimettiInPipeline, SchedeMercato } from "../parti";
+import { NomeImmobile } from "../../_parti/NomeImmobile";
+import { MenuAnnuncio, RimettiInPipeline, SchedeMercato } from "../parti";
 import { MOTIVI, nomeDi, NOMI_CATEGORIE, NOMI_MOTIVI, NOMI_STATI, TONI_STATI } from "../valori";
 import stili from "../mercato.module.css";
 

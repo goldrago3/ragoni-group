@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { SchedaImmobile } from "@/server/moduli/immobili";
 import { Riquadro } from "@/ui";
-import { Telefono } from "../../mercato/parti";
+import { Telefono } from "../../_parti/Telefono";
 import { nomeDi } from "../../mercato/valori";
 import { NOMI_RUOLI_COLLEGAMENTO, NOMI_STATI_CANTIERE, NOMI_STATI_OPERAZIONE } from "../valori";
 import stili from "../scheda.module.css";

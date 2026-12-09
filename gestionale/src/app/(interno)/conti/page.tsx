@@ -32,7 +32,7 @@ import {
   type Parametri,
 } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
-import { NomeImmobile } from "../mercato/parti";
+import { NomeImmobile } from "../_parti/NomeImmobile";
 import { ESITI, NOMI_ESITI, NOMI_TIPI, nomeCalcolo, PARAMETRO_ESITO_FILTRO, REGOLA_MAX_IMMOBILE, SPIEGAZIONI_ESITI, TONI_ESITI } from "./tipi";
 import { EsitoCalcolo } from "./_parti/EsitoCalcolo";
 import { etichettaBene, opzioniBeni } from "./valori";

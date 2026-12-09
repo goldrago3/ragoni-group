@@ -39,7 +39,8 @@ import {
   type Parametri,
 } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
-import { ContattoCella, MenuAnnuncio, NomeImmobile, SchedeMercato } from "./parti";
+import { NomeImmobile } from "../_parti/NomeImmobile";
+import { ContattoCella, MenuAnnuncio, SchedeMercato } from "./parti";
 import {
   CATEGORIE,
   collegamentoEsterno,
