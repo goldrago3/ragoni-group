@@ -15,6 +15,7 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare.
 | Quando | Commit di `gestionale-v1` | Note |
 |---|---|---|
 | 09/12/2026 11:16 | `daf86c7` | Migrazioni 0004-0012, 0019, 0020. Suite di base: 992 verdi, 1 rossa (`test/db/moduli/aste.test.ts:208`), 1 saltata |
+| 09/12/2026 16:32 | `c6a1ad6` | Unito nel ramo di revisione. Nessuna migrazione nuova; cambiano conti, FatturaPA, moduli conti e immobili. Suite: 1031 verdi, la stessa 1 rossa, 1 saltata |
 
 ## Piano
 
@@ -40,3 +41,4 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare.
 ## Diario
 
 - 09/12/2026 · Primo tentativo interrotto dal limite di utilizzo prima di qualsiasi push: ripartito da zero.
+- 09/12/2026 11:30 · Lanciati i revisori del punto 1: fermati subito dal limite di utilizzo (5 ore). Ripresi alle 16:30 dopo aver unito `gestionale-v1` (`c6a1ad6`).
