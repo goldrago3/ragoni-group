@@ -24,7 +24,8 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 - [x] Intestazioni di sicurezza: CSP con nonce (`src/proxy.ts`), HSTS, frame-ancestors none, cookie HttpOnly
 - [x] Cifratura applicativa AES-256-GCM con rotazione delle chiavi (`src/server/cifratura.ts`)
 - [x] Archivio dei file: bucket privato, link firmati brevi, tipo e dimensione controllati dal contenuto
-- [~] Interfaccia: identità del sito, componenti (`src/ui`, campionario in `/kit`), guscio con menu da computer e da telefono · in corso: rifinitura dei componenti
+- [x] Interfaccia: identità del sito, componenti (`src/ui`, guida `src/ui/LEGGIMI.md`, campionario in `/kit`), guscio con menu da computer e da telefono; 42 controlli nel browser verdi (computer e iPhone, axe)
+- [x] Build ermetico (`turbopack.root` sulla cartella), schemi FatturaPA nel pacchetto delle fatture, `vercel.json` in `fra1`
 
 ## Fase 2 · Moduli in piedi
 
@@ -42,18 +43,18 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 12. [~] Modalità sopralluogo da telefono · in corso
 13. [~] Importazione da Google Sheets ed Excel, con un preset per foglio · in corso
 14. [~] Sito pubblico: richieste e iscritti, immobili e progetti · in corso
-15. [~] Area riservata di investitori e clienti, in italiano e in inglese: guscio, lingua e accesso fatti · in corso: pagine
+15. [~] Area riservata di investitori e clienti, in italiano e in inglese: guscio, lingua, accesso e menu (rotte e parole della specifica del ramo `area-riservata`, D-030) fatti · in corso: pagine dell'investitore (dopo il modulo investitori) e del cliente (dopo i cantieri). Design visivo: quando sul ramo `area-riservata` la parte 5 è chiusa (oggi no)
 16. [x] Server MCP con token personali (`mcp/`, `/api/mcp`): i nove strumenti del brief, con i permessi della persona
 17. [~] GDPR: esportazione, cancellazione e conservazione nel database (migrazione 0010) · in corso: pagina Privacy, registro dei trattamenti e informative in bozza
 
 ## Fase 3 · Insieme
 
-- [~] Dati dimostrativi: tre operazioni (un'asta, un frazionamento sul mercato libero, un cantiere Renovation) che attraversano tutti i moduli · in corso
-- [ ] Prove e2e con Playwright: accesso con MFA, investitore, Pipeline, SAL
+- [~] Dati dimostrativi: tre operazioni (un'asta, un frazionamento sul mercato libero, un cantiere Renovation) che attraversano tutti i moduli, con prove (`src/server/demo/dati.test.ts`) · da estendere alle tabelle nuove dei moduli quando sono chiusi
+- [~] Prove e2e con Playwright: accesso con MFA fatto (5 prove verdi) · da fare: investitore, Pipeline, SAL, telefono
 - [ ] Schermate da desktop e da telefono in `docs/schermate`
-- [ ] CI su GitHub Actions per sito e gestionale
-- [ ] Sito: link «Area riservata» nel piede, HSTS in `vercel.json`
-- [ ] Documenti: README, SICUREZZA.md (ASVS livello 2), MODELLO_DATI.md, GUIDA.md
+- [x] CI su GitHub Actions per sito e gestionale (`.github/workflows/controlli.yml`): primo giro verde su tutti e tre i lavori
+- [x] Sito: link «Area riservata» nel piede, HSTS in `vercel.json`; `AREA_RISERVATA_URL` identica al ramo `area-riservata` (D-031)
+- [~] Documenti: DA_FARE_LUCA.md completo (20 passi) · da fare: README, SICUREZZA.md (ASVS livello 2), MODELLO_DATI.md, GUIDA.md
 
 ## Fase 4 · Revisione e profondità
 
@@ -67,3 +68,5 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 - 07/12/2026 · Motore dei conti con test di accettazione; FatturaPA con schema ufficiale; server MCP; componenti.
 - 08/12/2026 · Pagine di accesso, seconda verifica, inviti, recupero, Sicurezza, ricerca, guscio e area.
 - 08/12/2026 · Pezzi condivisi dei moduli; costruzione dei 16 moduli in tre flussi paralleli, ciascuno con revisore indipendente.
+- 09/12/2026 · Limite di utilizzo raggiunto nella notte: i flussi dei moduli si erano fermati prima di scrivere. Ripresi alle 6 in tre gruppi per valore, con l'area investitori allineata alla specifica del ramo `area-riservata` (D-030, D-033, D-034).
+- 09/12/2026 · Dati dimostrativi con prove; componenti rifiniti; build ermetico e alias `/accedi`; CI verde su GitHub Actions; DA_FARE_LUCA completo. Il ramo del revisore indipendente (`revisione-gestionale`) non esiste ancora: si controlla a ogni gruppo chiuso.
