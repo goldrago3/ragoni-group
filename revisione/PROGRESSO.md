@@ -43,6 +43,11 @@ con appunti ma senza verifica vanno verificate, quelle senza appunti rifatte.
 | Conti e fatture | conti-accettazione, conti-limiti, fatturapa | `wf_3db60988-e75` |
 | Accesso e superficie | accesso, mcp, superficie, input-file, privacy, prova-uso | `wf_b0efd55e-bfa` |
 
+**Da ricordare a fine revisione:** `next dev` avviato dalla prova d'uso riscrive da solo
+`gestionale/tsconfig.json` (aggiunge `.next/rev-uso/…`). Non è un rilievo e non va nel ramo: è nascosto a git
+con `git update-index --assume-unchanged gestionale/tsconfig.json`. Quando la prova d'uso è finita:
+`git update-index --no-assume-unchanged gestionale/tsconfig.json && git checkout -- gestionale/tsconfig.json`.
+
 ## Fatto finora
 
 - Ramo creato, upstream staccato (nessun push possibile su `gestionale-v1` per sbaglio).
