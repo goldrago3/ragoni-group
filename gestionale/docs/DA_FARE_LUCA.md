@@ -1,16 +1,306 @@
 # Da fare (Luca)
 
-> **IL REPOSITORY È PUBBLICO.** `goldrago3/ragoni-group` oggi è visibile a chiunque su GitHub.
-> Per questo nel codice i parametri economici sono valori di esempio (vedi DECISIONI.md, D-002).
+> **IL REPOSITORY È PUBBLICO.** `goldrago3/ragoni-group` oggi (9 dicembre 2026) è visibile a chiunque
+> su GitHub. Per questo nel codice i parametri economici sono valori di esempio (DECISIONI.md, D-002).
 > Rendilo privato prima di tutto il resto: punto 1.
 
-Le cose che solo tu puoi fare, in ordine di priorità, con i passi esatti.
+Le cose che solo tu puoi fare, in ordine di priorità, con i passi esatti. Nessuno di questi passi è
+stato fatto da me: niente deploy, niente account, niente email, niente dati veri.
 
-## 1. Rendere privato il repository
+Legenda: **[prima del lancio]** serve per usare il gestionale; **[dopo]** si può fare con calma.
+
+---
+
+## 1. Rendere privato il repository [prima del lancio]
 
 1. GitHub → `goldrago3/ragoni-group` → **Settings** → **General**.
 2. In fondo, **Danger Zone** → **Change repository visibility** → **Make private** → conferma.
 3. Il collegamento con Vercel continua a funzionare: Vercel legge i repository privati dell'account collegato.
 
-La storia del repository resta com'è: quello che è stato pubblico finora (il codice del sito) può essere
-già stato copiato. Nel branch `gestionale-v1` non ci sono segreti né dati veri.
+Quello che è stato pubblico finora (il codice del sito) può essere già stato copiato. Nel ramo
+`gestionale-v1` non ci sono segreti né dati veri.
+
+Da privato, GitHub Actions ha un tetto gratuito di minuti al mese (2.000 sul piano Free). Ogni push sul
+ramo fa girare i controlli (circa 10-15 minuti in tutto): se il tetto si avvicina, in
+`.github/workflows/controlli.yml` togli `gestionale-v1` da `on.push.branches` e tieni solo le pull request.
+
+## 2. Unire i rami in `main` [prima del lancio]
+
+Ci sono due rami pronti a entrare in `main`: `gestionale-v1` (questo) e `area-riservata` (il design
+dell'area investitori, di un'altra sessione).
+
+1. Apri una pull request di `gestionale-v1` verso `main` e aspetta i controlli verdi (sito e gestionale).
+2. Unisci. Poi apri e unisci quella di `area-riservata`.
+3. Conflitti attesi: nessuno su `src/lib/config.ts` (la costante `AREA_RISERVATA_URL` è scritta identica
+   nei due rami, D-031). Se git ne segnala in `src/lib/contenuti/it.ts` o `en.ts`, tieni entrambe le
+   aggiunte: `piede.areaRiservata` (questo ramo) e il blocco `areaRiservata` (l'altro).
+4. Il design dell'area investitori va integrato nel gestionale quando sul ramo `area-riservata` la parte 5
+   del PROGRESSO è chiusa (D-030): se a quel punto il lavoro non è finito, scrivi «continua».
+
+## 3. Applicare le migrazioni del database [prima del lancio]
+
+Le migrazioni `0004` e successive creano il gestionale nello stesso progetto Supabase del sito. Si
+applicano con lo stesso strumento del sito, prima su staging e poi su produzione.
+
+1. Nella cartella principale del repository, file `.env.local` (non va mai nel repository) con
+   `SUPABASE_URL` e `SUPABASE_DB_PASSWORD` del progetto di **staging**.
+2. `npm run db:migra -- --stato`: elenca le migrazioni da applicare, senza toccare niente.
+3. `npm run db:migra`: le applica in ordine, ognuna in una transazione.
+4. Prova il gestionale contro staging (punti 4-8 con i valori di staging), poi ripeti 1-3 con i valori
+   di **produzione**.
+
+Le migrazioni `0001`-`0003` (quelle del sito) non sono state toccate.
+
+## 4. Impostazioni di Supabase Auth [prima del lancio]
+
+Nel pannello di Supabase del progetto (prima staging, poi produzione):
+
+1. **Authentication → Sign In / Providers**:
+   - «Allow new users to sign up»: **spento** (si entra solo su invito).
+   - Email: attiva; «Minimum password length» **12** (la stessa regola del gestionale).
+2. **Authentication → URL Configuration**:
+   - Site URL: `https://app.ragonigroup.com`
+   - Redirect URLs: `https://app.ragonigroup.com/**`
+3. **Authentication → Emails → Templates**:
+   - **Invite user**, nel link del messaggio:
+     `https://app.ragonigroup.com/accesso/invito?token_hash={{ .TokenHash }}&type=invite`
+   - **Reset password**, nel link del messaggio:
+     `https://app.ragonigroup.com/accesso/nuova-password?token_hash={{ .TokenHash }}&type=recovery`
+   - Il link porta a una pagina con un bottone: i programmi di posta che aprono i link da soli non
+     consumano l'invito (D-024).
+4. **Authentication → Multi-Factor**: TOTP **attivo** (è obbligatorio per amministratori e soci).
+5. **Authentication → Emails → SMTP Settings**: il servizio di Supabase manda pochissime email l'ora.
+   Per gli inviti veri serve un SMTP tuo (un fornitore europeo con un piano gratuito basta per i volumi
+   di un gestionale interno). È una scelta tua: io non ho creato account.
+
+## 5. Utente del database dedicato al gestionale [prima del lancio]
+
+Il server del gestionale si collega con un utente che da solo non legge niente e che, a ogni richiesta,
+prende il ruolo della persona (D-003): così le policy valgono sempre.
+
+1. Supabase → **SQL Editor** (produzione), una volta:
+
+   ```sql
+   create role gestionale_server with login password 'UNA-PASSWORD-LUNGA-CASUALE' noinherit;
+   grant authenticated to gestionale_server;
+   grant service_role to gestionale_server;
+   ```
+
+   La password generala con `openssl rand -base64 32` e tienila solo nel gestore di password.
+   Se Supabase rifiuta il secondo `grant`, scrivimelo («continua» con il messaggio d'errore).
+2. Supabase → **Connect** → **Transaction pooler** (porta **6543**): copia l'indirizzo e sostituisci
+   l'utente `postgres.<ref>` con `gestionale_server.<ref>` e la password con quella del punto 1. È il
+   valore di `DATABASE_URL`.
+3. Supabase → **Database → Settings → SSL Configuration** → **Download certificate**: il contenuto del
+   file (tutto il PEM) è il valore di `DATABASE_CA_CERT`.
+
+## 6. Segreti del gestionale [prima del lancio]
+
+Da generare sul tuo computer, una volta per ambiente (staging e produzione hanno valori diversi):
+
+```bash
+openssl rand -base64 48
+```
+
+È `GESTIONALE_SEGRETO` (firma i link e le impronte di email e IP).
+
+```bash
+echo "1:$(openssl rand -base64 32)"
+```
+
+È `GESTIONALE_CHIAVI_CIFRATURA` (cifra IBAN, codici fiscali e documenti d'identità).
+
+**Salva una copia di `GESTIONALE_CHIAVI_CIFRATURA` fuori da Vercel** (gestore di password o carta in
+cassaforte): se la perdi, i dati cifrati non si leggono più. La rotazione delle chiavi è descritta in
+SICUREZZA.md.
+
+## 7. Progetto Vercel del gestionale [prima del lancio]
+
+1. Vercel → **Add New → Project** → importa `goldrago3/ragoni-group` una seconda volta.
+2. **Root Directory**: `gestionale`. Framework: Next.js (lo trova da solo). Regione: `fra1` (è già in
+   `gestionale/vercel.json`).
+3. **Environment Variables** (Production; per le anteprime usa i valori di staging), i nomi sono in
+   `gestionale/.env.example`:
+   - `GESTIONALE_URL` = `https://app.ragonigroup.com`
+   - `GESTIONALE_SEGRETO`, `GESTIONALE_CHIAVI_CIFRATURA` (punto 6)
+   - `DATABASE_URL`, `DATABASE_CA_CERT` (punto 5)
+   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase → Project Settings →
+     API Keys: la chiave «publishable»)
+   - `SUPABASE_SECRET_KEY` (la chiave «secret», `sb_secret_…`: solo qui, mai altrove)
+   - `SDI_FORNITORE` = `finto` (finché non scegli il fornitore, punto 11)
+   - **Non** mettere `GESTIONALE_DEMO`: il build si fermerebbe apposta.
+4. **Settings → Domains**: aggiungi `app.ragonigroup.com` e crea il record DNS che Vercel indica.
+5. Primo deploy. Controllo: `https://app.ragonigroup.com/api/salute` risponde, e
+   `https://app.ragonigroup.com/` porta all'accesso.
+
+## 8. Il primo amministratore [prima del lancio]
+
+Gli altri li inviterai tu dal gestionale (Impostazioni → Utenti); il primo si crea a mano.
+
+1. Supabase → **Authentication → Users → Add user → Create new user**: la tua email, una password di
+   almeno 12 caratteri, «Auto Confirm User» acceso.
+2. Supabase → **SQL Editor**:
+
+   ```sql
+   insert into public.profili (id, nome, email, ruolo, lingua)
+   select id, 'NOME E COGNOME', email, 'amministratore', 'it'
+   from auth.users where email = 'LA-TUA-EMAIL';
+   ```
+
+   (Il trigger aggiunge la stessa persona alla tabella `amministratori` del sito.)
+3. Entra su `https://app.ragonigroup.com/accesso`: al primo accesso il gestionale chiede di attivare la
+   seconda verifica con un'app di autenticazione (codice di 6 cifre). Senza, non si entra.
+
+## 9. Parametri veri e dati della società [prima del lancio]
+
+Nel codice ci sono solo valori di esempio (repository pubblico). Dopo il primo accesso:
+
+1. **Impostazioni → Parametri**: per ogni gruppo («calcolo», «vendite», «imposte», «max_veloce»,
+   «aste», «renovation», «conservazione») scrivi i valori veri con la data da cui valgono. Ogni modifica è
+   una versione nuova: lo storico resta. Finché un gruppo è di esempio, il gestionale lo dice in alto.
+2. Gruppo **«societa»**: ragione sociale, partita IVA, codice fiscale, regime fiscale, sede, PEC e IBAN
+   delle società che fatturano. Servono per le fatture elettroniche.
+3. Aliquote, imposte e regimi sono stime da validare col commercialista (punto 12): il gestionale lo
+   scrive accanto a ogni numero fiscale.
+
+## 10. Prova d'accettazione del Calcolo ROI con i numeri veri [prima del lancio]
+
+Il motore dei conti è provato al centesimo su due casi inventati. Il caso vero (il Definitivo dell'asta
+del brief) non può stare in un repository pubblico.
+
+1. Copia `gestionale/src/conti/prove/accettazione.esempio-asta.json` in
+   `gestionale/src/conti/prove/accettazione.locale.json` (il nome `*.locale.json` è escluso da git).
+2. Scrivi i parametri veri, i dati dell'asta e gli attesi del vostro Definitivo (vendite, ROI, utile,
+   cash out, ROE, offerta max, prezzo limite), con tolleranza 1 €.
+3. In `gestionale/`: `npm run prova:conti`. Il caso locale gira insieme agli altri.
+
+## 11. Fornitore per l'invio allo SDI [dopo]
+
+Le fatture elettroniche si generano, si validano contro lo schema ufficiale e si scaricano già. L'invio
+allo SDI passa da un intermediario accreditato, che scegli tu (`src/server/sdi/LEGGIMI.md`).
+
+1. Scegli il fornitore (servono un contratto e le sue credenziali API).
+2. Dimmi quale: scrivo l'implementazione dietro l'interfaccia `InvioSdi` (quella finta resta per le prove).
+3. Poi `SDI_FORNITORE` su Vercel passa da `finto` al nome del fornitore.
+
+## 12. Revisioni di commercialista e avvocato [prima del lancio per i testi legali]
+
+Da far vedere al **commercialista**:
+- imposte d'acquisto (seconda casa, prima casa: il gestionale usa 115,5 come coefficiente prudente, D-012;
+  regimi da impresa e società), imposta sull'utile, ROE netto;
+- fatture: bollo virtuale (2 € sopra 77,47 € di operazioni senza IVA, nature soggette), split payment,
+  dichiarazioni d'intento, ritenute;
+- riepilogo annuale per gli investitori (resta «Bozza, da validare col commercialista» finché non lo
+  conferma).
+
+Da far vedere all'**avvocato** (in Impostazioni → Privacy sono marcati BOZZA):
+- informative per investitori e clienti di Ragoni Renovation, registro dei trattamenti, tempi di
+  conservazione;
+- i contratti di trattamento dei dati (DPA) con Supabase e Vercel: si accettano dai loro pannelli
+  (Supabase: Organization → Legal Documents; Vercel: Settings → Legal);
+- le frasi dell'area riservata: «non è un'offerta di investimento»; Ragoni Renovation consulente, non
+  impresa né direttore dei lavori.
+
+## 13. Backup [prima del lancio]
+
+Sul piano gratuito Supabase non fa backup del database. Due strade, scegli tu:
+- **Piano Pro di Supabase**: backup giornalieri tenuti 7 giorni (e, a pagamento, il ripristino a un
+  minuto qualsiasi). È la strada più semplice.
+- **Copia settimanale fatta da te**: `pg_dump` del database con l'utente `postgres`, cifrata (per
+  esempio `gpg --symmetric`), tenuta in UE. Contiene dati personali: mai su un disco non cifrato.
+
+Il ripristino è descritto in SICUREZZA.md. I file (bucket `archivio`) vanno copiati a parte.
+
+## 14. Content Security Policy del sito [dopo]
+
+Il gestionale ha già una CSP rigorosa con nonce. Il sito è statico: il nonce non si può usare, ma Astro
+7 calcola da solo le impronte (hash) degli script e degli stili e le scrive nella pagina. Proposta (non
+attivata, come chiesto):
+
+1. Nel sito ci sono 10 attributi `style="…"` (in `src/viste/*.astro` e `src/components/SchedaImmobile.astro`):
+   vanno spostati in classi CSS, perché con la CSP gli stili in linea sono bloccati.
+2. In `astro.config.mjs`:
+
+   ```js
+   security: {
+     csp: {
+       directives: [
+         "default-src 'self'",
+         "img-src 'self' data:",
+         "font-src 'self'",
+         "connect-src 'self'",
+       ],
+     },
+   },
+   ```
+
+   Astro aggiunge a ogni pagina un `<meta http-equiv="content-security-policy">` con `script-src` e
+   `style-src` fatti delle impronte dei 5 script in linea del sito (moduli, menu dei servizi, galleria,
+   filtri, dati strutturati).
+3. In `vercel.json`, nelle intestazioni, le regole che un `<meta>` non può dare:
+
+   ```json
+   { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests" }
+   ```
+
+4. `npm run build`, poi `npm run preview` e prova ogni pagina (console del browser senza errori CSP),
+   compreso l'invio dei moduli.
+
+## 15. Il sito legge immobili e progetti dal database [dopo]
+
+Oggi il sito prende immobili e progetti dai file Markdown. Il gestionale li gestisce già nelle tabelle
+`immobili` e `progetti` (sezione Sito del gestionale). Il passaggio, da fare in un lavoro a parte:
+
+1. importare i Markdown di oggi nelle tabelle (una volta);
+2. far leggere al sito le tabelle durante il build (con la chiave publishable e le policy di sola lettura
+   dei soli pubblicati, che esistono già dalla migrazione 0002);
+3. un «Deploy Hook» di Vercel chiamato dal gestionale quando pubblichi, così il sito si ricostruisce.
+
+## 16. Dipendenze del sito con vulnerabilità note [dopo]
+
+`npm audit` nel sito segnala 4 vulnerabilità alte, tutte negli strumenti del build di Vercel (non nel
+sito pubblicato):
+- `tar` (via `@vercel/nft`): si risolve con `npm audit fix` nella cartella principale, poi
+  `npm run check && npm run build && npm run db:prova`.
+- `path-to-regexp` (via `@astrojs/vercel` → `@vercel/routing-utils`): npm propone di tornare a
+  `@astrojs/vercel` 8.0.4, una versione vecchia e incompatibile. Meglio aspettare un aggiornamento di
+  `@astrojs/vercel` e allora `npm update @astrojs/vercel`.
+
+La CI le segnala senza bloccare (per il sito); per il gestionale l'audit è bloccante e oggi è pulito.
+
+## 17. Collegare Claude al gestionale [dopo il lancio]
+
+Il gestionale ha un server MCP: Claude legge e scrive con i tuoi stessi permessi, e non scrive mai le
+Note mie.
+
+1. Gestionale → **Impostazioni → Token** → nuovo token (nome, «scrittura» se le routine devono scrivere,
+   durata). Il token `rg_…` si vede una sola volta: copialo.
+2. In Claude Code:
+
+   ```bash
+   claude mcp add --transport http ragoni https://app.ragonigroup.com/api/mcp --header "Authorization: Bearer rg_IL-TUO-TOKEN"
+   ```
+
+3. Nelle routine che oggi scrivono sui fogli Google, sostituisci la scrittura sul foglio con gli strumenti
+   del gestionale (cerca immobile, aggiungi annuncio da link, aggiorna immobile, archivia con motivo,
+   aggiungi nota AI, calcola max veloce, calcola ROI, registra movimento, scadenze della settimana).
+4. Un token si revoca da Impostazioni → Token; ogni uso finisce nel registro attività.
+
+## 18. Importare i dati veri [dopo il lancio]
+
+Gestionale → **Importa**: carichi il file (Excel o CSV) o incolli le righe da Google Sheets, scegli il
+preset del foglio (Pipeline, Lotti vivi, Censimento, Archivio esiti, Movimenti, Clienti Renovation,
+Rubrica, Prezziario, Check list), controlli la mappatura delle colonne, fai la **prova senza scrivere**
+e solo dopo importi. I doppioni (stesso link o stesso indirizzo) vengono saltati e segnalati.
+
+## 19. HSTS del dominio [dopo]
+
+Il sito e il gestionale mandano `Strict-Transport-Security` per due anni con `includeSubDomains`: da
+quel momento ogni sottodominio di `ragonigroup.com` deve avere HTTPS valido (Vercel lo dà da solo). Il
+gestionale chiede anche `preload`: l'iscrizione alla lista dei browser (hstspreload.org) è facoltativa e
+difficile da togliere, quindi falla solo se sei sicuro che tutti i sottodomini resteranno su HTTPS.
+
+## 20. Protezione dei rami su GitHub [dopo]
+
+GitHub → Settings → Branches → regola per `main`: pull request obbligatoria e controlli «Sito»,
+«Gestionale» e «Gestionale nel browser» verdi prima di unire. Così niente arriva in `main` senza prove.
