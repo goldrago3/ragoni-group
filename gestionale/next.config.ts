@@ -31,6 +31,9 @@ export default function configurazione(fase: string): NextConfig {
   }
 
   return {
+    // Le prove nel browser possono girare accanto a un server di sviluppo già acceso: usano una
+    // cartella di build tutta loro, perché Next non ne lascia usare una a due processi.
+    ...(process.env.GESTIONALE_CARTELLA_NEXT ? { distDir: process.env.GESTIONALE_CARTELLA_NEXT } : {}),
     poweredByHeader: false,
     reactStrictMode: true,
     // Pacchetti che usano file nativi o WebAssembly: si caricano con require di Node, non nel bundle.
