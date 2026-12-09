@@ -1,0 +1,106 @@
+# Controlli automatici del sito (Astro, cartella principale) e del gestionale (Next.js, cartella
+# gestionale/): tipi, lint, prove, build e audit delle dipendenze a ogni push e pull request.
+# Nessun segreto: le prove girano su PGlite e sulla modalità dimostrativa del gestionale.
+name: Controlli
+
+on:
+  push:
+    branches: [main, gestionale-v1]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: controlli-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sito:
+    name: Sito
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Tipi e controlli di Astro
+        run: npm run check
+      - name: Build
+        run: npm run build
+      - name: Migrazioni e permessi su PGlite
+        run: npm run db:prova
+      # Solo segnalazione: le vulnerabilità di oggi stanno negli strumenti del build di Vercel
+      # (@astrojs/vercel) e si risolvono aggiornando il sito (gestionale/docs/DA_FARE_LUCA.md).
+      - name: Audit delle dipendenze (segnalazione)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  gestionale:
+    name: Gestionale
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: gestionale
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gestionale/package-lock.json
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Tipi
+        run: npm run tipi
+      - name: Prove (conti al centesimo, permessi per ruolo, moduli, MCP, FatturaPA)
+        run: npm run prova
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Audit delle dipendenze
+        run: npm audit --omit=dev --audit-level=high
+
+  browser:
+    name: Gestionale nel browser
+    needs: gestionale
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: gestionale
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gestionale/package-lock.json
+      - run: npm ci
+      - name: Chromium per Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Prove nel browser (Playwright, modalità dimostrativa)
+        run: npm run prova:e2e
+        env:
+          CI: "1"
+      - name: Rapporto delle prove
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapporto-playwright
+          path: gestionale/playwright-report
+          retention-days: 7
