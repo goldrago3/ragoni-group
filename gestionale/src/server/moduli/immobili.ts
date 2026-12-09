@@ -155,7 +155,7 @@ export interface SchedaImmobile {
 // ---------------------------------------------------------------------------------------------
 // Lettura
 
-interface BeneDb {
+type BeneDb = {
   id: string;
   codice: string;
   nome: string;
@@ -189,7 +189,7 @@ interface BeneDb {
   note_mie: string | null;
   creato_il: string;
   aggiornato_il: string;
-}
+};
 
 async function beneDi(tx: Transazione, id: string): Promise<Bene | null> {
   const b = await tx.una<BeneDb>(sql`
@@ -493,6 +493,12 @@ export async function idDaCodice(utente: Utente, codice: string): Promise<string
   return riga?.id ?? null;
 }
 
+/** I soli dati dell'immobile, per i moduli «Dati dell'immobile» e «Note mie». */
+export async function leggiBene(utente: Utente, id: string): Promise<Bene | null> {
+  if (!eInterno(utente.ruolo)) return null;
+  return comeUtente(utente, (tx) => beneDi(tx, id));
+}
+
 /** Codice e nome di un immobile, per le pagine piccole della scheda (archivia, voce). */
 export async function beneBreve(utente: Utente, id: string): Promise<{ id: string; codice: string; nome: string } | null> {
   if (!eInterno(utente.ruolo)) return null;
@@ -617,10 +623,20 @@ function erroreVoceDoppia(errore: unknown, voce: string): never {
   throw errore;
 }
 
+/** Il documento collegato a una voce dev'essere di quell'immobile: la chiave esterna non lo controlla. */
+async function controllaDocumento(tx: Transazione, beneId: string, documentoId: string | undefined): Promise<void> {
+  if (!documentoId) return;
+  const documento = await tx.una<{ id: string }>(sql`
+    select id from public.documenti where id = ${documentoId} and bene_id = ${beneId}
+  `);
+  if (!documento) throw new ErroreDati("vincolo", "Il documento scelto non è tra quelli di questo immobile.");
+}
+
 /** Una voce nuova in fondo alla sua sezione. */
 export async function aggiungiVoce(utente: Utente, beneId: string, sezione: Sezione, d: DatiVoce): Promise<{ id: string }> {
   try {
     return await comeUtente(utente, async (tx) => {
+      await controllaDocumento(tx, beneId, d.documentoId);
       const riga = await tx.una<{ id: string }>(sql`
         insert into public.checklist_voci (bene_id, sezione, voce, stato, data, fornitore, documento_id, note, posizione)
         select ${beneId}, ${sezione}, ${d.voce}, ${d.stato}, ${d.data ?? null}, ${d.fornitore ?? null},
@@ -702,6 +718,9 @@ export async function leggiVoce(utente: Utente, voceId: string): Promise<VoceDaM
 export async function modificaVoce(utente: Utente, voceId: string, d: DatiVoce): Promise<{ beneId: string; voce: string }> {
   try {
     return await comeUtente(utente, async (tx) => {
+      const attuale = await tx.una<{ bene_id: string }>(sql`select bene_id from public.checklist_voci where id = ${voceId}`);
+      if (!attuale) throw new ErroreDati("non_trovato", "Voce non trovata: forse è stata tolta.");
+      await controllaDocumento(tx, attuale.bene_id, d.documentoId);
       const riga = await tx.una<{ bene_id: string; voce: string }>(sql`
         update public.checklist_voci set voce = ${d.voce}, stato = ${d.stato}, data = ${d.data ?? null},
           fornitore = ${d.fornitore ?? null}, documento_id = ${d.documentoId ?? null}, note = ${d.note ?? null}

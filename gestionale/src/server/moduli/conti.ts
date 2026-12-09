@@ -22,10 +22,12 @@ import {
   type ParametriCalcoloRoi,
   type ParametriMaxVeloce,
 } from "@/conti";
+import { limita, prezzoColonna, separaDati } from "@/app/(interno)/conti/risultato";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
 import { comeUtente, type Utente } from "../contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "../db";
 import { parametriInVigore } from "../parametri";
+import { eInterno } from "../ruoli";
 
 // ── Tipi ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -113,14 +115,16 @@ export interface BeneCalcolo {
   maxAggiornatoIl: string | null;
 }
 
-export interface BeneBreve {
+// È anche la forma della riga letta dal database: un alias di tipo, non un'interfaccia, perché le
+// righe devono essere assegnabili a Record<string, unknown>.
+export type BeneBreve = {
   id: string;
   codice: string;
   nome: string;
   canale: string;
   /** Quanti calcoli salvati ha. */
   calcoli: number;
-}
+};
 
 export interface ParametriModulo {
   calcoloRoi: ParametriCalcoloRoi;
@@ -183,44 +187,31 @@ export function eUuid(valore: string | null | undefined): valore is string {
   return typeof valore === "string" && UUID.test(valore);
 }
 
-function eOggetto(valore: unknown): valore is Record<string, unknown> {
-  return typeof valore === "object" && valore !== null && !Array.isArray(valore);
-}
-
-/** I rendimenti vanno in colonne numeric(9, 6): oltre ±999 non stanno (e non hanno senso). */
-export function limita(valore: number | null): number | null {
-  return valore !== null && Number.isFinite(valore) && Math.abs(valore) < 999 ? valore : null;
-}
+// ── Chi può ─────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Un prezzo per le colonne numeric(14, 2) di calcoli e beni: mai negativo, al centesimo per difetto
- * (l'offerta max non promette mai più del dovuto). Null se non è un numero ragionevole.
+ * Calcoli e parametri sono solo di amministratore e soci con la seconda verifica, e le policy del
+ * database lo garantiscono comunque. Ma gli immobili dei cantieri li leggono anche collaboratori e
+ * clienti (policy beni_lettura_cantiere): le funzioni del modulo si fermano prima, così nessuno
+ * vede da qui un immobile, nemmeno uno dei suoi.
  */
-export function prezzoColonna(valore: number | null): number | null {
-  if (valore === null || !Number.isFinite(valore) || valore < 0 || valore >= 1e11) return null;
-  return Math.floor(valore * 100 + 1e-6) / 100;
+export function puoUsareIConti(utente: Utente): boolean {
+  return eInterno(utente.ruolo) && utente.aal === "aal2";
 }
 
-/**
- * I dati salvati di un Calcolo ROI: l'input del motore più, se c'è, la cessione del preliminare.
- * Arrivano dal database (JSON scritto dal gestionale, dallo strumento MCP o a mano): qui si separa
- * soltanto, il motore poi controlla tutto e non lancia eccezioni.
- */
-export function separaDati(dati: unknown): { input: InputCalcoloRoi; cessione: InputCessionePreliminare | null } {
-  const sorgente: Record<string, unknown> = eOggetto(dati) ? dati : {};
-  const { cessione, ...resto } = sorgente;
-  const input = {
-    ...resto,
-    unitaFinali: Array.isArray(resto.unitaFinali) ? resto.unitaFinali : [],
-    prezzoAcquisto: resto.prezzoAcquisto ?? null,
-    durataMesi: resto.durataMesi ?? null,
-  } as unknown as InputCalcoloRoi;
-  return { input, cessione: eOggetto(cessione) ? (cessione as unknown as InputCessionePreliminare) : null };
+const NIENTE_PERMESSO = "Calcoli e parametri sono solo di amministratore e soci, con la seconda verifica.";
+
+function richiediConti(utente: Utente): void {
+  if (!puoUsareIConti(utente)) throw new ErroreDati("permesso", NIENTE_PERMESSO);
+}
+
+function conteggiVuoti(): ElencoCalcoli["conteggi"] {
+  return { in_target: 0, borderline: 0, sotto_target: 0, incompleto: 0, veloce: 0 };
 }
 
 // ── Lettura ─────────────────────────────────────────────────────────────────────────────────────
 
-interface RigaDb {
+type RigaDb = {
   id: string;
   bene_id: string;
   codice: string;
@@ -238,7 +229,7 @@ interface RigaDb {
   creato_il: string;
   autore: string | null;
   ultima: boolean;
-}
+};
 
 /** Le colonne di un calcolo con il suo immobile e chi l'ha fatto (alias: c, b, p). */
 const COLONNE = sql`
@@ -317,6 +308,7 @@ const COLONNE_ORDINE: Record<OrdineCalcoli, string> = {
 
 /** I calcoli salvati, filtrati, ordinati e a pagine. Chi non è interno ottiene un elenco vuoto. */
 export async function elencoCalcoli(utente: Utente, filtri: FiltriCalcoli = {}): Promise<ElencoCalcoli> {
+  if (!puoUsareIConti(utente)) return { righe: [], totale: 0, conteggi: conteggiVuoti() };
   const perPagina = Math.min(Math.max(Math.trunc(filtri.perPagina ?? 25), 1), 100);
   const pagina = Math.max(Math.trunc(filtri.pagina ?? 1), 1);
   const ordine = COLONNE_ORDINE[filtri.ordina ?? "data"];
@@ -335,7 +327,7 @@ export async function elencoCalcoli(utente: Utente, filtri: FiltriCalcoli = {}):
       ${DA} ${dove(condizioni(filtri, false))}
       group by 1
     `);
-    const conteggi: ElencoCalcoli["conteggi"] = { in_target: 0, borderline: 0, sotto_target: 0, incompleto: 0, veloce: 0 };
+    const conteggi = conteggiVuoti();
     for (const gruppo of gruppi) conteggi[gruppo.chiave] = gruppo.quanti;
     return { righe: righe.map(rigaDa), totale: conta?.totale ?? 0, conteggi };
   });
@@ -343,6 +335,7 @@ export async function elencoCalcoli(utente: Utente, filtri: FiltriCalcoli = {}):
 
 /** Gli immobili che hanno almeno un calcolo (per il filtro dell'elenco). */
 export async function beniConCalcoli(utente: Utente): Promise<BeneBreve[]> {
+  if (!puoUsareIConti(utente)) return [];
   return comeUtente(utente, (tx) =>
     tx.righe<BeneBreve>(sql`
       select b.id::text as id, b.codice, b.nome, b.canale, count(c.id)::int as calcoli
@@ -356,7 +349,7 @@ export async function beniConCalcoli(utente: Utente): Promise<BeneBreve[]> {
 
 /** Un calcolo salvato con i suoi dati, parametri e risultato. Null se non c'è o non si può vedere. */
 export async function calcoloDaId(utente: Utente, id: string): Promise<Calcolo | null> {
-  if (!eUuid(id)) return null;
+  if (!eUuid(id) || !puoUsareIConti(utente)) return null;
   return comeUtente(utente, async (tx) => {
     const r = await tx.una<RigaDb & { dati: unknown; parametri: unknown; risultato: unknown }>(sql`
       select ${COLONNE}, c.dati, c.parametri, c.risultato ${DA} where c.id = ${id}
@@ -367,7 +360,7 @@ export async function calcoloDaId(utente: Utente, id: string): Promise<Calcolo |
 
 /** Tutte le versioni dei calcoli di un immobile, dalla più recente. */
 export async function versioniDelBene(utente: Utente, beneId: string): Promise<RigaCalcolo[]> {
-  if (!eUuid(beneId)) return [];
+  if (!eUuid(beneId) || !puoUsareIConti(utente)) return [];
   return comeUtente(utente, async (tx) => {
     const righe = await tx.righe<RigaDb>(sql`
       select ${COLONNE} ${DA} where c.bene_id = ${beneId}
@@ -380,7 +373,7 @@ export async function versioniDelBene(utente: Utente, beneId: string): Promise<R
 
 /** I dati di un immobile che servono al calcolo (superfici, rendita, link) e i suoi max. */
 export async function beneDaId(utente: Utente, id: string): Promise<BeneCalcolo | null> {
-  if (!eUuid(id)) return null;
+  if (!eUuid(id) || !puoUsareIConti(utente)) return null;
   return comeUtente(utente, async (tx) => {
     const r = await tx.una<{
       id: string;
@@ -438,6 +431,7 @@ export async function beneDaId(utente: Utente, id: string): Promise<BeneCalcolo 
  * qualsiasi ordine o codice breve); senza, i più recenti.
  */
 export async function cercaBeni(utente: Utente, testo: string, limite = 30): Promise<BeneBreve[]> {
+  if (!puoUsareIConti(utente)) return [];
   const ricerca = testo.trim() ? condizioneRicerca(testo, "b") : null;
   const quanti = Math.min(Math.max(Math.trunc(limite), 1), 1000);
   return comeUtente(utente, (tx) =>
@@ -454,6 +448,7 @@ export async function cercaBeni(utente: Utente, testo: string, limite = 30): Pro
 
 /** I parametri in vigore che servono al modulo (per l'anteprima nel browser e per le pagine). */
 export async function parametriConti(utente: Utente): Promise<ParametriModulo> {
+  richiediConti(utente);
   return comeUtente(utente, async (tx) => {
     const parametri = await parametriInVigore(tx);
     return {
@@ -488,6 +483,22 @@ async function bloccaBene(tx: Transazione, beneId: string): Promise<{ id: string
 
 function prossimaVersione(beneId: string, tipo: TipoCalcolo): Frammento {
   return sql`coalesce((select max(versione) from public.calcoli where bene_id = ${beneId} and tipo = ${tipo}), 0) + 1`;
+}
+
+/**
+ * Il blocco sull'immobile mette in fila i salvataggi del gestionale, non quelli dello strumento MCP
+ * o delle aste: se uno di quelli prende lo stesso numero di versione nello stesso istante, il
+ * database rifiuta il doppione. Si dice che cosa è successo, invece di «esiste già».
+ */
+async function conVersioneLibera<T>(lavoro: () => Promise<T>): Promise<T> {
+  try {
+    return await lavoro();
+  } catch (errore) {
+    if (errore instanceof ErroreDati && errore.codice === "doppione") {
+      throw new ErroreDati("doppione", "Nello stesso momento è stata salvata un'altra versione di questo immobile: riprova a salvare.");
+    }
+    throw errore;
+  }
 }
 
 /** Salva un Calcolo ROI dentro una transazione già aperta (serve anche alla copia come definitivo). */
@@ -550,7 +561,8 @@ async function salvaRoi(tx: Transazione, richiesta: RichiestaCalcoloRoi): Promis
  * «calcolo») se non sono scritti a mano.
  */
 export async function salvaCalcoloRoi(utente: Utente, richiesta: RichiestaCalcoloRoi): Promise<CalcoloSalvato> {
-  return comeUtente(utente, (tx) => salvaRoi(tx, richiesta));
+  richiediConti(utente);
+  return conVersioneLibera(() => comeUtente(utente, (tx) => salvaRoi(tx, richiesta)));
 }
 
 /**
@@ -558,7 +570,8 @@ export async function salvaCalcoloRoi(utente: Utente, richiesta: RichiestaCalcol
  * del definitivo, ricalcolata con i parametri in vigore oggi.
  */
 export async function salvaComeDefinitivo(utente: Utente, calcoloId: string): Promise<CalcoloSalvato> {
-  return comeUtente(utente, async (tx) => {
+  richiediConti(utente);
+  return conVersioneLibera(() => comeUtente(utente, async (tx) => {
     const origine = eUuid(calcoloId)
       ? await tx.una<{ bene_id: string; tipo: TipoCalcolo; titolo: string | null; dati: unknown }>(sql`
           select bene_id::text as bene_id, tipo, titolo, dati from public.calcoli where id = ${calcoloId}
@@ -570,7 +583,7 @@ export async function salvaComeDefinitivo(utente: Utente, calcoloId: string): Pr
     }
     const { input, cessione } = separaDati(origine.dati);
     return salvaRoi(tx, { beneId: origine.bene_id, tipo: "definitivo", titolo: origine.titolo, input, cessione });
-  });
+  }));
 }
 
 /**
@@ -579,7 +592,8 @@ export async function salvaComeDefinitivo(utente: Utente, calcoloId: string): Pr
  * cambiano solo se sono vuoti o vengono già da un max veloce, come nello strumento MCP.
  */
 export async function salvaMaxVeloce(utente: Utente, richiesta: RichiestaMaxVeloce): Promise<CalcoloSalvato> {
-  return comeUtente(utente, async (tx) => {
+  richiediConti(utente);
+  return conVersioneLibera(() => comeUtente(utente, async (tx) => {
     const bene = await bloccaBene(tx, richiesta.beneId);
     const parametri = await parametriInVigore(tx);
     const risultato = calcolaMaxVeloce(richiesta.input, parametri.conti.maxVeloce);
@@ -620,7 +634,7 @@ export async function salvaMaxVeloce(utente: Utente, richiesta: RichiestaMaxVelo
       parametriEsempio: esempio,
       bene: esitoBene,
     };
-  });
+  }));
 }
 
 /**
@@ -652,6 +666,7 @@ async function riallineaBene(tx: Transazione, beneId: string): Promise<boolean> 
 
 /** Elimina una versione di un calcolo e rimette in linea offerta max e prezzo limite dell'immobile. */
 export async function eliminaCalcolo(utente: Utente, calcoloId: string): Promise<CalcoloEliminato> {
+  richiediConti(utente);
   return comeUtente(utente, async (tx) => {
     const calcolo = eUuid(calcoloId)
       ? await tx.una<{ bene_id: string; tipo: TipoCalcolo; versione: number }>(sql`

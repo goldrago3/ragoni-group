@@ -1,0 +1,202 @@
+/* La scheda immobile e le sue pagine piccole (annuncio, archivia, dati, note, voci della check list). */
+
+.codice {
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* ---------- Testi lunghi: le Note mie e le note delle voci vanno a capo come sono state scritte ---------- */
+
+.testoLibero {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.sotto {
+  display: block;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+/* ---------- Comandi di una sezione: in fila, vanno a capo sul telefono ---------- */
+
+.comandi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-2);
+}
+
+.comandoInLinea {
+  display: inline-block;
+}
+
+/* ---------- Check list documentale ---------- */
+
+/* La sezione si raggiunge con #checklist: il titolo non finisce sotto la barra fissa. */
+.ancora {
+  scroll-margin-top: calc(var(--sopra-fisso) + 16px);
+}
+
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-6);
+}
+
+.gruppoVoci {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+}
+
+.testaGruppo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spazio-2) var(--spazio-4);
+  padding-bottom: var(--spazio-2);
+  border-bottom: var(--filo-nero);
+}
+
+.titoloGruppo {
+  margin: 0;
+  font-size: var(--t-medio);
+  font-weight: 600;
+}
+
+.conteggio {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+}
+
+.voci {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voce {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spazio-2);
+  padding: var(--spazio-3) 0;
+  border-bottom: var(--filo);
+}
+
+.voce:last-child {
+  border-bottom: 0;
+}
+
+/* Sullo schermo largo i comandi della voce stanno a destra, sul telefono sotto. */
+@media (min-width: 720px) {
+  .voce {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+}
+
+.testaVoce {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-1) var(--spazio-3);
+}
+
+.nomeVoce {
+  font-weight: 600;
+}
+
+.datiVoce {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-1) var(--spazio-4);
+  margin: var(--spazio-1) 0 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.notaVoce {
+  margin: var(--spazio-1) 0 0;
+  font-size: var(--t-tabella);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.comandiVoce {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-2);
+}
+
+.vuotoGruppo {
+  margin: 0;
+  padding: var(--spazio-2) 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+/* ---------- Elenchi brevi: sopralluoghi, persone e cose collegate ---------- */
+
+.elenco {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.elenco > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-1) var(--spazio-3);
+  padding: var(--spazio-3) 0;
+  border-bottom: var(--filo);
+}
+
+.elenco > li:last-child {
+  border-bottom: 0;
+}
+
+/* Il collegamento di una riga prende tutta l'altezza minima del tocco. */
+.voceCollegata {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-height: var(--tocco);
+  min-width: 0;
+}
+
+.voceCollegata > a {
+  font-weight: 600;
+}
+
+.titoletto {
+  margin: var(--spazio-4) 0 var(--spazio-1);
+  font-size: var(--t-piccolo);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.titoletto:first-child {
+  margin-top: 0;
+}
+
+/* ---------- Avvisi dei conti ---------- */
+
+.notaConti {
+  margin: var(--spazio-2) 0 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}

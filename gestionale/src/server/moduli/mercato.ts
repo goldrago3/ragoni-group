@@ -25,12 +25,12 @@ import { ErroreDati, sql, type Frammento, type Transazione } from "../db";
 // ---------------------------------------------------------------------------------------------
 // Tipi
 
-export interface ContattoBreve {
+export type ContattoBreve = {
   id: string;
   nome: string;
   azienda: string | null;
   telefono: string | null;
-}
+};
 
 export interface RigaPipeline {
   annuncioId: string;
@@ -254,7 +254,7 @@ function ordinePipeline({ chiave, verso }: RichiestaPipeline["ordine"]): Frammen
   return sql`a.quando ${direzione} nulls last, a.aggiornato_il desc, b.codice`;
 }
 
-interface RigaPipelineDb {
+type RigaPipelineDb = {
   annuncio_id: string;
   bene_id: string;
   codice: string;
@@ -285,7 +285,7 @@ interface RigaPipelineDb {
   aggiornato_il: string;
   archiviato_il: string | null;
   stato_prima: StatoVivo | null;
-}
+};
 
 function contattoDa(r: { contatto_id: string | null; contatto_nome: string | null; contatto_azienda: string | null; contatto_telefono: string | null }): ContattoBreve | null {
   if (!r.contatto_id || !r.contatto_nome) return null;
@@ -674,12 +674,12 @@ export async function creaAnnuncio(utente: Utente, d: NuovoAnnuncio): Promise<Es
   });
 }
 
-interface AnnuncioAttuale {
+type AnnuncioAttuale = {
   id: string;
   stato: StatoAnnuncio;
   codice: string;
   nome: string;
-}
+};
 
 async function annuncioDi(tx: Transazione, beneId: string): Promise<AnnuncioAttuale> {
   const attuale = await tx.una<AnnuncioAttuale>(sql`
