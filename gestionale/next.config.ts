@@ -4,8 +4,13 @@
 //   se è accesa, `next build` e `next start` si fermano con un errore.
 // - Le intestazioni di sicurezza fisse stanno qui; la CSP con il nonce, che cambia a ogni
 //   richiesta, la scrive src/proxy.ts.
+import path from "node:path";
 import type { NextConfig } from "next";
 import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants";
+
+// La cartella del gestionale. Nel repository c'è anche il package-lock.json del sito, un livello
+// sopra: senza questa indicazione Next prenderebbe come radice il repository intero.
+const RADICE = path.resolve(__dirname);
 
 const INTESTAZIONI = [
   // Due anni di HTTPS obbligatorio, anche per i sottodomini.
@@ -34,6 +39,13 @@ export default function configurazione(fase: string): NextConfig {
     // Le prove nel browser possono girare accanto a un server di sviluppo già acceso: usano una
     // cartella di build tutta loro, perché Next non ne lascia usare una a due processi.
     ...(process.env.GESTIONALE_CARTELLA_NEXT ? { distDir: process.env.GESTIONALE_CARTELLA_NEXT } : {}),
+    // Il gestionale non usa file fuori dalla sua cartella (le migrazioni le legge solo la
+    // modalità dimostrativa, da disco): build ermetico.
+    turbopack: { root: RADICE },
+    outputFileTracingRoot: RADICE,
+    // Gli schemi XSD ufficiali di FatturaPA si leggono da disco al momento della validazione:
+    // vanno portati nel pacchetto delle pagine delle fatture, che li usano.
+    outputFileTracingIncludes: { "/fatture": ["./src/server/fatturapa/schema/**/*"] },
     poweredByHeader: false,
     reactStrictMode: true,
     // Pacchetti che usano file nativi o WebAssembly: si caricano con require di Node, non nel bundle.

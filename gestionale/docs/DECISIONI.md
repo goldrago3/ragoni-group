@@ -277,3 +277,57 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
   chiama il server, con persone di prova per ogni ruolo.
 - **Alternative:** prove con un Postgres in Docker; finti oggetti del database.
 - **Motivo:** niente Docker in questo ambiente; le policy RLS si provano solo sul database vero.
+
+## D-030 · Area riservata: specifica del ramo area-riservata, design dopo
+
+- **Scelta:** l'area di investitori e clienti segue già ora la specifica funzionale scritta sul ramo
+  `area-riservata` (`design/area-investitori/SPEC.md` e `testi.json`): rotte, ordine delle sezioni, da dove
+  arriva ogni numero, testi parola per parola, stati e regole (stima e realizzato separati, sempre
+  peggiore e target, nessun rendimento aggregato). Le rotte stanno sotto `/area` (`/area/operazioni`,
+  `/area/movimenti`, `/area/avvisi`, `/area/profilo`, `/area/cantiere`…), perché `/operazioni` e
+  `/documenti` sono pagine interne. Il design visivo (foglio di stile, caratteri, fotografie) si
+  integra quando sul ramo `area-riservata` il PROGRESSO segna chiusa la parte 5, come chiesto da Luca;
+  fino ad allora le schermate usano i componenti del gestionale.
+- **Alternative:** costruire l'area con un disegno proprio e rifarla dopo; aspettare la parte 5.
+- **Motivo:** la specifica funzionale è chiusa e stabile; seguirla da subito rende l'integrazione del
+  design un lavoro di aspetto, non di contenuto.
+
+## D-031 · «/accedi» e un solo indirizzo dell'area nel sito
+
+- **Scelta:** nel sito `AREA_RISERVATA_URL` è scritta identica al ramo `area-riservata` (stesso punto
+  di `config.ts`, stesso commento, `https://app.ragonigroup.com/accedi`); il gestionale risponde a
+  `/accedi` rimandando a `/accesso` con gli stessi parametri. Il link «Area riservata» del piede usa la
+  stessa costante.
+- **Alternative:** tenere `/accesso` nel sito e risolvere il conflitto alla fusione.
+- **Motivo:** quando i due rami entrano in `main` la riga è uguale e git non segnala conflitti; e
+  qualunque dei due indirizzi resti, porta all'accesso.
+
+## D-032 · Build ermetico del gestionale
+
+- **Scelta:** `turbopack.root` e `outputFileTracingRoot` puntano alla cartella `gestionale`; gli schemi
+  XSD di FatturaPA sono inclusi a mano nel pacchetto delle pagine `/fatture`, perché si leggono da disco.
+- **Alternative:** lasciare che Next scelga la radice (trova il `package-lock.json` del sito un livello
+  sopra e prende il repository intero).
+- **Motivo:** su Vercel il progetto ha radice `gestionale`; un build che non guarda fuori dalla sua
+  cartella è prevedibile, e senza gli schemi la validazione passerebbe in silenzio al controllo di
+  riserva.
+
+## D-033 · Stime della posizione e avvisi
+
+- **Scelta:** le stime che l'investitore vede (interessi da ricevere, utile, rimborso, rientro,
+  chiusura, durata) stanno in una tabella del modulo investitori, sempre con due valori (peggiore e
+  target), con la stima all'avvio congelata alla firma e lo storico degli aggiornamenti. Gli avvisi
+  dell'area (lavori, unità venduta, pagamento) nascono da trigger sugli eventi del database.
+- **Alternative:** stime come campi della posizione; avvisi scritti a mano.
+- **Motivo:** la specifica dell'area vuole stime a due scenari e cifre che tornano con i movimenti
+  registrati; due investitori nella stessa operazione possono avere formule e stime diverse.
+
+## D-034 · Prima tutti i moduli in piedi, poi revisioni e correzioni
+
+- **Scelta:** i moduli si costruiscono in tre gruppi in parallelo, per valore (conti, mercato,
+  operazioni, cassa…); un modulo che dipende da un altro parte dopo (area dopo investitori, area del
+  cliente dopo cantieri). Le revisioni indipendenti partono quando tutti i moduli del gruppo sono
+  costruiti; ogni modulo si chiude solo dopo revisione e correzione.
+- **Alternative:** costruire, rivedere e correggere un modulo alla volta.
+- **Motivo:** è l'ordine del brief («prima tutti i moduli in piedi e funzionanti, poi la
+  profondità») e, con i limiti di utilizzo, mette per primi i moduli che servono ogni giorno.

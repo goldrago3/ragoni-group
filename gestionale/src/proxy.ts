@@ -7,7 +7,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
-const PUBBLICHE = ["/accesso", "/api/salute"];
+// «/accedi» è l'indirizzo del bottone «Accedi» del sito pubblico: rimanda ad /accesso.
+const PUBBLICHE = ["/accesso", "/accedi", "/api/salute"];
 const SENZA_CONTROLLO_ORIGINE = ["/api/mcp"];
 const COOKIE_DEMO = "rg_demo_sessione";
 

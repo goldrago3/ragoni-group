@@ -5,9 +5,6 @@ export const SITE_URL = "https://ragonigroup.com";
 
 export const NOME = "Ragoni Group";
 
-/** Accesso al gestionale (area riservata di soci, investitori e clienti): solo su invito. */
-export const AREA_RISERVATA_URL = "https://app.ragonigroup.com/accesso";
-
 /**
  * false = noindex su tutte le pagine e robots.txt chiuso.
  * Va messo a true solo quando i segnaposto tra parentesi quadre sono stati sostituiti.
@@ -26,6 +23,12 @@ export const CONTATTI = {
   email: "[EMAIL]",
   telefono: "[TELEFONO]",
 };
+
+/**
+ * Indirizzo dell'accesso all'area riservata, che vive nel gestionale (app.ragonigroup.com).
+ * Lo usa il bottone «Accedi» della pagina Area riservata.
+ */
+export const AREA_RISERVATA_URL = "https://app.ragonigroup.com/accedi";
 
 /**
  * Versione dell'informativa privacy mostrata sotto i moduli. Viene salvata con ogni
