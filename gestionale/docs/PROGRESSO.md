@@ -30,7 +30,7 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 ## Fase 2 · Moduli in piedi
 
 1. [~] Fondamenta: inviti, ruoli, MFA, sessioni, blocco dopo tentativi falliti, uscita ovunque, recupero, ricerca globale (`/cerca`), pagina Sicurezza, parametri con storico e registro nel database · in corso: pagine di Impostazioni (parametri, utenti e inviti, token, registro, privacy)
-2. [~] Conti delle operazioni: motore del Calcolo ROI, max veloce, cessione del preliminare, aste, Renovation, ripartizione, cassa, investitori in `src/conti`, con il test di accettazione al centesimo · in corso: pagine `/conti`
+2. [~] Conti delle operazioni: motore del Calcolo ROI, max veloce, cessione del preliminare, aste, Renovation, ripartizione, cassa, investitori in `src/conti`, con il test di accettazione al centesimo · in corso: pagine `/conti` · motore rivisto e corretto (535 prove verdi su conti, FatturaPA e SDI) · pagine in costruzione
 3. [~] Mercato libero: Pipeline, Chiamate, Archivio, scheda immobile con check list documentale · in corso
 4. [~] Aste: Lotti vivi, Censimento, Archivio esiti, calendario · in corso
 5. [~] Operazioni: scheda con i gate, check list, calcolo collegato, libro cassa, cronoprogramma, vendita per unità, ripartizione · in corso
@@ -54,7 +54,7 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 - [ ] Schermate da desktop e da telefono in `docs/schermate`
 - [x] CI su GitHub Actions per sito e gestionale (`.github/workflows/controlli.yml`): primo giro verde su tutti e tre i lavori
 - [x] Sito: link «Area riservata» nel piede, HSTS in `vercel.json`; `AREA_RISERVATA_URL` identica al ramo `area-riservata` (D-031)
-- [~] Documenti: DA_FARE_LUCA.md completo (20 passi) · da fare: README, SICUREZZA.md (ASVS livello 2), MODELLO_DATI.md, GUIDA.md
+- [~] Documenti: DA_FARE_LUCA.md completo (20 passi), MODELLO_DATI.md (60 tabelle, controllato in automatico contro il database) e SVILUPPO.md (come si scrive un modulo) · da fare: README, SICUREZZA.md (ASVS livello 2), GUIDA.md
 
 ## Fase 4 · Revisione e profondità
 
@@ -70,3 +70,4 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 - 08/12/2026 · Pezzi condivisi dei moduli; costruzione dei 16 moduli in tre flussi paralleli, ciascuno con revisore indipendente.
 - 09/12/2026 · Limite di utilizzo raggiunto nella notte: i flussi dei moduli si erano fermati prima di scrivere. Ripresi alle 6 in tre gruppi per valore, con l'area investitori allineata alla specifica del ramo `area-riservata` (D-030, D-033, D-034).
 - 09/12/2026 · Dati dimostrativi con prove; componenti rifiniti; build ermetico e alias `/accedi`; CI verde su GitHub Actions; DA_FARE_LUCA completo. Il ramo del revisore indipendente (`revisione-gestionale`) non esiste ancora: si controlla a ogni gruppo chiuso.
+- 09/12/2026 · Correzioni del revisore su conti e FatturaPA completate (scaglione d'esempio a 350.000, parametri malformati come controlli e non eccezioni, niente scenari falsi senza prezzo). Ogni finestra di utilizzo di 5 ore, condivisa con le altre sessioni, si esauriva in 20-50 minuti perché ogni agente rileggeva da capo circa 350 KB di sorgenti: scritte SVILUPPO.md e MODELLO_DATI.md, che gli agenti leggono al loro posto, e moduli ripartiti a coppie (D-035). Alle 21 partono conti e mercato.

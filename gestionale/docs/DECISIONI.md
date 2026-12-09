@@ -331,3 +331,19 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
 - **Alternative:** costruire, rivedere e correggere un modulo alla volta.
 - **Motivo:** è l'ordine del brief («prima tutti i moduli in piedi e funzionanti, poi la
   profondità») e, con i limiti di utilizzo, mette per primi i moduli che servono ogni giorno.
+
+## D-035 · Moduli a coppie, con una guida di sviluppo al posto dei sorgenti
+
+- **Scelta:** i moduli si costruiscono due alla volta (costruzione, revisione indipendente,
+  correzione), nell'ordine conti e mercato; operazioni e cassa; aste e investitori; impostazioni e
+  cantieri; rubrica e sopralluogo; area investitori e cruscotto; Renovation e documenti; area del
+  cliente e importazione; sito. Ogni coppia si integra (tipi, prove, lint, build, commit) prima della
+  successiva. Gli agenti leggono `docs/SVILUPPO.md` e le sezioni che servono di
+  `docs/MODELLO_DATI.md` invece di circa 350 KB di sorgenti, e lavorano in poche chiamate. Sostituisce
+  i tre gruppi in parallelo di D-034; resta l'ordine «prima tutti i moduli in piedi, poi la
+  profondità».
+- **Alternative:** tre gruppi da 4-6 agenti in parallelo (D-034); un modulo alla volta.
+- **Motivo:** il limite di utilizzo si azzera ogni 5 ore ed è condiviso con le altre sessioni. Con
+  otto agenti insieme la finestra finiva in 20 minuti e il limite fermava tutti a metà: ogni agente
+  interrotto perdeva il contesto e il successivo rileggeva tutto. Con due agenti alla volta se ne
+  interrompono meno, e la guida dimezza il costo di ogni chiamata.
