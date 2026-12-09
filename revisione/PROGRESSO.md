@@ -29,6 +29,20 @@ Legenda: `[x]` fatto · `[~]` in corso · `[ ]` da fare.
 8. [ ] Prova d'uso con Playwright in modalità dimostrativa, computer e telefono
 9. [ ] RAPPORTO.md finale in ordine di gravità, con le cinque righe in testa
 
+## Revisori al lavoro (per riprendere)
+
+Tre gruppi di revisori indipendenti, ognuno con un verificatore avversario che prova a smontarne i
+rilievi. Ogni revisore scrive i suoi appunti in `revisione/lavoro/<area>.md` appena dimostra un
+rilievo e le prove in `gestionale/test/revisione/<area>.test.ts`; i verdetti dei verificatori vanno
+in `revisione/lavoro/<area>-verifica.md`. Se la sessione si ferma, si riparte da quei file: le aree
+con appunti ma senza verifica vanno verificate, quelle senza appunti rifatte.
+
+| Gruppo | Aree | Esecuzione |
+|---|---|---|
+| Permessi del database | db-fondamenta, db-anagrafiche, db-soldi, db-cantieri, db-fatture-privacy | `wf_e2251f3f-214` |
+| Conti e fatture | conti-accettazione, conti-limiti, fatturapa | `wf_3db60988-e75` |
+| Accesso e superficie | accesso, mcp, superficie, input-file, privacy, prova-uso | `wf_b0efd55e-bfa` |
+
 ## Fatto finora
 
 - Ramo creato, upstream staccato (nessun push possibile su `gestionale-v1` per sbaglio).
