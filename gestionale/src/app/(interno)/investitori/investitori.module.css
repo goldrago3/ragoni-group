@@ -1,0 +1,221 @@
+/* Le pagine di soci e investitori: elenco, vista di gruppo di una persona, posizione, calendario,
+   rendiconto per operazione e i loro moduli. Nome dell'operazione: stessi stili del nome
+   dell'immobile (_parti/parti.module.css), così codice e nome si leggono uguali ovunque. */
+
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-7);
+  min-width: 0;
+}
+
+.elenco {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+  min-width: 0;
+}
+
+/* ---------- Testi piccoli sotto un nome: categorie, formula, tipo ---------- */
+
+.dettagli {
+  display: block;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+}
+
+.persona,
+.formula,
+.flusso {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 9rem;
+}
+
+.persona a {
+  font-weight: 600;
+}
+
+.nota {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notaBreve {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-width: 10rem;
+  max-width: 20rem;
+}
+
+.legenda {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-1);
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.legenda p {
+  margin: 0;
+}
+
+/* ---------- Stime: peggiore e target, sempre tutti e due ---------- */
+
+.scenari {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spazio-4);
+  margin: 0;
+}
+
+.scenario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-1);
+  margin: 0;
+}
+
+.scenario dt {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.scenario dd {
+  margin: 0;
+  font-size: var(--t-medio);
+  font-weight: 600;
+}
+
+.coppia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spazio-2);
+  white-space: nowrap;
+}
+
+.coppia span:first-child::after {
+  content: " ·";
+  color: var(--grigio);
+}
+
+.rendimento {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+/* ---------- Calendario: un blocco per mese ---------- */
+
+.mesi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-6);
+}
+
+.mese {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+  min-width: 0;
+}
+
+.testaMese {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spazio-2) var(--spazio-5);
+  padding-top: var(--spazio-3);
+  border-top: var(--filo-nero);
+}
+
+.testaMese h2,
+.testaMese h3 {
+  margin: 0;
+  font-size: var(--t-medio);
+  text-transform: capitalize;
+}
+
+.somme {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-1) var(--spazio-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.somme strong {
+  color: var(--nero);
+  font-weight: 600;
+}
+
+/* ---------- Comandi di una riga ---------- */
+
+.comandiRiga {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spazio-2);
+}
+
+.comandiRiga form {
+  display: inline-flex;
+}
+
+/* ---------- Moduli: una colonna sul telefono, larghezza da leggere sul computer ---------- */
+
+.modulo {
+  max-width: 60rem;
+}
+
+.riassunto {
+  max-width: 60rem;
+}
+
+.scarica {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spazio-4);
+}
+
+.scarica > * {
+  flex: 1 1 12rem;
+}
+
+.scarica > :last-child {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 699px) {
+  .scenari {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spazio-3);
+  }
+
+  .scarica {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .scarica > *,
+  .scarica > :last-child {
+    flex: 1 1 auto;
+  }
+}

@@ -29,6 +29,7 @@ import {
   registraEsito,
   ricalcolaMaxVeloce,
   schedaLotto,
+  separaRge,
   schemaEsito,
   schemaInserimentoRapido,
   schemaLotto,
@@ -198,6 +199,19 @@ describe("triage e watchlist sui dati di prova", () => {
     const verde = lotti.find((l) => l.beneId === BENI.asta);
     expect(verde && conConti(verde, null).triage.colore).toBe("nd");
     expect(verde && descriviTriage(conConti(verde, null).triage, verde)).toBe("Mancano i parametri delle aste");
+  });
+
+  it("il numero di procedura si cerca intero, il resto a parole", () => {
+    expect(separaRge("20/2026")).toEqual({ rge: ["20/2026"], resto: "" });
+    expect(separaRge("Tribunale Esempio rge 123 / 2024 via finta")).toEqual({ rge: ["123/2024"], resto: "Tribunale Esempio rge via finta" });
+    expect(separaRge("via delle prove 1")).toEqual({ rge: [], resto: "via delle prove 1" });
+  });
+
+  it("i lotti vivi si cercano come il censimento", async () => {
+    const { vivi, watchlist } = await lottiViviEWatchlist(socio, "10/2026");
+    expect(vivi.map((l) => l.id)).toEqual([LOTTO_GIALLO]);
+    expect(watchlist).toEqual([]);
+    expect((await lottiViviEWatchlist(socio, "Semicentro")).watchlist.map((l) => l.id)).toEqual([LOTTO_GRIGIO]);
   });
 
   it("la ricerca del censimento trova per via, codice e RGE", async () => {
@@ -473,14 +487,15 @@ describe("esiti e statistiche", () => {
     ).toBe("regola");
   });
 
-  it("rinvii e sospensioni non entrano nelle statistiche e non ribassano la base", async () => {
-    await registraEsito(
+  it("rinvii e sospensioni non entrano nelle statistiche, non ribassano la base e non cambiano l'esperimento", async () => {
+    const salvato = await registraEsito(
       admin,
       LOTTO_GRIGIO,
       schemaEsito.parse({ dataAsta: "2026-12-07", esito: "rinviata", cosaAbbiamoFatto: "niente", seguito: "watchlist", nuovaDataAsta: "2027-03-10T11:00" }),
     );
+    expect(salvato).toMatchObject({ seguito: "watchlist", esperimento: 2 });
     const scheda = await schedaLotto(admin, LOTTO_GRIGIO);
-    expect(scheda?.lotto).toMatchObject({ esperimento: 3, prezzoBase: 260000, offertaMinima: 200000, stato: "rinviata", censimento: "watchlist" });
+    expect(scheda?.lotto).toMatchObject({ esperimento: 2, prezzoBase: 260000, offertaMinima: 200000, stato: "rinviata", censimento: "watchlist" });
     expect(scheda?.lotto.dataAsta).toBe("2027-03-10T10:00:00Z");
 
     const { esiti } = await archivioEsiti(admin);
@@ -491,6 +506,27 @@ describe("esiti e statistiche", () => {
     expect(statistiche.percentualeDeserte).toBeCloseTo(1 / 3, 6);
     expect(statistiche.medianaAggiudicazioneSuBase).toBeCloseTo((150000 / 180000 + 0.9) / 2, 6);
     expect(statistiche.vinteColNostroMax).toBe(1);
+  });
+
+  it("dopo un rinvio, l'esito vero dello stesso esperimento prende il suo posto e la nota lo ricorda", async () => {
+    const salvato = await registraEsito(
+      admin,
+      LOTTO_GRIGIO,
+      schemaEsito.parse({ dataAsta: "2027-03-10", esito: "deserta", cosaAbbiamoFatto: "studiato", seguito: "watchlist", note: "Nessun offerente." }),
+    );
+    expect(salvato).toMatchObject({ esperimento: 3, seguito: "watchlist" });
+    const scheda = await schedaLotto(admin, LOTTO_GRIGIO);
+    expect(scheda?.esiti.map((e) => [e.esperimento, e.esito, e.dataAsta])).toEqual([[2, "deserta", "2027-03-10"]]);
+    expect(scheda?.esiti[0]?.note).toBe("Rinviata il 07/12/2026.\nNessun offerente.");
+    // 260.000 ribassato del 25%: 195.000, e la minima ai tre quarti.
+    expect(scheda?.lotto).toMatchObject({ esperimento: 3, prezzoBase: 195000, offertaMinima: 146250, stato: "da_studiare" });
+  });
+
+  it("lo stesso esperimento non riceve due esiti veri", async () => {
+    await comeEConferma(pg, "admin", "update public.lotti set esperimento = 2 where id = $1", [LOTTO_GRIGIO]);
+    const doppio = registraEsito(admin, LOTTO_GRIGIO, schemaEsito.parse({ dataAsta: "2027-03-11", esito: "deserta", cosaAbbiamoFatto: "niente", seguito: "vivi" }));
+    expect(await codiceErrore(doppio)).toBe("regola");
+    await comeEConferma(pg, "admin", "update public.lotti set esperimento = 3 where id = $1", [LOTTO_GRIGIO]);
   });
 
   it("un esito registrato per sbaglio si toglie; poi il lotto si riapre", async () => {
@@ -510,7 +546,7 @@ describe("esiti e statistiche", () => {
 });
 
 describe("permessi", () => {
-  for (const chi of ["tecnico", "impresa", "investitore", "cliente"] as const) {
+  for (const chi of ["tecnico", "direttore", "impresa", "tecnico_b", "investitore", "investitore2", "cliente", "cliente2"] as const) {
     it(`${chi}: niente lotti, niente esiti, niente scritture`, async () => {
       const utente = utenteDiProva(chi);
       const { vivi, watchlist } = await lottiViviEWatchlist(utente);
@@ -530,11 +566,18 @@ describe("permessi", () => {
     });
   }
 
-  it("il socio senza la seconda verifica non vede i lotti e non scrive", async () => {
-    const socioSenzaMfa = utenteDiProva("socio", { aal: "aal1" });
-    expect((await lottiDelCensimento(socioSenzaMfa)).lotti).toEqual([]);
-    expect(await codiceErrore(cambiaCensimento(socioSenzaMfa, LOTTO_GRIGIO, "promosso"))).toBe("non_trovato");
-  });
+  for (const chi of ["socio", "admin"] as const) {
+    it(`${chi} senza la seconda verifica non vede i lotti e non scrive`, async () => {
+      const senzaMfa = utenteDiProva(chi, { aal: "aal1" });
+      expect((await lottiDelCensimento(senzaMfa)).lotti).toEqual([]);
+      expect((await archivioEsiti(senzaMfa)).esiti).toEqual([]);
+      expect(await schedaLotto(senzaMfa, LOTTO_GRIGIO)).toBeNull();
+      expect(await codiceErrore(cambiaCensimento(senzaMfa, LOTTO_GRIGIO, "promosso"))).toBe("non_trovato");
+      expect(await codiceErrore(inserisciLottoRapido(senzaMfa, { comune: "Borgo Finto", via: `Via Senza Verifica ${chi}`, prezzoBase: 50000, esperimento: 1 }))).toBe(
+        "permesso",
+      );
+    });
+  }
 
   it("amministratore e soci vedono tutto il censimento", async () => {
     const perAdmin = (await lottiDelCensimento(admin)).lotti.map((l) => l.id).sort();

@@ -24,11 +24,14 @@ import {
   COSE_FATTE,
   ESITI,
   ESITI_AGGIUDICATI,
+  ESITI_RINVIO,
   ESITI_SVOLTI,
   FONTI_MAX,
   MODALITA,
+  NOMI_ESITO,
   OCCUPAZIONI,
   offertaMinimaDaBase,
+  ordinale,
   SEGUITI,
   STATI_APERTI,
   STATI_CHIUSI,
@@ -41,8 +44,9 @@ import {
   type Occupazione,
   type Seguito,
   type StatoLotto,
+  type TipoScadenza,
 } from "@/app/(interno)/aste/_parti/regole";
-import { dataIso } from "@/lib/formato";
+import { dataIso, formatoData } from "@/lib/formato";
 import { normalizzaLink } from "@/lib/link";
 import { campo } from "@/lib/moduli";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
@@ -55,6 +59,8 @@ import { ParametriMancanti, parametriInVigore, type ParametriAste } from "../par
 export interface PersonaLotto {
   id: string;
   nome: string;
+  /** Per chiamare dal telefono: custode e delegato fissano le visite. */
+  telefono: string | null;
 }
 
 /** Un lotto con il suo bene: nome e codice del bene sono quelli di tutto il gestionale. */
@@ -155,7 +161,7 @@ export interface SchedaLotto {
   praticheUltimoVeloce: number | null;
 }
 
-export type TipoScadenza = "termine" | "visita_entro" | "visita" | "gara" | "mossa";
+export type { TipoScadenza };
 
 export interface VoceCalendario {
   chiave: string;
@@ -221,8 +227,10 @@ type RigaLotto = {
   numero_lotto: string | null;
   delegato_id: string | null;
   delegato_nome: string | null;
+  delegato_telefono: string | null;
   custode_id: string | null;
   custode_nome: string | null;
+  custode_telefono: string | null;
   esperimento: number | string;
   prezzo_base: string | null;
   offerta_minima: string | null;
@@ -250,7 +258,8 @@ const SELEZIONE_LOTTO = sql`
     b.prezzo_limite::text as prezzo_limite, b.fonte_max,
     to_char(b.max_aggiornato_il at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as max_aggiornato_il,
     b.note_mie, l.tribunale, l.rge, l.numero_lotto,
-    l.delegato_id, d.nome as delegato_nome, l.custode_id, c.nome as custode_nome,
+    l.delegato_id, d.nome as delegato_nome, d.telefono as delegato_telefono,
+    l.custode_id, c.nome as custode_nome, c.telefono as custode_telefono,
     l.esperimento, l.prezzo_base::text as prezzo_base, l.offerta_minima::text as offerta_minima,
     l.rilancio_minimo::text as rilancio_minimo, l.cauzione_percentuale::text as cauzione_percentuale,
     to_char(l.termine_offerte at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as termine_offerte,
@@ -288,8 +297,8 @@ function daRiga(r: RigaLotto): Lotto {
     tribunale: r.tribunale,
     rge: r.rge,
     numeroLotto: r.numero_lotto,
-    delegato: r.delegato_id ? { id: r.delegato_id, nome: r.delegato_nome ?? "Senza nome" } : null,
-    custode: r.custode_id ? { id: r.custode_id, nome: r.custode_nome ?? "Senza nome" } : null,
+    delegato: r.delegato_id ? { id: r.delegato_id, nome: r.delegato_nome ?? "Senza nome", telefono: r.delegato_telefono } : null,
+    custode: r.custode_id ? { id: r.custode_id, nome: r.custode_nome ?? "Senza nome", telefono: r.custode_telefono } : null,
     esperimento: numero(r.esperimento) ?? 1,
     prezzoBase: numero(r.prezzo_base),
     offertaMinima: numero(r.offerta_minima),
@@ -323,21 +332,41 @@ async function leggiLotti(tx: Transazione, dove: Frammento, limite = 2000): Prom
   return righe.map(daRiga);
 }
 
-/** La ricerca a parole del gestionale (src/lib/ricerca.ts) sul bene, più tribunale e RGE. */
+const RGE = /\b\d{1,7}\s*\/\s*\d{2,4}\b/g;
+
+/**
+ * Separa dal testo cercato i numeri di procedura («123/2024»): vanno confrontati interi, perché a
+ * pezzi «20/2026» troverebbe anche «1/2026» (la ricerca a parole spezza alla barra).
+ */
+export function separaRge(testo: string): { rge: string[]; resto: string } {
+  const rge = [...testo.matchAll(RGE)].map((trovato) => trovato[0].replace(/\s/g, ""));
+  return { rge: [...new Set(rge)], resto: testo.replace(RGE, " ").replace(/\s+/g, " ").trim() };
+}
+
+/** La ricerca a parole del gestionale (src/lib/ricerca.ts) sul bene e sul tribunale; il numero di procedura intero. */
 function condizioneRicerca(testo: string | undefined): Frammento {
   const pulito = testo?.trim() ?? "";
   if (!pulito) return sql`true`;
-  const { termini, codice } = preparaRicerca(pulito);
-  const perCodice = codice ? sql`b.codice = ${codice}` : sql`false`;
-  if (termini.length === 0) return perCodice;
-  const perParole = sql.unisci(
-    termini.map((termine) => {
-      const modello = modelloLike(termine);
-      return sql`(b.testo_ricerca like ${modello} or coalesce(l.rge, '') like ${modello} or lower(coalesce(l.tribunale, '')) like ${modello})`;
-    }),
-    " and ",
-  );
-  return sql`(${perCodice} or (${perParole}))`;
+  const { rge, resto } = separaRge(pulito);
+  const condizioni: Frammento[] = rge.map((numero) => sql`replace(coalesce(l.rge, ''), ' ', '') = ${numero}`);
+  if (resto) {
+    const { termini, codice } = preparaRicerca(resto);
+    const perCodice = codice ? sql`b.codice = ${codice}` : null;
+    const perParole =
+      termini.length > 0
+        ? sql.unisci(
+            termini.map((termine) => {
+              const modello = modelloLike(termine);
+              return sql`(b.testo_ricerca like ${modello} or lower(coalesce(l.tribunale, '')) like ${modello})`;
+            }),
+            " and ",
+          )
+        : null;
+    if (perCodice && perParole) condizioni.push(sql`(${perCodice} or (${perParole}))`);
+    else if (perCodice ?? perParole) condizioni.push((perCodice ?? perParole) as Frammento);
+    else condizioni.push(sql`false`);
+  }
+  return condizioni.length > 0 ? sql`(${sql.unisci(condizioni, " and ")})` : sql`true`;
 }
 
 /**
@@ -462,13 +491,14 @@ export function raggruppaPerGiorno(voci: readonly VoceCalendario[]): GiornoCalen
 
 // ── Letture ─────────────────────────────────────────────────────────────────────────────────────
 
-/** Lotti vivi (promossi e aperti) e watchlist, con i conti. */
+/** Lotti vivi (promossi e aperti) e watchlist, con i conti; con `testo`, solo quelli che lo contengono. */
 export async function lottiViviEWatchlist(
   utente: Utente,
+  testo?: string,
 ): Promise<{ vivi: LottoConConti[]; watchlist: LottoConConti[]; parametri: ParametriModulo }> {
   return comeUtente(utente, async (tx) => {
     const parametri = await leggiParametri(tx);
-    const lotti = await leggiLotti(tx, sql`l.censimento in ('promosso', 'watchlist') and ${APERTO}`);
+    const lotti = await leggiLotti(tx, sql`l.censimento in ('promosso', 'watchlist') and ${APERTO} and ${condizioneRicerca(testo)}`);
     const conti = lotti.map((lotto) => conConti(lotto, parametri.aste));
     return {
       vivi: conti.filter((l) => l.censimento === "promosso"),
@@ -624,6 +654,14 @@ export async function parametriDelleAste(utente: Utente): Promise<ParametriModul
 
 // ── Schemi dei moduli ─────────────────────────────────────────────────────────────────────────
 
+/**
+ * I campi che possono mancare diventano facoltativi: chi chiama (azioni, prove, altri canali)
+ * passa solo ciò che ha. Gli schemi danno i campi vuoti come `undefined`, che va bene uguale.
+ */
+type ConFacoltativi<T> = { [K in keyof T as undefined extends T[K] ? never : K]: T[K] } & {
+  [K in keyof T as undefined extends T[K] ? K : never]?: T[K];
+};
+
 function vuotoComeAssente(valore: unknown): unknown {
   return typeof valore === "string" && valore.trim() === "" ? undefined : valore;
 }
@@ -702,7 +740,7 @@ export const schemaLotto = z
       problema(ctx, "nuovoCustode", "Scegli il custode dall'elenco oppure scrivi il nome di uno nuovo, non tutti e due.");
     }
   });
-export type DatiLotto = z.output<typeof schemaLotto>;
+export type DatiLotto = ConFacoltativi<z.output<typeof schemaLotto>>;
 
 /** L'inserimento rapido del censimento: avviso, indirizzo, mq, base, esperimento e date. */
 export const schemaInserimentoRapido = z
@@ -719,7 +757,7 @@ export const schemaInserimentoRapido = z
       problema(ctx, "termineOfferte", "Il termine per le offerte viene prima dell'asta: controlla le due date.");
     }
   });
-export type DatiInserimentoRapido = z.output<typeof schemaInserimentoRapido>;
+export type DatiInserimentoRapido = ConFacoltativi<z.output<typeof schemaInserimentoRapido>>;
 
 /** L'esito di una gara e, se non è aggiudicata, come si prosegue. */
 export const schemaEsito = z
@@ -759,7 +797,7 @@ export const schemaEsito = z
       problema(ctx, "nuovoTermine", "Il termine per le offerte viene prima dell'asta: controlla le due date.");
     }
   });
-export type DatiEsito = z.output<typeof schemaEsito>;
+export type DatiEsito = ConFacoltativi<z.output<typeof schemaEsito>>;
 
 export const schemaScarto = z.object({
   motivo: campo.testo({ obbligatorio: "Scrivi perché lo scartiamo: serve a non ristudiarlo tra sei mesi.", massimo: 300 }),
@@ -1109,9 +1147,11 @@ export interface EsitoSalvato {
 
 /**
  * L'esito della gara di un lotto: entra nell'archivio con base, minima, il nostro max e il nostro
- * limite di quel momento. Aggiudicato (a noi o ad altri) chiude il lotto; deserta, rinviata o
- * sospesa lo chiudono o lo portano all'esperimento dopo. Dopo un'asta deserta base e minima
- * scendono del ribasso dei parametri, se non le scrive chi registra.
+ * limite di quel momento. Aggiudicato (a noi o ad altri) chiude il lotto; dopo un'asta deserta il
+ * lotto passa all'esperimento dopo, con base e minima ribassate dei parametri (se non le scrive
+ * chi registra); un rinvio o una sospensione lasciano l'esperimento com'è, con le date nuove.
+ * Ogni esperimento ha un solo esito nell'archivio: quello vero prende il posto del rinvio, e la
+ * nota lo ricorda.
  */
 export async function registraEsito(utente: Utente, id: string, dati: DatiEsito): Promise<EsitoSalvato> {
   if (!ID.safeParse(id).success) throw new ErroreDati("non_trovato", "Lotto non trovato.");
@@ -1138,15 +1178,47 @@ export async function registraEsito(utente: Utente, id: string, dati: DatiEsito)
     if (lotto.censimento === "chiuso") throw new ErroreDati("regola", `${lotto.codice} è già chiuso: il suo esito è nell'archivio.`);
     const esperimento = numero(lotto.esperimento) ?? 1;
     const aggiudicata = ESITI_AGGIUDICATI.includes(dati.esito);
+    const rinvio = ESITI_RINVIO.includes(dati.esito);
 
-    await tx.esegui(sql`
-      insert into public.esiti_asta (lotto_id, esperimento, data_asta, prezzo_base, offerta_minima, nostro_max, nostro_limite,
-        cosa_abbiamo_fatto, nostra_offerta, esito, prezzo_aggiudicazione, offerenti, mq, note)
-      values (${id}, ${esperimento}, ${giorno(dati.dataAsta)}, ${numero(lotto.prezzo_base)}, ${numero(lotto.offerta_minima)},
-        ${numero(lotto.offerta_max)}, ${numero(lotto.prezzo_limite)}, ${dati.cosaAbbiamoFatto}, ${dati.nostraOfferta ?? null},
-        ${dati.esito}, ${aggiudicata ? (dati.prezzoAggiudicazione ?? null) : null}, ${dati.offerenti ?? null}, ${numero(lotto.mq)},
-        ${dati.note ?? null})
+    const precedente = await tx.una<{ id: string; esito: string; data_asta: string; note: string | null }>(sql`
+      select id, esito, data_asta::text as data_asta, note from public.esiti_asta
+      where lotto_id = ${id} and esperimento = ${esperimento}
+      for update
     `);
+    const esitoPrecedente = tra(ESITI, precedente?.esito);
+    if (precedente && !(esitoPrecedente && ESITI_RINVIO.includes(esitoPrecedente))) {
+      throw new ErroreDati(
+        "regola",
+        `L'esito del ${ordinale(esperimento)} esperimento di ${lotto.codice} è già nell'archivio: se il numero dell'esperimento è sbagliato, correggilo con «Modifica».`,
+      );
+    }
+    const traccia = precedente && esitoPrecedente ? `${NOMI_ESITO[esitoPrecedente].etichetta} il ${formatoData(precedente.data_asta)}.` : null;
+    const note = [precedente?.note, traccia, dati.note].filter((parte): parte is string => Boolean(parte)).join("\n").slice(0, 2000) || null;
+    const valori = {
+      prezzoBase: numero(lotto.prezzo_base),
+      offertaMinima: numero(lotto.offerta_minima),
+      nostroMax: numero(lotto.offerta_max),
+      nostroLimite: numero(lotto.prezzo_limite),
+      aggiudicazione: aggiudicata ? (dati.prezzoAggiudicazione ?? null) : null,
+      mq: numero(lotto.mq),
+    };
+    if (precedente) {
+      await tx.esegui(sql`
+        update public.esiti_asta set data_asta = ${giorno(dati.dataAsta)}, prezzo_base = ${valori.prezzoBase},
+          offerta_minima = ${valori.offertaMinima}, nostro_max = ${valori.nostroMax}, nostro_limite = ${valori.nostroLimite},
+          cosa_abbiamo_fatto = ${dati.cosaAbbiamoFatto}, nostra_offerta = ${dati.nostraOfferta ?? null}, esito = ${dati.esito},
+          prezzo_aggiudicazione = ${valori.aggiudicazione}, offerenti = ${dati.offerenti ?? null}, mq = ${valori.mq}, note = ${note}
+        where id = ${precedente.id}
+      `);
+    } else {
+      await tx.esegui(sql`
+        insert into public.esiti_asta (lotto_id, esperimento, data_asta, prezzo_base, offerta_minima, nostro_max, nostro_limite,
+          cosa_abbiamo_fatto, nostra_offerta, esito, prezzo_aggiudicazione, offerenti, mq, note)
+        values (${id}, ${esperimento}, ${giorno(dati.dataAsta)}, ${valori.prezzoBase}, ${valori.offertaMinima},
+          ${valori.nostroMax}, ${valori.nostroLimite}, ${dati.cosaAbbiamoFatto}, ${dati.nostraOfferta ?? null},
+          ${dati.esito}, ${valori.aggiudicazione}, ${dati.offerenti ?? null}, ${valori.mq}, ${note})
+      `);
+    }
 
     if (aggiudicata || dati.seguito === "chiudi") {
       const stato: StatoLotto = dati.esito === "aggiudicato_noi" ? "aggiudicato" : dati.esito === "aggiudicato_altri" ? "non_aggiudicato" : "abbandonato";
@@ -1157,22 +1229,35 @@ export async function registraEsito(utente: Utente, id: string, dati: DatiEsito)
       return { codice: lotto.codice, nome: lotto.nome, esito: dati.esito, seguito: "chiuso", esperimento };
     }
 
-    // Prossimo esperimento. Gli esperimenti si contano anche dopo un rinvio: l'archivio ne tiene uno per numero.
     const parametri = await leggiParametri(tx);
-    const base = numero(lotto.prezzo_base);
-    const nuovaBase = dati.nuovaBase ?? (dati.esito === "deserta" ? baseDopoRibasso(base, parametri.aste?.ribasso) : base);
+    const base = valori.prezzoBase;
+    // Dopo un'asta deserta la base scende del ribasso dei parametri; dopo un rinvio resta quella.
+    const nuovaBase = dati.nuovaBase ?? (rinvio ? base : baseDopoRibasso(base, parametri.aste?.ribasso));
     const nuovaMinima =
       dati.nuovaOffertaMinima ??
-      (dati.esito === "deserta" || dati.nuovaBase !== undefined
-        ? offertaMinimaDaBase(nuovaBase, parametri.aste?.offertaMinima)
-        : numero(lotto.offerta_minima));
+      (rinvio && dati.nuovaBase === undefined ? valori.offertaMinima : offertaMinimaDaBase(nuovaBase, parametri.aste?.offertaMinima));
+    if (nuovaBase !== null && nuovaMinima !== null && nuovaMinima > nuovaBase) {
+      throw new ErroreDati("regola", "L'offerta minima del prossimo esperimento supera il prezzo base: controlla i due importi.");
+    }
     const seguito: Seguito = dati.seguito === "watchlist" ? "watchlist" : "vivi";
+    const censimento = seguito === "watchlist" ? "watchlist" : "promosso";
+    if (rinvio) {
+      await tx.esegui(sql`
+        update public.lotti set prezzo_base = ${nuovaBase}, offerta_minima = ${nuovaMinima},
+          termine_offerte = ${istanteRoma(dati.nuovoTermine)}, data_asta = ${istanteRoma(dati.nuovaDataAsta)},
+          stato = 'rinviata', censimento = ${censimento}
+        where id = ${id}
+      `);
+      return { codice: lotto.codice, nome: lotto.nome, esito: dati.esito, seguito, esperimento };
+    }
+    // Il prossimo esperimento: un avviso nuovo, con le sue date e una nuova finestra per la visita.
+    // La visita già fatta resta (l'immobile è lo stesso) e con lei lo stato «visitato».
     await tx.esegui(sql`
       update public.lotti set esperimento = esperimento + 1, prezzo_base = ${nuovaBase}, offerta_minima = ${nuovaMinima},
         termine_offerte = ${istanteRoma(dati.nuovoTermine)}, data_asta = ${istanteRoma(dati.nuovaDataAsta)},
-        visita = null, visita_entro = null,
-        stato = ${dati.esito === "deserta" ? "da_studiare" : "rinviata"},
-        censimento = ${seguito === "watchlist" ? "watchlist" : "promosso"}
+        visita_entro = null,
+        stato = case when visita is not null and visita < now() then 'visitato' else 'da_studiare' end,
+        censimento = ${censimento}
       where id = ${id}
     `);
     return { codice: lotto.codice, nome: lotto.nome, esito: dati.esito, seguito, esperimento: esperimento + 1 };

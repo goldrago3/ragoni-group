@@ -1,0 +1,387 @@
+/* Le pagine delle Aste: lotti vivi e watchlist, censimento, archivio esiti, calendario, scheda e
+   moduli del lotto. Bianco e nero, filetti al posto delle scatole; il colore solo nei segni del
+   triage (li mettono i componenti di @/ui). Telefono prima di tutto: sotto i 700 px tutto va in
+   una colonna e i comandi sono alti almeno 44 px. */
+
+.pagina {
+  display: grid;
+  gap: var(--spazio-6);
+  min-width: 0;
+}
+
+/* ---------- Celle delle tabelle ---------- */
+
+.minima {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.triageParola {
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  white-space: nowrap;
+}
+
+.persone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+  min-width: 10rem;
+}
+
+.persona {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ruolo {
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.procedura {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 8rem;
+}
+
+.dettaglio {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.avviso {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  white-space: nowrap;
+}
+
+.prossima {
+  display: block;
+  min-width: 10rem;
+}
+
+/* Le Note mie nella tabella: tre righe al massimo, il testo intero nella scheda del lotto. */
+.nota {
+  display: -webkit-box;
+  min-width: 12rem;
+  max-width: 22rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.menuRiga {
+  display: inline-block;
+}
+
+.rientro {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 9rem;
+}
+
+/* ---------- Inserimento rapido (censimento) ---------- */
+
+.rapido {
+  border-top: var(--filo-nero);
+  border-bottom: var(--filo);
+  scroll-margin-top: calc(var(--sopra-fisso) + var(--spazio-4));
+}
+
+.rapidoTitolo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  min-height: var(--tocco);
+  padding: var(--spazio-3) 0;
+  font-size: var(--t-medio);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.rapidoTitolo::-webkit-details-marker {
+  display: none;
+}
+
+.rapidoTitolo::after {
+  content: "+";
+  font-size: var(--t-medio);
+  font-weight: 400;
+}
+
+.rapido[open] > .rapidoTitolo::after {
+  content: "−";
+}
+
+.rapidoTitolo:focus-visible {
+  outline: var(--anello);
+  outline-offset: 2px;
+}
+
+.rapidoCorpo {
+  display: grid;
+  gap: var(--spazio-4);
+  padding-bottom: var(--spazio-6);
+}
+
+/* ---------- Moduli ---------- */
+
+.modulo {
+  display: grid;
+  gap: var(--spazio-6);
+  max-width: 60rem;
+  min-width: 0;
+}
+
+/* Modulo e conti al volo: affiancati sullo schermo largo, uno sotto l'altro sul telefono. */
+.conVolo {
+  display: grid;
+  gap: var(--spazio-6);
+  align-items: start;
+}
+
+.volo {
+  display: grid;
+  gap: var(--spazio-3);
+  padding: var(--spazio-4);
+  border-top: var(--filo-nero);
+  background: var(--carta);
+}
+
+.voloTitolo {
+  margin: 0;
+  font-size: var(--t-base);
+  font-weight: 600;
+}
+
+.voloNota {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.oppure {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.ancora {
+  scroll-margin-top: calc(var(--sopra-fisso) + var(--spazio-4));
+}
+
+/* ---------- Scheda del lotto ---------- */
+
+.sopratitolo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-2) var(--spazio-3);
+}
+
+.codice {
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.testo {
+  margin: 0;
+  max-width: 68ch;
+}
+
+.noteMie {
+  margin: 0;
+  max-width: 68ch;
+  white-space: pre-wrap;
+}
+
+.ricalcolo {
+  display: grid;
+  gap: var(--spazio-3);
+}
+
+.comandi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-3);
+}
+
+.elenco {
+  display: grid;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding-left: var(--spazio-5);
+}
+
+/* ---------- Calendario ---------- */
+
+.mesi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-2) var(--spazio-3);
+}
+
+.agenda {
+  display: grid;
+  gap: var(--spazio-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giorno {
+  display: grid;
+  gap: var(--spazio-2);
+  padding-top: var(--spazio-3);
+  border-top: var(--filo);
+  scroll-margin-top: calc(var(--sopra-fisso) + var(--spazio-4));
+}
+
+.giorno[data-prossimi] {
+  border-top: var(--filo-nero);
+}
+
+.giorno[data-passato] .giornoTitolo {
+  color: var(--grigio);
+}
+
+.giornoTitolo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spazio-2) var(--spazio-3);
+  margin: 0;
+  font-size: var(--t-medio);
+  font-weight: 600;
+}
+
+.giornoTitolo::first-letter {
+  text-transform: uppercase;
+}
+
+.segnaGiorno {
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.giorno[data-oggi] .segnaGiorno {
+  padding: 0 var(--spazio-1);
+  color: var(--bianco);
+  background: var(--nero);
+}
+
+.voci {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voce + .voce {
+  border-top: var(--filo);
+}
+
+.voceLink {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: var(--spazio-1) var(--spazio-4);
+  min-height: var(--tocco);
+  padding: var(--spazio-3) var(--spazio-2);
+  color: inherit;
+  text-decoration: none;
+}
+
+.voceLink:hover {
+  background: var(--carta);
+}
+
+.voceLink:focus-visible {
+  outline: var(--anello);
+  outline-offset: -2px;
+}
+
+.voceOra {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.voceCorpo {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.voceTipo {
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.voce[data-tipo="gara"] .voceTipo,
+.voce[data-tipo="termine"] .voceTipo {
+  color: var(--nero);
+}
+
+.voce[data-tipo="visita"] .voceTipo,
+.voce[data-tipo="visita_entro"] .voceTipo,
+.voce[data-tipo="mossa"] .voceTipo {
+  color: var(--grigio);
+}
+
+.voceTesto {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.voceLink:hover .voceNome {
+  text-decoration: underline;
+}
+
+/* ---------- Schermi ---------- */
+
+@media (min-width: 1024px) {
+  .conVolo {
+    grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  }
+
+  .volo {
+    position: sticky;
+    top: calc(var(--sopra-fisso) + var(--spazio-4));
+  }
+}
+
+@media (max-width: 699px) {
+  .pagina {
+    gap: var(--spazio-5);
+  }
+
+  .minima {
+    align-items: flex-start;
+  }
+
+  .voceLink {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    gap: var(--spazio-1) var(--spazio-3);
+    padding: var(--spazio-3) 0;
+  }
+
+  .comandi > * {
+    flex: 1 1 100%;
+  }
+}

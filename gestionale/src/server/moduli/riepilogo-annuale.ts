@@ -40,6 +40,8 @@ export interface DatiRiepilogo {
   anno: number;
   contattoId: string;
   persona: string;
+  /** La lingua del profilo della persona, se ne ha uno: di norma è quella del documento. */
+  lingua: Lingua | null;
   righe: RigaRiepilogo[];
   /** La somma delle sue posizioni, una per una (non un fondo). */
   totali: TotaliRiepilogo;
@@ -118,7 +120,7 @@ export async function datiRiepilogoAnnuale(utente: Utente, contattoId: string, a
     CAMPI_TOTALI.map((campo) => [campo, righe.reduce((totale, riga) => totale + cent(riga[campo]), 0) / 100]),
   ) as TotaliRiepilogo;
 
-  return { anno, contattoId, persona: vista.persona.nome, righe, totali, provvisorio, finoAl: fine, generatoIl: oggi };
+  return { anno, contattoId, persona: vista.persona.nome, lingua: vista.persona.lingua, righe, totali, provvisorio, finoAl: fine, generatoIl: oggi };
 }
 
 /** Lo scaricamento finisce nel registro attività (chi ha scaricato il riepilogo di chi, e di che anno). */
@@ -222,7 +224,7 @@ const GRIGIO = rgb(0.36, 0.36, 0.36);
 const FILO = rgb(0.84, 0.84, 0.84);
 const CARTA = rgb(0.953, 0.953, 0.945);
 
-const SPAZI = /[    ]/g;
+const SPAZI = /[\u00a0\u2007\u2009\u202f]/g;
 
 /**
  * Il testo che Helvetica (WinAnsi) sa scrivere: il meno tipografico diventa il trattino, gli
@@ -417,7 +419,11 @@ export async function pdfRiepilogoAnnuale(dati: DatiRiepilogo, lingua: Lingua): 
 
 /** Il nome del file: solo lettere semplici, cifre e trattini. */
 export function nomeFileRiepilogo(anno: number, nome: string): string {
-  const pezzo = normalizza(nome).replace(/\s+/g, "-").slice(0, 60) || "persona";
+  const pezzo =
+    normalizza(nome)
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "persona";
   return `riepilogo-${anno}-${pezzo}.pdf`;
 }
 

@@ -1,682 +1,56 @@
-// Soci e investitori: il capitale di una persona in una operazione (posizione), il suo
-// calendario di versamenti, rimborsi e distribuzioni (flussi), le stime che l'investitore vede
-// nell'area riservata e i rendiconti.
+// Soci e investitori, lettura e scrittura: il capitale di una persona in una operazione
+// (posizione), il suo calendario di versamenti, rimborsi e distribuzioni (flussi), le stime che
+// l'investitore vede nell'area riservata e i rendiconti. Nomi, tipi e conti puri stanno in
+// src/app/(interno)/investitori/valori.ts (li usano anche i moduli del browser) e si rileggono
+// da qui, così chi lavora sul server trova tutto in un posto.
 //
 // Regole che valgono in tutto il file:
-// - mai un paniere: ogni posizione è il capitale di una persona in una sola operazione. I totali
-//   di una persona sono la somma delle sue posizioni, mostrate una per una, e nessun rendimento
-//   percentuale si calcola su più posizioni insieme (specifica dell'area, §1);
-// - le cifre vengono dai flussi registrati (data e importo effettivi), mai da campi scritti a
-//   mano; quello che è solo previsto si dice previsto;
+// - mai un paniere: ogni posizione è il capitale di una persona in una sola operazione; i totali
+//   di una persona sono la somma delle sue posizioni, una per una;
 // - le query girano con i permessi di chi chiede (comeUtente): un investitore riceve solo le sue
 //   posizioni non in bozza, anche se chiede l'id di un altro, e il nome delle operazioni lo
-//   legge dalla funzione dell'area (D-010), non dalla tabella delle operazioni;
-// - piano del prestito, rendimenti e ripartizione sono del motore dei conti (@/conti): qui si
-//   preparano i dati e si leggono i risultati, le formule non si riscrivono.
+//   legge dalla funzione dell'area (D-010), non dalla tabella delle operazioni. Le funzioni
+//   pensate per gli interni rispondono vuoto a tutti gli altri, prima ancora della RLS;
+// - un'azione vietata dice perché: «non trovato» se la riga non si vede, la regola se c'è.
 import "server-only";
-import {
-  aggiungiMesi,
-  confrontaDate,
-  daCentesimi,
-  eDataIso,
-  inCentesimi,
-  pianoPrestito,
-  rendimentoDaImporti,
-  rendimentoPosizione,
-  ripartisciOperazione,
-  scomponiData,
-  PERIODICITA_INTERESSI,
-  type PartecipanteRipartizione,
-  type PeriodicitaInteressi,
-  type PianoPrestito,
-  type RendimentoPosizione,
-  type RisultatoRipartizione,
-} from "@/conti";
-import { formatoNumero, leggiNumero, type Lingua } from "@/lib/formato";
+import { aggiungiMesi, eDataIso } from "@/conti";
+import { adesso, dataIso, type Lingua } from "@/lib/formato";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
+import {
+  controllaOrdineStima,
+  controllaTipoFlusso,
+  DESCRIZIONE_VOCI,
+  eUuid,
+  flussiDalPiano,
+  NOMI_FORMULE,
+  pianoDellaPosizione,
+  previsionePosizione,
+  rendicontoPosizione,
+  stimeAllAvvio,
+  stimeInVigore,
+  totaliPersona,
+  VOCI_PER_FORMULA,
+  vociMancanti,
+  type Flusso,
+  type Formula,
+  type NuovaStima,
+  type NuovoFlusso,
+  type PeriodicitaInteressi,
+  type PianoPosizione,
+  type Posizione,
+  type PosizioneConConti,
+  type StatoPosizione,
+  type Stima,
+  type StimeInVigore,
+  type TipoFlusso,
+  type TotaliPersona,
+  type VoceStima,
+} from "@/app/(interno)/investitori/valori";
 import { comeUtente, type Utente } from "../contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "../db";
 import { eInterno } from "../ruoli";
 
-// ─── Nomi e valori ammessi ──────────────────────────────────────────────────────────────────────
-
-export const FORMULE = ["prestito", "quota_utile", "conto_investitore"] as const;
-export type Formula = (typeof FORMULE)[number];
-
-export const NOMI_FORMULE: Record<Formula, string> = {
-  prestito: "Prestito a rendimento fisso",
-  quota_utile: "Quota dell'utile",
-  conto_investitore: "Operazione per suo conto",
-};
-
-export const STATI_POSIZIONE = ["bozza", "attiva", "rimborsata", "chiusa"] as const;
-export type StatoPosizione = (typeof STATI_POSIZIONE)[number];
-
-export const NOMI_STATI_POSIZIONE: Record<StatoPosizione, string> = {
-  bozza: "Bozza, da firmare",
-  attiva: "Attiva",
-  rimborsata: "Rimborsata",
-  chiusa: "Chiusa",
-};
-
-export const TIPI_FLUSSO = ["versamento", "rimborso_capitale", "interessi", "distribuzione_utile", "compenso_gestione"] as const;
-export type TipoFlusso = (typeof TIPI_FLUSSO)[number];
-
-export const NOMI_TIPI_FLUSSO: Record<TipoFlusso, string> = {
-  versamento: "Versamento",
-  rimborso_capitale: "Rimborso del capitale",
-  interessi: "Interessi",
-  distribuzione_utile: "Distribuzione dell'utile",
-  compenso_gestione: "Compenso di gestione",
-};
-
-/**
- * Da che parte va il denaro, visto da Ragoni Group: il versamento entra, rimborsi, interessi e
- * utile escono verso la persona; il compenso di gestione è trattenuto dalla sua quota
- * dell'utile (operazione per suo conto) e non è un incasso per lei.
- */
-export const VERSO_FLUSSO: Record<TipoFlusso, "entrata" | "uscita" | "trattenuto"> = {
-  versamento: "entrata",
-  rimborso_capitale: "uscita",
-  interessi: "uscita",
-  distribuzione_utile: "uscita",
-  compenso_gestione: "trattenuto",
-};
-
-export { PERIODICITA_INTERESSI };
-export type { PeriodicitaInteressi };
-
-export const NOMI_PERIODICITA: Record<PeriodicitaInteressi, string> = {
-  scadenza: "Alla scadenza",
-  trimestrale: "Ogni tre mesi",
-  semestrale: "Ogni sei mesi",
-  annuale: "Ogni anno",
-};
-
-export const VOCI_STIMA = ["interessi_da_ricevere", "utile", "rimborso", "rientro", "chiusura", "durata"] as const;
-export type VoceStima = (typeof VOCI_STIMA)[number];
-
-/** euro = importo; mese = 'AAAA-MM'; mesi = durata in mesi interi. */
-export type TipoValoreStima = "euro" | "mese" | "mesi";
-
-export interface DescrizioneVoce {
-  etichetta: string;
-  tipo: TipoValoreStima;
-  /** Che cosa vuol dire, per chi scrive la stima. */
-  aiuto: string;
-}
-
-export const DESCRIZIONE_VOCI: Record<VoceStima, DescrizioneVoce> = {
-  interessi_da_ricevere: {
-    etichetta: "Interessi ancora da ricevere",
-    tipo: "euro",
-    aiuto: "Gli interessi che la persona deve ancora ricevere, in euro.",
-  },
-  utile: {
-    etichetta: "Utile alla persona",
-    tipo: "euro",
-    aiuto: "L'utile che riceverà in tutto, al netto del compenso di gestione. Nel peggiore può essere negativo.",
-  },
-  rimborso: {
-    etichetta: "Capitale che rientra",
-    tipo: "euro",
-    aiuto: "Quanto capitale le torna, in euro.",
-  },
-  rientro: {
-    etichetta: "Mese del rientro del capitale",
-    tipo: "mese",
-    aiuto: "Mese e anno, per esempio 06/2027. Nel peggiore il mese viene dopo.",
-  },
-  chiusura: {
-    etichetta: "Chiusura dell'operazione",
-    tipo: "mese",
-    aiuto: "Mese e anno, per esempio 12/2027. Nel peggiore il mese viene dopo.",
-  },
-  durata: {
-    etichetta: "Durata",
-    tipo: "mesi",
-    aiuto: "In mesi interi dall'inizio. Nel peggiore la durata è più lunga.",
-  },
-};
-
-/** Le voci che servono per ogni formula, nell'ordine in cui si scrivono. */
-export const VOCI_PER_FORMULA: Record<Formula, readonly VoceStima[]> = {
-  prestito: ["interessi_da_ricevere", "rimborso", "rientro", "durata"],
-  quota_utile: ["utile", "rimborso", "rientro", "chiusura", "durata"],
-  conto_investitore: ["utile", "rimborso", "rientro", "chiusura", "durata"],
-};
-
-// ─── Tipi ───────────────────────────────────────────────────────────────────────────────────────
-
-export interface Posizione {
-  id: string;
-  operazioneId: string;
-  /** Codice e nome dell'operazione, identici ovunque («ML-031», «Comune - Via civico (zona)»). */
-  operazioneCodice: string;
-  operazioneNome: string;
-  operazioneStato: string | null;
-  contattoId: string;
-  contattoNome: string;
-  formula: Formula;
-  capitale: number;
-  /** Frazioni, come nel motore dei conti: 0,08 = 8%. */
-  tassoAnnuo: number | null;
-  quotaUtile: number | null;
-  compensoPercentuale: number | null;
-  compensoFisso: number | null;
-  periodicitaInteressi: PeriodicitaInteressi | null;
-  dataInizio: string | null;
-  scadenza: string | null;
-  stato: StatoPosizione;
-  note: string | null;
-  contrattoId: string | null;
-  aggiornatoIl: string;
-}
-
-export interface Flusso {
-  id: string;
-  posizioneId: string;
-  tipo: TipoFlusso;
-  dataPrevista: string;
-  importoPrevisto: number;
-  /** Data e importo effettivi: ci sono tutti e due o nessuno dei due (vincolo del database). */
-  dataEffettiva: string | null;
-  importoEffettivo: number | null;
-  note: string | null;
-}
-
-export interface Stima {
-  id: string;
-  posizioneId: string;
-  voce: VoceStima;
-  /** Il valore come sta nel database: «1500.00», «2027-06», «18». */
-  peggiore: string;
-  target: string;
-  avvio: boolean;
-  validaDal: string;
-  nota: string | null;
-  /** Chi l'ha scritta (solo per gli interni). */
-  scrittaDa: string | null;
-  creatoIl: string;
-}
-
-export type StimeInVigore = Partial<Record<VoceStima, Stima>>;
-
-export interface Rendiconto {
-  /** Versamenti fatti. */
-  versato: number;
-  /** Versamenti previsti e non ancora fatti. */
-  daVersare: number;
-  /** Capitale rimborsato. */
-  restituito: number;
-  interessi: number;
-  /** Utile distribuito. */
-  utile: number;
-  /** Compenso di gestione trattenuto dalla sua quota (non è un incasso per la persona). */
-  compensoTrattenuto: number;
-  /** Quello che la persona ha ricevuto: capitale, interessi e utile. */
-  ricevuto: number;
-  /** Capitale ancora investito: versato meno rimborsato (mai sotto zero). */
-  capitaleInCorso: number;
-  /** Rimborsi, interessi e utile previsti e non ancora pagati. */
-  daRicevere: number;
-  /** Interessi previsti e non ancora pagati (per la ripartizione alla chiusura). */
-  interessiDaPagare: number;
-  /** Interessi e utile già ricevuti. */
-  guadagnoRealizzato: number;
-  /** Rimborsata, chiusa, oppure tutto rimborsato e niente più da ricevere. */
-  conclusa: boolean;
-  primoVersamento: string | null;
-  ultimoIncasso: string | null;
-  /** Mesi dal primo versamento all'ultimo incasso (solo se conclusa). */
-  mesi: number | null;
-  /** Rendimento realizzato, solo a posizione conclusa (dal motore dei conti). */
-  rendimento: RendimentoPosizione | null;
-  /** Prestito: il tasso annuo del contratto. */
-  tassoContrattuale: number | null;
-}
-
-export interface Previsione {
-  peggiore: { guadagno: number; rendimento: RendimentoPosizione } | null;
-  target: { guadagno: number; rendimento: RendimentoPosizione } | null;
-  /** Da dove viene: le stime scritte o il contratto (prestito senza stime). */
-  fonte: "stime" | "contratto";
-}
-
-export interface PosizioneConConti {
-  posizione: Posizione;
-  flussi: Flusso[];
-  stime: Stima[];
-  stimeInVigore: StimeInVigore;
-  stimeAvvio: StimeInVigore;
-  rendiconto: Rendiconto;
-  previsione: Previsione | null;
-}
-
-// ─── Date ───────────────────────────────────────────────────────────────────────────────────────
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Un id che arriva dall'indirizzo: se non ha la forma giusta non si chiede neanche al database. */
-export function eUuid(valore: unknown): valore is string {
-  return typeof valore === "string" && UUID.test(valore);
-}
-
-function giornoUtc(data: string): number {
-  const parti = scomponiData(data);
-  if (!parti) throw new RangeError(`Data non valida: ${data}`);
-  return Date.UTC(parti.anno, parti.mese - 1, parti.giorno);
-}
-
-/** Giorni da `da` ad `a` (date 'AAAA-MM-GG'): positivo se `a` viene dopo. */
-export function giorniTraDate(da: string, a: string): number {
-  return Math.round((giornoUtc(a) - giornoUtc(da)) / 86_400_000);
-}
-
-/**
- * Mesi tra due date: i mesi interi di calendario più la frazione del mese in corso. Dal 15
- * gennaio al 15 luglio sono 6 mesi esatti, come conta il contratto (non 181 / 30 giorni).
- */
-export function mesiTra(da: string, a: string): number {
-  if (confrontaDate(a, da) < 0) return -mesiTra(a, da);
-  const inizio = scomponiData(da);
-  const fine = scomponiData(a);
-  if (!inizio || !fine) throw new RangeError(`Date non valide: ${da}, ${a}`);
-  let interi = (fine.anno - inizio.anno) * 12 + (fine.mese - inizio.mese);
-  if (confrontaDate(aggiungiMesi(da, interi), a) > 0) interi -= 1;
-  const base = aggiungiMesi(da, interi);
-  const lunghezza = giorniTraDate(base, aggiungiMesi(da, interi + 1));
-  return interi + (lunghezza > 0 ? giorniTraDate(base, a) / lunghezza : 0);
-}
-
-/** I mesi interi da inizio a fine, se la fine cade esattamente a mesi interi; altrimenti null. */
-export function mesiInteriTra(inizio: string, fine: string): number | null {
-  if (!eDataIso(inizio) || !eDataIso(fine)) return null;
-  const mesi = Math.round(mesiTra(inizio, fine));
-  return mesi > 0 && aggiungiMesi(inizio, mesi) === fine ? mesi : null;
-}
-
-// ─── Somme al centesimo ─────────────────────────────────────────────────────────────────────────
-
-/** Somma in centesimi interi: i totali tornano esatti, come nel motore dei conti. */
-function somma(valori: Iterable<number>): number {
-  let centesimi = 0;
-  for (const valore of valori) centesimi += inCentesimi(valore);
-  return daCentesimi(centesimi);
-}
-
-const INCASSI: readonly TipoFlusso[] = ["rimborso_capitale", "interessi", "distribuzione_utile"];
-
-function fatti(flussi: readonly Flusso[], tipi: readonly TipoFlusso[]): Flusso[] {
-  return flussi.filter((f) => f.dataEffettiva !== null && f.importoEffettivo !== null && tipi.includes(f.tipo));
-}
-
-function daFare(flussi: readonly Flusso[], tipi: readonly TipoFlusso[]): Flusso[] {
-  return flussi.filter((f) => f.dataEffettiva === null && tipi.includes(f.tipo));
-}
-
-// ─── Rendiconto, piano, previsione ─────────────────────────────────────────────────────────────
-
-/**
- * Il rendiconto di una posizione dai suoi flussi registrati: versato, restituito, interessi,
- * utile, capitale ancora investito e, a posizione conclusa, il rendimento realizzato (motore
- * dei conti: rendimento semplice e annualizzato).
- */
-export function rendicontoPosizione(
-  posizione: Pick<Posizione, "stato" | "formula" | "tassoAnnuo">,
-  flussi: readonly Flusso[],
-): Rendiconto {
-  const effettivo = (tipi: readonly TipoFlusso[]) => somma(fatti(flussi, tipi).map((f) => f.importoEffettivo ?? 0));
-  const previsto = (tipi: readonly TipoFlusso[]) => somma(daFare(flussi, tipi).map((f) => f.importoPrevisto));
-
-  const versato = effettivo(["versamento"]);
-  const restituito = effettivo(["rimborso_capitale"]);
-  const interessi = effettivo(["interessi"]);
-  const utile = effettivo(["distribuzione_utile"]);
-  const ricevuto = somma([restituito, interessi, utile]);
-  const daRicevere = previsto(INCASSI);
-  const capitaleInCorso = Math.max(0, somma([versato, -restituito]));
-
-  const versamenti = fatti(flussi, ["versamento"]).map((f) => f.dataEffettiva as string).sort();
-  const incassi = fatti(flussi, INCASSI).map((f) => f.dataEffettiva as string).sort();
-  const primoVersamento = versamenti[0] ?? null;
-  const ultimoIncasso = incassi[incassi.length - 1] ?? null;
-
-  const conclusa =
-    posizione.stato === "rimborsata" || posizione.stato === "chiusa" || (versato > 0 && capitaleInCorso === 0 && daRicevere === 0);
-  const mesi =
-    conclusa && primoVersamento && ultimoIncasso && confrontaDate(ultimoIncasso, primoVersamento) > 0
-      ? mesiTra(primoVersamento, ultimoIncasso)
-      : null;
-
-  return {
-    versato,
-    daVersare: previsto(["versamento"]),
-    restituito,
-    interessi,
-    utile,
-    compensoTrattenuto: effettivo(["compenso_gestione"]),
-    ricevuto,
-    capitaleInCorso,
-    daRicevere,
-    interessiDaPagare: previsto(["interessi"]),
-    guadagnoRealizzato: somma([interessi, utile]),
-    conclusa,
-    primoVersamento,
-    ultimoIncasso,
-    mesi,
-    rendimento: conclusa && versato > 0 ? rendimentoDaImporti(versato, ricevuto, mesi) : null,
-    tassoContrattuale: posizione.formula === "prestito" ? posizione.tassoAnnuo : null,
-  };
-}
-
-export interface PianoPosizione {
-  piano: PianoPrestito | null;
-  /** Durata in mesi interi (per il prestito: da inizio a scadenza). */
-  mesi: number | null;
-  /** Perché il piano non c'è, detto a chi deve completare i dati. */
-  motivo: string | null;
-}
-
-/** Il piano di un prestito (motore dei conti), con il motivo se mancano dati. */
-export function pianoDellaPosizione(
-  posizione: Pick<Posizione, "formula" | "capitale" | "tassoAnnuo" | "dataInizio" | "scadenza" | "periodicitaInteressi">,
-): PianoPosizione {
-  if (posizione.formula !== "prestito") return { piano: null, mesi: null, motivo: null };
-  if (posizione.tassoAnnuo === null) return { piano: null, mesi: null, motivo: "Manca il tasso annuo del contratto." };
-  if (!posizione.dataInizio || !posizione.scadenza) {
-    return { piano: null, mesi: null, motivo: "Mancano la data di inizio o la durata: il piano parte da lì." };
-  }
-  const mesi = mesiInteriTra(posizione.dataInizio, posizione.scadenza);
-  if (mesi === null) {
-    return { piano: null, mesi: null, motivo: "La scadenza non cade a mesi interi dalla data di inizio: correggi la durata." };
-  }
-  if (!posizione.periodicitaInteressi) {
-    return { piano: null, mesi, motivo: "Manca quando si pagano gli interessi (alla scadenza o periodici)." };
-  }
-  const piano = pianoPrestito({
-    capitale: posizione.capitale,
-    tassoAnnuo: posizione.tassoAnnuo,
-    dataInizio: posizione.dataInizio,
-    mesi,
-    interessi: posizione.periodicitaInteressi,
-  });
-  const errore = piano.controlli.find((c) => c.livello === "errore");
-  return { piano: errore ? null : piano, mesi, motivo: errore ? errore.messaggio : null };
-}
-
-export interface NuovoFlusso {
-  tipo: TipoFlusso;
-  dataPrevista: string;
-  importoPrevisto: number;
-  note?: string | null;
-}
-
-/** I flussi di un prestito dal suo piano: il versamento all'inizio, gli interessi, il capitale alla scadenza. */
-export function flussiDalPiano(
-  posizione: Pick<Posizione, "capitale" | "dataInizio">,
-  piano: PianoPrestito,
-  conVersamento: boolean,
-): NuovoFlusso[] {
-  const flussi: NuovoFlusso[] = [];
-  if (conVersamento && posizione.dataInizio) {
-    flussi.push({ tipo: "versamento", dataPrevista: posizione.dataInizio, importoPrevisto: posizione.capitale });
-  }
-  for (const riga of piano.righe) {
-    if (riga.quotaInteressi > 0) {
-      flussi.push({ tipo: "interessi", dataPrevista: riga.data, importoPrevisto: riga.quotaInteressi, note: `Rata ${riga.numero} del piano` });
-    }
-    if (riga.quotaCapitale > 0) {
-      flussi.push({ tipo: "rimborso_capitale", dataPrevista: riga.data, importoPrevisto: riga.quotaCapitale });
-    }
-  }
-  return flussi;
-}
-
-export type StatoFlusso = "fatto" | "scaduto" | "in_scadenza" | "previsto";
-
-/** Fatto (data effettiva), scaduto (data prevista passata), in scadenza (entro il preavviso), previsto. */
-export function statoFlusso(flusso: Pick<Flusso, "dataEffettiva" | "dataPrevista">, oggi: string, preavviso = 7): StatoFlusso {
-  if (flusso.dataEffettiva) return "fatto";
-  const giorni = giorniTraDate(oggi, flusso.dataPrevista);
-  if (giorni < 0) return "scaduto";
-  return giorni <= preavviso ? "in_scadenza" : "previsto";
-}
-
-/** Come si legge lo stato di un flusso, secondo il verso del denaro. */
-export function nomeStatoFlusso(tipo: TipoFlusso, stato: StatoFlusso): string {
-  const verso = VERSO_FLUSSO[tipo];
-  if (stato === "fatto") return verso === "entrata" ? "Ricevuto" : verso === "uscita" ? "Pagato" : "Trattenuto";
-  if (stato === "scaduto") return verso === "entrata" ? "Non ancora arrivato" : "Da pagare, scaduto";
-  return verso === "entrata" ? "Da ricevere" : verso === "uscita" ? "Da pagare" : "Da trattenere";
-}
-
-// ─── Stime ──────────────────────────────────────────────────────────────────────────────────────
-
-const MESE_ISO = /^(\d{4})-(\d{2})$/;
-const MESE_ITALIANO = /^(\d{1,2})\s*[/.\-\s]\s*(\d{4})$/;
-
-export type EsitoValore = { ok: true; valore: string } | { ok: false; messaggio: string };
-
-/**
- * Il valore di una stima come lo scrive una persona («1.500», «06/2027», «18») nella forma del
- * database («1500.00», «2027-06», «18»), oppure che cosa non va.
- */
-export function leggiValoreStima(voce: VoceStima, testo: string): EsitoValore {
-  const pulito = testo.trim();
-  if (!pulito) return { ok: false, messaggio: "Scrivi il valore." };
-  const tipo = DESCRIZIONE_VOCI[voce].tipo;
-  if (tipo === "euro") {
-    const numero = leggiNumero(pulito);
-    if (numero === null || !Number.isFinite(numero)) return { ok: false, messaggio: "Scrivi un importo in euro, per esempio 12.500." };
-    if (numero < 0 && voce !== "utile") return { ok: false, messaggio: "L'importo non può essere negativo." };
-    if (Math.abs(numero) >= 1e12) return { ok: false, messaggio: "Importo troppo grande." };
-    return { ok: true, valore: daCentesimi(inCentesimi(numero)).toFixed(2) };
-  }
-  if (tipo === "mese") {
-    const iso = MESE_ISO.exec(pulito);
-    const italiano = MESE_ITALIANO.exec(pulito);
-    const anno = Number(iso ? iso[1] : italiano?.[2]);
-    const mese = Number(iso ? iso[2] : italiano?.[1]);
-    if (!(iso || italiano) || !Number.isInteger(mese) || mese < 1 || mese > 12 || anno < 2000 || anno > 2100) {
-      return { ok: false, messaggio: "Scrivi mese e anno, per esempio 06/2027." };
-    }
-    return { ok: true, valore: `${anno}-${String(mese).padStart(2, "0")}` };
-  }
-  const mesi = leggiNumero(pulito);
-  if (mesi === null || !Number.isInteger(mesi) || mesi < 1 || mesi > 600) {
-    return { ok: false, messaggio: "Scrivi i mesi, un numero intero da 1 a 600." };
-  }
-  return { ok: true, valore: String(mesi) };
-}
-
-/** Il valore di una stima nel suo tipo: numero per euro e mesi, 'AAAA-MM' per i mesi di calendario. */
-export function valoreStima(voce: VoceStima, valore: string): number | string {
-  return DESCRIZIONE_VOCI[voce].tipo === "mese" ? valore : Number(valore);
-}
-
-/** Il valore di una stima come si scrive nel modulo («1.500,00», «06/2027», «18»), per riproporla. */
-export function testoValoreStima(voce: VoceStima, valore: string): string {
-  const tipo = DESCRIZIONE_VOCI[voce].tipo;
-  if (tipo === "mese") {
-    const trovato = MESE_ISO.exec(valore);
-    return trovato ? `${trovato[2]}/${trovato[1]}` : valore;
-  }
-  if (tipo === "mesi") return valore;
-  const numero = Number(valore);
-  return Number.isFinite(numero) ? formatoNumero(numero, { decimali: 2, minimiDecimali: Number.isInteger(numero) ? 0 : 2 }) : valore;
-}
-
-/**
- * Peggiore e target nell'ordine giusto (la stessa regola del vincolo del database): negli
- * importi il peggiore non supera il target; nei mesi di calendario e nella durata il peggiore
- * non viene prima, non è più corto. null se va bene.
- */
-export function controllaOrdineStima(voce: VoceStima, peggiore: string, target: string): string | null {
-  const tipo = DESCRIZIONE_VOCI[voce].tipo;
-  if (tipo === "euro") {
-    return Number(peggiore) <= Number(target) ? null : "Il valore peggiore non può essere più alto del target.";
-  }
-  if (tipo === "mese") {
-    return peggiore >= target ? null : "Nello scenario peggiore il mese non può venire prima del target.";
-  }
-  return Number(peggiore) >= Number(target) ? null : "Nello scenario peggiore la durata non può essere più corta del target.";
-}
-
-function ultimaPerVoce(stime: readonly Stima[]): StimeInVigore {
-  const ordinate = [...stime].sort((a, b) => (a.creatoIl === b.creatoIl ? a.id.localeCompare(b.id) : a.creatoIl < b.creatoIl ? -1 : 1));
-  const esito: StimeInVigore = {};
-  for (const stima of ordinate) esito[stima.voce] = stima;
-  return esito;
-}
-
-/** Le stime in vigore: per ogni voce l'ultima scritta (all'avvio o aggiornata). */
-export function stimeInVigore(stime: readonly Stima[]): StimeInVigore {
-  return ultimaPerVoce(stime);
-}
-
-/** La stima all'avvio: per ogni voce l'ultima scritta prima della firma. */
-export function stimeAllAvvio(stime: readonly Stima[]): StimeInVigore {
-  return ultimaPerVoce(stime.filter((s) => s.avvio));
-}
-
-/**
- * Il risultato previsto (interessi ancora da ricevere più utile), nei due scenari: è la riga
- * della panoramica dell'area. Null se non c'è nessuna delle due voci.
- */
-export function risultatoPrevisto(stime: StimeInVigore): { peggiore: number; target: number } | null {
-  const voci = [stime.interessi_da_ricevere, stime.utile].filter((s): s is Stima => s !== undefined);
-  if (voci.length === 0) return null;
-  return { peggiore: somma(voci.map((s) => Number(s.peggiore))), target: somma(voci.map((s) => Number(s.target))) };
-}
-
-/**
- * Il rendimento previsto di UNA posizione nei due scenari (motore dei conti):
- * - prestito: interessi già ricevuti più quelli ancora da ricevere della stima; senza stime,
- *   quelli del contratto (rendimentoPosizione);
- * - quota dell'utile e per suo conto: l'utile della stima.
- * La durata è quella della stima; per un prestito senza stima, quella del contratto.
- */
-export function previsionePosizione(posizione: Posizione, rendiconto: Rendiconto, stime: StimeInVigore): Previsione | null {
-  const base = rendiconto.versato > 0 ? rendiconto.versato : posizione.capitale;
-  const durataContratto =
-    posizione.dataInizio && posizione.scadenza ? mesiInteriTra(posizione.dataInizio, posizione.scadenza) : null;
-  const durata = (scenario: "peggiore" | "target"): number | null =>
-    stime.durata ? Number(stime.durata[scenario]) : durataContratto;
-
-  if (posizione.formula === "prestito") {
-    const stimaInteressi = stime.interessi_da_ricevere;
-    if (!stimaInteressi) {
-      if (posizione.tassoAnnuo === null || durataContratto === null) return null;
-      const rendimento = rendimentoPosizione({
-        formula: "prestito_fisso",
-        capitale: posizione.capitale,
-        tassoAnnuo: posizione.tassoAnnuo,
-        mesi: durataContratto,
-      });
-      // Dati fuori misura: il motore lo dice nei controlli e non dà numeri.
-      if (rendimento.guadagno === null) return null;
-      const scenario = { guadagno: rendimento.guadagno, rendimento };
-      return { peggiore: scenario, target: scenario, fonte: "contratto" };
-    }
-    const scenario = (s: "peggiore" | "target") => {
-      const guadagno = somma([rendiconto.interessi, Number(stimaInteressi[s])]);
-      return { guadagno, rendimento: rendimentoDaImporti(base, base + guadagno, durata(s)) };
-    };
-    return { peggiore: scenario("peggiore"), target: scenario("target"), fonte: "stime" };
-  }
-
-  const stimaUtile = stime.utile;
-  if (!stimaUtile) return null;
-  const scenario = (s: "peggiore" | "target") => {
-    const guadagno = Number(stimaUtile[s]);
-    return { guadagno, rendimento: rendimentoDaImporti(base, base + guadagno, durata(s)) };
-  };
-  return { peggiore: scenario("peggiore"), target: scenario("target"), fonte: "stime" };
-}
-
-// ─── Ripartizione alla chiusura (simulazione) ─────────────────────────────────────────────────
-
-/** Chi riceve il compenso di gestione delle operazioni per conto: la società, non un partecipante. */
-export const BENEFICIARIO_COMPENSO = "Ragoni Group";
-
-/**
- * I partecipanti di UNA operazione per il motore della ripartizione, dalle posizioni firmate:
- * - capitale = versato meno già rimborsato;
- * - prestito: gli interessi ancora da pagare si passano come mesi di interesse sul capitale in
- *   corso (interessi da pagare × 12 / (capitale × tasso)), così il motore restituisce
- *   esattamente quelli, senza contare due volte le rate già pagate. Senza rate nel calendario
- *   si usano gli interessi del piano meno quelli già ricevuti;
- * - quota dell'utile: la quota del contratto; per suo conto: la quota (di norma tutta) e il
- *   compenso di gestione a favore della società.
- */
-export function partecipantiRipartizione(posizioni: readonly PosizioneConConti[]): PartecipanteRipartizione[] {
-  return posizioni
-    .filter(({ posizione }) => posizione.stato !== "bozza")
-    .map(({ posizione: p, rendiconto: r, flussi }) => {
-      const capitaleVersato = Math.max(0, somma([r.versato, -r.restituito]));
-      const comune = { id: p.id, nome: `${p.contattoNome} · ${NOMI_FORMULE[p.formula]}`, capitaleVersato };
-      if (p.formula === "prestito") {
-        const conRate = flussi.some((f) => f.tipo === "interessi");
-        const piano = pianoDellaPosizione(p).piano;
-        const daPagare = conRate ? r.interessiDaPagare : piano ? Math.max(0, somma([piano.totaleInteressi, -r.interessi])) : null;
-        const tasso = p.tassoAnnuo ?? 0;
-        const mesi = daPagare === null ? null : capitaleVersato > 0 && tasso > 0 ? (daPagare * 12) / (capitaleVersato * tasso) : 0;
-        return { ...comune, formula: "prestito_fisso" as const, tassoAnnuo: p.tassoAnnuo, mesi };
-      }
-      if (p.formula === "quota_utile") return { ...comune, formula: "quota_utile" as const, quota: p.quotaUtile };
-      const compenso =
-        p.compensoPercentuale !== null
-          ? { tipo: "percentuale" as const, valore: p.compensoPercentuale, beneficiario: BENEFICIARIO_COMPENSO }
-          : p.compensoFisso !== null
-            ? { tipo: "importo" as const, valore: p.compensoFisso, beneficiario: BENEFICIARIO_COMPENSO }
-            : null;
-      return { ...comune, formula: "conto_investitore" as const, quota: p.quotaUtile, compensoGestione: compenso };
-    });
-}
-
-/** La ripartizione di UNA operazione con la cassa finale indicata: è una stima, la decide il motore. */
-export function simulaRipartizione(posizioni: readonly PosizioneConConti[], cassaFinale: number): RisultatoRipartizione {
-  return ripartisciOperazione({ cassaFinale, partecipanti: partecipantiRipartizione(posizioni) });
-}
-
-// ─── Totali di una persona (somma delle sue posizioni) ────────────────────────────────────────
-
-export interface TotaliPersona {
-  versato: number;
-  restituito: number;
-  interessi: number;
-  utile: number;
-  ricevuto: number;
-  capitaleInCorso: number;
-  daRicevere: number;
-  /** Somma, sulle posizioni aperte, di interessi ancora da ricevere e utile (stime). */
-  risultatoPrevisto: { peggiore: number; target: number } | null;
-  aperte: number;
-  concluse: number;
-}
-
-/** I totali di una persona: la somma delle sue posizioni, una per una. Nessuna percentuale. */
-export function totaliPersona(posizioni: readonly PosizioneConConti[]): TotaliPersona {
-  const firmate = posizioni.filter((p) => p.posizione.stato !== "bozza");
-  const aperte = firmate.filter((p) => !p.rendiconto.conclusa);
-  const previsti = aperte.map((p) => risultatoPrevisto(p.stimeInVigore)).filter((r): r is { peggiore: number; target: number } => r !== null);
-  const campo = (chiave: keyof Pick<Rendiconto, "versato" | "restituito" | "interessi" | "utile" | "ricevuto" | "capitaleInCorso" | "daRicevere">) =>
-    somma(firmate.map((p) => p.rendiconto[chiave]));
-  return {
-    versato: campo("versato"),
-    restituito: campo("restituito"),
-    interessi: campo("interessi"),
-    utile: campo("utile"),
-    ricevuto: campo("ricevuto"),
-    capitaleInCorso: campo("capitaleInCorso"),
-    daRicevere: campo("daRicevere"),
-    risultatoPrevisto:
-      previsti.length > 0 ? { peggiore: somma(previsti.map((r) => r.peggiore)), target: somma(previsti.map((r) => r.target)) } : null,
-    aperte: aperte.length,
-    concluse: firmate.length - aperte.length,
-  };
-}
+export * from "@/app/(interno)/investitori/valori";
 
 // ─── Lettura dal database ─────────────────────────────────────────────────────────────────────
 
@@ -821,7 +195,8 @@ async function leggiPosizioni(tx: Transazione, utente: Utente, dove: Frammento):
     where ${dove}
     order by a.codice, p.creato_il, p.id
   `);
-  return righe.map((r) => posizioneDa(r, utente.nome));
+  // Le note della posizione sono di chi lavora nel gestionale: verso l'area non escono.
+  return righe.map((r) => ({ ...posizioneDa(r, utente.nome), note: null }));
 }
 
 async function leggiFlussi(tx: Transazione, posizioni: readonly string[]): Promise<Flusso[]> {
@@ -832,7 +207,8 @@ async function leggiFlussi(tx: Transazione, posizioni: readonly string[]): Promi
       f.importo_effettivo::float8 as importo_effettivo, f.note
     from public.flussi f
     where f.posizione_id = any(${[...posizioni]}::uuid[])
-    order by coalesce(f.data_effettiva, f.data_prevista), f.data_prevista, f.id
+    order by coalesce(f.data_effettiva, f.data_prevista), f.data_prevista,
+      array_position(array['versamento', 'interessi', 'distribuzione_utile', 'compenso_gestione', 'rimborso_capitale']::text[], f.tipo), f.id
   `);
   return righe.map(flussoDa);
 }
@@ -880,8 +256,10 @@ function componi(posizioni: readonly Posizione[], flussi: readonly Flusso[], sti
 async function posizioniConConti(tx: Transazione, utente: Utente, dove: Frammento): Promise<PosizioneConConti[]> {
   const posizioni = await leggiPosizioni(tx, utente, dove);
   const ids = posizioni.map((p) => p.id);
-  const [flussi, stime] = [await leggiFlussi(tx, ids), await leggiStime(tx, utente, ids)];
-  return componi(posizioni, flussi, stime);
+  const flussi = await leggiFlussi(tx, ids);
+  const stime = await leggiStime(tx, utente, ids);
+  // Anche le note dei flussi sono interne (solleciti, accordi): all'investitore bastano date e importi.
+  return componi(posizioni, eInterno(utente.ruolo) ? flussi : flussi.map((f) => ({ ...f, note: null })), stime);
 }
 
 // ─── Elenco di soci e investitori ─────────────────────────────────────────────────────────────
@@ -922,6 +300,8 @@ export interface RigaPersona {
  * posizione, con le somme delle loro posizioni firmate (in euro, mai in percentuale).
  */
 export async function elencoPersone(utente: Utente, filtri: FiltriPersone = {}): Promise<{ righe: RigaPersona[]; totale: number }> {
+  // Solo per chi lavora nel gestionale: un esterno non ha un elenco di persone.
+  if (!eInterno(utente.ruolo)) return { righe: [], totale: 0 };
   const perPagina = Math.min(Math.max(filtri.perPagina ?? 25, 1), 100);
   const pagina = Math.max(filtri.pagina ?? 1, 1);
   const condizioni: Frammento[] = [sql`(k.categorie && array['socio', 'investitore']::text[] or pos.contatto_id is not null)`];
@@ -1034,6 +414,10 @@ export interface QuadroScadenze {
 
 /** Il quadro per la testa dell'elenco e del calendario: quello che c'è da firmare, pagare, ricevere. */
 export async function quadroScadenze(utente: Utente, oggi: string): Promise<QuadroScadenze> {
+  if (!eInterno(utente.ruolo)) {
+    const zero = { numero: 0, importo: 0 };
+    return { personeConCapitale: 0, daFirmare: 0, scaduti: zero, prossimi30: zero, versamenti30: zero };
+  }
   const riga = await comeUtente(utente, (tx) =>
     tx.una<{
       persone: number;
@@ -1188,6 +572,8 @@ export interface FiltriCalendario {
   al?: string;
   pagina?: number;
   perPagina?: number;
+  /** Oggi 'AAAA-MM-GG', per contare gli scaduti; di norma il giorno di Roma. */
+  oggi?: string;
 }
 
 export interface RigaCalendario {
@@ -1203,11 +589,33 @@ export interface RigaCalendario {
   operazioneNome: string;
 }
 
-/** I flussi di tutte le posizioni firmate, per data: il calendario dei pagamenti (solo interni). */
-export async function calendario(utente: Utente, filtri: FiltriCalendario = {}): Promise<{ righe: RigaCalendario[]; totale: number }> {
+/** Le somme di un mese del calendario, su tutti i flussi del filtro (non solo la pagina). */
+export interface MeseCalendario {
+  /** 'AAAA-MM'. */
+  mese: string;
+  numero: number;
+  /** Rimborsi, interessi e utile a soci e investitori: effettivi se fatti, previsti se no. */
+  uscite: number;
+  /** Versamenti: effettivi se fatti, previsti se no. */
+  entrate: number;
+  /** Flussi ancora da fare con la data prevista passata. */
+  scaduti: number;
+}
+
+/**
+ * I flussi delle posizioni firmate, per data: il calendario dei pagamenti, con le somme di ogni
+ * mese su tutto il filtro (solo interni). Da fare: dal più vecchio, così gli scaduti stanno in
+ * cima; fatti: dal più recente.
+ */
+export async function calendario(
+  utente: Utente,
+  filtri: FiltriCalendario = {},
+): Promise<{ righe: RigaCalendario[]; totale: number; mesi: MeseCalendario[] }> {
+  if (!eInterno(utente.ruolo)) return { righe: [], totale: 0, mesi: [] };
   const perPagina = Math.min(Math.max(filtri.perPagina ?? 100, 1), 300);
   const pagina = Math.max(filtri.pagina ?? 1, 1);
   const stato = filtri.stato ?? "da_fare";
+  const oggi = filtri.oggi && eDataIso(filtri.oggi) ? filtri.oggi : dataIso(adesso());
   const condizioni: Frammento[] = [sql`p.stato <> 'bozza'`];
   if (stato === "da_fare") condizioni.push(sql`f.data_effettiva is null`);
   if (stato === "fatti") condizioni.push(sql`f.data_effettiva is not null`);
@@ -1216,9 +624,11 @@ export async function calendario(utente: Utente, filtri: FiltriCalendario = {}):
   if (filtri.operazioneId && eUuid(filtri.operazioneId)) condizioni.push(sql`p.operazione_id = ${filtri.operazioneId}`);
   if (filtri.dal && eDataIso(filtri.dal)) condizioni.push(sql`coalesce(f.data_effettiva, f.data_prevista) >= ${filtri.dal}::date`);
   if (filtri.al && eDataIso(filtri.al)) condizioni.push(sql`coalesce(f.data_effettiva, f.data_prevista) <= ${filtri.al}::date`);
+  const dove = sql.unisci(condizioni, " and ");
+  const verso = sql.direzione(stato === "fatti" ? "desc" : "asc");
 
-  const righe = await comeUtente(utente, (tx) =>
-    tx.righe<
+  return comeUtente(utente, async (tx) => {
+    const righe = await tx.righe<
       RigaFlussoDb & {
         data: string;
         formula: Formula;
@@ -1241,25 +651,38 @@ export async function calendario(utente: Utente, filtri: FiltriCalendario = {}):
       join public.posizioni p on p.id = f.posizione_id
       join public.contatti k on k.id = p.contatto_id
       join public.operazioni o on o.id = p.operazione_id
-      where ${sql.unisci(condizioni, " and ")}
-      order by coalesce(f.data_effettiva, f.data_prevista) ${sql.direzione(stato === "fatti" ? "desc" : "asc")}, o.codice, k.nome, f.id
+      where ${dove}
+      order by coalesce(f.data_effettiva, f.data_prevista) ${verso}, o.codice, k.nome, f.id
       limit ${perPagina} offset ${(pagina - 1) * perPagina}
-    `),
-  );
-  return {
-    totale: righe[0]?.totale ?? 0,
-    righe: righe.map((r) => ({
-      flusso: flussoDa(r),
-      data: r.data,
-      posizioneId: r.posizione_id,
-      formula: r.formula,
-      contattoId: r.contatto_id,
-      contattoNome: r.contatto_nome,
-      operazioneId: r.operazione_id,
-      operazioneCodice: r.operazione_codice,
-      operazioneNome: r.operazione_nome,
-    })),
-  };
+    `);
+    const mesi = await tx.righe<{ mese: string; numero: number; uscite: number; entrate: number; scaduti: number }>(sql`
+      select to_char(coalesce(f.data_effettiva, f.data_prevista), 'YYYY-MM') as mese, count(*)::int as numero,
+        coalesce(sum(coalesce(f.importo_effettivo, f.importo_previsto))
+          filter (where f.tipo in ('rimborso_capitale', 'interessi', 'distribuzione_utile')), 0)::float8 as uscite,
+        coalesce(sum(coalesce(f.importo_effettivo, f.importo_previsto)) filter (where f.tipo = 'versamento'), 0)::float8 as entrate,
+        count(*) filter (where f.data_effettiva is null and f.data_prevista < ${oggi}::date)::int as scaduti
+      from public.flussi f
+      join public.posizioni p on p.id = f.posizione_id
+      where ${dove}
+      group by 1
+      order by 1 ${verso}
+    `);
+    return {
+      totale: righe[0]?.totale ?? 0,
+      righe: righe.map((r) => ({
+        flusso: flussoDa(r),
+        data: r.data,
+        posizioneId: r.posizione_id,
+        formula: r.formula,
+        contattoId: r.contatto_id,
+        contattoNome: r.contatto_nome,
+        operazioneId: r.operazione_id,
+        operazioneCodice: r.operazione_codice,
+        operazioneNome: r.operazione_nome,
+      })),
+      mesi: mesi.map((m) => ({ mese: m.mese, numero: m.numero, uscite: Number(m.uscite), entrate: Number(m.entrate), scaduti: m.scaduti })),
+    };
+  });
 }
 
 // ─── Rendiconto di un'operazione ──────────────────────────────────────────────────────────────
@@ -1295,7 +718,7 @@ export interface RendicontoOperazione {
 
 /** Il rendiconto di UNA operazione: chi ha messo che cosa e che cosa ha ricevuto (solo interni). */
 export async function rendicontoOperazione(utente: Utente, operazioneId: string): Promise<RendicontoOperazione | null> {
-  if (!eUuid(operazioneId)) return null;
+  if (!eUuid(operazioneId) || !eInterno(utente.ruolo)) return null;
   return comeUtente(utente, async (tx) => {
     const operazione = await tx.una<{
       id: string;
@@ -1360,6 +783,7 @@ export interface OpzioniPosizione {
 
 /** Persone (soci e investitori) e operazioni da proporre in una posizione nuova (solo interni). */
 export async function opzioniPosizione(utente: Utente, inclusi: { contattoId?: string; operazioneId?: string } = {}): Promise<OpzioniPosizione> {
+  if (!eInterno(utente.ruolo)) return { persone: [], operazioni: [] };
   const contatto = eUuid(inclusi.contattoId) ? inclusi.contattoId : null;
   const operazione = eUuid(inclusi.operazioneId) ? inclusi.operazioneId : null;
   return comeUtente(utente, async (tx) => {
@@ -1381,7 +805,7 @@ export async function opzioniPosizione(utente: Utente, inclusi: { contattoId?: s
 
 /** I contratti che si possono collegare a una posizione: documenti «contratto» della persona o dell'operazione. */
 export async function contrattiPossibili(utente: Utente, contattoId: string, operazioneId: string): Promise<{ id: string; titolo: string; data: string | null }[]> {
-  if (!eUuid(contattoId) || !eUuid(operazioneId)) return [];
+  if (!eInterno(utente.ruolo) || !eUuid(contattoId) || !eUuid(operazioneId)) return [];
   return comeUtente(utente, (tx) =>
     tx.righe<{ id: string; titolo: string; data: string | null }>(sql`
       select d.id, d.titolo, coalesce(d.data_documento, d.creato_il::date)::text as data
@@ -1468,19 +892,33 @@ function rilanciaDoppione(errore: unknown): never {
 }
 
 /** Una posizione nuova, in bozza: l'investitore la vede solo dopo la firma. Restituisce l'id. */
+const CONTRATTO_ESTRANEO = "Il contratto si sceglie tra i documenti «contratto» della persona o dell'operazione.";
+
+/** Un contratto collegato è un documento «contratto» della persona o dell'operazione (se chi scrive lo vede). */
+async function controllaContratto(tx: Transazione, contrattoId: string | null, contattoId: string, operazioneId: string): Promise<void> {
+  if (contrattoId === null) return;
+  if (!eUuid(contrattoId)) throw new ErroreDati("regola", CONTRATTO_ESTRANEO);
+  const trovato = await tx.una<{ id: string }>(sql`
+    select d.id from public.documenti d
+    where d.id = ${contrattoId} and d.tipo = 'contratto' and (d.contatto_id = ${contattoId} or d.operazione_id = ${operazioneId})
+  `);
+  if (!trovato) throw new ErroreDati("regola", CONTRATTO_ESTRANEO);
+}
+
 export async function creaPosizione(utente: Utente, dati: DatiPosizione): Promise<string> {
   const campi = campiPosizione(dati);
   try {
-    const riga = await comeUtente(utente, (tx) =>
-      tx.una<{ id: string }>(sql`
+    const riga = await comeUtente(utente, async (tx) => {
+      await controllaContratto(tx, dati.contrattoId, dati.contattoId, dati.operazioneId);
+      return tx.una<{ id: string }>(sql`
         insert into public.posizioni (operazione_id, contatto_id, formula, capitale, tasso_annuo, periodicita_interessi,
           quota_utile, compenso_percentuale, compenso_fisso, data_inizio, scadenza, note, contratto_id, stato)
         values (${dati.operazioneId}, ${dati.contattoId}, ${dati.formula}, ${dati.capitale}, ${campi.tasso_annuo},
           ${campi.periodicita_interessi}, ${campi.quota_utile}, ${campi.compenso_percentuale}, ${campi.compenso_fisso},
           ${dati.dataInizio}, ${campi.scadenza}, ${dati.note}, ${dati.contrattoId}, 'bozza')
         returning id
-      `),
-    );
+      `);
+    });
     if (!riga) throw new ErroreDati("permesso");
     return riga.id;
   } catch (errore) {
@@ -1493,26 +931,27 @@ export async function modificaPosizione(utente: Utente, posizioneId: string, dat
   if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato");
   const campi = campiPosizione({ ...dati, operazioneId: "", contattoId: "" });
   try {
-    const toccate = await comeUtente(utente, (tx) =>
-      tx.esegui(sql`
+    const toccate = await comeUtente(utente, async (tx) => {
+      const attuale = await tx.una<{ contatto_id: string; operazione_id: string; contratto_id: string | null }>(sql`
+        select p.contatto_id, p.operazione_id, p.contratto_id from public.posizioni p where p.id = ${posizioneId}
+      `);
+      if (!attuale) return 0;
+      // Il contratto già collegato resta com'è; uno nuovo dev'essere della persona o dell'operazione.
+      if (dati.contrattoId !== attuale.contratto_id) {
+        await controllaContratto(tx, dati.contrattoId, attuale.contatto_id, attuale.operazione_id);
+      }
+      return tx.esegui(sql`
         update public.posizioni set formula = ${dati.formula}, capitale = ${dati.capitale}, tasso_annuo = ${campi.tasso_annuo},
           periodicita_interessi = ${campi.periodicita_interessi}, quota_utile = ${campi.quota_utile},
           compenso_percentuale = ${campi.compenso_percentuale}, compenso_fisso = ${campi.compenso_fisso},
           data_inizio = ${dati.dataInizio}, scadenza = ${campi.scadenza}, note = ${dati.note}, contratto_id = ${dati.contrattoId}
         where id = ${posizioneId}
-      `),
-    );
+      `);
+    });
     if (toccate === 0) throw new ErroreDati("non_trovato", "Posizione non trovata.");
   } catch (errore) {
     rilanciaDoppione(errore);
   }
-}
-
-export interface NuovaStima {
-  voce: VoceStima;
-  /** Nella forma del database (leggiValoreStima). */
-  peggiore: string;
-  target: string;
 }
 
 async function scriviStime(
@@ -1531,109 +970,226 @@ async function scriviStime(
   }
 }
 
+/** Stato e formula di una posizione, se chi chiede la vede (RLS). */
+async function statoPosizione(tx: Transazione, posizioneId: string): Promise<{ stato: StatoPosizione; formula: Formula } | null> {
+  return tx.una<{ stato: StatoPosizione; formula: Formula }>(sql`select p.stato, p.formula from public.posizioni p where p.id = ${posizioneId}`);
+}
+
+/** Solo le voci della formula, una volta ciascuna: un prestito non ha un utile stimato. */
+function controllaVoci(formula: Formula, stime: readonly NuovaStima[]): void {
+  const viste = new Set<VoceStima>();
+  for (const stima of stime) {
+    if (!VOCI_PER_FORMULA[formula].includes(stima.voce)) {
+      throw new ErroreDati("regola", `${DESCRIZIONE_VOCI[stima.voce].etichetta}: voce non prevista per «${NOMI_FORMULE[formula]}».`);
+    }
+    if (viste.has(stima.voce)) throw new ErroreDati("regola", `${DESCRIZIONE_VOCI[stima.voce].etichetta}: scritta due volte.`);
+    viste.add(stima.voce);
+  }
+}
+
+function controllaNonFutura(data: string, messaggio: string): void {
+  if (!eDataIso(data)) throw new ErroreDati("regola", "Scrivi una data valida.");
+  if (data > dataIso(adesso())) throw new ErroreDati("regola", messaggio);
+}
+
+const NON_TROVATA = "Posizione non trovata.";
+const FLUSSO_NON_TROVATO = "Flusso non trovato.";
+const BOZZA_SENZA_PAGAMENTI = "Prima si firma la posizione: su una bozza non si registrano pagamenti.";
+const DATA_PAGAMENTO_FUTURA = "La data non può essere nel futuro: un pagamento si segna quando è fatto.";
+
 /**
- * La firma: in una sola transazione si scrive la stima all'avvio (finché la posizione è in
- * bozza) e la posizione diventa attiva, con la data di inizio se mancava. Da qui l'investitore
- * la vede e la stima all'avvio non cambia più (trigger del database).
+ * La firma: in una sola transazione si scrive la stima all'avvio (tutte le voci della formula,
+ * ognuna con peggiore e target, finché la posizione è in bozza) e la posizione diventa attiva,
+ * con la data di inizio se mancava. Da qui l'investitore la vede e la stima all'avvio non cambia
+ * più (trigger del database).
  */
 export async function firmaPosizione(
   utente: Utente,
   posizioneId: string,
   dati: { dataFirma: string; stime: readonly NuovaStima[]; nota: string | null },
 ): Promise<void> {
-  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato");
+  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato", NON_TROVATA);
+  controllaNonFutura(dati.dataFirma, "La data della firma non può essere nel futuro.");
   await comeUtente(utente, async (tx) => {
-    const stato = await tx.una<{ stato: StatoPosizione }>(sql`select p.stato from public.posizioni p where p.id = ${posizioneId}`);
-    if (!stato) throw new ErroreDati("non_trovato", "Posizione non trovata.");
-    if (stato.stato !== "bozza") throw new ErroreDati("regola", "La posizione è già firmata.");
+    const riga = await statoPosizione(tx, posizioneId);
+    if (!riga) throw new ErroreDati("non_trovato", NON_TROVATA);
+    if (riga.stato !== "bozza") throw new ErroreDati("regola", "La posizione è già firmata: la stima all'avvio non cambia più.");
+    controllaVoci(riga.formula, dati.stime);
+    const mancanti = vociMancanti(riga.formula, dati.stime);
+    if (mancanti.length > 0) {
+      const elenco = mancanti.map((voce) => DESCRIZIONE_VOCI[voce].etichetta.toLowerCase()).join(", ");
+      throw new ErroreDati("regola", `Alla firma servono tutte le stime, con peggiore e target. Mancano: ${elenco}.`);
+    }
     await scriviStime(tx, posizioneId, dati.stime, { avvio: true, validaDal: dati.dataFirma, nota: dati.nota });
     const toccate = await tx.esegui(sql`
       update public.posizioni set stato = 'attiva', data_inizio = coalesce(data_inizio, ${dati.dataFirma}::date)
       where id = ${posizioneId} and stato = 'bozza'
     `);
-    if (toccate === 0) throw new ErroreDati("regola", "La posizione è già firmata.");
+    if (toccate === 0) throw new ErroreDati("non_trovato", NON_TROVATA);
   });
 }
 
-/** Le stime aggiornate (a ogni rendiconto): una riga nuova per voce, quelle di prima restano nello storico. */
+/**
+ * Le stime aggiornate (a ogni rendiconto): una riga nuova per voce, quelle di prima restano nello
+ * storico e la stima all'avvio non si tocca. Solo per posizioni firmate. Restituisce quante voci.
+ */
 export async function aggiornaStime(
   utente: Utente,
   posizioneId: string,
   dati: { validaDal: string; stime: readonly NuovaStima[]; nota: string | null },
-): Promise<void> {
-  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato");
+): Promise<number> {
+  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato", NON_TROVATA);
   if (dati.stime.length === 0) throw new ErroreDati("regola", "Scrivi almeno una stima, con il valore peggiore e il target.");
+  controllaNonFutura(dati.validaDal, "La data del rendiconto non può essere nel futuro.");
   await comeUtente(utente, async (tx) => {
-    const stato = await tx.una<{ stato: StatoPosizione }>(sql`select p.stato from public.posizioni p where p.id = ${posizioneId}`);
-    if (!stato) throw new ErroreDati("non_trovato", "Posizione non trovata.");
+    const riga = await statoPosizione(tx, posizioneId);
+    if (!riga) throw new ErroreDati("non_trovato", NON_TROVATA);
+    if (riga.stato === "bozza") throw new ErroreDati("regola", "Prima si firma: alla firma si scrive la stima all'avvio.");
+    controllaVoci(riga.formula, dati.stime);
     await scriviStime(tx, posizioneId, dati.stime, { avvio: false, validaDal: dati.validaDal, nota: dati.nota });
+  });
+  return dati.stime.length;
+}
+
+/** Rimborsata, chiusa o di nuovo attiva. In bozza non si torna (lo vieta anche il database). */
+export async function cambiaStatoPosizione(utente: Utente, posizioneId: string, stato: Exclude<StatoPosizione, "bozza">): Promise<void> {
+  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato", NON_TROVATA);
+  await comeUtente(utente, async (tx) => {
+    const riga = await statoPosizione(tx, posizioneId);
+    if (!riga) throw new ErroreDati("non_trovato", NON_TROVATA);
+    if (riga.stato === "bozza") throw new ErroreDati("regola", "Prima si firma la posizione: una bozza non si rimborsa né si chiude.");
+    if (riga.stato === stato) return;
+    const toccate = await tx.esegui(sql`update public.posizioni set stato = ${stato} where id = ${posizioneId} and stato <> 'bozza'`);
+    if (toccate === 0) throw new ErroreDati("non_trovato", NON_TROVATA);
   });
 }
 
-/** Rimborsata, chiusa o di nuovo attiva. In bozza non si torna (trigger del database). */
-export async function cambiaStatoPosizione(utente: Utente, posizioneId: string, stato: Exclude<StatoPosizione, "bozza">): Promise<void> {
-  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato");
-  const toccate = await comeUtente(utente, (tx) =>
-    tx.esegui(sql`update public.posizioni set stato = ${stato} where id = ${posizioneId} and stato <> 'bozza'`),
-  );
-  if (toccate === 0) throw new ErroreDati("regola", "Prima si firma la posizione: una bozza non si rimborsa né si chiude.");
-}
-
-/** Cancella una posizione in bozza (con i suoi flussi e le sue stime). Una firmata non si cancella. */
+/** Cancella una posizione in bozza, con i suoi flussi. Una firmata non si cancella: si chiude. */
 export async function eliminaPosizione(utente: Utente, posizioneId: string): Promise<void> {
-  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato");
-  const toccate = await comeUtente(utente, (tx) =>
-    tx.esegui(sql`delete from public.posizioni where id = ${posizioneId} and stato = 'bozza'`),
-  );
-  if (toccate === 0) throw new ErroreDati("regola", "Si cancella solo una posizione in bozza. Una firmata, quando finisce, si segna chiusa.");
+  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato", NON_TROVATA);
+  await comeUtente(utente, async (tx) => {
+    const riga = await statoPosizione(tx, posizioneId);
+    if (!riga) throw new ErroreDati("non_trovato", NON_TROVATA);
+    if (riga.stato !== "bozza") {
+      throw new ErroreDati("regola", "Si cancella solo una posizione in bozza. Una firmata, quando finisce, si segna chiusa.");
+    }
+    const toccate = await tx.esegui(sql`delete from public.posizioni where id = ${posizioneId} and stato = 'bozza'`);
+    if (toccate === 0) throw new ErroreDati("non_trovato", NON_TROVATA);
+  });
 }
 
-/** Un flusso nuovo nel calendario della posizione. */
-export async function aggiungiFlusso(utente: Utente, posizioneId: string, flusso: NuovoFlusso): Promise<string> {
-  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato");
-  const riga = await comeUtente(utente, (tx) =>
-    tx.una<{ id: string }>(sql`
-      insert into public.flussi (posizione_id, tipo, data_prevista, importo_previsto, note)
-      values (${posizioneId}, ${flusso.tipo}, ${flusso.dataPrevista}, ${flusso.importoPrevisto}, ${flusso.note ?? null})
+/**
+ * Un flusso nuovo nel calendario della posizione: previsto, oppure già fatto (con data e importo
+ * veri, solo su una posizione firmata). Il tipo deve avere senso per la formula. Restituisce l'id.
+ */
+export async function aggiungiFlusso(
+  utente: Utente,
+  posizioneId: string,
+  flusso: NuovoFlusso & { fatto?: { data: string; importo: number } | null },
+): Promise<string> {
+  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato", NON_TROVATA);
+  const fatto = flusso.fatto ?? null;
+  if (fatto) controllaNonFutura(fatto.data, DATA_PAGAMENTO_FUTURA);
+  return comeUtente(utente, async (tx) => {
+    const riga = await statoPosizione(tx, posizioneId);
+    if (!riga) throw new ErroreDati("non_trovato", NON_TROVATA);
+    const problema = controllaTipoFlusso(riga.formula, flusso.tipo);
+    if (problema) throw new ErroreDati("regola", problema);
+    if (fatto && riga.stato === "bozza") throw new ErroreDati("regola", BOZZA_SENZA_PAGAMENTI);
+    const nuovo = await tx.una<{ id: string }>(sql`
+      insert into public.flussi (posizione_id, tipo, data_prevista, importo_previsto, data_effettiva, importo_effettivo, note)
+      values (${posizioneId}, ${flusso.tipo}, ${flusso.dataPrevista}, ${flusso.importoPrevisto}, ${fatto?.data ?? null},
+        ${fatto?.importo ?? null}, ${flusso.note ?? null})
       returning id
+    `);
+    if (!nuovo) throw new ErroreDati("permesso");
+    return nuovo.id;
+  });
+}
+
+type RigaFlussoConPosizione = { posizione_id: string; fatto: boolean; stato: StatoPosizione; formula: Formula };
+
+async function flussoConPosizione(tx: Transazione, flussoId: string): Promise<RigaFlussoConPosizione> {
+  const riga = await tx.una<RigaFlussoConPosizione>(sql`
+    select f.posizione_id, f.data_effettiva is not null as fatto, p.stato, p.formula
+    from public.flussi f join public.posizioni p on p.id = f.posizione_id
+    where f.id = ${flussoId}
+  `);
+  if (!riga) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+  return riga;
+}
+
+/** Cambia tipo, data, importo e nota previsti di un flusso ancora da fare. Restituisce la sua posizione. */
+export async function modificaFlusso(utente: Utente, flussoId: string, dati: NuovoFlusso): Promise<string> {
+  if (!eUuid(flussoId)) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+  return comeUtente(utente, async (tx) => {
+    const riga = await flussoConPosizione(tx, flussoId);
+    if (riga.fatto) throw new ErroreDati("regola", "Un flusso già fatto non si modifica: prima annulla il pagamento.");
+    const problema = controllaTipoFlusso(riga.formula, dati.tipo);
+    if (problema) throw new ErroreDati("regola", problema);
+    const toccate = await tx.esegui(sql`
+      update public.flussi set tipo = ${dati.tipo}, data_prevista = ${dati.dataPrevista}, importo_previsto = ${dati.importoPrevisto},
+        note = ${dati.note ?? null}
+      where id = ${flussoId} and data_effettiva is null
+    `);
+    if (toccate === 0) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+    return riga.posizione_id;
+  });
+}
+
+/**
+ * Segna un flusso come fatto (pagato, ricevuto o trattenuto) con data e importo veri. Solo su una
+ * posizione firmata e con una data non futura. Restituisce la sua posizione.
+ */
+export async function segnaFlussoFatto(utente: Utente, flussoId: string, fatto: { data: string; importo: number }): Promise<string> {
+  if (!eUuid(flussoId)) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+  controllaNonFutura(fatto.data, DATA_PAGAMENTO_FUTURA);
+  return comeUtente(utente, async (tx) => {
+    const riga = await flussoConPosizione(tx, flussoId);
+    if (riga.stato === "bozza") throw new ErroreDati("regola", BOZZA_SENZA_PAGAMENTI);
+    const toccate = await tx.esegui(sql`
+      update public.flussi set data_effettiva = ${fatto.data}, importo_effettivo = ${fatto.importo} where id = ${flussoId}
+    `);
+    if (toccate === 0) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+    return riga.posizione_id;
+  });
+}
+
+/** Il flusso fatto oggi con l'importo previsto: il comando rapido del calendario. Restituisce la posizione. */
+export async function segnaFlussoFattoOggi(utente: Utente, flussoId: string): Promise<string> {
+  if (!eUuid(flussoId)) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+  const riga = await comeUtente(utente, (tx) =>
+    tx.una<{ importo: number; fatto: boolean }>(sql`
+      select f.importo_previsto::float8 as importo, f.data_effettiva is not null as fatto from public.flussi f where f.id = ${flussoId}
     `),
   );
-  if (!riga) throw new ErroreDati("permesso");
-  return riga.id;
+  if (!riga) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+  if (riga.fatto) throw new ErroreDati("regola", "Questo flusso è già segnato come fatto.");
+  return segnaFlussoFatto(utente, flussoId, { data: dataIso(adesso()), importo: Number(riga.importo) });
 }
 
-/** Segna un flusso come fatto (pagato, ricevuto o trattenuto) con data e importo veri. */
-export async function segnaFlussoFatto(utente: Utente, flussoId: string, fatto: { data: string; importo: number }): Promise<void> {
-  if (!eUuid(flussoId)) throw new ErroreDati("non_trovato");
-  const toccate = await comeUtente(utente, (tx) =>
-    tx.esegui(sql`update public.flussi set data_effettiva = ${fatto.data}, importo_effettivo = ${fatto.importo} where id = ${flussoId}`),
-  );
-  if (toccate === 0) throw new ErroreDati("non_trovato", "Flusso non trovato.");
-}
-
-/** Toglie data e importo effettivi: il flusso torna da fare. */
-export async function annullaFlussoFatto(utente: Utente, flussoId: string): Promise<void> {
-  if (!eUuid(flussoId)) throw new ErroreDati("non_trovato");
-  const toccate = await comeUtente(utente, (tx) =>
-    tx.esegui(sql`update public.flussi set data_effettiva = null, importo_effettivo = null where id = ${flussoId}`),
-  );
-  if (toccate === 0) throw new ErroreDati("non_trovato", "Flusso non trovato.");
+/** Toglie data e importo effettivi: il flusso torna da fare. Restituisce la sua posizione. */
+export async function annullaFlussoFatto(utente: Utente, flussoId: string): Promise<string> {
+  if (!eUuid(flussoId)) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+  return comeUtente(utente, async (tx) => {
+    const riga = await flussoConPosizione(tx, flussoId);
+    if (!riga.fatto) throw new ErroreDati("regola", "Questo flusso è ancora da fare: non c'è niente da annullare.");
+    const toccate = await tx.esegui(sql`update public.flussi set data_effettiva = null, importo_effettivo = null where id = ${flussoId}`);
+    if (toccate === 0) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+    return riga.posizione_id;
+  });
 }
 
 /** Cancella un flusso ancora da fare. Uno fatto si annulla prima, così resta chiaro che cosa è successo. */
-export async function eliminaFlusso(utente: Utente, flussoId: string): Promise<void> {
-  if (!eUuid(flussoId)) throw new ErroreDati("non_trovato");
-  const toccate = await comeUtente(utente, (tx) =>
-    tx.esegui(sql`delete from public.flussi where id = ${flussoId} and data_effettiva is null`),
-  );
-  if (toccate === 0) throw new ErroreDati("regola", "Si cancella solo un flusso ancora da fare: se è già fatto, prima annullalo.");
-}
-
-/** La posizione di un flusso (per tornare alla sua scheda dopo un'azione). */
-export async function posizioneDelFlusso(utente: Utente, flussoId: string): Promise<string | null> {
-  if (!eUuid(flussoId)) return null;
-  const riga = await comeUtente(utente, (tx) => tx.una<{ posizione_id: string }>(sql`select f.posizione_id from public.flussi f where f.id = ${flussoId}`));
-  return riga?.posizione_id ?? null;
+export async function eliminaFlusso(utente: Utente, flussoId: string): Promise<string> {
+  if (!eUuid(flussoId)) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+  return comeUtente(utente, async (tx) => {
+    const riga = await flussoConPosizione(tx, flussoId);
+    if (riga.fatto) throw new ErroreDati("regola", "Si cancella solo un flusso ancora da fare: se è già fatto, prima annulla il pagamento.");
+    const toccate = await tx.esegui(sql`delete from public.flussi where id = ${flussoId} and data_effettiva is null`);
+    if (toccate === 0) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+    return riga.posizione_id;
+  });
 }
 
 /**
@@ -1642,10 +1198,10 @@ export async function posizioneDelFlusso(utente: Utente, flussoId: string): Prom
  * Restituisce quanti flussi ha scritto.
  */
 export async function generaFlussiDalPiano(utente: Utente, posizioneId: string): Promise<number> {
-  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato");
+  if (!eUuid(posizioneId)) throw new ErroreDati("non_trovato", NON_TROVATA);
   return comeUtente(utente, async (tx) => {
     const [posizione] = await leggiPosizioni(tx, utente, sql`p.id = ${posizioneId}`);
-    if (!posizione) throw new ErroreDati("non_trovato", "Posizione non trovata.");
+    if (!posizione) throw new ErroreDati("non_trovato", NON_TROVATA);
     if (posizione.formula !== "prestito") throw new ErroreDati("regola", "Il piano c'è solo per i prestiti.");
     const { piano, motivo } = pianoDellaPosizione(posizione);
     if (!piano) throw new ErroreDati("regola", motivo ?? "Il piano non si può calcolare.");
@@ -1661,5 +1217,153 @@ export async function generaFlussiDalPiano(utente: Utente, posizioneId: string):
       `);
     }
     return nuovi.length;
+  });
+}
+
+/** La posizione di un flusso (per tornare alla sua scheda dopo un'azione). */
+export async function posizioneDelFlusso(utente: Utente, flussoId: string): Promise<string | null> {
+  if (!eUuid(flussoId)) return null;
+  const riga = await comeUtente(utente, (tx) => tx.una<{ posizione_id: string }>(sql`select f.posizione_id from public.flussi f where f.id = ${flussoId}`));
+  return riga?.posizione_id ?? null;
+}
+
+// ─── Scheda di un flusso ──────────────────────────────────────────────────────────────────────
+
+export interface SchedaFlusso {
+  flusso: Flusso;
+  posizione: Posizione;
+}
+
+/** Un flusso con la sua posizione (persona, operazione, formula, stato). Null se non si vede. */
+export async function schedaFlusso(utente: Utente, flussoId: string): Promise<SchedaFlusso | null> {
+  if (!eUuid(flussoId)) return null;
+  return comeUtente(utente, async (tx) => {
+    const riga = await tx.una<RigaFlussoDb>(sql`
+      select f.id, f.posizione_id, f.tipo, f.data_prevista::text as data_prevista,
+        f.importo_previsto::float8 as importo_previsto, f.data_effettiva::text as data_effettiva,
+        f.importo_effettivo::float8 as importo_effettivo, f.note
+      from public.flussi f where f.id = ${flussoId}
+    `);
+    if (!riga) return null;
+    const [posizione] = await leggiPosizioni(tx, utente, sql`p.id = ${riga.posizione_id}`);
+    return posizione ? { flusso: flussoDa(riga), posizione } : null;
+  });
+}
+
+// ─── Capitale per operazione ──────────────────────────────────────────────────────────────────
+
+export const FILTRI_STATO_OPERAZIONI = ["aperte", "tutte"] as const;
+export type FiltroStatoOperazioni = (typeof FILTRI_STATO_OPERAZIONI)[number];
+
+export interface RigaOperazioneInvestitori {
+  id: string;
+  codice: string;
+  nome: string;
+  stato: string;
+  /** Posizioni firmate, persone diverse e posizioni in bozza. */
+  posizioni: number;
+  persone: number;
+  bozze: number;
+  versato: number;
+  restituito: number;
+  /** Versato meno rimborsato, sulle posizioni firmate. */
+  inCorso: number;
+  /** Interessi e utile pagati. */
+  interessiUtili: number;
+  prossimo: { data: string; tipo: TipoFlusso; importo: number } | null;
+}
+
+/**
+ * Le operazioni con almeno una posizione, con il capitale di soci e investitori dentro ciascuna:
+ * ogni riga è UNA operazione (nessuna somma tra operazioni). Solo interni.
+ */
+export async function elencoOperazioni(
+  utente: Utente,
+  filtri: { ricerca?: string; stato?: FiltroStatoOperazioni } = {},
+): Promise<RigaOperazioneInvestitori[]> {
+  if (!eInterno(utente.ruolo)) return [];
+  const condizioni: Frammento[] = [];
+  if ((filtri.stato ?? "aperte") === "aperte") condizioni.push(sql`o.stato not in ('chiusa', 'abbandonata')`);
+  if (filtri.ricerca) {
+    const { termini, codice } = preparaRicerca(filtri.ricerca);
+    const perParole = termini.length > 0 ? sql.unisci(termini.map((t) => sql`o.testo_ricerca like ${modelloLike(t)}`), " and ") : null;
+    const perCodice = codice ? sql`o.codice = ${codice}` : null;
+    const condizione = perParole && perCodice ? sql`(${perCodice} or (${perParole}))` : (perCodice ?? perParole);
+    if (condizione) condizioni.push(condizione);
+  }
+  const dove = condizioni.length > 0 ? sql`where ${sql.unisci(condizioni, " and ")}` : sql.vuoto;
+  const righe = await comeUtente(utente, (tx) =>
+    tx.righe<{
+      id: string;
+      codice: string;
+      nome: string;
+      stato: string;
+      posizioni: number;
+      persone: number;
+      bozze: number;
+      versato: number;
+      restituito: number;
+      ricevuto: number;
+      prossimo: string | null;
+      prossimo_tipo: TipoFlusso | null;
+      prossimo_importo: number | null;
+    }>(sql`
+      with pos as (
+        select p.operazione_id,
+          count(*) filter (where p.stato <> 'bozza')::int as posizioni,
+          count(distinct p.contatto_id) filter (where p.stato <> 'bozza')::int as persone,
+          count(*) filter (where p.stato = 'bozza')::int as bozze
+        from public.posizioni p
+        group by p.operazione_id
+      ), fl as (
+        select p.operazione_id,
+          coalesce(sum(f.importo_effettivo) filter (where f.tipo = 'versamento'), 0) as versato,
+          coalesce(sum(f.importo_effettivo) filter (where f.tipo = 'rimborso_capitale'), 0) as restituito,
+          coalesce(sum(f.importo_effettivo) filter (where f.tipo in ('interessi', 'distribuzione_utile')), 0) as ricevuto
+        from public.flussi f
+        join public.posizioni p on p.id = f.posizione_id
+        where p.stato <> 'bozza' and f.data_effettiva is not null
+        group by p.operazione_id
+      )
+      select o.id, o.codice, o.nome, o.stato, pos.posizioni, pos.persone, pos.bozze,
+        coalesce(fl.versato, 0)::float8 as versato, coalesce(fl.restituito, 0)::float8 as restituito,
+        coalesce(fl.ricevuto, 0)::float8 as ricevuto,
+        prossimo.data_prevista::text as prossimo, prossimo.tipo as prossimo_tipo, prossimo.importo_previsto::float8 as prossimo_importo
+      from public.operazioni o
+      join pos on pos.operazione_id = o.id
+      left join fl on fl.operazione_id = o.id
+      left join lateral (
+        select f.data_prevista, f.tipo, f.importo_previsto
+        from public.flussi f
+        join public.posizioni p on p.id = f.posizione_id
+        where p.operazione_id = o.id and p.stato <> 'bozza' and f.data_effettiva is null and f.tipo <> 'compenso_gestione'
+        order by f.data_prevista, f.id
+        limit 1
+      ) prossimo on true
+      ${dove}
+      order by o.codice
+      limit 500
+    `),
+  );
+  return righe.map((r) => {
+    const versato = Number(r.versato);
+    const restituito = Number(r.restituito);
+    return {
+      id: r.id,
+      codice: r.codice,
+      nome: r.nome,
+      stato: r.stato,
+      posizioni: r.posizioni,
+      persone: r.persone,
+      bozze: r.bozze,
+      versato,
+      restituito,
+      inCorso: Math.max(0, Math.round((versato - restituito) * 100) / 100),
+      interessiUtili: Number(r.ricevuto),
+      prossimo:
+        r.prossimo && r.prossimo_tipo && r.prossimo_importo !== null
+          ? { data: r.prossimo, tipo: r.prossimo_tipo, importo: Number(r.prossimo_importo) }
+          : null,
+    };
   });
 }

@@ -1,0 +1,93 @@
+// I nomi leggibili dei campi dei moduli delle Aste: il riepilogo degli errori porta a ogni campo
+// sbagliato chiamandolo così. Stanno qui e non in azioni.ts, che esporta solo funzioni.
+
+export const NOMI_CAMPI_LOTTO = {
+  link: "Link dell'avviso",
+  comune: "Comune",
+  via: "Via",
+  civico: "Civico",
+  interno: "Scala, piano o interno",
+  zona: "Zona",
+  mq: "Mq commerciali",
+  occupazione: "Occupazione",
+  tribunale: "Tribunale",
+  rge: "RGE",
+  numeroLotto: "Numero del lotto",
+  delegatoId: "Delegato",
+  nuovoDelegato: "Nuovo delegato",
+  custodeId: "Custode",
+  nuovoCustode: "Nuovo custode",
+  esperimento: "Esperimento",
+  prezzoBase: "Prezzo base",
+  offertaMinima: "Offerta minima",
+  rilancioMinimo: "Rilancio minimo",
+  cauzione: "Cauzione",
+  modalita: "Modalità",
+  termineOfferte: "Termine per le offerte",
+  dataAsta: "Data dell'asta",
+  visitaEntro: "Visita da chiedere entro",
+  visita: "Visita fissata",
+  censimento: "Censimento",
+  stato: "Stato",
+  prossimaMossa: "Prossima mossa",
+  quando: "Quando",
+  pratiche: "Tecnico e pratiche",
+  noteMie: "Note mie",
+} as const;
+
+export const NOMI_CAMPI_RAPIDO = {
+  link: NOMI_CAMPI_LOTTO.link,
+  comune: NOMI_CAMPI_LOTTO.comune,
+  via: NOMI_CAMPI_LOTTO.via,
+  civico: NOMI_CAMPI_LOTTO.civico,
+  interno: NOMI_CAMPI_LOTTO.interno,
+  zona: NOMI_CAMPI_LOTTO.zona,
+  mq: NOMI_CAMPI_LOTTO.mq,
+  occupazione: NOMI_CAMPI_LOTTO.occupazione,
+  prezzoBase: NOMI_CAMPI_LOTTO.prezzoBase,
+  esperimento: NOMI_CAMPI_LOTTO.esperimento,
+  termineOfferte: NOMI_CAMPI_LOTTO.termineOfferte,
+  dataAsta: NOMI_CAMPI_LOTTO.dataAsta,
+  pratiche: NOMI_CAMPI_LOTTO.pratiche,
+} as const;
+
+export const NOMI_CAMPI_ESITO = {
+  dataAsta: "Data della gara",
+  esito: "Com'è finita",
+  cosaAbbiamoFatto: "Che cosa abbiamo fatto",
+  nostraOfferta: "La nostra offerta",
+  prezzoAggiudicazione: "Prezzo di aggiudicazione",
+  offerenti: "Offerenti",
+  note: "Note",
+  seguito: "Come prosegue il lotto",
+  nuovaBase: "Nuovo prezzo base",
+  nuovaOffertaMinima: "Nuova offerta minima",
+  nuovoTermine: "Nuovo termine per le offerte",
+  nuovaDataAsta: "Nuova data dell'asta",
+} as const;
+
+export const NOMI_CAMPI_SCARTO = { motivo: "Perché lo scartiamo" } as const;
+
+/** Le colonne della tabella lotti nello storico delle modifiche. */
+export const NOMI_STORICO_LOTTO: Readonly<Record<string, string>> = {
+  tribunale: "Tribunale",
+  rge: "RGE",
+  numero_lotto: "Numero del lotto",
+  delegato_id: "Delegato",
+  custode_id: "Custode",
+  esperimento: "Esperimento",
+  prezzo_base: "Prezzo base",
+  offerta_minima: "Offerta minima",
+  rilancio_minimo: "Rilancio minimo",
+  cauzione_percentuale: "Cauzione (%)",
+  termine_offerte: "Termine per le offerte",
+  data_asta: "Data dell'asta",
+  modalita: "Modalità",
+  visita_entro: "Visita da chiedere entro",
+  visita: "Visita fissata",
+  censimento: "Censimento",
+  stato: "Stato",
+  prossima_mossa: "Prossima mossa",
+  quando: "Quando",
+  motivo_scarto: "Motivo dello scarto",
+};
