@@ -117,7 +117,7 @@ export async function modificaOperazioneAzione(_prima: StatoAzione, dati: FormDa
   const { id, ...campi } = letto.dati;
   const op = await operazioneDaId(utente, id);
   if (!op) return { messaggio: "Operazione non trovata: forse è stata eliminata.", valori: letto.valori };
-  const errori = controllaDatiOperazione(op.stato, campi);
+  const errori = controllaDatiOperazione(op, campi);
   if (Object.keys(errori).length > 0) return { messaggio: "Controlla i campi segnati.", errori, valori: letto.valori };
   let esito;
   try {

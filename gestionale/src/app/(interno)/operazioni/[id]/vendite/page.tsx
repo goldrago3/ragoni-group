@@ -111,6 +111,7 @@ export default async function PaginaVendite({ params, searchParams }: { params: 
             ) : null}
             <Tabella
               didascalia={`Unità di ${scheda.codice}`}
+              larga
               colonne={COLONNE}
               righe={unita}
               chiave={(u) => u.id}

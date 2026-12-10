@@ -38,7 +38,7 @@ export interface ModuloMovimentoProps {
   iniziali: ValoriMovimento;
   /** Il movimento che si modifica; senza, se ne registra uno nuovo. */
   id?: string;
-  /** La riga della banca da cui nasce il movimento nuovo: dopo il salvataggio si abbina. */
+  /** La riga della banca da cui nasce il movimento nuovo: si registra e si abbina insieme, o niente. */
   riga?: string;
   /** Dove tornare dopo il salvataggio (solo pagine della cassa: lo controlla il server). */
   torna?: string;
@@ -125,6 +125,11 @@ export function ModuloMovimento({ salvadanai, persone, iniziali, id, riga, torna
     arrivo: arrivo?.nome,
     persona: persone.find((p) => p.id === persona)?.nome,
   });
+
+  // Per i tipi che non chiedono la persona, quella già scritta (l'impresa, l'acquirente) resta al
+  // movimento: la conserva il server, e qui si dice, perché non sembri sparita.
+  const controparte =
+    id && iniziali.persona && !campi.persona && !campi.personaDelSalvadanaio ? (persone.find((p) => p.id === iniziali.persona)?.nome ?? null) : null;
 
   const scegliRadio = (imposta: (valore: string) => void, nome: string) => (evento: ChangeEvent<HTMLDivElement>) => {
     const bersaglio = evento.target;
@@ -241,6 +246,7 @@ export function ModuloMovimento({ salvadanai, persone, iniziali, id, riga, torna
             />
           ) : null}
           {campi.personaDelSalvadanaio ? <p className="piccolo grigio">La persona è quella del salvadanaio.</p> : null}
+          {controparte ? <p className="piccolo grigio">Controparte: {controparte}. Resta collegata al movimento.</p> : null}
         </Gruppo>
 
         <Gruppo legenda="Che cosa è">

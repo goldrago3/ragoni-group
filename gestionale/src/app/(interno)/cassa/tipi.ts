@@ -133,6 +133,15 @@ export const CAMPI_COLONNA: Record<CampoMappatura, string> = {
 /** Per ogni colonna, il numero della colonna nel file (da 0), o null se non c'è. */
 export type Mappatura = Record<CampoMappatura, number | null>;
 
+/**
+ * L'impronta di una lettura: separatore, riga delle intestazioni e colonne scelte. Il modulo rimanda
+ * quella dell'anteprima mostrata e il server importa solo se la lettura da salvare ha la stessa:
+ * nessuna riga che nessuno ha visto.
+ */
+export function improntaLettura(l: { separatore: string; intestazione: number; mappatura: Mappatura }): string {
+  return `${chiaveLettura(l.separatore, l.intestazione)}|${CAMPI_MAPPATURA.map((c) => l.mappatura[c] ?? "-").join(",")}`;
+}
+
 export const NOMI_CAMPI_IMPORTA: Record<string, string> = {
   file: "File",
   banca: "Banca",

@@ -3,13 +3,6 @@
    700px il tabellone diventa un elenco di gruppi (quelli vuoti non si vedono) e il diagramma nel
    tempo lascia il posto all'elenco con le barre di avanzamento. Nessun attributo style (CSP). */
 
-.pagina {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spazio-7);
-  min-width: 0;
-}
-
 .codice {
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -344,12 +337,6 @@
 
 .stampa {
   display: none;
-}
-
-.formulaCassa {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spazio-2);
 }
 
 .ipotesi {

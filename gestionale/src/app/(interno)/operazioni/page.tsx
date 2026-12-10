@@ -176,6 +176,7 @@ export default async function PaginaOperazioni({ searchParams }: { searchParams:
             />
             <Tabella
               didascalia={`Operazioni ${NOMI_STATI[stato].toLowerCase()}: ${elenco.totale}, pagina ${pagina}`}
+              larga
               colonne={COLONNE}
               righe={elenco.righe}
               chiave={(c) => c.id}

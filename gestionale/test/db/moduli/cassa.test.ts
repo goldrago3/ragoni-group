@@ -185,7 +185,7 @@ describe("i conti sui dati di prova", () => {
   it("libro cassa: saldo progressivo, totali e chi ha messo cosa del salvadanaio", async () => {
     const libro = await libroCassa(socio(), S.o2);
     expect(libro?.voci.map((v) => v.saldo)).toEqual([40000, 10000]);
-    expect(libro?.totali).toEqual({ entrate: 40000, uscite: 30000, diTasca: 0, previsti: 0 });
+    expect(libro?.totali).toEqual({ entrate: 40000, uscite: 30000, diTasca: 0, daPagare: 0, daIncassare: 0 });
     expect(libro?.apporti.map((a) => [a.persona, a.netto])).toEqual([[CONTATTI.investitore2, 40000]]);
 
     const persona = await libroCassa(socio(), S.socio);
@@ -302,6 +302,26 @@ describe("movimenti scritti dal socio", () => {
     await eliminaMovimento(socio(), id);
   });
 
+  it("modificato dal modulo, un movimento tiene la controparte che il modulo non chiede", async () => {
+    // Come lo scrive l'assistente (registra_movimento): un incasso con la persona che paga.
+    const incasso = { tipo: "incasso", salvadanaio: S.o1, voce: "caparra", importo: 5000 } as const;
+    const id = await registra({ ...incasso, descrizione: "Caparra di prova", persona: CONTATTI.cliente });
+    expect((await schedaMovimento(socio(), id))?.contatto_id).toBe(CONTATTI.cliente);
+
+    // Il modulo non manda la persona di un incasso: si corregge solo la descrizione e la controparte resta.
+    expect(await salvaMovimento(socio(), id, movimento({ ...incasso, descrizione: "Caparra di prova Finta" }))).toMatchObject({ ok: true });
+    expect(await schedaMovimento(socio(), id)).toMatchObject({ descrizione: "Caparra di prova Finta", contatto_id: CONTATTI.cliente });
+    // Anche diventato una spesa dal conto.
+    const spesa = movimento({ tipo: "spesa", salvadanaio: S.o1, voce: "altro", descrizione: "Spesa di prova Finta", importo: 5000 });
+    expect(await salvaMovimento(socio(), id, spesa)).toMatchObject({ ok: true });
+    expect((await schedaMovimento(socio(), id))?.contatto_id).toBe(CONTATTI.cliente);
+    // Dove il modulo chiede la persona (chi versa nel salvadanaio di un'operazione), vale quella mandata.
+    const versamento = movimento({ tipo: "versamento", salvadanaio: S.o1, descrizione: "Versamento di prova Finto", importo: 5000, persona: CONTATTI.investitore });
+    expect(await salvaMovimento(socio(), id, versamento)).toMatchObject({ ok: true });
+    expect((await schedaMovimento(socio(), id))?.contatto_id).toBe(CONTATTI.investitore);
+    await eliminaMovimento(socio(), id);
+  });
+
   it("una spesa non ancora pagata non tocca saldo e banca: è «bloccato»", async () => {
     const prima = (await panoramicaCassa(socio())).salvadanai.find((s) => s.id === S.o1);
     const id = await registra({ tipo: "spesa", salvadanaio: S.o1, voce: "tecnico", descrizione: "Parcella prevista di prova", importo: 4000, previsto: true });
@@ -312,14 +332,35 @@ describe("movimenti scritti dal socio", () => {
     expect((await schedaMovimento(socio(), id))?.effetto).toBe(0);
     const previsti = await elencoMovimenti(socio(), filtri({ solo: "previsti" }));
     expect(previsti.righe.map((r) => r.id)).toContain(id);
-    expect(previsti.totali.previsti).toBeGreaterThanOrEqual(4000);
+    expect(previsti.totali.daPagare).toBeGreaterThanOrEqual(4000);
     await eliminaMovimento(socio(), id);
+  });
+
+  it("previsti: da pagare e da incassare sono due totali, perché vanno in versi opposti", async () => {
+    const solo = filtri({ salvadanaio: S.o1, solo: "previsti" });
+    const prima = await elencoMovimenti(socio(), solo);
+    const libroPrima = await libroCassa(socio(), S.o1);
+    const spesa = await registra({ tipo: "spesa", salvadanaio: S.o1, voce: "notaio", descrizione: "Rogito previsto di prova", importo: 3000, previsto: true });
+    const incasso = await registra({ tipo: "incasso", salvadanaio: S.o1, voce: "vendita", descrizione: "Vendita prevista di prova", importo: 90000, previsto: true });
+
+    const dopo = await elencoMovimenti(socio(), solo);
+    expect(dopo.totali.daPagare).toBe(prima.totali.daPagare + 3000);
+    expect(dopo.totali.daIncassare).toBe(prima.totali.daIncassare + 90000);
+    // Non sono ancora in banca: entrate e uscite non cambiano.
+    expect(dopo.totali).toMatchObject({ entrate: prima.totali.entrate, uscite: prima.totali.uscite });
+
+    const libro = await libroCassa(socio(), S.o1);
+    expect(libro?.totali.daPagare).toBe((libroPrima?.totali.daPagare ?? 0) + 3000);
+    expect(libro?.totali.daIncassare).toBe((libroPrima?.totali.daIncassare ?? 0) + 90000);
+    expect(libro?.totali).toMatchObject({ entrate: libroPrima?.totali.entrate, uscite: libroPrima?.totali.uscite });
+    await eliminaMovimento(socio(), spesa);
+    await eliminaMovimento(socio(), incasso);
   });
 
   it("elenco: filtri per salvadanaio, tipo, voce, periodo, testo e importo, con i totali", async () => {
     const o2 = await elencoMovimenti(socio(), filtri({ salvadanaio: S.o2 }));
     expect(o2.totale).toBe(2);
-    expect(o2.totali).toEqual({ conteggio: 2, entrate: 40000, uscite: 30000, diTasca: 0, previsti: 0 });
+    expect(o2.totali).toEqual({ conteggio: 2, entrate: 40000, uscite: 30000, diTasca: 0, daPagare: 0, daIncassare: 0 });
     expect(o2.righe.map((r) => r.data)).toEqual([traGiorni(-44), traGiorni(-45)]);
 
     const crescente = await elencoMovimenti(socio(), filtri({ salvadanaio: S.o2, verso: "asc" }));
@@ -414,6 +455,11 @@ describe("quadratura", () => {
     const pagina = await paginaQuadratura(socio(), { pagina: 1, perPagina: 1 });
     expect(pagina.totale).toBe(2);
     expect(pagina.storico).toHaveLength(1);
+    expect(pagina.ultima?.id).toBe(esito.id);
+    // Sfogliando lo storico, l'ultimo controllo in alto resta lo stesso.
+    const seconda = await paginaQuadratura(socio(), { pagina: 2, perPagina: 1 });
+    expect(seconda.storico.map((q) => q.id)).not.toContain(esito.id);
+    expect(seconda.ultima?.id).toBe(esito.id);
     expect(await eliminaQuadratura(socio(), esito.id)).toEqual({ data: oggi });
     await expect(eliminaQuadratura(socio(), esito.id)).rejects.toMatchObject({ codice: "non_trovato" });
   });
@@ -445,6 +491,7 @@ describe("chi vede la cassa", () => {
     expect(cassa.salvadanai).toEqual([]);
     expect(cassa.somma).toBe(0);
     expect(cassa.ultimaQuadratura).toBeNull();
+    expect((await paginaQuadratura(u, { pagina: 1, perPagina: 5 })).ultima).toBeNull();
     expect((await elencoMovimenti(u, filtri())).totale).toBe(0);
     expect(await libroCassa(u, S.o1)).toBeNull();
     expect((await opzioniMovimento(u)).salvadanai).toEqual([]);

@@ -9,7 +9,7 @@ import { RiepilogoErrori } from "../../_parti/RiepilogoErrori";
 import { idCampo } from "../../_parti/valori";
 import { modificaOperazioneAzione } from "../azioni";
 import { NOMI_CAMPI_DATI } from "../tipi";
-import { DESCRIZIONI_STRUTTURE, NOMI_STRUTTURE, NOMI_TIPI, STRUTTURE, TIPI_OPERAZIONE, type StatoOperazione } from "../valori";
+import { DESCRIZIONI_STRUTTURE, dopoAcquisto, NOMI_STRUTTURE, NOMI_TIPI, STRUTTURE, TIPI_OPERAZIONE, type StatoOperazione } from "../valori";
 
 const OPZIONI_STRUTTURE = STRUTTURE.map((s) => ({ valore: s, etichetta: NOMI_STRUTTURE[s], descrizione: DESCRIZIONI_STRUTTURE[s] }));
 const OPZIONI_TIPI = TIPI_OPERAZIONE.map((t) => ({ valore: t, etichetta: NOMI_TIPI[t] }));
@@ -28,6 +28,9 @@ export function ModuloDati({
   const [stato, invia, inAttesa] = useActionState(modificaOperazioneAzione, STATO_VUOTO);
   const valori = stato.valori ?? iniziali;
   const errori = stato.errori ?? {};
+  // Dopo l'acquisto data del rogito e prezzo sono fatti: si correggono, non si svuotano (lo controlla
+  // anche il server). Con la cessione del preliminare non si compra e restano facoltativi.
+  const rogitoFatto = dopoAcquisto(statoOperazione) && valori.struttura !== "cessione_preliminare";
   return (
     <form action={invia} noValidate>
       <input type="hidden" name="id" value={operazioneId} />
@@ -77,7 +80,10 @@ export function ModuloDati({
             />
           </GrigliaCampi>
         </Gruppo>
-        <Gruppo legenda="Preliminare e rogito">
+        <Gruppo
+          legenda="Preliminare e rogito"
+          descrizione={rogitoFatto ? "L'immobile è comprato: data del rogito e prezzo si correggono, non si cancellano." : undefined}
+        >
           <GrigliaCampi>
             <CampoData
               id={idCampo("dataPreliminare")}
@@ -87,7 +93,14 @@ export function ModuloDati({
               errore={errori.dataPreliminare}
               facoltativo
             />
-            <CampoData id={idCampo("dataAcquisto")} etichetta="Data del rogito" nome="dataAcquisto" defaultValue={valori.dataAcquisto} errore={errori.dataAcquisto} facoltativo />
+            <CampoData
+              id={idCampo("dataAcquisto")}
+              etichetta="Data del rogito"
+              nome="dataAcquisto"
+              defaultValue={valori.dataAcquisto}
+              errore={errori.dataAcquisto}
+              facoltativo={!rogitoFatto}
+            />
             <CampoImporto
               id={idCampo("prezzoAcquisto")}
               etichetta="Prezzo d'acquisto"
@@ -96,7 +109,7 @@ export function ModuloDati({
               defaultValue={valori.prezzoAcquisto}
               errore={errori.prezzoAcquisto}
               aiuto="Il prezzo del rogito, senza imposte e spese."
-              facoltativo
+              facoltativo={!rogitoFatto}
             />
             {statoOperazione === "chiusa" ? (
               <CampoData

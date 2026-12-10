@@ -46,9 +46,13 @@ export function Consuntivo({
   const fine = dataChiusura ?? oggi;
   const mesi = inizio && inizio <= fine ? Math.round(mesiTra(inizio, fine) * 10) / 10 : null;
   const previsione = calcolo ? previsioneDaCalcolo(calcolo) : undefined;
+  // Senza parametri fiscali in vigore l'imposta non si stima: il motore riceve 0 solo per i conti
+  // lordi (utile, ROI, ROE, che non dipendono dall'imposta) e il netto non si mostra: al suo posto
+  // il motivo. Così l'avviso «Numeri incompleti» parla solo dei dati del libro cassa.
+  const imposta = parametri.impostaUtile;
   const r = calcolaConsuntivo(
     { speseTotali: stato.speso, incassi: stato.incassato, cashOut: cassa.cashOut, mesi },
-    { impostaUtile: parametri.impostaUtile ?? Number.NaN },
+    { impostaUtile: imposta ?? 0 },
     previsione,
   );
   const righe: Riga[] = [
@@ -71,7 +75,7 @@ export function Consuntivo({
       scostamento: <Percentuale frazione={r.scostamenti?.roeAnnuo ?? null} decimali={1} segno />,
     },
   ];
-  const errori = r.controlli.filter((c) => c.livello === "errore");
+  const errori = r.controlli.filter((c) => c.livello === "errore" && c.codice !== "parametri_non_validi");
   return (
     <Sezione
       titolo="Previsto e realizzato"
@@ -86,11 +90,15 @@ export function Consuntivo({
         Spese <Importo valore={stato.speso} decimali={0} /> (anche quelle pagate di tasca), incassi <Importo valore={stato.incassato} decimali={0} />, cash out{" "}
         <Importo valore={cassa.cashOut} decimali={0} />, {mesi === null ? "durata mancante" : `${mesi.toLocaleString("it-IT")} mesi`}.
       </p>
-      <p className={stili.piccolo}>
-        Utile netto <Importo valore={r.utileNetto} decimali={0} />, ROE netto annuo <Percentuale frazione={r.roeNettoAnnuo} decimali={1} />{" "}
-        <EtichettaStima />
-        {parametri.impostaDiEsempio ? " · imposta sull'utile dei parametri di esempio" : ""}
-      </p>
+      {imposta === null ? (
+        <p className={stili.piccolo}>Parametri fiscali mancanti: utile netto e ROE netto non si stimano.</p>
+      ) : (
+        <p className={stili.piccolo}>
+          Utile netto <Importo valore={r.utileNetto} decimali={0} />, ROE netto annuo <Percentuale frazione={r.roeNettoAnnuo} decimali={1} />{" "}
+          <EtichettaStima />
+          {parametri.impostaDiEsempio ? " · imposta sull'utile dei parametri di esempio" : ""}
+        </p>
+      )}
       {errori.length > 0 ? (
         <Avviso tipo="attenzione" titolo="Numeri incompleti">
           {errori.map((c) => c.messaggio).join(" ")}

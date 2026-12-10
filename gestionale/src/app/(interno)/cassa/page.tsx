@@ -279,11 +279,14 @@ export default async function PaginaMovimenti({ searchParams }: { searchParams: 
                   <Dato termine="Uscite dalla banca" numero>
                     <Importo valore={totali.uscite} />
                   </Dato>
+                  <Dato termine="Da incassare" numero>
+                    <Importo valore={totali.daIncassare} />
+                  </Dato>
+                  <Dato termine="Da pagare" numero>
+                    <Importo valore={totali.daPagare} />
+                  </Dato>
                   <Dato termine="Spese di tasca (prestiti)" numero>
                     <Importo valore={totali.diTasca} />
-                  </Dato>
-                  <Dato termine="Previsti, non ancora pagati" numero>
-                    <Importo valore={totali.previsti} />
                   </Dato>
                 </ElencoDati>
               ) : null}

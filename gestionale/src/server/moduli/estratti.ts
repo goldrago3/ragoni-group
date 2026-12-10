@@ -23,7 +23,16 @@ import {
   type Mappatura,
 } from "@/app/(interno)/cassa/tipi";
 import { GIORNI_ABBINAMENTO, GIORNI_CANDIDATI, RIGHE_MASSIME_ESTRATTO, type StatoRiga } from "@/app/(interno)/cassa/valori";
-import { effettoInBanca, istanteIso, leggiMovimenti, movimentiMotore, type RigaMovimento } from "./cassa";
+import {
+  effettoInBanca,
+  inserisciMovimento,
+  istanteIso,
+  leggiMovimenti,
+  movimentiMotore,
+  type DatiMovimento,
+  type EsitoMovimento,
+  type RigaMovimento,
+} from "./cassa";
 
 // ---------------------------------------------------------------------------------------------
 // Il file: testo, separatore, righe
@@ -909,45 +918,93 @@ export interface EsitoAbbinamento {
   avviso: string | null;
 }
 
+/** La riga da abbinare, letta nella transazione: deve esserci e non essere già abbinata. */
+async function rigaDaAbbinare(tx: Transazione, rigaId: string): Promise<RigaEstratto> {
+  const riga = await tx.una<RigaEstratto>(sql`select ${COLONNE_RIGA} from public.righe_estratto r where r.id = ${rigaId}`);
+  if (!riga) throw new ErroreDati("non_trovato", "Riga dell'estratto non trovata.");
+  if (riga.stato === "abbinata") throw new ErroreDati("regola", "Questa riga è già abbinata: togli prima l'abbinamento.");
+  return riga;
+}
+
 /**
- * Abbina a mano una riga a un movimento. Il movimento deve passare dalla banca (non uno
- * spostamento né una spesa di tasca) e andare nello stesso verso della riga. Un movimento previsto
- * diventa pagato, con la data della banca. Un importo diverso passa, con un avviso.
+ * Abbina una riga a un movimento, dentro una transazione già aperta. Il movimento deve passare dalla
+ * banca (non uno spostamento né una spesa di tasca) e andare nello stesso verso della riga. Un
+ * movimento previsto diventa pagato, con la data della banca. Un importo diverso passa, con un avviso.
  */
+async function abbina(tx: Transazione, riga: RigaEstratto, movimentoId: string): Promise<EsitoAbbinamento> {
+  const [movimento] = await leggiMovimenti(tx, sql`where m.id = ${movimentoId}`);
+  if (!movimento) throw new ErroreDati("non_trovato", "Movimento non trovato.");
+  if (movimento.abbinato) throw new ErroreDati("regola", "Questo movimento è già abbinato a un'altra riga della banca.");
+  const effetto = effettoSePagato(movimento);
+  if (!effetto) {
+    throw new ErroreDati("regola", "Questo movimento non passa dalla banca (uno spostamento o una spesa di tasca): non si abbina a una riga dell'estratto.");
+  }
+  if (Math.sign(effetto) !== Math.sign(riga.importo)) {
+    throw new ErroreDati(
+      "regola",
+      riga.importo > 0
+        ? "La riga è un'entrata: abbinala a un versamento o a un incasso."
+        : "La riga è un'uscita: abbinala a una spesa o a una restituzione.",
+    );
+  }
+  const avvisi: string[] = [];
+  if (movimento.previsto) {
+    await tx.esegui(sql`update public.movimenti set previsto = false, data = ${riga.data}::date where id = ${movimento.id}`);
+    avvisi.push("Il movimento era previsto: ora è pagato, con la data della banca.");
+  }
+  const fatto = await tx.una<{ id: string }>(sql`update public.righe_estratto set movimento_id = ${movimento.id}, stato = 'abbinata'
+    where id = ${riga.id} and stato <> 'abbinata' returning id`);
+  if (!fatto) throw new ErroreDati("non_trovato", "Riga dell'estratto non trovata.");
+  if (inCentesimi(effetto) !== inCentesimi(riga.importo)) {
+    avvisi.push(
+      `Importi diversi: la banca dice ${formatoEuro(riga.importo, { segno: true })}, il movimento ${formatoEuro(effetto, { segno: true })}. Se non è giusto, correggi il movimento: la quadratura mostrerà la differenza.`,
+    );
+  }
+  return { estratto: riga.estratto_id, descrizione: movimento.descrizione, avviso: avvisi.length > 0 ? avvisi.join(" ") : null };
+}
+
+/** Abbina a mano una riga a un movimento: la proposta confermata o quello scelto (le regole sono in abbina). */
 export async function abbinaRiga(utente: Utente, rigaId: string, movimentoId: string): Promise<EsitoAbbinamento> {
+  return comeUtente(utente, async (tx) => abbina(tx, await rigaDaAbbinare(tx, rigaId), movimentoId));
+}
+
+/**
+ * Gli errori di un movimento nuovo che nasce da una riga della banca, sul campo del modulo. Deve
+ * poter stare con la riga: passa dal conto, è già pagato e va nello stesso verso. Sono le regole di
+ * abbina, dette prima di scrivere invece che dopo.
+ */
+export function erroriPerRiga(d: Pick<DatiMovimento, "tipo" | "importo" | "fuoriBanca" | "previsto">, importoRiga: number): Record<string, string> {
+  if (d.fuoriBanca) return { pagamento: "Viene da una riga della banca: è passata dal conto, non è di tasca." };
+  if (d.previsto) return { pagamento: "Viene da una riga della banca: i soldi sono già passati dal conto." };
+  const effetto = effettoSePagato({ tipo: d.tipo, importo: d.importo, fuori_banca: false });
+  // Un tipo o un importo che il motore non conta: l'errore lo dà lui, sul suo campo.
+  if (effetto === null) return {};
+  if (effetto === 0) return { tipo: "Uno spostamento tra salvadanai non passa dalla banca: scegli il tipo della riga." };
+  if (Math.sign(effetto) !== Math.sign(importoRiga)) {
+    return {
+      tipo:
+        importoRiga > 0
+          ? "La riga della banca è un'entrata: scegli un versamento o un incasso."
+          : "La riga della banca è un'uscita: scegli una spesa o una restituzione.",
+    };
+  }
+  return {};
+}
+
+export type EsitoMovimentoDaRiga = (Extract<EsitoMovimento, { ok: true }> & { estratto: string }) | Extract<EsitoMovimento, { ok: false }>;
+
+/**
+ * «Crea movimento» da una riga della banca: registra il movimento e lo abbina alla riga nella stessa
+ * transazione, o niente. Così non restano movimenti orfani da cercare e cancellare a mano quando
+ * l'abbinamento non riesce (la riga abbinata intanto da altri, il tipo nel verso opposto, di tasca).
+ */
+export async function creaMovimentoDaRiga(utente: Utente, rigaId: string, d: DatiMovimento): Promise<EsitoMovimentoDaRiga> {
   return comeUtente(utente, async (tx) => {
-    const riga = await tx.una<RigaEstratto>(sql`select ${COLONNE_RIGA} from public.righe_estratto r where r.id = ${rigaId}`);
-    if (!riga) throw new ErroreDati("non_trovato", "Riga dell'estratto non trovata.");
-    if (riga.stato === "abbinata") throw new ErroreDati("regola", "Questa riga è già abbinata: togli prima l'abbinamento.");
-    const [movimento] = await leggiMovimenti(tx, sql`where m.id = ${movimentoId}`);
-    if (!movimento) throw new ErroreDati("non_trovato", "Movimento non trovato.");
-    if (movimento.abbinato) throw new ErroreDati("regola", "Questo movimento è già abbinato a un'altra riga della banca.");
-    const effetto = effettoSePagato(movimento);
-    if (!effetto) {
-      throw new ErroreDati("regola", "Questo movimento non passa dalla banca (uno spostamento o una spesa di tasca): non si abbina a una riga dell'estratto.");
-    }
-    if (Math.sign(effetto) !== Math.sign(riga.importo)) {
-      throw new ErroreDati(
-        "regola",
-        riga.importo > 0
-          ? "La riga è un'entrata: abbinala a un versamento o a un incasso."
-          : "La riga è un'uscita: abbinala a una spesa o a una restituzione.",
-      );
-    }
-    const avvisi: string[] = [];
-    if (movimento.previsto) {
-      await tx.esegui(sql`update public.movimenti set previsto = false, data = ${riga.data}::date where id = ${movimento.id}`);
-      avvisi.push("Il movimento era previsto: ora è pagato, con la data della banca.");
-    }
-    const fatto = await tx.una<{ id: string }>(sql`update public.righe_estratto set movimento_id = ${movimento.id}, stato = 'abbinata'
-      where id = ${riga.id} and stato <> 'abbinata' returning id`);
-    if (!fatto) throw new ErroreDati("non_trovato", "Riga dell'estratto non trovata.");
-    if (inCentesimi(effetto) !== inCentesimi(riga.importo)) {
-      avvisi.push(
-        `Importi diversi: la banca dice ${formatoEuro(riga.importo, { segno: true })}, il movimento ${formatoEuro(effetto, { segno: true })}. Se non è giusto, correggi il movimento: la quadratura mostrerà la differenza.`,
-      );
-    }
-    return { estratto: riga.estratto_id, descrizione: movimento.descrizione, avviso: avvisi.length > 0 ? avvisi.join(" ") : null };
+    const riga = await rigaDaAbbinare(tx, rigaId);
+    const creato = await inserisciMovimento(tx, d, erroriPerRiga(d, riga.importo));
+    if (!creato.ok) return creato;
+    const abbinato = await abbina(tx, riga, creato.id);
+    return { ...creato, avviso: abbinato.avviso, estratto: abbinato.estratto };
   });
 }
 

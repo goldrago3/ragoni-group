@@ -85,6 +85,19 @@ describe("passaggi di stato", () => {
     expect(prossimoPasso("accettata", "acquisto", null)).toBe("acquistata");
   });
 
+  it("cessione del preliminare: da «In vendita» si torna ad «Accettata» (mai «In lavori») e si può abbandonare", () => {
+    expect(passaggiAmmessi("in_vendita", "cessione_preliminare")).toEqual(["chiusa", "accettata", "abbandonata"]);
+    expect(passaggiAmmessi("in_vendita", "acquisto")).not.toContain("accettata");
+    const cessione = operazione({ stato: "in_vendita", struttura: "cessione_preliminare", dataOfferta: OGGI, importoOfferta: 100000 });
+    expect(controllaPassaggio(cessione, "in_lavori", {}, contesto())[0]).toMatch(/non si passa/);
+    expect(controllaPassaggio(cessione, "accettata", {}, contesto())).toEqual([]);
+    expect(controllaPassaggio(cessione, "abbandonata", { motivo: "Preliminare non ceduto, prova" }, contesto())).toEqual([]);
+    expect(comandoPassaggio("in_vendita", "accettata")).toBe("Torna a «Accettata»");
+    // Chiusa non si abbandona, qualunque sia la struttura: il messaggio non parla di acquisto.
+    const chiusa = operazione({ stato: "chiusa", struttura: "cessione_preliminare", dataChiusura: OGGI });
+    expect(controllaPassaggio(chiusa, "abbandonata", { motivo: "prova" }, contesto())).toEqual(["Un'operazione chiusa non si abbandona: si può solo riaprire."]);
+  });
+
   it("il passo naturale: senza lavori si mette in vendita subito", () => {
     expect(prossimoPasso("acquistata", "acquisto", "rivendita")).toBe("in_vendita");
     expect(prossimoPasso("acquistata", "acquisto", "frazionamento")).toBe("in_lavori");

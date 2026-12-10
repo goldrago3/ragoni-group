@@ -1,9 +1,12 @@
 // Prove delle Operazioni (src/server/moduli/operazioni.ts) sul database di prova, con le policy
-// RLS vere: costanti contro vincoli del database; chi vede le operazioni (interni sì, investitori
-// solo dalla loro area, collaboratori no); nuova operazione con i cinque gate, abbandono ed
-// eliminazione; passaggi di stato con i loro requisiti; gate; cronoprogramma e unità; libro cassa;
-// prospetto di ripartizione salvato coerente col motore dei conti e le regole della migrazione 0016
-// (una sola versione approvata, solo a operazione chiusa, immutabile, annullata solo dall'admin).
+// RLS vere: costanti contro vincoli del database; chi vede le operazioni (interni sì, con la
+// seconda verifica; investitori solo dalla loro area e solo le loro; collaboratori, clienti ed
+// estranei no); nuova operazione con i cinque gate, abbandono ed eliminazione; passaggi di stato
+// con i loro requisiti, anche per la cessione del preliminare; modifica dei dati; gate;
+// cronoprogramma e unità; libro cassa; letture della scheda (check list, Calcolo ROI, parametri,
+// rubrica); prospetto di ripartizione salvato coerente col motore dei conti e le regole della
+// migrazione 0016 (una sola versione approvata, solo a operazione chiusa, immutabile, annullata
+// solo dall'admin); elenco per stato con l'ordinamento scelto solo tra le colonne ammesse.
 // Le prove di uno stesso gruppo vanno in ordine: lo scenario si costruisce passo dopo passo.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
@@ -26,22 +29,33 @@ import {
   approvaRipartizione,
   attivitaDaId,
   attivitaOperazione,
+  beneDaAprire,
   beniPerNuovaOperazione,
+  calcoliCollegati,
   cambiaStatoOperazione,
   cassaOperazione,
+  checklistDelBene,
+  contattiPerScelta,
+  controllaDatiOperazione,
   creaOperazione,
   eliminaAttivita,
   eliminaOperazione,
   eliminaRipartizione,
+  eliminaUnita,
   elencoPerStato,
   gateOperazione,
+  modificaOperazione,
+  operazioneBreve,
   operazioneDaId,
+  parametriOperazione,
+  prospettoRipartizione,
   ripartizioniSalvate,
   salvaAttivita,
   salvaRipartizione,
   salvaUnita,
   tabellone,
   testataOperazione,
+  unitaDaId,
   unitaOperazione,
 } from "@/server/moduli/operazioni";
 import { BENI, CONTATTI, OPERAZIONI, POSIZIONI, UTENTI, come, comeEConferma } from "../aiuto";
@@ -55,6 +69,9 @@ const socio = () => utenteDiProva("socio");
 const admin = () => utenteDiProva("admin");
 const tecnico = () => utenteDiProva("tecnico");
 const investitore = () => utenteDiProva("investitore");
+const investitore2 = () => utenteDiProva("investitore2");
+/** Socio o amministratore senza la seconda verifica (aal1): la RLS non fa vedere niente. */
+const senzaVerifica = (chi: "socio" | "admin") => utenteDiProva(chi, { aal: "aal1" });
 
 const O1 = OPERAZIONI.o1;
 const O2 = OPERAZIONI.o2;
@@ -130,50 +147,85 @@ describe("chi vede le operazioni", () => {
     expect(elenco.righe[0]).toMatchObject({ id: O1, unita: 2, unitaVendute: 0, gateChiusi: 0 });
   });
 
-  it("senza seconda verifica, o con il profilo disattivato, non si vede niente", async () => {
-    for (const utente of [utenteDiProva("socio", { aal: "aal1" }), utenteDiProva("disattivato")]) {
+  it("senza seconda verifica (socio e amministratore), col profilo disattivato o da estraneo non si vede niente", async () => {
+    for (const utente of [senzaVerifica("socio"), senzaVerifica("admin"), utenteDiProva("disattivato"), utenteDiProva("estraneo")]) {
       expect((await tabellone(utente, {}, OGGI)).carte).toEqual([]);
       expect(await testataOperazione(utente, O1)).toBeNull();
+      expect(await operazioneBreve(utente, O1)).toBeNull();
+      expect((await elencoPerStato(utente, "in_lavori", {}, { chiave: "codice", verso: "asc" }, 1, OGGI)).totale).toBe(0);
+      expect(await gateOperazione(utente, O1)).toEqual([]);
+      expect(await cassaOperazione(utente, O1)).toBeNull();
+      expect(await prospettoRipartizione(utente, O1, null)).toBeNull();
     }
   });
 
   it("collaboratori e clienti non vedono le operazioni, né dal gestionale né dal database", async () => {
-    for (const chi of ["tecnico", "direttore", "impresa", "cliente"] as const) {
+    for (const chi of ["tecnico", "tecnico_b", "direttore", "impresa", "cliente", "cliente2"] as const) {
       const utente = utenteDiProva(chi);
       expect((await tabellone(utente, {}, OGGI)).carte).toEqual([]);
       expect(await testataOperazione(utente, O1)).toBeNull();
       expect(await gateOperazione(utente, O1)).toEqual([]);
       expect(await cassaOperazione(utente, O1)).toBeNull();
       expect(await ripartizioniSalvate(utente, O1)).toEqual([]);
+      expect(await prospettoRipartizione(utente, O1, null)).toBeNull();
+      expect(await checklistDelBene(utente, BENI.operazione)).toEqual([]);
+      expect(await calcoliCollegati(utente, BENI.mercato)).toEqual({ preventivo: null, definitivo: null });
+      for (const tabella of ["operazioni", "operazioni_gate", "unita", "ripartizioni"]) {
+        const { righe, errore } = await come(pg, chi, `select id from public.${tabella}`);
+        expect(errore).toBeNull();
+        expect(righe, `${chi} su ${tabella}`).toEqual([]);
+      }
+      // Le attività dei cantieri assegnati sì (non sono di qui), quelle delle operazioni no.
+      const attivita = await come(pg, chi, "select id from public.attivita where operazione_id is not null");
+      expect(attivita.errore).toBeNull();
+      expect(attivita.righe, `${chi} sulle attività delle operazioni`).toEqual([]);
+    }
+  });
+
+  it("gli investitori vedono le loro operazioni solo dalla loro area, non qui, e mai quelle dell'altro", async () => {
+    const investitori = [
+      { chi: "investitore", utente: investitore(), sua: O1 },
+      { chi: "investitore2", utente: investitore2(), sua: O2 },
+    ] as const;
+    for (const { chi, utente, sua } of investitori) {
+      expect(await testataOperazione(utente, sua)).toBeNull();
+      expect((await tabellone(utente, {}, OGGI)).carte).toEqual([]);
+      expect(await cassaOperazione(utente, sua)).toBeNull();
+      expect(await ripartizioniSalvate(utente, sua)).toEqual([]);
+      expect(await prospettoRipartizione(utente, sua, null)).toBeNull();
       for (const tabella of ["operazioni", "operazioni_gate", "unita", "ripartizioni"]) {
         const { righe, errore } = await come(pg, chi, `select id from public.${tabella}`);
         expect(errore).toBeNull();
         expect(righe, `${chi} su ${tabella}`).toEqual([]);
       }
     }
+    // Dall'area ciascuno vede solo le sue: la posizione in bozza di investitore su O2 non conta.
+    const area = async (chi: "investitore" | "investitore2") =>
+      (await come<{ operazione_id: string }>(pg, chi, "select operazione_id from public.area_mie_operazioni()")).righe.map((r) => r.operazione_id);
+    expect(await area("investitore")).toEqual([O1]);
+    expect(await area("investitore2")).toEqual([O2]);
   });
 
-  it("gli investitori vedono le loro operazioni solo dalla loro area, non qui", async () => {
-    expect(await testataOperazione(investitore(), O1)).toBeNull();
-    expect((await tabellone(investitore(), {}, OGGI)).carte).toEqual([]);
-    expect(await cassaOperazione(investitore(), O1)).toBeNull();
-    for (const tabella of ["operazioni", "operazioni_gate", "unita", "ripartizioni"]) {
-      const { righe, errore } = await come(pg, "investitore", `select id from public.${tabella}`);
-      expect(errore).toBeNull();
-      expect(righe, `investitore su ${tabella}`).toEqual([]);
+  it("chi non è interno non scrive: né nuove operazioni, né dati, né passaggi, né unità, né prospetti", async () => {
+    // Chi non è interno riceve «permesso»; senza seconda verifica il bene non si vede: «non trovato».
+    for (const utente of [tecnico(), investitore(), utenteDiProva("cliente"), utenteDiProva("estraneo")]) {
+      await expect(creaOperazione(utente, { beneId: BENI.mercato, struttura: "acquisto" })).rejects.toMatchObject({ codice: "permesso" });
     }
-    const { righe } = await come<{ operazione_id: string }>(pg, "investitore", "select operazione_id from public.area_mie_operazioni()");
-    expect(righe.map((r) => r.operazione_id)).toEqual([O1]);
-  });
-
-  it("chi non è interno non scrive: né nuove operazioni, né passaggi, né prospetti", async () => {
-    for (const utente of [tecnico(), investitore(), utenteDiProva("socio", { aal: "aal1" })]) {
-      await expect(creaOperazione(utente, { beneId: BENI.mercato, struttura: "acquisto" })).rejects.toThrow();
+    for (const utente of [senzaVerifica("socio"), senzaVerifica("admin")]) {
+      await expect(creaOperazione(utente, { beneId: BENI.mercato, struttura: "acquisto" })).rejects.toMatchObject({ codice: "non_trovato" });
+    }
+    const unita = (await unitaOperazione(socio(), O1))[0];
+    if (!unita) throw new Error("Unità di O1 mancante");
+    for (const utente of [tecnico(), investitore(), senzaVerifica("socio"), senzaVerifica("admin")]) {
+      await expect(modificaOperazione(utente, O2, { struttura: "acquisto", note: "Prova" })).rejects.toMatchObject({ codice: "non_trovato" });
       await expect(cambiaStatoOperazione(utente, O2, "in_lavori", {}, OGGI)).rejects.toMatchObject({ codice: "non_trovato" });
       await expect(aggiornaGate(utente, O2, "conformita", { stato: "chiuso" })).rejects.toMatchObject({ codice: "non_trovato" });
+      await expect(eliminaUnita(utente, O1, unita.id)).rejects.toMatchObject({ codice: "non_trovato" });
       await expect(salvaRipartizione(utente, O1, null, ADESSO())).rejects.toMatchObject({ codice: "non_trovato" });
     }
-    expect((await testataOperazione(socio(), O2))?.stato).toBe("acquistata");
+    expect(await operazioneDaId(socio(), O2)).toMatchObject({ stato: "acquistata", note: null });
+    expect(await beniPerNuovaOperazione(socio())).toEqual(expect.arrayContaining([expect.objectContaining({ id: BENI.mercato })]));
+    expect((await unitaOperazione(socio(), O1)).map((u) => u.nome)).toEqual(["Unità A", "Unità B"]);
   });
 });
 
@@ -185,6 +237,11 @@ describe("nuova operazione, abbandono ed eliminazione", () => {
     expect(beni).toEqual(expect.arrayContaining([BENI.mercato, BENI.asta]));
     expect(beni).not.toContain(BENI.operazione);
     expect(beni).not.toContain(BENI.clienteA);
+    expect(await beneDaAprire(socio(), BENI.mercato)).toMatchObject({ id: BENI.mercato, codice: expect.stringMatching(/\S/), canale: "mercato" });
+    for (const utente of [investitore(), tecnico(), senzaVerifica("socio")]) {
+      expect(await beneDaAprire(utente, BENI.mercato)).toBeNull();
+      expect(await beniPerNuovaOperazione(utente)).toEqual([]);
+    }
   });
 
   it("nasce «Da offrire» con codice e nome del bene e i cinque gate aperti", async () => {
@@ -283,9 +340,107 @@ describe("passaggi di stato, da «Da offrire» a «Chiusa»", () => {
     expect(await operazioneDaId(socio(), id)).toMatchObject({ stato: "chiusa", dataChiusura: OGGI });
   });
 
+  it("chiusa, la data di chiusura si corregge nei dati ma non si toglie", async () => {
+    const dati = {
+      struttura: "acquisto",
+      tipo: "ristrutturazione",
+      dataOfferta: OGGI,
+      importoOfferta: 100000,
+      dataPreliminare: OGGI,
+      dataAcquisto: OGGI,
+      prezzoAcquisto: 95000,
+    } as const;
+    await expect(modificaOperazione(socio(), id, dati)).rejects.toMatchObject({
+      codice: "regola",
+      message: expect.stringMatching(/scrivi la data di chiusura/),
+    });
+    await modificaOperazione(socio(), id, { ...dati, dataChiusura: OGGI });
+    expect(await operazioneDaId(socio(), id)).toMatchObject({ stato: "chiusa", dataChiusura: OGGI, prezzoAcquisto: 95000 });
+  });
+
   it("riaperta, la data di chiusura si toglie", async () => {
     await cambiaStatoOperazione(socio(), id, "in_vendita", {}, OGGI);
     expect(await operazioneDaId(socio(), id)).toMatchObject({ stato: "in_vendita", dataChiusura: null });
+  });
+});
+
+describe("cessione del preliminare: si vende senza comprare", () => {
+  it("da «In vendita» si torna ad «Accettata», non «In lavori»; se il preliminare non si cede, si abbandona", async () => {
+    const { id } = await creaOperazione(socio(), { beneId: BENI.mercato, struttura: "cessione_preliminare" });
+    await cambiaStatoOperazione(socio(), id, "offerta_fatta", { dataOfferta: OGGI, importoOfferta: 100000 }, OGGI);
+    await cambiaStatoOperazione(socio(), id, "accettata", { dataPreliminare: OGGI }, OGGI);
+    await cambiaStatoOperazione(socio(), id, "in_vendita", {}, OGGI);
+    await expect(cambiaStatoOperazione(socio(), id, "in_lavori", {}, OGGI)).rejects.toMatchObject({
+      codice: "regola",
+      message: expect.stringMatching(/non si passa/),
+    });
+    expect(await cambiaStatoOperazione(socio(), id, "accettata", {}, OGGI)).toMatchObject({ da: "in_vendita", verso: "accettata" });
+    await cambiaStatoOperazione(socio(), id, "in_vendita", {}, OGGI);
+    await cambiaStatoOperazione(socio(), id, "abbandonata", { motivo: "Preliminare non ceduto, prova" }, OGGI);
+    expect(await operazioneDaId(socio(), id)).toMatchObject({ stato: "abbandonata", dataAcquisto: null, prezzoAcquisto: null });
+    await eliminaOperazione(socio(), id);
+    expect(await testataOperazione(socio(), id)).toBeNull();
+  });
+});
+
+describe("dati dell'operazione", () => {
+  it("le regole: date in ordine; dopo l'acquisto il rogito non si svuota, tranne con la cessione", () => {
+    const comprata = { stato: "acquistata", dataAcquisto: "2026-03-01", prezzoAcquisto: 150000 } as const;
+    expect(controllaDatiOperazione(comprata, { struttura: "acquisto", dataAcquisto: "2026-03-02", prezzoAcquisto: 151000 })).toEqual({});
+    expect(Object.keys(controllaDatiOperazione(comprata, { struttura: "acquisto" }))).toEqual(["dataAcquisto", "prezzoAcquisto"]);
+    expect(controllaDatiOperazione({ ...comprata, stato: "in_vendita" }, { struttura: "cessione_preliminare" })).toEqual({});
+    expect(controllaDatiOperazione({ ...comprata, stato: "accettata" }, { struttura: "acquisto" })).toEqual({});
+    expect(controllaDatiOperazione({ stato: "in_lavori", dataAcquisto: null, prezzoAcquisto: null }, { struttura: "acquisto" })).toEqual({});
+    const chiusa = { ...comprata, stato: "chiusa" } as const;
+    expect(controllaDatiOperazione(chiusa, { struttura: "acquisto", dataAcquisto: "2026-03-01", prezzoAcquisto: 150000 })).toHaveProperty("dataChiusura");
+    expect(
+      controllaDatiOperazione(chiusa, { struttura: "acquisto", dataAcquisto: "2026-03-01", prezzoAcquisto: 150000, dataChiusura: "2026-02-01" }).dataChiusura,
+    ).toMatch(/prima dell'acquisto/);
+  });
+
+  it("il socio salva i dati; la data di chiusura non si scrive se l'operazione non è chiusa", async () => {
+    const esito = await modificaOperazione(socio(), O2, {
+      struttura: "acquisto",
+      tipo: "ristrutturazione",
+      durataPrevistaMesi: 14,
+      dataOfferta: "2026-01-10",
+      importoOfferta: 140000,
+      dataAcquisto: "2026-03-01",
+      prezzoAcquisto: 150000,
+      dataChiusura: "2026-06-01",
+      note: "Nota di prova",
+    });
+    expect(esito).toEqual({ codice: expect.stringMatching(/\S/), nome: expect.stringMatching(/\S/) });
+    expect(await operazioneDaId(socio(), O2)).toMatchObject({
+      stato: "acquistata",
+      durataPrevistaMesi: 14,
+      dataOfferta: "2026-01-10",
+      importoOfferta: 140000,
+      dataAcquisto: "2026-03-01",
+      prezzoAcquisto: 150000,
+      dataChiusura: null,
+      note: "Nota di prova",
+    });
+  });
+
+  it("un rogito prima dell'offerta non si salva", async () => {
+    await expect(
+      modificaOperazione(socio(), O2, { struttura: "acquisto", dataOfferta: "2026-04-01", dataAcquisto: "2026-03-01", prezzoAcquisto: 150000 }),
+    ).rejects.toMatchObject({ codice: "regola", message: expect.stringMatching(/prima dell'offerta/) });
+    expect((await operazioneDaId(socio(), O2))?.dataOfferta).toBe("2026-01-10");
+  });
+
+  it("dopo l'acquisto data del rogito e prezzo si correggono ma non si cancellano", async () => {
+    await expect(modificaOperazione(socio(), O2, { struttura: "acquisto", prezzoAcquisto: 150000 })).rejects.toMatchObject({
+      codice: "regola",
+      message: expect.stringMatching(/data del rogito si corregge/),
+    });
+    await expect(modificaOperazione(socio(), O2, { struttura: "acquisto", dataAcquisto: "2026-03-01" })).rejects.toMatchObject({
+      codice: "regola",
+      message: expect.stringMatching(/prezzo d'acquisto si corregge/),
+    });
+    await modificaOperazione(admin(), O2, { struttura: "acquisto", tipo: "ristrutturazione", durataPrevistaMesi: 12, dataAcquisto: "2026-03-02", prezzoAcquisto: 150000 });
+    expect(await operazioneDaId(socio(), O2)).toMatchObject({ stato: "acquistata", dataAcquisto: "2026-03-02", prezzoAcquisto: 150000, dataOfferta: null, note: null });
   });
 });
 
@@ -348,6 +503,20 @@ describe("cronoprogramma e vendite", () => {
     expect(dopo[0]).toMatchObject({ stato: "venduta", prezzoVendita: 165000, acquirente: expect.any(String) });
     expect(totaliVendite(dopo)).toMatchObject({ vendute: 1, realizzato: 165000, previstoVendute: 160000, scostamento: 5000 });
   });
+
+  it("un'unità si legge e si elimina solo dagli interni, e solo dalla sua operazione", async () => {
+    const { id } = await salvaUnita(socio(), O1, undefined, { nome: "Unità C di prova", stato: "progetto", prezzoAtteso: 100000 });
+    expect(await unitaDaId(socio(), O1, id)).toMatchObject({ nome: "Unità C di prova", stato: "progetto", prezzoAtteso: 100000 });
+    expect(await unitaDaId(socio(), O2, id)).toBeNull();
+    for (const utente of [investitore(), tecnico(), senzaVerifica("socio")]) {
+      expect(await unitaDaId(utente, O1, id)).toBeNull();
+      await expect(eliminaUnita(utente, O1, id)).rejects.toMatchObject({ codice: "non_trovato" });
+    }
+    await expect(eliminaUnita(socio(), O2, id)).rejects.toMatchObject({ codice: "non_trovato" });
+    expect(await eliminaUnita(socio(), O1, id)).toEqual({ nome: "Unità C di prova" });
+    expect(await unitaDaId(socio(), O1, id)).toBeNull();
+    expect((await unitaOperazione(socio(), O1)).map((u) => u.nome)).toEqual(["Unità A", "Unità B"]);
+  });
 });
 
 describe("libro cassa dell'operazione", () => {
@@ -361,6 +530,48 @@ describe("libro cassa dell'operazione", () => {
     expect(cassa?.libro).toEqual({ saldo: 90000, bloccato: 0, disponibile: 90000, speso: 51000, incassato: 0 });
     expect(cassa?.movimenti.map((m) => m.verso)).toEqual(["uscita", "uscita", "entrata", "entrata"]);
     expect(cassa?.movimenti.find((m) => m.fuoriBanca)).toMatchObject({ importo: 1000, personaId: CONTATTI.socio, effettoBanca: 0 });
+  });
+});
+
+describe("letture della scheda: check list, Calcolo ROI, parametri, rubrica, prospetto", () => {
+  it("check list del bene e Calcolo ROI collegato: agli interni sì, agli altri niente", async () => {
+    const voci = await checklistDelBene(socio(), BENI.operazione);
+    expect(voci.map((v) => `${v.sezione}:${v.stato}`).sort()).toEqual(["catasto:ricevuto", "urbanistica:richiesto"]);
+    const calcoli = await calcoliCollegati(socio(), BENI.mercato);
+    expect(calcoli.definitivo).toBeNull();
+    expect(calcoli.preventivo).toMatchObject({ tipo: "preventivo", versione: 1, offertaMax: 210000, prezzoLimite: 230000, esito: "borderline" });
+    expect(await calcoliCollegati(socio(), BENI.operazione)).toEqual({ preventivo: null, definitivo: null });
+    for (const utente of [investitore(), investitore2(), tecnico(), senzaVerifica("socio")]) {
+      expect(await checklistDelBene(utente, BENI.operazione)).toEqual([]);
+      expect(await calcoliCollegati(utente, BENI.mercato)).toEqual({ preventivo: null, definitivo: null });
+    }
+  });
+
+  it("parametri: l'imposta sull'utile in vigore, letta dal database (mai una costante); agli altri niente", async () => {
+    const p = await parametriOperazione(socio());
+    expect(p).toMatchObject({ mancanti: null, impostaUtile: expect.any(Number) });
+    expect(p.impostaUtile).toBeGreaterThanOrEqual(0);
+    expect(p.impostaUtile).toBeLessThanOrEqual(1);
+    expect(await parametriOperazione(investitore())).toEqual({ impostaUtile: null, diEsempio: [], impostaDiEsempio: false, mancanti: null });
+  });
+
+  it("rubrica per le scelte e nome breve dell'operazione: agli interni sì, agli altri niente", async () => {
+    expect((await contattiPerScelta(socio())).map((p) => p.id)).toEqual(expect.arrayContaining([CONTATTI.tecnico, CONTATTI.investitore]));
+    expect(await contattiPerScelta(investitore())).toEqual([]);
+    expect(await contattiPerScelta(tecnico())).toEqual([]);
+    expect(await operazioneBreve(socio(), O1)).toMatchObject({ id: O1, stato: "in_lavori", codice: expect.stringMatching(/\S/) });
+    expect(await operazioneBreve(investitore(), O1)).toBeNull();
+  });
+
+  it("il prospetto calcolato adesso è quello del motore dei conti; agli altri niente", async () => {
+    const dati = await prospettoRipartizione(socio(), O1, null);
+    if (!dati?.calcolo.input) throw new Error("Prospetto senza dati");
+    expect(dati.calcolo).toMatchObject({ fonteCassa: "libro_cassa", cassaDaRipartire: 90000, ricavi: 0, costi: 51000, utileOperazione: -51000 });
+    expect(dati.bozze).toBe(0);
+    expect(ripartisciOperazione(dati.calcolo.input)).toEqual(dati.calcolo.risultato);
+    for (const utente of [investitore(), investitore2(), tecnico(), senzaVerifica("admin")]) {
+      expect(await prospettoRipartizione(utente, O1, null)).toBeNull();
+    }
   });
 });
 
@@ -471,5 +682,18 @@ describe("prospetto di ripartizione", () => {
     const cancella = await come(pg, "admin", "delete from public.operazioni where id = $1", [operazione]);
     expect(cancella.errore).toBeNull();
     expect(cancella.toccate).toBe(1);
+  });
+});
+
+describe("elenco per stato", () => {
+  it("l'ordinamento accetta solo le colonne dell'elenco: una chiave estranea ordina per aggiornamento", async () => {
+    const ids = async (chiave: string, verso: "asc" | "desc") =>
+      (await elencoPerStato(socio(), "in_vendita", {}, { chiave, verso }, 1, OGGI)).righe.map((r) => r.id);
+    const recenti = await ids("aggiornato", "desc");
+    expect(recenti).toHaveLength(2);
+    expect(await ids("aggiornato", "asc")).toEqual([...recenti].reverse());
+    for (const chiave of ["constructor", "toString", "__proto__", "o.codice; select 1", "non_esiste"]) {
+      expect(await ids(chiave, "desc"), chiave).toEqual(recenti);
+    }
   });
 });

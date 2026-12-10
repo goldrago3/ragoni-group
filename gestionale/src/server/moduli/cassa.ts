@@ -23,6 +23,7 @@ import { adesso, dataIso, formatoData, formatoEuro, leggiNumero } from "@/lib/fo
 import { comeUtente, type Utente } from "@/server/contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "@/server/db";
 import {
+  campiPerTipo,
   nomeSalvadanaio,
   type FiltroSolo,
   type OpzioneSalvadanaio,
@@ -526,8 +527,12 @@ export type TotaliMovimenti = {
   uscite: number;
   /** Spese pagate di tasca: prestiti all'operazione, fuori dalla banca. */
   diTasca: number;
-  /** Impegni non ancora pagati. */
-  previsti: number;
+  /**
+   * I previsti, in due totali che non si sommano: da pagare escono dalla banca quando si pagano
+   * (spese e restituzioni), da incassare ci entrano (incassi e versamenti).
+   */
+  daPagare: number;
+  daIncassare: number;
 };
 
 /** Una pagina di movimenti, il totale e i totali di tutti i movimenti filtrati. */
@@ -545,7 +550,8 @@ export async function elencoMovimenti(
         coalesce(sum(m.effetto_banca) filter (where m.effetto_banca > 0), 0)::float8 as entrate,
         coalesce(sum(-m.effetto_banca) filter (where m.effetto_banca < 0), 0)::float8 as uscite,
         coalesce(sum(m.importo) filter (where m.fuori_banca), 0)::float8 as "diTasca",
-        coalesce(sum(m.importo) filter (where m.previsto), 0)::float8 as previsti
+        coalesce(sum(m.importo) filter (where m.previsto and m.tipo in ('spesa', 'restituzione')), 0)::float8 as "daPagare",
+        coalesce(sum(m.importo) filter (where m.previsto and m.tipo in ('incasso', 'versamento')), 0)::float8 as "daIncassare"
       from public.movimenti m ${dove}`);
     const righe = await tx.righe<RigaMovimentoDb>(sql`${SELEZIONE_MOVIMENTI} ${dove}
       order by ${ordine} ${sql.direzione(f.verso)}, m.data desc, m.creato_il desc, m.id
@@ -553,7 +559,7 @@ export async function elencoMovimenti(
     return {
       righe: righe.map(vistaMovimento),
       totale: totali?.conteggio ?? 0,
-      totali: totali ?? { conteggio: 0, entrate: 0, uscite: 0, diTasca: 0, previsti: 0 },
+      totali: totali ?? { conteggio: 0, entrate: 0, uscite: 0, diTasca: 0, daPagare: 0, daIncassare: 0 },
     };
   });
 }
@@ -711,30 +717,52 @@ export type EsitoMovimento =
   | { ok: true; id: string; descrizione: string; salvadanaio: string; legame: LegameDocumento | null; avviso: string | null }
   | { ok: false; errori: Record<string, string> };
 
+/**
+ * Controlla e registra un movimento dentro una transazione già aperta: quella di creaMovimento, o
+ * quella che lo abbina subito a una riga della banca (estratti.ts), così o tutto o niente. `altri`
+ * sono errori trovati da chi chiama; sullo stesso campo vale quello del motore.
+ */
+export async function inserisciMovimento(tx: Transazione, d: DatiMovimento, altri: Record<string, string> = {}): Promise<EsitoMovimento> {
+  const salvadanai = await leggiSalvadanai(tx);
+  const errori = { ...altri, ...erroriMovimento(d, salvadanai) };
+  if (Object.keys(errori).length > 0) return { ok: false, errori };
+  const riga = await tx.una<{ id: string }>(sql`insert into public.movimenti
+      (data, salvadanaio_id, tipo, verso_salvadanaio_id, voce, descrizione, importo, contatto_id, fuori_banca, previsto, note)
+    values (${d.data}::date, ${d.salvadanaio}::uuid, ${d.tipo}, ${d.verso ?? null}::uuid, ${d.voce ?? null}, ${d.descrizione},
+      ${d.importo}, ${d.persona ?? null}::uuid, ${d.fuoriBanca}, ${d.previsto}, ${d.note ?? null})
+    returning id`);
+  if (!riga) throw new ErroreDati("permesso");
+  return { ok: true, id: riga.id, descrizione: d.descrizione, salvadanaio: d.salvadanaio, legame: legameDi(d, salvadanai), avviso: null };
+}
+
 /** Registra un movimento. Gli errori dei dati tornano campo per campo; quelli del database come ErroreDati. */
 export async function creaMovimento(utente: Utente, d: DatiMovimento): Promise<EsitoMovimento> {
-  return comeUtente(utente, async (tx) => {
-    const salvadanai = await leggiSalvadanai(tx);
-    const errori = erroriMovimento(d, salvadanai);
-    if (Object.keys(errori).length > 0) return { ok: false, errori };
-    const riga = await tx.una<{ id: string }>(sql`insert into public.movimenti
-        (data, salvadanaio_id, tipo, verso_salvadanaio_id, voce, descrizione, importo, contatto_id, fuori_banca, previsto, note)
-      values (${d.data}::date, ${d.salvadanaio}::uuid, ${d.tipo}, ${d.verso ?? null}::uuid, ${d.voce ?? null}, ${d.descrizione},
-        ${d.importo}, ${d.persona ?? null}::uuid, ${d.fuoriBanca}, ${d.previsto}, ${d.note ?? null})
-      returning id`);
-    if (!riga) throw new ErroreDati("permesso");
-    return { ok: true, id: riga.id, descrizione: d.descrizione, salvadanaio: d.salvadanaio, legame: legameDi(d, salvadanai), avviso: null };
-  });
+  return comeUtente(utente, (tx) => inserisciMovimento(tx, d));
+}
+
+/**
+ * La persona da scrivere quando si modifica un movimento. Il modulo la chiede solo dove conta nei
+ * conti (chi versa, a chi tornano i soldi, chi ha pagato di tasca). Per gli altri tipi il campo non
+ * c'è, ma il movimento può avere una controparte scritta dai dati o dall'assistente (l'impresa, il
+ * notaio, l'acquirente): resta quella di prima, invece di sparire in silenzio. Il motore usa la
+ * persona solo per versamenti, restituzioni e spese di tasca: conservarla non cambia i conti.
+ */
+function personaDaSalvare(d: DatiMovimento, salvadanai: readonly SalvadanaioPerControllo[], prima: string | null): string | null {
+  const salvadanaio = salvadanai.find((s) => s.id === d.salvadanaio);
+  const campi = campiPerTipo(d.tipo, salvadanaio?.tipo, d.fuoriBanca ? "tasca" : d.previsto ? "previsto" : "banca");
+  if (campi.persona || campi.personaDelSalvadanaio) return d.persona ?? null;
+  return d.persona ?? prima;
 }
 
 /**
  * Modifica un movimento. Se è abbinato a una riga della banca il verso non può cambiare (e deve
  * restare un movimento che passa dal conto); un importo diverso dalla banca passa con un avviso.
+ * La controparte che il modulo non chiede per quel tipo resta quella di prima (personaDaSalvare).
  */
 export async function salvaMovimento(utente: Utente, id: string, d: DatiMovimento): Promise<EsitoMovimento> {
   return comeUtente(utente, async (tx) => {
-    const prima = await tx.una<{ salvadanaio_id: string; verso_salvadanaio_id: string | null }>(
-      sql`select salvadanaio_id, verso_salvadanaio_id from public.movimenti where id = ${id}`,
+    const prima = await tx.una<{ salvadanaio_id: string; verso_salvadanaio_id: string | null; contatto_id: string | null }>(
+      sql`select salvadanaio_id, verso_salvadanaio_id, contatto_id from public.movimenti where id = ${id}`,
     );
     if (!prima) throw new ErroreDati("non_trovato", "Movimento non trovato.");
     const salvadanai = await leggiSalvadanai(tx);
@@ -753,7 +781,8 @@ export async function salvaMovimento(utente: Utente, id: string, d: DatiMoviment
     if (Object.keys(errori).length > 0) return { ok: false, errori };
     const riga = await tx.una<{ id: string }>(sql`update public.movimenti set
         data = ${d.data}::date, salvadanaio_id = ${d.salvadanaio}::uuid, tipo = ${d.tipo}, verso_salvadanaio_id = ${d.verso ?? null}::uuid,
-        voce = ${d.voce ?? null}, descrizione = ${d.descrizione}, importo = ${d.importo}, contatto_id = ${d.persona ?? null}::uuid,
+        voce = ${d.voce ?? null}, descrizione = ${d.descrizione}, importo = ${d.importo},
+        contatto_id = ${personaDaSalvare(d, salvadanai, prima.contatto_id)}::uuid,
         fuori_banca = ${d.fuoriBanca}, previsto = ${d.previsto}, note = ${d.note ?? null}
       where id = ${id} returning id`);
     if (!riga) throw new ErroreDati("non_trovato", "Movimento non trovato.");
@@ -829,7 +858,8 @@ export interface VoceLibro {
 export interface LibroCassa {
   salvadanaio: StatoSalvadanaio;
   voci: VoceLibro[];
-  totali: { entrate: number; uscite: number; diTasca: number; previsti: number };
+  /** I previsti di questo salvadanaio in due totali, perché vanno in versi opposti: da pagare e da incassare. */
+  totali: { entrate: number; uscite: number; diTasca: number; daPagare: number; daIncassare: number };
   /** Per un'operazione: chi ha messo cosa (versamenti, spostamenti, spese di tasca, restituzioni). */
   apporti: ApportoVisibile[];
   avvisi: string[];
@@ -865,7 +895,8 @@ export async function libroCassa(utente: Utente, id: string): Promise<LibroCassa
     let entrate = 0;
     let uscite = 0;
     let diTasca = 0;
-    let previsti = 0;
+    let daPagare = 0;
+    let daIncassare = 0;
     const voci = righe.map((movimento): VoceLibro => {
       const effetto = effettoSulSalvadanaio(movimento, id);
       const tasca = movimento.tipo === "spesa" && movimento.fuori_banca && !movimento.previsto && movimento.salvadanaio_id === id;
@@ -873,13 +904,24 @@ export async function libroCassa(utente: Utente, id: string): Promise<LibroCassa
       if (effetto > 0) entrate += inCentesimi(effetto);
       if (effetto < 0) uscite -= inCentesimi(effetto);
       if (tasca) diTasca += inCentesimi(movimento.importo);
-      if (movimento.previsto && movimento.salvadanaio_id === id) previsti += inCentesimi(movimento.importo);
+      if (movimento.previsto && movimento.salvadanaio_id === id) {
+        // Il verso è quello che avrà in banca una volta pagato: una spesa uscirà, un incasso entrerà.
+        const sePagato = effettoInBanca({ ...movimento, previsto: false }) ?? 0;
+        if (sePagato < 0) daPagare += inCentesimi(movimento.importo);
+        if (sePagato > 0) daIncassare += inCentesimi(movimento.importo);
+      }
       return { movimento, effetto, diTasca: tasca ? movimento.importo : null, saldo: daCentesimi(saldo), futuro: movimento.data > data };
     });
     return {
       salvadanaio,
       voci,
-      totali: { entrate: daCentesimi(entrate), uscite: daCentesimi(uscite), diTasca: daCentesimi(diTasca), previsti: daCentesimi(previsti) },
+      totali: {
+        entrate: daCentesimi(entrate),
+        uscite: daCentesimi(uscite),
+        diTasca: daCentesimi(diTasca),
+        daPagare: daCentesimi(daPagare),
+        daIncassare: daCentesimi(daIncassare),
+      },
       apporti: conti.apporti.filter((a) => a.salvadanaio === id),
       avvisi: conti.avvisi,
       futuri: voci.filter((v) => v.futuro).length,
@@ -1042,6 +1084,8 @@ export interface PaginaQuadratura {
   andamento: { data: string; somma: number }[];
   storico: RigaQuadratura[];
   totale: number;
+  /** L'ultimo controllo, a ogni pagina dello storico: il riepilogo in alto non cambia sfogliando. */
+  ultima: RigaQuadratura | null;
   /** Il saldo finale dell'ultimo estratto conto: un saldo della banca già scritto dalla banca. */
   suggerimento: { data: string; saldo: number; estratto: string; estrattoId: string } | null;
   /** Righe della banca non ancora abbinate: di solito sono i movimenti che mancano. */
@@ -1065,6 +1109,7 @@ export async function paginaQuadratura(utente: Utente, { pagina, perPagina }: { 
     );
     const totale = await tx.una<{ n: number }>(sql`select count(*)::int as n from public.quadrature`);
     const storico = await tx.righe<RigaQuadratura>(sql`${SELEZIONE_QUADRATURE} order by q.data desc, q.creato_il desc limit ${quante} offset ${da}`);
+    const ultima = await tx.una<RigaQuadratura>(sql`${SELEZIONE_QUADRATURE} order by q.data desc, q.creato_il desc limit 1`);
     const suggerimento = await tx.una<NonNullable<PaginaQuadratura["suggerimento"]>>(sql`select e.al::text as data,
         e.saldo_finale::float8 as saldo, e.nome_file as estratto, e.id as "estrattoId"
       from public.estratti_conto e where e.saldo_finale is not null and e.al is not null
@@ -1080,6 +1125,7 @@ export async function paginaQuadratura(utente: Utente, { pagina, perPagina }: { 
       andamento: andamentoSomma(movimenti),
       storico,
       totale: totale?.n ?? 0,
+      ultima,
       suggerimento,
       daAbbinare: daAbbinare ?? { conteggio: 0, entrate: 0, uscite: 0 },
     };

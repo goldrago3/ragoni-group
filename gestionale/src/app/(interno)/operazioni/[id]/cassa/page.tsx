@@ -14,7 +14,8 @@ import { MessaggioFlash } from "@/ui/server";
 import type { PosizioneConConti } from "../../../investitori/valori";
 import { dettaglioFormula, NOMI_FORMULE, NOMI_STATI_POSIZIONE, risultatoPrevisto } from "../../../investitori/valori";
 import { Testata } from "../../_parti/Testata";
-import { confrontoCapitali, eUuid, NOMI_TIPI_MOVIMENTO, NOMI_VOCI_MOVIMENTO } from "../../valori";
+import { NOMI_TIPI as NOMI_TIPI_MOVIMENTO, NOMI_VOCI as NOMI_VOCI_MOVIMENTO } from "../../../cassa/valori";
+import { confrontoCapitali, eUuid, nomeDa } from "../../valori";
 import stili from "../../operazioni.module.css";
 
 export const metadata: Metadata = { title: "Cassa e soci" };
@@ -23,7 +24,8 @@ export const metadata: Metadata = { title: "Cassa e soci" };
 const ULTIMI = 30;
 
 function dettaglioMovimento(m: RigaMovimento): string {
-  const parti = [NOMI_TIPI_MOVIMENTO[m.tipo] ?? m.tipo, m.voce ? (NOMI_VOCI_MOVIMENTO[m.voce] ?? m.voce) : null];
+  // Le etichette sono quelle della Cassa: lo stesso movimento ha lo stesso nome in /cassa e qui.
+  const parti = [nomeDa(NOMI_TIPI_MOVIMENTO, m.tipo) ?? m.tipo, m.voce ? (nomeDa(NOMI_VOCI_MOVIMENTO, m.voce) ?? m.voce) : null];
   if (m.altroSalvadanaio) parti.push(m.verso === "entrata" ? `da ${m.altroSalvadanaio}` : `verso ${m.altroSalvadanaio}`);
   return parti.filter((p): p is string => Boolean(p)).join(" · ");
 }

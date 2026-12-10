@@ -4,7 +4,9 @@
 // righe nuove. Il server non tiene niente tra un passo e l'altro: il file si rimanda ogni volta.
 // Per questo il modulo non si azzera dopo l'invio (si manda con onSubmit, non con action): il file
 // scelto e le colonne scelte a mano restano. Le colonne si ripropongono solo se cambiano separatore
-// o riga delle intestazioni, cioè se le colonne stesse sono cambiate.
+// o riga delle intestazioni, cioè se le colonne stesse sono cambiate. Cambiata una scelta, «Importa»
+// si spegne finché non si rilegge: si importa solo quello che si è visto in anteprima (il server lo
+// controlla di nuovo con l'impronta della lettura).
 import { startTransition, useActionState, useState, type ChangeEvent, type FormEvent } from "react";
 import { Assente, Avviso, BarraAzioni, Campo, CampoImporto, CaricaFile, Data, Dato, ElencoDati, GrigliaCampi, Gruppo, Importo, Numero, Pila, Pulsante, Selezione } from "@/ui";
 import { RiepilogoErrori } from "../../_parti/RiepilogoErrori";
@@ -15,6 +17,7 @@ import {
   CAMPI_MAPPATURA,
   chiaveLettura,
   codiceSeparatore,
+  improntaLettura,
   NOMI_CAMPI_IMPORTA,
   NOMI_MAPPATURA,
   NOMI_SEPARATORI,
@@ -201,6 +204,8 @@ export function ModuloImporta() {
   const [fileCambiato, setFileCambiato] = useState(false);
   // Un file troppo grande non parte nemmeno: il server lo rifiuterebbe senza dire perché.
   const [fileGrande, setFileGrande] = useState(false);
+  // Separatore, intestazioni o colonne cambiati dopo l'ultima lettura: l'anteprima non vale più.
+  const [scelteCambiate, setScelteCambiate] = useState(false);
   const errori = stato.errori ?? {};
   const analisi = fileCambiato ? undefined : stato.analisi;
   const conErrori = Object.keys(errori).length > 0;
@@ -216,6 +221,7 @@ export function ModuloImporta() {
     const pulsante = (evento.nativeEvent as SubmitEvent).submitter;
     if (pulsante instanceof HTMLButtonElement && pulsante.name) dati.set(pulsante.name, pulsante.value);
     setFileCambiato(false);
+    setScelteCambiate(false);
     startTransition(() => azione(dati));
   }
 
@@ -259,7 +265,10 @@ export function ModuloImporta() {
           <section key={`${analisi.nomeFile}|${chiaveLettura(analisi.separatore, analisi.intestazione)}`} className={stili.sezione}>
             <h2 className={stili.titoloSezione}>Che cosa ho letto in «{analisi.nomeFile}»</h2>
             <input type="hidden" name="chiave" value={chiaveLettura(analisi.separatore, analisi.intestazione)} />
-            <Mappatura analisi={analisi} errori={errori} />
+            <input type="hidden" name="mostrata" value={improntaLettura(analisi)} />
+            <div onChange={() => setScelteCambiate(true)}>
+              <Mappatura analisi={analisi} errori={errori} />
+            </div>
             <Anteprima analisi={analisi} />
             <GrigliaCampi>
               <CampoImporto
@@ -282,7 +291,15 @@ export function ModuloImporta() {
         ) : null}
       </Pila>
 
-      <BarraAzioni nota={inAttesa ? <span role="status">Leggo il file…</span> : undefined}>
+      <BarraAzioni
+        nota={
+          inAttesa ? (
+            <span role="status">Leggo il file…</span>
+          ) : analisi && scelteCambiate ? (
+            <span role="status">Hai cambiato le scelte: rileggi il file e controlla l&apos;anteprima, poi importa.</span>
+          ) : undefined
+        }
+      >
         <Pulsante href="/cassa/estratti" variante="secondario">
           Annulla
         </Pulsante>
@@ -291,7 +308,7 @@ export function ModuloImporta() {
             <Pulsante type="submit" name="passo" value="analizza" variante="secondario" disabled={inAttesa}>
               Rileggi con queste scelte
             </Pulsante>
-            <Pulsante type="submit" name="passo" value="importa" disabled={inAttesa || conErrori || analisi.conteggi.nuove === 0}>
+            <Pulsante type="submit" name="passo" value="importa" disabled={inAttesa || conErrori || scelteCambiate || analisi.conteggi.nuove === 0}>
               {analisi.conteggi.nuove === 1 ? "Importa 1 riga" : `Importa ${analisi.conteggi.nuove} righe`}
             </Pulsante>
           </>

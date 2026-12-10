@@ -5,14 +5,17 @@
 // ignorate, la cancellazione e chi può fare che cosa. Tutti i file sono inventati.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
+import { improntaLettura } from "@/app/(interno)/cassa/tipi";
 import { creaMovimento, eliminaMovimento, panoramicaCassa, salvaMovimento, schedaMovimento, type DatiMovimento } from "@/server/moduli/cassa";
 import {
   abbinaRiga,
   candidatiPerRiga,
   confermaProposte,
+  creaMovimentoDaRiga,
   decodificaCsv,
   eliminaEstratto,
   elencoEstratti,
+  erroriPerRiga,
   ignoraRiga,
   importaEstratto,
   improntaRiga,
@@ -192,6 +195,36 @@ describe("lettura del file", () => {
     expect(improntaRiga("2026-03-05", -25.5, "Pagamento  POS", 1)).toBe(improntaRiga("2026-03-05", -25.5, "pagamento pos", 1));
     expect(improntaRiga("2026-03-05", -25.5, "Pagamento POS", 1)).not.toBe(improntaRiga("2026-03-05", -25.5, "Pagamento POS", 2));
     expect(improntaRiga("2026-03-05", -25.5, "Pagamento POS", 1)).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe("anteprima e riga della banca (funzioni pure)", () => {
+  it("l'impronta della lettura cambia con separatore, intestazioni o colonne: si importa solo quella vista", () => {
+    const letto = interpretaEstratto(BANCA_ITALIANA);
+    const impronta = improntaLettura(letto);
+    const stesse = { separatore: letto.separatore, intestazione: letto.intestazione };
+    expect(improntaLettura(interpretaEstratto(BANCA_ITALIANA, { ...stesse, mappatura: letto.mappatura }))).toBe(impronta);
+    // Dare e avere scambiati: i segni sarebbero tutti rovesciati.
+    const scambiate = { ...letto.mappatura, dare: letto.mappatura.avere, avere: letto.mappatura.dare };
+    expect(improntaLettura(interpretaEstratto(BANCA_ITALIANA, { ...stesse, mappatura: scambiate }))).not.toBe(impronta);
+    expect(improntaLettura({ ...letto, separatore: "," })).not.toBe(impronta);
+    expect(improntaLettura({ ...letto, intestazione: letto.intestazione + 1 })).not.toBe(impronta);
+  });
+
+  it("un movimento nuovo da una riga: passa dal conto, è già pagato e va nello stesso verso", () => {
+    const spesa = { tipo: "spesa", importo: 25.5, fuoriBanca: false, previsto: false } as const;
+    expect(erroriPerRiga(spesa, -25.5)).toEqual({});
+    expect(erroriPerRiga({ ...spesa, tipo: "restituzione" }, -25.5)).toEqual({});
+    expect(erroriPerRiga({ ...spesa, tipo: "versamento" }, 25.5)).toEqual({});
+    // Un importo diverso passa: l'abbinamento lo dice con un avviso.
+    expect(erroriPerRiga({ ...spesa, importo: 30 }, -25.5)).toEqual({});
+    expect(erroriPerRiga(spesa, 25.5)).toEqual({ tipo: expect.stringContaining("entrata") });
+    expect(erroriPerRiga({ ...spesa, tipo: "incasso" }, -25.5)).toEqual({ tipo: expect.stringContaining("uscita") });
+    expect(erroriPerRiga({ ...spesa, tipo: "spostamento" }, -25.5)).toEqual({ tipo: expect.stringContaining("spostamento") });
+    expect(erroriPerRiga({ ...spesa, fuoriBanca: true }, -25.5)).toEqual({ pagamento: expect.stringContaining("tasca") });
+    expect(erroriPerRiga({ ...spesa, previsto: true }, -25.5)).toEqual({ pagamento: expect.any(String) });
+    // Un importo che il motore non conta: l'errore lo dà lui, sul campo dell'importo.
+    expect(erroriPerRiga({ ...spesa, importo: -5 }, -25.5)).toEqual({});
   });
 });
 
@@ -398,10 +431,10 @@ describe("estratti sul database", () => {
     expect((await abbinaRiga(socio(), parcella, prevista.id)).avviso).toContain("ora è pagato");
     expect(await schedaMovimento(socio(), prevista.id)).toMatchObject({ previsto: false, data: traGiorni(-20), effetto: -777 });
 
-    // Le commissioni: «Crea movimento» parte dalla riga, poi si abbina.
+    // Le commissioni: «Crea movimento» parte dalla riga, registra e abbina insieme, o niente.
     const commissioni = await idRiga("Commissioni Banca Esempio");
     expect(await rigaEstratto(socio(), commissioni)).toMatchObject({ data: traGiorni(-5), importo: -2.5, stato: "da_abbinare", nome_file: "marzo-esempio.csv" });
-    const nuovo = await creaMovimento(socio(), {
+    const daRiga: DatiMovimento = {
       data: traGiorni(-5),
       tipo: "spesa",
       salvadanaio: S.o2,
@@ -410,9 +443,24 @@ describe("estratti sul database", () => {
       importo: 2.5,
       fuoriBanca: false,
       previsto: false,
+    };
+    const quanti = async () =>
+      (await come<{ n: number }>(pg, "admin", "select count(*)::int as n from public.movimenti where descrizione = $1", [daRiga.descrizione])).righe[0]?.n;
+    // Un incasso su un'uscita, o una spesa di tasca: errore sul campo e nessun movimento scritto.
+    expect(await creaMovimentoDaRiga(socio(), commissioni, { ...daRiga, tipo: "incasso" })).toEqual({ ok: false, errori: { tipo: expect.stringContaining("uscita") } });
+    expect(await creaMovimentoDaRiga(socio(), commissioni, { ...daRiga, fuoriBanca: true, persona: CONTATTI.socio })).toEqual({
+      ok: false,
+      errori: { pagamento: expect.stringContaining("tasca") },
     });
+    expect(await quanti()).toBe(0);
+    const nuovo = await creaMovimentoDaRiga(socio(), commissioni, daRiga);
+    expect(nuovo).toMatchObject({ ok: true, estratto: esito.id, avviso: null });
     if (!nuovo.ok) throw new Error("Movimento respinto");
-    expect(await abbinaRiga(socio(), commissioni, nuovo.id)).toMatchObject({ avviso: null });
+    expect(await statoRiga(commissioni)).toMatchObject({ stato: "abbinata", movimento_id: nuovo.id });
+    expect(await schedaMovimento(socio(), nuovo.id)).toMatchObject({ abbinato: true, effetto: -2.5 });
+    // La riga ormai è abbinata: il secondo tentativo non scrive un altro movimento.
+    await expect(creaMovimentoDaRiga(socio(), commissioni, daRiga)).rejects.toMatchObject({ codice: "regola" });
+    expect(await quanti()).toBe(1);
     await expect(abbinaRiga(socio(), commissioni, nuovo.id)).rejects.toMatchObject({ codice: "regola" });
 
     expect(await confermaProposte(socio(), esito.id)).toBe(1);
@@ -456,6 +504,8 @@ describe("estratti sul database", () => {
     expect((await improntePresenti(u, ["d".repeat(64)])).size).toBe(0);
     expect(await confermaProposte(u, ESTRATTO)).toBe(0);
     await expect(abbinaRiga(u, await idRiga("PAGAMENTO"), await idMovimento("Prezzo d'acquisto"))).rejects.toMatchObject({ codice: "non_trovato" });
+    const estraneo: DatiMovimento = { data: oggi, tipo: "spesa", salvadanaio: S.o1, voce: "altro", descrizione: "Prova di un estraneo", importo: 1, fuoriBanca: false, previsto: false };
+    await expect(creaMovimentoDaRiga(u, await idRiga("PAGAMENTO"), estraneo)).rejects.toMatchObject({ codice: "non_trovato" });
     await expect(ignoraRiga(u, await idRiga("PAGAMENTO"))).rejects.toMatchObject({ codice: "non_trovato" });
     await expect(eliminaEstratto(u, ESTRATTO)).rejects.toMatchObject({ codice: "non_trovato" });
     const letto = interpretaEstratto(`Data;Descrizione;Importo\n${allItaliana(oggi)};Prova di un estraneo;-1,00`);

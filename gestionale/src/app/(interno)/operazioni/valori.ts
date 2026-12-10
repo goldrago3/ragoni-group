@@ -104,7 +104,8 @@ export const NOMI_TIPI: Record<TipoOperazione, string> = {
 // Passaggi ammessi: un passo avanti sul percorso, con due scorciatoie (senza lavori si mette in
 // vendita appena comprato; con la cessione del preliminare si vende il preliminare senza comprare),
 // un passo indietro per correggere, «Abbandonata» solo prima dell'acquisto (dopo l'immobile è
-// nostro e l'operazione si chiude vendendo), da «Chiusa» solo la riapertura.
+// nostro e l'operazione si chiude vendendo), da «Chiusa» solo la riapertura. La cessione del
+// preliminare ha i suoi passaggi da «In vendita»: vedi passaggiAmmessi.
 const PASSAGGI: Record<StatoOperazione, readonly StatoOperazione[]> = {
   da_offrire: ["offerta_fatta", "abbandonata"],
   offerta_fatta: ["accettata", "da_offrire", "abbandonata"],
@@ -116,8 +117,14 @@ const PASSAGGI: Record<StatoOperazione, readonly StatoOperazione[]> = {
   abbandonata: ["da_offrire"],
 };
 
-/** Dove si può andare da uno stato: la vendita del preliminare solo con la sua struttura. */
+/**
+ * Dove si può andare da uno stato: la vendita del preliminare solo con la sua struttura. Con la
+ * cessione del preliminare l'immobile non si compra mai: da «In vendita» il passo indietro è
+ * «Accettata» (non «In lavori», su un immobile mai comprato), e se il preliminare non si cede
+ * l'operazione si può abbandonare, come prima dell'acquisto.
+ */
 export function passaggiAmmessi(stato: StatoOperazione, struttura: Struttura): StatoOperazione[] {
+  if (stato === "in_vendita" && struttura === "cessione_preliminare") return ["chiusa", "accettata", "abbandonata"];
   return PASSAGGI[stato].filter((verso) => !(stato === "accettata" && verso === "in_vendita" && struttura !== "cessione_preliminare"));
 }
 
@@ -247,7 +254,10 @@ export function controllaPassaggio(
     if (op.stato === "accettata" && verso === "in_vendita") {
       return ["Si mette in vendita senza comprare solo con la cessione del preliminare: cambia prima la struttura."];
     }
-    if (verso === "abbandonata") return ["Dopo l'acquisto l'operazione non si abbandona: si chiude vendendo."];
+    if (verso === "abbandonata") {
+      if (op.stato === "chiusa") return ["Un'operazione chiusa non si abbandona: si può solo riaprire."];
+      return ["Dopo l'acquisto l'operazione non si abbandona: si chiude vendendo."];
+    }
     return [`Da «${NOMI_STATI[op.stato]}» non si passa a «${NOMI_STATI[verso]}».`];
   }
   const problemi = Object.values(campiRichiesti(op, verso, dati));
@@ -907,44 +917,10 @@ export function nomeDa<T extends string>(nomi: Record<T, string>, valore: string
   return (nomi as Record<string, string>)[valore] ?? null;
 }
 
-// ─── Elenco, libro cassa, identificativi ─────────────────────────────────────────────────────────
+// ─── Elenco e identificativi ─────────────────────────────────────────────────────────────────────
+// (I nomi di tipi e voci dei movimenti sono quelli della Cassa: si importano da ../cassa/valori.)
 
 /** Gli ordinamenti dell'elenco per stato (chiuse, abbandonate): nell'indirizzo, ?ordina=…&verso=… */
 export const ORDINAMENTI_ELENCO = ["aggiornato", "codice", "acquisto", "chiusura"] as const;
-
-export const NOMI_TIPI_MOVIMENTO: Record<string, string> = {
-  versamento: "Versamento",
-  restituzione: "Restituzione",
-  spesa: "Spesa",
-  incasso: "Incasso",
-  spostamento: "Spostamento",
-};
-
-/** Le voci di spese e incassi: le stesse del Calcolo ROI (vincolo della tabella movimenti). */
-export const NOMI_VOCI_MOVIMENTO: Record<string, string> = {
-  acquisto: "Acquisto",
-  imposte: "Imposte",
-  provvigione_acquisto: "Provvigione d'acquisto",
-  notaio: "Notaio",
-  oneri_asta: "Oneri d'asta",
-  opere: "Opere",
-  imprevisti: "Imprevisti",
-  tecnico: "Tecnico",
-  condominio: "Condominio",
-  comune_catasto: "Comune e catasto",
-  mutuo: "Mutuo",
-  utenze: "Utenze",
-  assicurazione: "Assicurazione",
-  avvocato: "Avvocato",
-  staging: "Home staging",
-  provvigione_vendita: "Provvigione di vendita",
-  interessi: "Interessi",
-  compenso_gestione: "Compenso di gestione",
-  caparra: "Caparra",
-  vendita: "Vendita",
-  cessione_preliminare: "Cessione del preliminare",
-  rimborso: "Rimborso",
-  altro: "Altro",
-};
 
 export { eUuid } from "../investitori/valori";

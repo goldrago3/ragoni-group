@@ -27,6 +27,7 @@ import {
 import {
   abbinaRiga,
   confermaProposte,
+  creaMovimentoDaRiga,
   decodificaCsv,
   eliminaEstratto,
   ignoraRiga,
@@ -41,6 +42,7 @@ import { scriviFlash } from "@/ui/server";
 import {
   CARATTERI_SEPARATORI,
   chiaveLettura,
+  improntaLettura,
   SEPARATORI,
   type AnalisiEstratto,
   type Mappatura,
@@ -93,9 +95,9 @@ const schemaMovimento = z.object({
 
 /**
  * Registra o modifica un movimento. Il modulo mostra solo i campi del tipo scelto, ma qui si
- * controlla tutto da capo (motore e database). Poi, se c'è, il documento va nell'archivio (legato
- * all'operazione o alla persona, visibile solo agli interni) e, se il movimento nasce da una riga
- * della banca, la riga si abbina.
+ * controlla tutto da capo (motore e database). Il movimento che nasce da una riga della banca si
+ * registra e si abbina alla riga insieme, o niente. Poi, se c'è, il documento va nell'archivio
+ * (legato all'operazione o alla persona, visibile solo agli interni).
  */
 export async function salvaMovimentoAzione(_prima: StatoAzione, dati: FormData): Promise<StatoAzione> {
   const utente = await richiediInterno();
@@ -120,8 +122,17 @@ export async function salvaMovimentoAzione(_prima: StatoAzione, dati: FormData):
     note: d.note,
   };
   let esito: EsitoMovimento;
+  let estratto: string | null = null;
   try {
-    esito = d.id ? await salvaMovimento(utente, d.id, movimento) : await creaMovimento(utente, movimento);
+    if (d.id) {
+      esito = await salvaMovimento(utente, d.id, movimento);
+    } else if (d.riga) {
+      const creato = await creaMovimentoDaRiga(utente, d.riga, movimento);
+      if (creato.ok) estratto = creato.estratto;
+      esito = creato;
+    } else {
+      esito = await creaMovimento(utente, movimento);
+    }
   } catch (errore) {
     return { messaggio: messaggioDa(errore), valori: letto.valori };
   }
@@ -153,20 +164,11 @@ export async function salvaMovimentoAzione(_prima: StatoAzione, dati: FormData):
     }
   }
 
-  let torna = ritornoCassa(d.torna, "/cassa");
-  if (d.riga && !d.id) {
-    try {
-      const abbinato = await abbinaRiga(utente, d.riga, esito.id);
-      if (abbinato.avviso) avvisi.push(abbinato.avviso);
-      torna = ritornoCassa(d.torna, `/cassa/estratti/${abbinato.estratto}`);
-    } catch (errore) {
-      avvisi.push(`Non è stato abbinato alla riga della banca: ${messaggioDa(errore)}`);
-    }
-  }
+  const torna = ritornoCassa(d.torna, estratto ? `/cassa/estratti/${estratto}` : "/cassa");
   aggiornaPagine();
   await scriviFlash({
     tipo: avvisi.length > 0 ? "attenzione" : "successo",
-    testo: d.id ? "Movimento salvato." : "Movimento registrato.",
+    testo: d.id ? "Movimento salvato." : estratto ? "Movimento registrato e abbinato alla riga della banca." : "Movimento registrato.",
     dettaglio: [esito.descrizione, ...avvisi].join(" · "),
   });
   if (d.dopo === "nuovo" && !d.id) {
@@ -350,6 +352,8 @@ const schemaImporta = z.object({
   separatore: campo.scelta(SEPARATORI),
   intestazione: campo.intero({ minimo: -1, massimo: 1_000_000 }),
   chiave: campo.testo({ massimo: 100 }),
+  // L'impronta della lettura mostrata in anteprima: si importa solo quella.
+  mostrata: campo.testo({ massimo: 200 }),
   saldoFinale: campo.importo({ minimo: -1_000_000_000 }),
   colData: colonna(),
   colValuta: colonna(),
@@ -408,6 +412,7 @@ function analisiDa(letto: EstrattoLetto, nomeFile: string, doppioni: ReadonlySet
  * oppure lo importa (passo «importa»). Il file si rimanda a ogni passo e si rilegge da capo: il
  * server non tiene niente tra un passo e l'altro. Se separatore e riga delle intestazioni sono
  * quelli della lettura mostrata, vale la mappatura scelta a mano; altrimenti si propone di nuovo.
+ * Si importa solo una lettura uguale a quella vista in anteprima (la sua impronta, «mostrata»).
  */
 export async function importaEstrattoAzione(_prima: StatoImporta, dati: FormData): Promise<StatoImporta> {
   const utente = await richiediInterno();
@@ -458,6 +463,10 @@ export async function importaEstrattoAzione(_prima: StatoImporta, dati: FormData
     return { messaggio: "Dimmi dove sono le colonne segnate.", errori, valori: letto.valori, analisi };
   }
   if (d.passo !== "importa") return { valori: letto.valori, analisi };
+  // Cambiati separatore, intestazioni o colonne dopo l'ultima lettura: prima la nuova anteprima.
+  if (d.mostrata !== improntaLettura(lettura)) {
+    return { messaggio: "Hai cambiato le scelte dopo l'ultima lettura: controlla la nuova anteprima, poi importa.", valori: letto.valori, analisi };
+  }
 
   const nuove = lettura.righe.filter((r) => !doppioni.has(r.impronta));
   if (nuove.length === 0) {

@@ -156,6 +156,7 @@ export function Prospetto({ p, contorno, contatti }: { p: ProspettoSalvato; cont
 
       <Tabella
         didascalia="Chi riceve che cosa"
+        larga
         colonne={colonne}
         righe={r.righe}
         chiave={(riga) => riga.id}

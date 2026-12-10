@@ -89,7 +89,7 @@ export default async function PaginaQuadratura({ searchParams }: { searchParams:
   const parametri = await searchParams;
   const pagina = paginaDa(parametri);
   const q = await paginaQuadratura(utente, { pagina, perPagina: PER_PAGINA });
-  const ultima = pagina === 1 ? (q.storico[0] ?? null) : null;
+  const ultima = q.ultima;
 
   return (
     <>

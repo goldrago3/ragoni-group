@@ -260,14 +260,17 @@ export default async function PaginaLibroCassa({ params, searchParams }: { param
             <Dato termine="Uscite" numero>
               <Importo valore={libro.totali.uscite} />
             </Dato>
+            <Dato termine="Da incassare" numero>
+              <Importo valore={libro.totali.daIncassare} />
+            </Dato>
+            <Dato termine="Da pagare" numero>
+              <Importo valore={libro.totali.daPagare} />
+            </Dato>
             {operazione ? (
               <Dato termine="Spese di tasca (prestiti)" numero>
                 <Importo valore={libro.totali.diTasca} />
               </Dato>
             ) : null}
-            <Dato termine="Previsti, non ancora pagati" numero>
-              <Importo valore={libro.totali.previsti} />
-            </Dato>
           </ElencoDati>
           <Tabella
             didascalia={`Libro cassa di ${s.nomeVisibile}`}

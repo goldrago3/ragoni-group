@@ -29,6 +29,7 @@ import {
   campiDelPassaggio,
   controllaUnita,
   completamentoCoerente,
+  dopoAcquisto,
   eStatoOperazione,
   GATE,
   leggiProspetto,
@@ -302,7 +303,9 @@ export async function elencoPerStato(
   oggi: string,
 ): Promise<{ righe: CartaOperazione[]; totale: number }> {
   if (!eInterno(utente.ruolo)) return { righe: [], totale: 0 };
-  const colonna = sql.grezzo(ORDINI[ordine.chiave] ?? "o.aggiornato_il");
+  // La chiave arriva dall'indirizzo: solo le colonne dell'elenco, mai testo libero (anche «constructor»
+  // o «toString», che ORDINI eredita da Object, finiscono sulla prima colonna, aggiornato_il).
+  const colonna = sql.colonna(ORDINI[ordine.chiave] ?? "", Object.values(ORDINI));
   const condizioni = [sql`o.stato = ${stato}`, ...condizioniFiltri(filtri)];
   return comeUtente(utente, async (tx) => {
     const conteggio = await tx.una<{ n: number }>(sql`select count(*)::int as n from public.operazioni o ${dove(condizioni)}`);
@@ -415,6 +418,9 @@ export interface DatiNuovaOperazione {
 /** Apre l'operazione di un bene: nasce «Da offrire», con codice e nome del bene e i cinque gate aperti. */
 export async function creaOperazione(utente: Utente, dati: DatiNuovaOperazione): Promise<{ id: string; codice: string; nome: string }> {
   controllaIds(dati.beneId);
+  // Chi non è interno non apre operazioni: lo si dice subito, invece di un «immobile non trovato»
+  // (la RLS gli nasconde il bene). Senza seconda verifica il bene non si vede: «non trovato».
+  if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso", "Le operazioni le aprono l'amministratore e i soci.");
   return comeUtente(utente, async (tx) => {
     const bene = await tx.una<{ canale: string; codice: string; operazione: string | null }>(sql`
       select b.canale, b.codice, (select o.codice from public.operazioni o where o.bene_id = b.id) as operazione
@@ -610,9 +616,24 @@ export interface DatiOperazione {
   note?: string;
 }
 
-/** Le regole dei dati che valgono sempre: date in ordine, chiusura solo per un'operazione chiusa. */
-export function controllaDatiOperazione(stato: StatoOperazione, dati: DatiOperazione): Record<string, string> {
+/**
+ * Le regole dei dati che valgono sempre: date in ordine, chiusura solo per un'operazione chiusa, e
+ * dopo l'acquisto data del rogito e prezzo che non si cancellano. Il passaggio ad «Acquistata» li
+ * chiede: qui si correggono ma non si svuotano, se no consuntivo e durata perdono il dato. Con la
+ * cessione del preliminare non si compra e non servono.
+ */
+export function controllaDatiOperazione(
+  prima: Pick<OperazionePerPassaggio, "stato" | "dataAcquisto" | "prezzoAcquisto">,
+  dati: DatiOperazione,
+): Record<string, string> {
   const errori: Record<string, string> = {};
+  const stato = prima.stato;
+  if (dopoAcquisto(stato) && dati.struttura !== "cessione_preliminare") {
+    if (prima.dataAcquisto && !dati.dataAcquisto) errori.dataAcquisto = "L'immobile è comprato: la data del rogito si corregge, non si cancella.";
+    if (prima.prezzoAcquisto !== null && dati.prezzoAcquisto === undefined) {
+      errori.prezzoAcquisto = "L'immobile è comprato: il prezzo d'acquisto si corregge, non si cancella.";
+    }
+  }
   if (dati.dataOfferta && dati.dataAcquisto && dati.dataAcquisto < dati.dataOfferta) errori.dataAcquisto = "Il rogito non può venire prima dell'offerta.";
   if (dati.dataOfferta && dati.dataPreliminare && dati.dataPreliminare < dati.dataOfferta) {
     errori.dataPreliminare = "Il preliminare non può venire prima dell'offerta.";
@@ -631,8 +652,11 @@ export function controllaDatiOperazione(stato: StatoOperazione, dati: DatiOperaz
 export async function modificaOperazione(utente: Utente, id: string, dati: DatiOperazione): Promise<{ codice: string; nome: string }> {
   controllaIds(id);
   return comeUtente(utente, async (tx) => {
-    const op = await richiediOperazione(tx, id);
-    const errori = Object.values(controllaDatiOperazione(op.stato, dati));
+    // Bloccata fino alla fine, come nei passaggi: le regole guardano i dati di prima (rogito, stato).
+    const riga = await tx.una<RigaOperazione>(sql`select ${COLONNE_OPERAZIONE} from public.operazioni o where o.id = ${id} for update`);
+    if (!riga) throw new ErroreDati("non_trovato", NON_TROVATA);
+    const op = operazioneDa(riga);
+    const errori = Object.values(controllaDatiOperazione(op, dati));
     if (errori.length > 0) throw new ErroreDati("regola", errori.join(" "));
     const toccate = await tx.esegui(sql`
       update public.operazioni set
@@ -983,8 +1007,9 @@ export async function cassaOperazione(utente: Utente, operazioneId: string): Pro
       left join public.contatti k on k.id = m.contatto_id
       where m.salvadanaio_id = ${s.id} or m.verso_salvadanaio_id = ${s.id}
       order by m.data desc, m.creato_il desc
-      limit 2000
     `);
+    // Tutti i movimenti, senza limite: saldo, speso, apporti, cash out e prospetto si fanno su tutto il
+    // libro (con un limite sparirebbero i più vecchi, versamenti e rogito). Le pagine ne mostrano una parte.
     const conPosizione = await tx.righe<{ contatto_id: string }>(sql`
       select distinct p.contatto_id from public.posizioni p where p.operazione_id = ${operazioneId} and p.stato <> 'bozza'
     `);

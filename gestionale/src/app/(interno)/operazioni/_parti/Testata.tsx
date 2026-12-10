@@ -1,6 +1,7 @@
 // La testata di ogni pagina della scheda operazione: codice, stato e nome leggibile, i comandi
 // e le schede (Riepilogo, Cassa e soci, Cronoprogramma, Vendite, Ripartizione, Documenti). Il
 // comando principale, se la pagina non ne dà un altro, è il passo successivo del percorso.
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { SchedaOperazione } from "@/server/moduli/operazioni";
 import { DataRelativa, EtichettaStato, IntestazionePagina, MenuAzioni, Pulsante, Schede, SeparatoreAzioni, VoceAzione } from "@/ui";
@@ -97,7 +98,10 @@ export function Testata({
       briciole={[{ etichetta: "Operazioni", href: "/operazioni" }]}
       sopratitolo={
         <>
-          <span className={stili.codice}>{scheda.codice}</span>
+          {/* Codice e nome sono quelli dell'immobile: il codice porta alla sua scheda, il nome è il titolo. */}
+          <Link href={`/immobili/${scheda.beneId}`} className={stili.codice} title="Apri la scheda dell'immobile">
+            {scheda.codice}
+          </Link>
           <EtichettaStato tono={TONI_STATI[scheda.stato]}>{NOMI_STATI[scheda.stato]}</EtichettaStato>
           {scheda.bene.lottoId ? <EtichettaStato tono="neutro">Da asta</EtichettaStato> : null}
           <span className="grigio">

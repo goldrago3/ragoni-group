@@ -2,7 +2,6 @@
 // senza ?bene=… si sceglie l'immobile (cerca per codice, comune o via; gli immobili dei clienti di
 // Ragoni Renovation e quelli che hanno già un'operazione non ci sono); con ?bene=… il modulo.
 import type { Metadata } from "next";
-import Link from "next/link";
 import { richiediInterno } from "@/server/contesto";
 import { beneDaAprire, beniPerNuovaOperazione, type BeneDaAprire } from "@/server/moduli/operazioni";
 import {
@@ -22,11 +21,11 @@ import {
   type Parametri,
 } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
+import { NomeImmobile } from "../../_parti/NomeImmobile";
 import { NOMI_CANALI, NOMI_STATI_LOTTO } from "../../immobili/valori";
 import { NOMI_STATI as NOMI_STATI_ANNUNCIO, nomeDi } from "../../mercato/valori";
 import { ModuloNuova } from "../_parti/ModuloNuova";
 import { eUuid } from "../valori";
-import stili from "../operazioni.module.css";
 
 export const metadata: Metadata = { title: "Nuova operazione" };
 
@@ -42,12 +41,8 @@ const COLONNE: readonly Colonna<BeneDaAprire>[] = [
     chiave: "immobile",
     titolo: "Immobile",
     principale: true,
-    cella: (b) => (
-      <span className={stili.nomeCella}>
-        <span className={stili.codice}>{b.codice}</span>
-        <span>{b.nome}</span>
-      </span>
-    ),
+    // Tutta la riga porta alla scelta dell'immobile: il codice qui non è un secondo link.
+    cella: (b) => <NomeImmobile beneId={b.id} codice={b.codice} nome={b.nome} collegamento={false} />,
   },
   { chiave: "provenienza", titolo: "Da dove arriva", cella: (b) => provenienza(b) },
   { chiave: "max", titolo: "Offerta max", tipo: "numero", cella: (b) => <Importo valore={b.offertaMax} decimali={0} /> },
@@ -109,10 +104,7 @@ export default async function PaginaNuovaOperazione({ searchParams }: { searchPa
               <Riquadro titolo="Immobile">
                 <ElencoDati colonne={2}>
                   <Dato termine="Immobile">
-                    <Link href={`/immobili/${bene.id}`} className={stili.codice}>
-                      {bene.codice}
-                    </Link>{" "}
-                    {bene.nome}
+                    <NomeImmobile beneId={bene.id} codice={bene.codice} nome={bene.nome} />
                   </Dato>
                   <Dato termine="Da dove arriva">{provenienza(bene)}</Dato>
                   <Dato termine="Offerta max" numero>
