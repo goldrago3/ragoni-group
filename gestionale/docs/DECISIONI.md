@@ -1187,10 +1187,12 @@ Vitest (2028, più una saltata), `db:prova` e il build.
   Correzione proposta: `fermaSeGuasto` anche lì e, su `/esci` con `ovunque=1`, ritorno a `/sicurezza`
   con un messaggio d'errore. Va nel secondo giro con C28, che tocca la stessa uscita.
 
-Restano aperte anche, senza un giro fissato (SICUREZZA.md, §5): C5, la seconda verifica facoltativa
-per collaboratori, investitori e clienti, che è una scelta da confermare (DA_FARE_LUCA, punto 21);
-C6 per le scansioni dei documenti d'identità e la politica delle chiavi; C8; C9 per i rifiuti del
-database (errori 42501 senza traccia); C10; C14 per il `no-store` delle pagine; C15 per la CSP di
-produzione nel browser; C18 per l'elenco delle sessioni e la chiusura da parte dell'amministratore;
-C19; C20; C21 per la scansione dei segreti e i tempi di correzione delle dipendenze; C26; C27. La
-configurazione (K1-K11) è in SICUREZZA.md §5.2, con i passi in DA_FARE_LUCA.
+Restano aperte anche, senza un giro fissato (SICUREZZA.md, §5): C2 per i tentativi di password e di
+codice fatti direttamente su Supabase Auth, che si limitano solo con la configurazione (K10, K11);
+C5, la seconda verifica facoltativa per collaboratori, investitori e clienti, che è una scelta da
+confermare (DA_FARE_LUCA, punto 21); C6 per le scansioni dei documenti d'identità e la politica
+delle chiavi; C8; C9 per i rifiuti del database (errori 42501 senza traccia); C10; C14 per il
+`no-store` delle pagine; C15 per la CSP di produzione nel browser; C18 per l'elenco delle sessioni e
+la chiusura da parte dell'amministratore; C19; C20; C21 per la scansione dei segreti e i tempi di
+correzione delle dipendenze; C26; C27. La configurazione (K1-K11) è in SICUREZZA.md §5.2, con i
+passi in DA_FARE_LUCA.
