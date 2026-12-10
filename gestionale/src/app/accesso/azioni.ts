@@ -10,7 +10,6 @@ import {
   apriDaLink,
   chiediRecupero,
   confermaAttivazione,
-  esciOvunque,
   iniziaAttivazione,
   MESSAGGI,
   scegliPassword,
@@ -120,9 +119,4 @@ export async function sceltaPasswordNuova(_prima: StatoModulo, dati: FormData): 
   const esito = await scegliPassword(password);
   if (!esito.ok) return { messaggio: esito.messaggio };
   redirect(esito.destinazione);
-}
-
-export async function esciOvunqueAzione(): Promise<void> {
-  await esciOvunque();
-  redirect("/accesso?esito=uscito-ovunque");
 }

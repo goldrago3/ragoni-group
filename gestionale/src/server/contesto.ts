@@ -110,10 +110,20 @@ export async function richiediUtente(requisiti: Requisiti = {}, da?: string): Pr
 const PERMESSO_NEGATO_OGNI_SECONDI = 600;
 
 /**
+ * Il percorso da scrivere nel registro: senza query né frammento. x-percorso (e il «da» che le
+ * pagine passano) li porta per tornare alla pagina dopo l'accesso, ma ricerche e filtri possono
+ * contenere nomi o altri dati personali, e il registro non si cancella né si corregge.
+ */
+export function percorsoPerRegistro(percorso: string | undefined): string | null {
+  return (percorso ?? "").split(/[?#]/, 1)[0]?.slice(0, 200) || null;
+}
+
+/**
  * Una persona entrata che chiede una pagina o un'azione del ruolo sbagliato resta nel registro
- * (ASVS V16.3.2), con il percorso. Al massimo una volta ogni 10 minuti per persona: il registro non
- * si cancella, e una scheda ricaricata o un collegamento vecchio non devono riempirlo. Se il
- * registro non risponde si va avanti lo stesso: il rimando alla pagina giusta conta di più.
+ * (ASVS V16.3.2), con il percorso (senza la query: percorsoPerRegistro). Al massimo una volta ogni
+ * 10 minuti per persona: il registro non si cancella, e una scheda ricaricata o un collegamento
+ * vecchio non devono riempirlo. Se il registro non risponde si va avanti lo stesso: il rimando
+ * alla pagina giusta conta di più.
  */
 async function segnaPermessoNegato(utente: Utente, percorso: string | undefined): Promise<void> {
   try {
@@ -123,7 +133,7 @@ async function segnaPermessoNegato(utente: Utente, percorso: string | undefined)
       ),
     );
     if (!entro?.ok) return;
-    const dettagli = { percorso: (percorso ?? "").slice(0, 200) || null, ruolo: utente.ruolo };
+    const dettagli = { percorso: percorsoPerRegistro(percorso), ruolo: utente.ruolo };
     await comeUtente(utente, (tx) => tx.esegui(sql`select public.registra_evento('permesso_negato', ${JSON.stringify(dettagli)}::jsonb)`));
   } catch (errore) {
     console.error("[permesso negato] evento non scritto:", errore instanceof Error ? errore.name : typeof errore);

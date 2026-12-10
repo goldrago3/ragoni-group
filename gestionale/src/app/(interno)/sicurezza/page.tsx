@@ -1,7 +1,6 @@
 // Sicurezza: password, seconda verifica, uscita da tutti i dispositivi e, per chi lavora nel
 // gestionale, i token con cui Claude legge e scrive i dati.
 import type { Metadata } from "next";
-import { esciOvunqueAzione } from "@/app/accesso/azioni";
 import { richiediUtente } from "@/server/contesto";
 import { eInterno } from "@/server/ruoli";
 import { Dato, ElencoDati, EtichettaStato, IntestazionePagina, Pila, Pulsante, Sezione, type Parametri } from "@/ui";
@@ -67,7 +66,10 @@ export default async function PaginaSicurezza({ searchParams }: { searchParams: 
         titolo="Dispositivi"
         descrizione="Chiude la sessione su tutti i telefoni e i computer, compreso questo. Serve se hai perso un dispositivo o sei entrato da un computer non tuo."
       >
-        <form action={esciOvunqueAzione}>
+        {/* Come «Esci»: un modulo POST verso /esci (non una Server Action), così anche questo browser
+            riceve Clear-Site-Data e butta cache e memoria del sito. */}
+        <form action="/esci" method="post">
+          <input type="hidden" name="ovunque" value="1" />
           <Pulsante type="submit" variante="pericolo">
             Esci da tutti i dispositivi
           </Pulsante>

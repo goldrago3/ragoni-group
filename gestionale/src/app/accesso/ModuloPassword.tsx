@@ -26,12 +26,15 @@ export function ModuloPassword({ azione, pulsante, email }: ModuloPasswordProps)
         tipo="password"
         autoComplete="new-password"
         minLength={12}
-        maxLength={128}
+        // Come il testo d'aiuto: più di 72 caratteri il server li rifiuta sempre. Il limite vero è
+        // in byte (MASSIMO_BYTE in src/server/auth/password.ts, le lettere accentate ne valgono due):
+        // quello lo controlla il server.
+        maxLength={72}
         aiuto="Da 12 a 72 caratteri: meglio una frase lunga che una parola complicata. Niente password comuni, né il tuo nome, la tua email o il nome dell'azienda."
         required
         autoFocus
       />
-      <Campo etichetta="Ripeti la password" nome="conferma" tipo="password" autoComplete="new-password" minLength={12} maxLength={128} required />
+      <Campo etichetta="Ripeti la password" nome="conferma" tipo="password" autoComplete="new-password" minLength={12} maxLength={72} required />
       <div className={stili.comandi}>
         <Pulsante type="submit" pieno disabled={inAttesa}>
           {inAttesa ? "Salvataggio…" : pulsante}
