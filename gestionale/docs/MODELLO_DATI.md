@@ -2414,8 +2414,9 @@ Percorsi:
 ## 9. Migrazioni dei moduli (in costruzione)
 
 Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il SQL. Situazione
-al 2026-12-10 (i numeri da 0013 a 0018, da 0021 a 0023 e da 0025 a 0029 non sono ancora nel
-repository):
+al 2026-12-10: operazioni (0016) e cassa (0017) sono in costruzione; i moduli che restano avranno
+numeri dalla 0033 in poi, nell'ordine in cui si scrivono (D-046); 0013-0015, 0018, 0021-0023 e
+0025-0029 non si usano più.
 
 | file | cosa aggiunge |
 |---|---|

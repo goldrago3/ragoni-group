@@ -753,3 +753,22 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   riconosce anche senza il nome. Riscrivere il registro romperebbe la catena delle impronte che lo rende
   affidabile. Per sapere chi ha cambiato che cosa e quando basta il campo senza il valore. Da far
   confermare all'avvocato insieme ai tempi di conservazione (DA_FARE_LUCA.md).
+
+## D-046 · Le migrazioni si numerano nell'ordine in cui si scrivono
+
+- **Scelta:** i moduli ancora da costruire hanno migrazioni con numeri dopo la 0030, nell'ordine in
+  cui vengono scritti: rubrica 0033, sopralluogo 0034, area dell'investitore 0036, cruscotto 0037,
+  Renovation 0039, documenti e fatture 0040, area del cliente 0042, importazione 0043, sito 0045. I
+  numeri in mezzo (0031, 0032, 0035, 0038, 0041, 0044, 0046) restano per le correzioni di chi integra
+  ogni coppia di moduli. Prima di ridefinire una funzione, una vista, un trigger o una policy, ogni
+  modulo parte dalla sua ultima versione. Operazioni (0016) e cassa (0017) erano già in costruzione:
+  all'integrazione si controlla che non ridefiniscano oggetti che una migrazione con numero più alto
+  ridefinisce già, e se lo fanno si spostano dopo.
+- **Alternative:** tenere i numeri assegnati all'inizio (0013-0029, uno per modulo); chiedere a ogni
+  modulo di non toccare gli oggetti ridefiniti più avanti.
+- **Motivo:** le migrazioni girano in ordine di nome. Con i numeri iniziali, una migrazione scritta oggi
+  con un numero più basso di una già scritta (per esempio la rubrica, 0023, prima della 0024 di
+  impostazioni) girerebbe prima di quella, che ne scavalcherebbe in silenzio le modifiche alle stesse
+  funzioni o ai trigger del registro. Con i numeri nell'ordine di scrittura, chi scrive dopo parte da
+  ciò che c'è e vince lui. Nessuna migrazione del gestionale è ancora stata applicata a Supabase, quindi
+  i numeri si possono ancora scegliere.
