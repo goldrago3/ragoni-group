@@ -45,6 +45,8 @@ export default async function PaginaPersona({ params, searchParams }: { params: 
   const seStesso = persona.id === utente.id;
   const torna = `/impostazioni/utenti/${persona.id}`;
   const senzaScheda = RUOLI_CON_SCHEDA.includes(persona.ruolo) && !persona.contattoId;
+  // La stessa regola di cambiaRuolo: chi non ha la scheda non diventa investitore né cliente.
+  const notaScheda = persona.contattoId ? "" : " Investitore e cliente richiedono la scheda in rubrica, che questo accesso non ha.";
 
   const colonneToken: Colonna<TokenMcp>[] = [
     {
@@ -109,8 +111,8 @@ export default async function PaginaPersona({ params, searchParams }: { params: 
         {!persona.attivo ? <Avviso tipo="attenzione">Accesso sospeso: questa persona non apre niente finché non lo riattivi.</Avviso> : null}
         {senzaScheda ? (
           <Avviso tipo="attenzione" titolo="Manca la scheda in rubrica">
-            Come {NOMI_RUOLI[persona.ruolo].toLowerCase()} vede solo i dati legati alla sua scheda: senza, l&apos;area riservata resta vuota. La scheda si
-            collega con un invito nuovo o dall&apos;assistenza tecnica.
+            Come {NOMI_RUOLI[persona.ruolo].toLowerCase()} vede solo i dati legati alla sua scheda: senza, l&apos;area riservata resta vuota. Il gestionale
+            non collega ancora una scheda a un accesso già creato: serve l&apos;assistenza tecnica. Intanto puoi sospendere l&apos;accesso.
           </Avviso>
         ) : null}
 
@@ -146,7 +148,7 @@ export default async function PaginaPersona({ params, searchParams }: { params: 
               <Dialogo
                 titolo={`Cambiare il ruolo di ${persona.nome}?`}
                 apri={{ etichetta: "Cambia ruolo", variante: "secondario" }}
-                descrizione="Il ruolo decide che cosa vede e che cosa può fare. Chi diventa esterno perde i token MCP."
+                descrizione={`Il ruolo decide che cosa vede e che cosa può fare. Chi diventa esterno perde i token MCP.${notaScheda}`}
                 larghezza="larga"
                 azioni={
                   <Pulsante type="submit" form="cambia-ruolo">

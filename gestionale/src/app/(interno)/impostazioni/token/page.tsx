@@ -113,6 +113,7 @@ export default async function PaginaToken({ searchParams }: { searchParams: Prom
         </Sezione>
         <Sezione titolo="I tuoi token" descrizione="Revoca subito un token che non usi più o che potrebbe essere finito in mani sbagliate.">
           <Tabella
+            larga
             didascalia="I tuoi token MCP"
             colonne={colonne(false)}
             righe={miei}
@@ -127,6 +128,7 @@ export default async function PaginaToken({ searchParams }: { searchParams: Prom
         {utente.eAdmin ? (
           <Sezione titolo="Token delle altre persone" descrizione="Li vedi perché sei l'amministratore: puoi revocarli, non vederli. Chi cambia ruolo verso l'esterno o viene sospeso li perde da solo.">
             <Tabella
+              larga
               didascalia="Token MCP delle altre persone"
               colonne={colonne(true)}
               righe={altri}

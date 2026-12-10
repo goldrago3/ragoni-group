@@ -131,12 +131,6 @@ const COLONNE_TECNICHE = new Set(["aggiornato_il", "testo_ricerca"]);
 /** Il valore che il registro scrive al posto di un dato personale. */
 export const NASCOSTO = "***";
 
-/**
- * I campi che il registro tiene in chiaro ma che legge solo l'amministratore: le Note mie
- * (D-006). Per gli altri il dettaglio dice che c'è stato un cambio, non che cosa.
- */
-export const CAMPI_SOLO_AMMINISTRATORE: ReadonlySet<string> = new Set(["note_mie"]);
-
 /** I nomi dei dettagli degli eventi e delle colonne che etichettaDa non saprebbe dire bene. */
 export const ETICHETTE_CAMPI: Readonly<Record<string, string>> = {
   token: "Token",
@@ -157,6 +151,7 @@ export const ETICHETTE_CAMPI: Readonly<Record<string, string>> = {
   operazione_id: "Operazione",
   cantiere_id: "Cantiere",
   controparte_id: "Controparte",
+  beneficiario_id: "Beneficiario",
   creato_da: "Creato da",
   invitato_da: "Invitato da",
   note_mie: "Note mie",
@@ -189,24 +184,21 @@ export interface CampoRegistro {
   etichetta: string;
   prima: unknown;
   dopo: unknown;
-  /** Valore che legge solo l'amministratore: prima e dopo non ci sono. */
-  riservato: boolean;
 }
 
 /**
  * I campi di una voce del registro con il valore di prima e di dopo: per una modifica solo
  * quelli cambiati (il registro tiene solo quelli), per inserimenti ed eventi il dopo, per le
- * cancellazioni il prima. L'ordine è quello della riga. Senza `eAdmin` i campi riservati
- * all'amministratore restano coperti.
+ * cancellazioni il prima. L'ordine è quello della riga. Niente da coprire: il registro lo leggono
+ * solo gli interni, che leggono anche le Note mie (D-006 vieta di scriverle, non di leggerle), e le
+ * colonne personali dei trigger (nomi, recapiti, dati riservati) il database le scrive già come
+ * «***». Gli altri campi restano in chiaro: lo dicono le pagine del registro e della privacy.
  */
-export function campiDelRegistro(prima: unknown, dopo: unknown, eAdmin = false): CampoRegistro[] {
+export function campiDelRegistro(prima: unknown, dopo: unknown): CampoRegistro[] {
   const vecchio = eOggetto(prima) ? prima : {};
   const nuovo = eOggetto(dopo) ? dopo : {};
   const chiavi = [...new Set([...Object.keys(nuovo), ...Object.keys(vecchio)])].filter((chiave) => !COLONNE_TECNICHE.has(chiave));
-  return chiavi.map((campo) => {
-    const riservato = !eAdmin && CAMPI_SOLO_AMMINISTRATORE.has(campo);
-    return { campo, etichetta: etichettaCampo(campo), prima: riservato ? undefined : vecchio[campo], dopo: riservato ? undefined : nuovo[campo], riservato };
-  });
+  return chiavi.map((campo) => ({ campo, etichetta: etichettaCampo(campo), prima: vecchio[campo], dopo: nuovo[campo] }));
 }
 
 const PERCORSI_RIGA = { bene: "/immobili", operazione: "/operazioni", cantiere: "/cantieri", contatto: "/rubrica" } as const;

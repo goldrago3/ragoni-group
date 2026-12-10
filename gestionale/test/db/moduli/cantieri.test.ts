@@ -34,6 +34,7 @@ import {
   decidiVariante,
   diarioDi,
   elencoCantieri,
+  lavorazioniCantiere,
   eliminaPreventivo,
   eliminaSal,
   eliminaVariante,
@@ -318,6 +319,13 @@ describe("SAL: l'impresa presenta, il direttore dei lavori approva", () => {
     expect(preventiviImpresa.map((p) => p.id)).toEqual([PREVENTIVO_A_IMPRESA]);
     expect(preventiviImpresa[0]?.impresa_nome).toBe(await nomeContatto(CONTATTI.impresa));
     expect((await vociPreventivi(impresa, CANTIERI.a)).map((v) => v.preventivo_id)).toEqual([PREVENTIVO_A_IMPRESA]);
+
+    // Il computo con i prezzi di riferimento di Ragoni no: l'impresa vede lavorazioni e quantità.
+    expect(await computoDi(impresa, CANTIERI.a)).toEqual([]);
+    const lavorazioni = await lavorazioniCantiere(impresa, CANTIERI.a);
+    expect(lavorazioni.map((v) => v.id)).toContain(VOCE_DEMOLIZIONI_A);
+    expect(lavorazioni.every((v) => !("prezzo_riferimento" in v) && !("importo" in v))).toBe(true);
+    expect((await computoDi(utenteDiProva("direttore"), CANTIERI.a)).map((v) => v.id)).toContain(VOCE_DEMOLIZIONI_A);
 
     // Il direttore dei lavori confronta tutti i preventivi, con il nome di ogni impresa.
     const delDirettore = await preventiviDi(utenteDiProva("direttore"), CANTIERI.a);

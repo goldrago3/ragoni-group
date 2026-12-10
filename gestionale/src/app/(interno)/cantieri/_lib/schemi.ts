@@ -16,21 +16,23 @@ const elenco = z.preprocess(
 );
 
 /**
- * Le righe di un modulo, controllate una per una. Le righe tutte vuote (quelle lasciate per
- * aggiungere) si saltano. Restituisce null se c'è almeno un errore (già segnalato a `ctx`).
+ * Le righe di un modulo, controllate una per una. Le righe vuote (di norma quelle con tutti i
+ * campi vuoti, lasciate per aggiungere) si saltano. Restituisce null se c'è almeno un errore
+ * (già segnalato a `ctx`).
  */
 export function leggiRighe<K extends string, S extends z.ZodType>(
   campi: Readonly<Record<K, readonly string[]>>,
   nomi: readonly K[],
   schemaRiga: S,
   ctx: z.RefinementCtx,
+  vuota: (riga: Readonly<Record<K, string>>) => boolean = (riga) => nomi.every((nome) => riga[nome].trim() === ""),
 ): Array<z.output<S> & { indice: number }> | null {
   const quante = Math.max(0, ...nomi.map((nome) => campi[nome].length));
   const lette: Array<z.output<S> & { indice: number }> = [];
   let errori = false;
   for (let indice = 0; indice < quante; indice += 1) {
     const grezza = Object.fromEntries(nomi.map((nome) => [nome, campi[nome][indice] ?? ""])) as Record<K, string>;
-    if (nomi.every((nome) => grezza[nome].trim() === "")) continue;
+    if (vuota(grezza)) continue;
     const esito = schemaRiga.safeParse(grezza);
     if (esito.success) {
       lette.push({ ...(esito.data as object), indice } as z.output<S> & { indice: number });
@@ -193,9 +195,17 @@ export const schemaVociPreventivo = z
     ...Object.fromEntries(NOMI_RIGA_PREVENTIVO.map((nome) => [nome, elenco])) as Record<(typeof NOMI_RIGA_PREVENTIVO)[number], typeof elenco>,
   })
   .transform((d, ctx) => {
-    const righe = leggiRighe(d, NOMI_RIGA_PREVENTIVO, rigaPreventivo, ctx);
-    if (!righe) return z.NEVER;
     const togli = d.togli.filter((id) => z.uuid().safeParse(id).success);
+    const daTogliere = new Set(togli);
+    // Si saltano le voci segnate da togliere e le righe del computo che l'impresa non ha
+    // prezzato (arrivano con descrizione e quantità del computo, senza prezzo né importo).
+    const righe = leggiRighe(d, NOMI_RIGA_PREVENTIVO, rigaPreventivo, ctx, (r) => {
+      const id = r.id.trim();
+      if (id !== "") return daTogliere.has(id);
+      const senzaPrezzo = r.prezzoUnitario.trim() === "" && r.importo.trim() === "";
+      return senzaPrezzo && (r.computoVoceId.trim() !== "" || r.descrizione.trim() === "");
+    });
+    if (!righe) return z.NEVER;
     return { cantiereId: d.cantiereId, preventivoId: d.preventivoId, aggiornaTotale: d.aggiornaTotale, togli, righe };
   });
 export type DatiVociPreventivo = z.output<typeof schemaVociPreventivo>;
@@ -348,6 +358,15 @@ export const schemaVoceDiario = z.object({
 export type DatiVoceDiario = z.output<typeof schemaVoceDiario>;
 
 export const schemaDiarioSemplice = z.object({ cantiereId: idCantiere, diarioId: campo.id({ obbligatorio: "Voce del diario non valida." }) });
+
+/** Dopo il salvataggio di una voce e il caricamento delle sue foto: quante sono entrate e quante no. */
+export const schemaFineDiario = z.object({
+  cantiereId: idCantiere,
+  diarioId: campo.id({ obbligatorio: "Voce del diario non valida." }),
+  nuova: campo.casella(),
+  caricate: campo.intero({ minimo: 0, massimo: 300 }),
+  scartate: campo.intero({ minimo: 0, massimo: 300 }),
+});
 
 // ─── Cronoprogramma ─────────────────────────────────────────────────────────────────────
 

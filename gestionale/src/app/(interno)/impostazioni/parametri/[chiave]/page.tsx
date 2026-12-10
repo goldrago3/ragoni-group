@@ -106,10 +106,7 @@ export default async function PaginaGruppo({ params, searchParams }: { params: P
   return (
     <>
       <IntestazionePagina
-        briciole={[
-          { etichetta: "Impostazioni", href: "/impostazioni/parametri" },
-          { etichetta: "Parametri", href: "/impostazioni/parametri" },
-        ]}
+        briciole={[{ etichetta: "Parametri", href: "/impostazioni/parametri" }]}
         titolo={nome}
         sottotitolo={forma.descrizione}
         azionePrincipale={

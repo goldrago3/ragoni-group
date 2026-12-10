@@ -4,12 +4,13 @@
 // sospende sé stesso) e si tengono insieme i passi che toccano anche l'accesso (inviti).
 import "server-only";
 import { headers } from "next/headers";
+import { eDataIso } from "@/conti";
 import { ambiente } from "@/server/ambiente";
 import { servizioAccesso, type ServizioAccesso } from "@/server/auth";
 import { azzeraSecondaVerifica } from "@/server/auth/accesso";
 import { comeUtente, type Utente } from "@/server/contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "@/server/db";
-import { eInterno, eRuolo, type Ruolo } from "@/server/ruoli";
+import { eInterno, eRuolo, NOMI_RUOLI, type Ruolo } from "@/server/ruoli";
 import { nuovoToken } from "../../../mcp/token";
 
 type Oggetto = Record<string, unknown>;
@@ -104,7 +105,7 @@ export interface NuovaVersione {
 export async function creaVersioneParametri(utente: Utente, versione: NuovaVersione): Promise<string> {
   if (!utente.eAdmin) throw new ErroreDati("permesso", "Solo l'amministratore crea versioni nuove dei parametri.");
   if (!CHIAVE_PARAMETRI.test(versione.chiave)) throw new ErroreDati("vincolo", "Gruppo di parametri non valido.");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(versione.validoDal)) throw new ErroreDati("vincolo", "Data di validità non valida.");
+  if (!eDataIso(versione.validoDal)) throw new ErroreDati("vincolo", "Data di validità non valida.");
   const nota = versione.nota.trim();
   if (nota.length === 0 || nota.length > 500) throw new ErroreDati("vincolo", "Scrivi una nota di al massimo 500 caratteri.");
   const riga = await comeUtente(utente, (tx) =>
@@ -481,18 +482,30 @@ async function revocaTokenDi(tx: Transazione, id: string, motivo: string): Promi
   return token.length;
 }
 
+/** I ruoli che vedono solo i dati della propria scheda in rubrica: senza scheda l'area riservata è vuota. */
+const RUOLI_CON_SCHEDA: ReadonlySet<Ruolo> = new Set<Ruolo>(["investitore", "cliente"]);
+
 /**
  * Cambia il ruolo di una persona. L'amministratore non cambia il proprio (resterebbe senza chi
  * amministra). Chi diventa esterno perde i token MCP: servono solo a chi lavora nel gestionale.
+ * Investitore e cliente richiedono la scheda in rubrica collegata all'accesso, come nell'invito.
  */
 export async function cambiaRuolo(utente: Utente, id: string, ruolo: Ruolo): Promise<{ nome: string; prima: Ruolo; tokenRevocati: number }> {
   if (!utente.eAdmin) throw new ErroreDati("permesso", "Solo l'amministratore cambia i ruoli.");
   if (!ID.test(id)) throw new ErroreDati("non_trovato", "Persona non trovata.");
   nonSuSeStesso(utente, id, "Non puoi cambiare il tuo ruolo: resteresti senza amministratore.");
   return comeUtente(utente, async (tx) => {
-    const prima = await tx.una<{ nome: string; ruolo: string }>(sql`select nome, ruolo from public.profili where id = ${id} for update`);
+    const prima = await tx.una<{ nome: string; ruolo: string; contatto_id: string | null }>(
+      sql`select nome, ruolo, contatto_id from public.profili where id = ${id} for update`,
+    );
     if (!prima || !eRuolo(prima.ruolo)) throw new ErroreDati("non_trovato", "Persona non trovata.");
     if (prima.ruolo === ruolo) throw new ErroreDati("regola", "La persona ha già questo ruolo.");
+    if (RUOLI_CON_SCHEDA.has(ruolo) && !prima.contatto_id) {
+      throw new ErroreDati(
+        "regola",
+        `Per il ruolo ${NOMI_RUOLI[ruolo].toLowerCase()} serve la scheda in rubrica collegata all'accesso, e questa persona non ce l'ha: vedrebbe un'area riservata vuota.`,
+      );
+    }
     const riga = await tx.una<{ id: string }>(sql`update public.profili set ruolo = ${ruolo} where id = ${id} returning id`);
     if (!riga) throw new ErroreDati("non_trovato", "Persona non trovata.");
     const tokenRevocati = eInterno(ruolo) ? 0 : await revocaTokenDi(tx, id, "ruolo cambiato");
@@ -707,8 +720,7 @@ export interface DettaglioRegistro extends VoceRegistro {
   impronta: string;
 }
 
-const DATA = /^\d{4}-\d{2}-\d{2}$/;
-
+/** Le condizioni dei filtri; quelli malformati si ignorano, anche una data che non esiste (2026-02-31). */
 function condizioniRegistro(filtri: FiltriRegistro): Frammento {
   const condizioni: Frammento[] = [sql`true`];
   if (filtri.tabella && /^[a-z_]{1,63}$/.test(filtri.tabella)) condizioni.push(sql`r.tabella = ${filtri.tabella}`);
@@ -717,8 +729,8 @@ function condizioniRegistro(filtri: FiltriRegistro): Frammento {
   if (filtri.azione) condizioni.push(sql`r.azione = ${filtri.azione}`);
   if (filtri.evento && /^[a-z_]{1,60}$/.test(filtri.evento)) condizioni.push(sql`r.evento = ${filtri.evento}`);
   if (filtri.rigaId && /^[0-9A-Za-z_-]{1,64}$/.test(filtri.rigaId)) condizioni.push(sql`r.riga_id = ${filtri.rigaId}`);
-  if (filtri.da && DATA.test(filtri.da)) condizioni.push(sql`r.quando >= (${filtri.da}::date)::timestamp at time zone 'Europe/Rome'`);
-  if (filtri.a && DATA.test(filtri.a)) condizioni.push(sql`r.quando < ((${filtri.a}::date + 1)::timestamp at time zone 'Europe/Rome')`);
+  if (eDataIso(filtri.da)) condizioni.push(sql`r.quando >= (${filtri.da}::date)::timestamp at time zone 'Europe/Rome'`);
+  if (eDataIso(filtri.a)) condizioni.push(sql`r.quando < ((${filtri.a}::date + 1)::timestamp at time zone 'Europe/Rome')`);
   return sql.unisci(condizioni, " and ");
 }
 

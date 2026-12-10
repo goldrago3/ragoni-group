@@ -1,0 +1,390 @@
+/* Il modulo Cantieri: elenco, scheda con le sue parti, moduli, diario, cronoprogramma, prezziario.
+   Il telefono prima di tutto: una colonna sotto i 700 px, comandi alti almeno 44 px (--tocco). */
+
+.pagina {
+  display: grid;
+  gap: var(--spazio-6);
+}
+
+.modulo {
+  display: grid;
+  gap: var(--spazio-5);
+  max-width: 48rem;
+}
+
+.moduloLargo {
+  display: grid;
+  gap: var(--spazio-5);
+}
+
+.nota {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  max-width: 60ch;
+}
+
+.consulente {
+  border-left: 3px solid var(--nero);
+  padding: var(--spazio-2) var(--spazio-4);
+  font-size: var(--t-piccolo);
+  max-width: 70ch;
+}
+
+/* ─── I miei cantieri (collaboratori): schede grandi, da toccare col pollice ─────────── */
+
+.schedeCantieri {
+  display: grid;
+  gap: var(--spazio-4);
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.schedaCantiere {
+  display: grid;
+  gap: var(--spazio-3);
+  border: var(--filo);
+  padding: var(--spazio-4);
+  background: var(--bianco);
+}
+
+.schedaTesta {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--spazio-3);
+}
+
+.schedaCodice {
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.schedaNome {
+  font-size: var(--t-medio);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.schedaNome a {
+  color: inherit;
+  text-decoration: none;
+  display: inline-block;
+  min-height: var(--tocco);
+}
+
+.schedaNome a:hover,
+.schedaNome a:focus-visible {
+  text-decoration: underline;
+}
+
+.segnali {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  font-size: var(--t-piccolo);
+}
+
+.comandiScheda {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spazio-2);
+}
+
+/* ─── Comandi rapidi in testa alla scheda (collaboratori) ────────────────────────────── */
+
+.rapidi {
+  display: grid;
+  gap: var(--spazio-3);
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+/* ─── Squadra del cantiere ───────────────────────────────────────────────────────────── */
+
+.squadra {
+  display: grid;
+  gap: var(--spazio-3);
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.persona {
+  display: grid;
+  gap: var(--spazio-1);
+  border-top: var(--filo);
+  padding-top: var(--spazio-3);
+}
+
+.personaNome {
+  font-weight: 600;
+}
+
+.personaRuoli {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.personaContatti {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-3);
+  align-items: center;
+  min-height: var(--tocco);
+}
+
+.personaContatti a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+}
+
+/* ─── Margine e scostamenti ──────────────────────────────────────────────────────────── */
+
+.margine {
+  display: grid;
+  gap: var(--spazio-5);
+}
+
+.avanzamenti {
+  display: grid;
+  gap: var(--spazio-4);
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+}
+
+.dettagli summary {
+  cursor: pointer;
+  min-height: var(--tocco);
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+.dettagli[open] summary {
+  margin-bottom: var(--spazio-3);
+}
+
+.positivo {
+  color: var(--verde);
+}
+
+.negativo {
+  color: var(--rosso);
+}
+
+/* ─── Preventivi a confronto ─────────────────────────────────────────────────────────── */
+
+.migliore {
+  font-weight: 700;
+  color: var(--verde);
+}
+
+.cellaPrezzo {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+
+.cellaSotto {
+  color: var(--grigio);
+  font-size: var(--t-micro);
+}
+
+/* ─── Moduli a righe (voci di preventivo e di SAL) ───────────────────────────────────── */
+
+.righe {
+  display: grid;
+  gap: var(--spazio-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.riga {
+  display: grid;
+  gap: var(--spazio-3);
+  grid-template-columns: minmax(12rem, 3fr) repeat(4, minmax(6rem, 1fr));
+  align-items: start;
+  border-top: var(--filo);
+  padding-top: var(--spazio-3);
+}
+
+.rigaSal {
+  display: grid;
+  gap: var(--spazio-3);
+  grid-template-columns: minmax(12rem, 3fr) minmax(7rem, 1fr) minmax(7rem, 1fr) minmax(8rem, 1fr);
+  align-items: start;
+  border-top: var(--filo);
+  padding-top: var(--spazio-3);
+}
+
+.rigaVoce {
+  display: grid;
+  gap: var(--spazio-1);
+}
+
+.rigaTitolo {
+  font-weight: 600;
+}
+
+.rigaDettaglio {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.totaleRighe {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spazio-4);
+  border-top: var(--filo-nero);
+  padding-top: var(--spazio-3);
+  font-weight: 600;
+}
+
+/* ─── Diario ─────────────────────────────────────────────────────────────────────────── */
+
+.diario {
+  display: grid;
+  gap: var(--spazio-5);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.voce {
+  display: grid;
+  gap: var(--spazio-3);
+  border-top: var(--filo-nero);
+  padding-top: var(--spazio-4);
+}
+
+.voceTesta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--spazio-2) var(--spazio-4);
+}
+
+.voceData {
+  font-size: var(--t-medio);
+  font-weight: 600;
+}
+
+.voceChi {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.voceTesto {
+  white-space: pre-line;
+  max-width: 70ch;
+}
+
+.voceComandi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+}
+
+.foto {
+  display: grid;
+  gap: var(--spazio-4);
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.avanzamentoFoto {
+  font-size: var(--t-piccolo);
+}
+
+/* ─── Cronoprogramma (diagramma nel tempo) ───────────────────────────────────────────── */
+
+.gantt {
+  overflow-x: auto;
+  border: var(--filo);
+  padding: var(--spazio-3);
+}
+
+.gantt svg {
+  display: block;
+  min-width: 40rem;
+  width: 100%;
+  height: auto;
+}
+
+.ganttEtichetta {
+  font-size: 13px;
+  fill: var(--nero);
+}
+
+.ganttMese {
+  font-size: 11px;
+  fill: var(--grigio);
+}
+
+.ganttTacca {
+  stroke: var(--grigio-chiaro);
+  stroke-width: 1;
+}
+
+.ganttBarra {
+  fill: var(--grigio-chiaro);
+}
+
+.ganttFatta {
+  fill: var(--nero);
+}
+
+.ganttBarra[data-ritardo] {
+  fill: var(--rosso);
+  fill-opacity: 0.25;
+}
+
+.ganttOggi {
+  stroke: var(--rosso);
+  stroke-width: 2;
+}
+
+/* ─── Prezziario ─────────────────────────────────────────────────────────────────────── */
+
+.lavorazioni {
+  display: grid;
+  gap: var(--spazio-5);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.riferimento {
+  font-size: var(--t-piccolo);
+  color: var(--grigio);
+}
+
+.andamento {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spazio-2);
+}
+
+@media (max-width: 699px) {
+  .pagina {
+    gap: var(--spazio-5);
+  }
+
+  .riga,
+  .rigaSal {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .riga > :first-child,
+  .rigaSal > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .comandiScheda {
+    grid-template-columns: 1fr;
+  }
+}

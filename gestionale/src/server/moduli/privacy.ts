@@ -124,12 +124,15 @@ type RigaPersona = {
 export function obblighiDa(dati: { fattureDaConservare: number; anniFatture: number; posizioniAperte: number }): string[] {
   const obblighi: string[] = [];
   if (dati.fattureDaConservare > 0) {
-    const quante = dati.fattureDaConservare === 1 ? "una fattura" : `${dati.fattureDaConservare} fatture`;
-    obblighi.push(`C'è ${quante} degli ultimi ${dati.anniFatture} anni: le scritture contabili si conservano per legge.`);
+    const quante = dati.fattureDaConservare === 1 ? "C'è una fattura" : `Ci sono ${dati.fattureDaConservare} fatture`;
+    obblighi.push(`${quante} degli ultimi ${dati.anniFatture} anni: le scritture contabili si conservano per legge.`);
   }
   if (dati.posizioniAperte > 0) {
-    const quante = dati.posizioniAperte === 1 ? "una posizione d'investimento" : `${dati.posizioniAperte} posizioni d'investimento`;
-    obblighi.push(`C'è ${quante} in bozza o attiva: il contratto è in corso.`);
+    obblighi.push(
+      dati.posizioniAperte === 1
+        ? "C'è una posizione d'investimento in bozza o attiva: il contratto è in corso."
+        : `Ci sono ${dati.posizioniAperte} posizioni d'investimento in bozza o attive: i contratti sono in corso.`,
+    );
   }
   return obblighi;
 }
@@ -223,7 +226,7 @@ export function riservatiInChiaro(
     }
   }
   if (nonDecifrati.length > 0) {
-    chiaro.nota = `Presenti ma non leggibili in questa esportazione: ${nonDecifrati.join(", ")}. Chiedili all'amministratore.`;
+    chiaro.nota = `Presenti ma non leggibili in questa esportazione: ${nonDecifrati.join(", ")}. Controlla la chiave di cifratura del gestionale e ripeti l'esportazione.`;
   }
   return chiaro;
 }

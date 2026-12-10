@@ -205,6 +205,8 @@ export type Cantiere = {
   nome: string;
   stato: StatoCantiere;
   bene_id: string;
+  /** Il codice dell'immobile (il cantiere ha lo stesso, con /2, /3… dal secondo). */
+  bene_codice: string | null;
   operazione_id: string | null;
   operazione_codice: string | null;
   cliente_id: string | null;
@@ -224,7 +226,7 @@ export async function leggiCantiere(utente: Utente, id: string): Promise<Cantier
   if (!eId(id)) return null;
   const riga = await comeUtente(utente, (tx) =>
     tx.una<Omit<Cantiere, "miei_ruoli"> & { miei: string | null }>(sql`
-      select c.id, c.codice, c.nome, c.stato, c.bene_id, c.operazione_id, o.codice as operazione_codice,
+      select c.id, c.codice, c.nome, c.stato, c.bene_id, b.codice as bene_codice, c.operazione_id, o.codice as operazione_codice,
         c.cliente_id, ${NOME_CLIENTE} as cliente_nome,
         c.inizio_previsto::text as inizio_previsto, c.fine_prevista::text as fine_prevista,
         c.inizio_effettivo::text as inizio_effettivo, c.fine_effettiva::text as fine_effettiva,
@@ -233,6 +235,7 @@ export async function leggiCantiere(utente: Utente, id: string): Promise<Cantier
         (select string_agg(a.ruolo, ',' order by a.ruolo) from public.cantieri_assegnazioni a
           where a.cantiere_id = c.id and a.utente_id = ${utente.id}) as miei
       from public.cantieri c
+      left join public.beni b on b.id = c.bene_id
       left join public.contatti k on k.id = c.cliente_id
       left join public.operazioni o on o.id = c.operazione_id
       where c.id = ${id}

@@ -117,6 +117,11 @@ export function indirizzoCantiere(id: string, scheda: SchedaCantiere = "riepilog
   return scheda === "riepilogo" ? `/cantieri/${id}` : `/cantieri/${id}/${scheda}`;
 }
 
+/** La pagina dello storico di una lavorazione del prezziario (la chiave va nell'indirizzo, codificata). */
+export function indirizzoLavorazione(chiave: string): string {
+  return `/cantieri/prezziario/lavorazione?${new URLSearchParams({ chiave }).toString()}`;
+}
+
 /** La frase che spiega il ruolo di Ragoni Renovation: va dove si parla di soldi dei lavori. */
 export const TESTO_CONSULENTE =
   "Ragoni Renovation è consulente: imprese e direttore dei lavori lavorano e fatturano direttamente al cliente. Ragoni Renovation non incassa né paga i lavori.";
