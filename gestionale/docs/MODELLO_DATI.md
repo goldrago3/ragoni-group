@@ -2414,13 +2414,15 @@ Percorsi:
 ## 9. Migrazioni dei moduli (in costruzione)
 
 Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il SQL. Situazione
-al 2026-12-10: operazioni (0016) e cassa (0017) sono in costruzione; i moduli che restano avranno
-numeri dalla 0033 in poi, nell'ordine in cui si scrivono (D-046); 0013-0015, 0018, 0021-0023 e
-0025-0029 non si usano più.
+al 2026-12-10: i moduli che restano avranno numeri dalla 0033 in poi, nell'ordine in cui si scrivono
+(D-046); 0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni di
+sicurezza (in arrivo).
 
 | file | cosa aggiunge |
 |---|---|
+| `0016_gestionale_operazioni.sql` | indice unico parziale `ripartizioni_una_approvata` (al massimo una versione approvata per operazione) e trigger `ripartizioni_prepara` (`prepara_ripartizione`): si approva solo a operazione chiusa, chi approva e quando li scrive il database, una versione approvata non cambia e non si cancella (salvo a cascata con l'operazione), solo l'amministratore la riporta a bozza |
 | `0019_gestionale_investitori.sql` | colonna `posizioni.periodicita_interessi` (`scadenza`, `trimestrale`, `semestrale`, `annuale`; solo per `prestito`); trigger `posizioni_firma` (`proteggi_firma_posizione`: una posizione firmata non torna in `bozza`); tabella `stime_posizioni` (stime peggiore e target per voce, in sola aggiunta, che l'investitore legge per le sue posizioni) con le funzioni `stima_coerente` e `proteggi_stima_posizione`; `stime_posizioni` è già nella matrice delle prove; le note interne di posizioni e flussi passano dalle colonne `note` (tolte) alle tabelle `posizioni_note` e `flussi_note`, solo per gli interni (descritte in 4.8), ed `esporta_dati_contatto` le rimette nell'esportazione |
 | `0020_gestionale_cantieri.sql` | i permessi dei cantieri per gli esterni e le funzioni che danno loro solo i campi che servono (descritti in 2.2, 2.3 e 2.5): `persone_cantiere`, `contatti_cantiere`, `cronoprogramma_cliente`, `lavorazioni_cantiere`, `cantieri_impresa`, `bene_dei_miei_cantieri`; tolte le letture dirette di `contatti` e `collegamenti` agli esterni, `attivita` al cliente, `computo_voci` e il budget di `cantieri` all'impresa; varianti dell'impresa solo sue |
 | `0024_gestionale_impostazioni.sql` | nessuna tabella: più colonne personali nei trigger del registro (`contatti`, `clienti_renovation`, `posizioni_note`, `flussi_note`; descritte in 4.1, `registro`) e `cancella_dati_contatto` che toglie anche zona, budget e prossimo passo del cliente Renovation e, se completa, le note interne delle posizioni (D-045) |
 | `0030_gestionale_colonne_riservate.sql` | tabella `beni_riservati` (descritta in 4.3): offerta max, prezzo limite, fonte, data e Note mie escono da `beni`, che collaboratori e clienti leggono per i loro cantieri, e passano in una tabella solo per gli interni; il trigger `proteggi_note_mie` passa sulla tabella nuova |
+| `0032_gestionale_cassa_indici.sql` | indice `righe_estratto_estratto_idx` su `righe_estratto (estratto_id, data)`, per la scheda di un estratto e la cancellazione a cascata |

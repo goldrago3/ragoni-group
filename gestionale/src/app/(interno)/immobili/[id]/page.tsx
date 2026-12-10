@@ -264,7 +264,7 @@ export default async function PaginaImmobile({ params, searchParams }: { params:
           <Pila spazio="sezioni">
             <NoteMie beneId={bene.id} testo={bene.noteMie} eAdmin={utente.eAdmin} />
             <NoteAi utente={utente} legame={{ beneId: bene.id }} />
-            <Collegamenti operazione={scheda.operazione} cantieri={scheda.cantieri} collegati={scheda.collegati} />
+            <Collegamenti beneId={bene.id} operazione={scheda.operazione} cantieri={scheda.cantieri} collegati={scheda.collegati} />
           </Pila>
         </Colonne>
 

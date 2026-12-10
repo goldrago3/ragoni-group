@@ -175,12 +175,12 @@ export default async function PaginaCassaOperazione({ params, searchParams }: { 
           <Vuoto
             titolo="L'operazione non ha ancora un salvadanaio"
             azione={
-              <Pulsante href="/cassa" icona="cassa">
-                Apri il libro cassa
+              <Pulsante href={`/cassa/salvadanai/nuovo?tipo=operazione&operazione=${id}`} icona="piu">
+                Crea il salvadanaio
               </Pulsante>
             }
           >
-            Crea nel libro cassa un salvadanaio di tipo «operazione» collegato a {scheda.codice}: da lì si registrano versamenti, spese e incassi.
+            Il salvadanaio di {scheda.codice} nasce già collegato all&apos;operazione: da lì si registrano versamenti, spese e incassi.
           </Vuoto>
         ) : (
           <>

@@ -366,7 +366,7 @@ GitHub → Settings → Branches → regola per `main`: pull request obbligatori
 
 ## 21. Scelte da confermare e prove dal telefono [quando vuoi]
 
-Ho deciso io per non fermare il lavoro (DECISIONI.md, D-036-D-045). Se una non va, dimmelo: sono
+Ho deciso io per non fermare il lavoro (DECISIONI.md, D-036-D-048). Se una non va, dimmelo: sono
 modifiche piccole.
 
 1. **Chi elimina una versione di un Calcolo ROI**: oggi amministratore e soci, come per salvare. Se
@@ -389,6 +389,9 @@ modifiche piccole.
    registrazione di un esito); Cantieri → Diario → nuova voce con una foto dalla fotocamera, anche
    grande (oltre 3,5 MB va col caricamento diretto e il link firmato: serve `NEXT_PUBLIC_SUPABASE_URL`,
    che la CSP usa per permettere lo storage). Le prove automatiche non aprono il telefono vero.
+9. **Regole delle operazioni** (D-047): per segnare l'acquisto servono tutti e 5 i gate chiusi, e una
+   condizione sospensiva blocca; un'operazione si abbandona solo prima dell'acquisto; il prospetto di
+   ripartizione si approva solo a operazione chiusa e solo l'amministratore annulla l'approvazione.
 
 ## 22. Dopo la cancellazione dei dati di una persona [quando capita]
 
@@ -399,3 +402,29 @@ Restano due cose a mano:
 2. I file dei suoi documenti restano nell'archivio finché il modulo Documenti non saprà cancellarli:
    se non servono per legge, Supabase → Storage → bucket dei documenti → toglili a mano. La pagina
    della cancellazione dice quanti sono.
+
+## 23. Operazioni e cassa con i dati veri [al primo uso]
+
+1. **Parametri fiscali**: l'imposta sull'utile e gli altri parametri del prospetto di ripartizione,
+   validati dal commercialista, in Impostazioni → Parametri con la data da cui valgono. Finché sono di
+   esempio, Riepilogo e Ripartizione lo dicono con un avviso.
+2. **Migrazione 0016**: prima di applicarla a staging e produzione, questa query deve tornare vuota
+   (con le tabelle vuote di oggi lo è):
+   `select operazione_id, count(*) from public.ripartizioni where stato = 'approvata' group by 1 having count(*) > 1;`
+3. **Salvadanai**: Cassa → Salvadanai, uno per ogni socio o finanziatore e uno per ogni operazione
+   attiva, con il suo budget. La scheda dell'operazione crea il suo già collegato.
+4. **Saldo di partenza**: registrare i movimenti di apertura (versamenti già fatti, spese già pagate)
+   finché la somma dei salvadanai è uguale al saldo del conto, poi la prima quadratura (Cassa →
+   Quadratura) con il saldo letto in banca. Ogni mese: estratto CSV, abbinamenti, quadratura.
+5. **Un estratto vero**: dall'home banking esportare i movimenti in CSV (se la banca dà solo Excel,
+   salvarlo come CSV) e controllare nell'anteprima di Cassa → Estratti → Importa separatore e colonne.
+6. **Prima del primo prospetto**: ogni persona che ha versato deve avere una posizione firmata (Cassa e
+   soci segnala il capitale senza posizione) e il libro cassa deve coincidere con l'estratto.
+7. **Commercialista**: come trattare le spese pagate di tasca dai soci (finanziamento soci da
+   restituire o versamento in conto capitale). Il gestionale le registra come prestito della persona
+   all'operazione e le restituisce per prime alla chiusura, ma non decide il trattamento fiscale.
+8. **Estratti nell'archivio**: oggi il CSV di un estratto e la ricevuta di un movimento su un
+   salvadanaio generale non vanno nell'archivio documenti, che vuole un immobile, un'operazione, un
+   cantiere o una persona. Se vuoi conservarli lì, si aggiunge il legame al salvadanaio.
+9. **Dal telefono e dal computer**: il tabellone, una scheda, un passaggio di stato, un gate, un
+   movimento da «Cassa e soci», la stampa su A4 di un prospetto di ripartizione.

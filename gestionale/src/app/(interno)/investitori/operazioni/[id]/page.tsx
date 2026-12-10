@@ -247,6 +247,7 @@ export default async function PaginaRendicontoOperazione({ params, searchParams 
             colonne={COLONNE_RIPARTIZIONI}
             righe={ripartizioni}
             chiave={(r) => r.id}
+            collegamento={(r) => `/operazioni/${o.id}/ripartizione?versione=${r.versione}`}
             vuoto={<p className={stili.legenda}>Nessuna ripartizione salvata: si prepara alla chiusura, dalla scheda dell&apos;operazione.</p>}
           />
         </Sezione>

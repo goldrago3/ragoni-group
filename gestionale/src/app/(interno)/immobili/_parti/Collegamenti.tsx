@@ -8,13 +8,19 @@ import { nomeDi } from "../../mercato/valori";
 import { NOMI_RUOLI_COLLEGAMENTO, NOMI_STATI_CANTIERE, NOMI_STATI_OPERAZIONE } from "../valori";
 import stili from "../scheda.module.css";
 
-type Legami = Pick<SchedaImmobile, "operazione" | "cantieri" | "collegati">;
+type Legami = Pick<SchedaImmobile, "operazione" | "cantieri" | "collegati"> & { beneId: string };
 
-export function Collegamenti({ operazione, cantieri, collegati }: Legami) {
+export function Collegamenti({ beneId, operazione, cantieri, collegati }: Legami) {
   const niente = !operazione && cantieri.length === 0 && collegati.length === 0;
   return (
     <Riquadro titolo="Collegamenti">
       {niente ? <p className="grigio piccolo">Nessuna operazione, cantiere o persona collegata.</p> : null}
+      {/* Un'operazione parte sempre da un immobile: /operazioni/nuova rifiuta un bene che ne ha già una. */}
+      {!operazione ? (
+        <p>
+          <Link href={`/operazioni/nuova?bene=${beneId}`}>Apri un&apos;operazione</Link>
+        </p>
+      ) : null}
       {operazione ? (
         <>
           <h4 className={stili.titoletto}>Operazione</h4>

@@ -772,3 +772,135 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   funzioni o ai trigger del registro. Con i numeri nell'ordine di scrittura, chi scrive dopo parte da
   ciò che c'è e vince lui. Nessuna migrazione del gestionale è ancora stata applicata a Supabase, quindi
   i numeri si possono ancora scegliere.
+
+## D-047 · Operazioni: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Percorso degli stati: da offrire, offerta fatta, accettata, acquistata, in lavori, in vendita,
+  chiusa. Si torna indietro di un passo per correggere. «Abbandonata» è ammessa solo prima
+  dell'acquisto e si riprende tornando a «da offrire». Con la struttura «cessione del preliminare»
+  si passa da accettata a in vendita senza comprare. Da chiusa c'è solo la riapertura: azzera la
+  data di chiusura e non si può fare se c'è un prospetto approvato.** *Alternativa:* Passaggi liberi
+  tra tutti gli stati. Abbandono possibile anche dopo l'acquisto. *Motivo:* Dopo il rogito
+  l'immobile è nostro e l'operazione si chiude vendendo. I passi indietro servono a correggere
+  errori di inserimento, non ad aprire scorciatoie.
+- **Per segnare «acquistata» i 5 gate devono essere tutti «chiusi»; la condizione sospensiva conta
+  come non chiusa. Chi chiude il gate e quando lo scrive il database. Dopo l'acquisto, un gate non
+  chiuso fa comparire un avviso nella scheda.** *Alternativa:* Lasciar passare la sospensiva con un
+  semplice avviso, oppure tenere i gate solo informativi. *Motivo:* La sospensiva va sciolta prima
+  del rogito: è proprio il rischio che i gate devono fermare.
+- **Il prospetto si salva in versioni (bozze) da «in vendita» in poi. Si approva solo a operazione
+  chiusa e resta una sola versione approvata, immutabile. Solo l'amministratore annulla
+  l'approvazione. Lo garantisce il database con la migrazione 0016, non solo il server.**
+  *Alternativa:* Controlli solo nel codice dell'app. Approvazione possibile anche prima della
+  chiusura. *Motivo:* La versione approvata è la base dei pagamenti a soci e investitori. Deve
+  restare uguale anche se qualcuno scrive direttamente nel database o passa da MCP. Le bozze da «in
+  vendita» servono a preparare e discutere i numeri prima dell'ultimo rogito.
+- **Ciò che una persona paga fuori dal conto comune (movimenti «di tasca») entra nel prospetto come
+  un prestito allo 0% di quella persona all'operazione. Viene rimborsato prima di dividere
+  l'utile.** *Alternativa:* Contarlo come capitale della persona, oppure come costo senza rimborso.
+  *Motivo:* Lo dice la regola del modulo: il conto comune è la banca e ciò che sta fuori è un
+  prestito. Così le quote non cambiano.
+- **Di base la cassa da ripartire è il disponibile del libro cassa (statoSalvadanaioOperazione). Con
+  ?cassa= si può scrivere un'altra cifra per simulare: la differenza compare come «rettifica» e
+  viene salvata insieme alla versione.** *Alternativa:* Usare solo il libro cassa, senza
+  simulazioni; oppure solo una cifra scritta a mano. *Motivo:* Alla chiusura possono mancare
+  movimenti ancora da registrare. La rettifica resta visibile e tracciata nella versione.
+- **Nella versione salvata, ricavi, costi e utile vengono dagli incassi e dalle spese del libro
+  cassa. Il prospetto completo è salvato in JSON; quando lo si rilegge si ricontrolla che coincida
+  con il motore e, se non coincide, compare un avviso.** *Alternativa:* Prenderli dal Calcolo ROI
+  definitivo. *Motivo:* Il ROI è una previsione, mentre la ripartizione divide soldi veri. Il
+  confronto tra previsto e realizzato resta nel Consuntivo.
+- **La scheda è divisa in sezioni, ognuna con il suo indirizzo: Riepilogo, Cassa e soci,
+  Cronoprogramma, Vendite, Ripartizione, Documenti.** *Alternativa:* Una sola pagina lunga.
+  *Motivo:* Si parte dal telefono: ogni sezione carica solo i suoi dati e si può collegare
+  direttamente.
+- **Il cronoprogramma riusa il Gantt dei cantieri su schermo largo. Su telefono mostra una lista con
+  barre di avanzamento.** *Alternativa:* Un Gantt proprio del modulo, oppure solo la lista.
+  *Motivo:* Niente doppioni, e a 390 px un Gantt non si legge. Ho chiesto di spostarlo in src/ui.
+- **L'offerta massima del Calcolo ROI compare come aiuto sotto il campo dell'offerta, non come
+  valore già scritto.** *Alternativa:* Precompilare l'importo con l'offerta massima. *Motivo:* Così
+  non si registra per sbaglio il tetto al posto dell'offerta fatta davvero.
+- **«Elimina operazione» si può usare solo da «da offrire» o «abbandonata» e chiede conferma. Se ci
+  sono salvadanaio, posizioni o cantiere collegati, il database lo rifiuta e il messaggio dice di
+  lasciarla abbandonata.** *Alternativa:* Eliminazione libera, oppure nessuna eliminazione.
+  *Motivo:* Un'operazione con soldi, firme o lavori deve restare nello storico. Le prove sbagliate
+  appena create si possono togliere.
+
+## D-048 · Cassa: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **L'importazione dell'estratto si fa in due passi senza stato sul server. Il modulo usa onSubmit +
+  startTransition (senza action), così il file resta scelto tra «Leggi il file» e «Importa». Il
+  server rilegge il file a ogni passo e scrive solo all'ultimo.** *Alternativa:* Tenere il file in
+  un'area temporanea (storage o tabella) tra lettura e importazione; oppure un solo passo senza
+  anteprima. *Motivo:* Niente tabelle nuove né file temporanei da ripulire, e l'anteprima non scrive
+  nulla, come chiesto. In cambio, l'importazione richiede JavaScript; le altre pagine funzionano
+  anche senza.
+- **Quando si rilegge il file, un campo nascosto «chiave» (separatore | riga d'intestazione) decide
+  se tenere le colonne scelte a mano.** *Alternativa:* Ripartire ogni volta dalla proposta
+  automatica. *Motivo:* Se cambiano il separatore o l'intestazione, cambiano numero e posizione
+  delle colonne e la scelta vecchia sarebbe sbagliata. Se non cambiano, la scelta fatta a mano
+  resta.
+- **Nei valori delle opzioni il separatore è un codice (punto e virgola, virgola, tabulazione), non
+  il carattere.** *Alternativa:* Il carattere crudo nel value. *Motivo:* Nei form e negli URL la
+  tabulazione e il punto e virgola si perdono o si confondono facilmente.
+- **L'impronta di una riga comprende data, importo, descrizione normalizzata e il numero di
+  occorrenza nel file.** *Alternativa:* Solo data, importo e descrizione. *Motivo:* Due pagamenti
+  identici nello stesso giorno restano due righe distinte, e reimportando lo stesso file i doppioni
+  vengono riconosciuti.
+- **Un importo ambiguo (più di due decimali o separatori incoerenti) fa scartare la riga, e
+  l'anteprima mostra il motivo.** *Alternativa:* Indovinare il numero. *Motivo:* Meglio una riga da
+  sistemare a mano che un importo sbagliato in cassa.
+- **Nel movimento c'è una scelta esplicita tra «dal conto», «di tasca o in contanti» e «ancora da
+  pagare» (colonne fuori_banca e previsto).** *Alternativa:* Una casella «fuori banca» poco
+  visibile. *Motivo:* Il prestito della persona all'operazione deve essere esplicito nel modulo e
+  nei totali: colonna «Di tasca (prestito)», filtro e KPI.
+- **Tutti i conti passano dal motore @/conti (effettoBanca, quadratura, statoSalvadanaioOperazione,
+  chiHaMessoCosa). I totali degli elenchi usano la colonna effetto_banca del database, e una prova
+  verifica che coincida con il motore.** *Alternativa:* Rifare i conti nelle pagine, oppure solo in
+  SQL. *Motivo:* È la regola del progetto: niente conti rifatti nelle pagine. Il totale in SQL evita
+  di leggere tutte le righe per paginare.
+- **Proposte automatiche con importo uguale al centesimo, effetto in banca dello stesso verso e data
+  entro 3 giorni, assegnate per distanza crescente (ogni riga e ogni movimento una volta sola). La
+  scelta a mano offre i movimenti entro 30 giorni, anche quelli previsti, che diventano pagati con
+  la data della banca.** *Alternativa:* Abbinare in automatico senza conferma; ammettere una
+  tolleranza sull'importo. *Motivo:* La specifica chiede proposta più conferma. Una tolleranza
+  creerebbe abbinamenti sbagliati difficili da vedere.
+- **Il CSV dell'estratto non va in archivio documenti.** *Alternativa:* Archiviarlo legandolo a una
+  persona o a un'operazione qualsiasi. *Motivo:* documenti.ts vuole un legame, e un estratto
+  riguarda il conto comune: legarlo a caso sarebbe sbagliato. Ho scritto la richiesta.
+- **Il documento del movimento va in archivio legato all'operazione o alla persona del salvadanaio,
+  con tutte le visibilità esterne spente.** *Alternativa:* Lasciarlo visibile ai collaboratori, come
+  fa il valore predefinito. *Motivo:* Le ricevute di cassa riguardano i soldi dei soci: nessun
+  esterno deve vederle.
+- **Nessuna migrazione.** *Alternativa:* Una 0017 con un indice su righe_estratto(estratto_id).
+  *Motivo:* Le tabelle della 0007 bastano. L'indice è un'ottimizzazione, ed è nelle richieste.
+- **Tipo e collegamenti del salvadanaio non si cambiano dopo la creazione. Si elimina solo se non ha
+  movimenti, altrimenti si chiude, e un salvadanaio chiuso non accetta movimenti nuovi.**
+  *Alternativa:* Modifica libera e cancellazione a cascata. *Motivo:* Cambiare il proprietario di un
+  salvadanaio con movimenti riscriverebbe la storia di chi ha messo cosa.
+- **La data della quadratura non può essere nel futuro, e la somma dei salvadanai si prende alla
+  stessa data.** *Alternativa:* Ammettere qualsiasi data. *Motivo:* Il saldo della banca si legge
+  solo per oggi o per il passato.
+- **Nei moduli con useActionState, il blocco dei campi si rimonta a ogni risposta, con una key sui
+  valori restituiti.** *Alternativa:* Rendere controllati tutti i campi. *Motivo:* Con React 19 un
+  form con action si azzera dopo l'invio, e le select ignorano un defaultValue cambiato. Così, dopo
+  un errore, i campi mostrano quello che si era scritto.
+- **Il file può essere al massimo di 4 MB meno 64 kB, e la dimensione si controlla anche nel browser
+  prima dell'invio.** *Alternativa:* Alzare serverActions.bodySizeLimit in next.config. *Motivo:*
+  next.config non è nei miei percorsi. Il limite vale per tutto il form, quindi resta margine per
+  gli altri campi.
+- **«Chi ha messo cosa» per persona si somma nel server (apportiPerPersona, in centesimi).**
+  *Alternativa:* Fare la somma nella pagina. *Motivo:* I conti non si rifanno nelle pagine, e i
+  centesimi evitano gli errori di arrotondamento.
+- **Ho aggiunto pagine oltre a quelle chieste: salvadanai/nuovo, salvadanai/[id] (libro cassa),
+  salvadanai/[id]/modifica, estratti/importa ed estratti/[id].** *Alternativa:* Mettere tutto in
+  poche pagine con dialoghi. *Motivo:* Una pagina per compito, a una colonna, funziona meglio sul
+  telefono e ha un indirizzo da condividere.
+- **/cassa legge la panoramica completa, con tutti i movimenti, per i KPI e per le opzioni del
+  filtro.** *Alternativa:* Query dedicate più leggere. *Motivo:* Con centinaia o poche migliaia di
+  movimenti è veloce e usa lo stesso motore delle altre pagine. Da rivedere se i movimenti crescono
+  molto.
