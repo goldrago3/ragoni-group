@@ -1,7 +1,8 @@
 // Il proxy (src/proxy.ts) chiamato come lo chiama Next, senza server acceso: controllo dell'origine,
 // CSP con il nonce, eccezione del prefetch solo in lettura, scadenza delle sessioni (modalità
-// dimostrativa e Supabase finto) anche per le Server Actions, e le pagine dei link delle email
-// che con una sessione vecchia si aprono lo stesso, con il token.
+// dimostrativa e Supabase finto) anche per le Server Actions, le pagine dei link delle email
+// che con una sessione vecchia si aprono lo stesso, con il token, e «Esci» con la sessione già
+// scaduta o chiusa, che toglie lo stesso anche la memoria del sito.
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import {
@@ -43,12 +44,15 @@ const MINUTO = 60;
 
 function richiesta(
   percorso: string,
-  opzioni: { metodo?: string; intestazioni?: Record<string, string>; cookie?: Record<string, string> } = {},
+  opzioni: { metodo?: string; intestazioni?: Record<string, string>; cookie?: Record<string, string>; modulo?: Record<string, string> } = {},
 ): NextRequest {
   const intestazioni = new Headers(opzioni.intestazioni);
   const cookie = Object.entries(opzioni.cookie ?? {}).map(([nome, valore]) => `${nome}=${valore}`);
   if (cookie.length > 0) intestazioni.set("cookie", cookie.join("; "));
-  return new NextRequest(`${SITO}${percorso}`, { method: opzioni.metodo ?? "GET", headers: intestazioni });
+  // Un modulo HTML mandato con POST, come lo manda il browser (per esempio «Esci»).
+  if (opzioni.modulo) intestazioni.set("content-type", "application/x-www-form-urlencoded");
+  const corpo = opzioni.modulo ? new URLSearchParams(opzioni.modulo).toString() : undefined;
+  return new NextRequest(`${SITO}${percorso}`, { method: opzioni.metodo ?? "GET", headers: intestazioni, body: corpo });
 }
 
 /** I cookie della sessione dimostrativa: accesso e ultima attività, in minuti fa. */
@@ -283,6 +287,65 @@ describe("scadenza delle sessioni, modalità dimostrativa", () => {
     expect(modulo.headers.get("location")).toBe(`${SITO}${indirizzo}`);
   });
 
+  describe("«Esci» quando la sessione non c'è più", () => {
+    const uscita = async (cookie: Record<string, string> = {}, modulo?: Record<string, string>) =>
+      proxy(richiesta("/esci", { metodo: "POST", intestazioni: { origin: SITO }, cookie, modulo }));
+
+    it("POST /esci con la sessione scaduta: clear-site-data contiene storage, e l'esito dell'uscita", async () => {
+      const risposta = await uscita(await cookieDemo(120, 61));
+      expect(risposta.status).toBe(303);
+      // Prima della correzione: /accesso?motivo=scaduta con '"cache", "cookies"', e le bozze e le
+      // foto non inviate restavano sul telefono dopo «Esci lo stesso».
+      expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?esito=uscito`);
+      expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+      expect(tolto(risposta, COOKIE_DEMO)).toBe(true);
+      expect(tolto(risposta, COOKIE_ATTIVITA)).toBe(true);
+      // Anche dopo 12 ore, e con un modulo che non chiede «tutti i dispositivi» (come nella route).
+      const moduli: Record<string, string>[] = [{}, { ovunque: "0" }, { ovunque: "si" }];
+      for (const modulo of moduli) {
+        const altra = await uscita(await cookieDemo(12 * 60 + 1, 0), modulo);
+        expect(altra.headers.get("location"), JSON.stringify(modulo)).toBe(`${SITO}/accesso?esito=uscito`);
+        expect(altra.headers.get("clear-site-data"), JSON.stringify(modulo)).toBe('"cache", "cookies", "storage"');
+      }
+    });
+
+    it("«Esci da tutti i dispositivi» con la sessione scaduta: memoria del sito tolta, e dopo l'accesso di nuovo Sicurezza", async () => {
+      const risposta = await uscita(await cookieDemo(120, 61), { ovunque: "1" });
+      expect(risposta.status).toBe(303);
+      expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?motivo=scaduta&da=%2Fsicurezza`);
+      expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+    });
+
+    it("senza sessione (chiusa prima da un'altra scheda) la memoria del sito si toglie lo stesso", async () => {
+      const risposta = await uscita();
+      expect(risposta.status).toBe(303);
+      expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?esito=uscito`);
+      expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+      const ovunque = await uscita({}, { ovunque: "1" });
+      expect(ovunque.headers.get("location")).toBe(`${SITO}/accesso?da=%2Fsicurezza`);
+      expect(ovunque.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+    });
+
+    it("GET a sessione scaduta: niente storage, anche su /esci; con la sessione attiva «Esci» arriva alla route", async () => {
+      const lettura = await proxy(richiesta("/esci", { cookie: await cookieDemo(120, 61) }));
+      expect(lettura.headers.get("location")).toBe(`${SITO}/accesso?motivo=scaduta`);
+      expect(lettura.headers.get("clear-site-data")).toBe('"cache", "cookies"');
+      const pagina = await proxy(richiesta("/sopralluogo", { cookie: await cookieDemo(120, 61) }));
+      expect(pagina.headers.get("clear-site-data")).toBe('"cache", "cookies"');
+
+      // La route esce e pulisce da sé (src/app/esci/route.ts): il proxy non scrive niente.
+      const attiva = await uscita(await cookieDemo(30, 0.5));
+      expect(attiva.headers.get("x-middleware-next")).toBe("1");
+      expect(attiva.headers.get("clear-site-data")).toBeNull();
+    });
+
+    it("da un'altra origine resta un 403, senza pulire niente", async () => {
+      const risposta = await proxy(richiesta("/esci", { metodo: "POST", intestazioni: { origin: "https://altro.esempio.test" } }));
+      expect(risposta.status).toBe(403);
+      expect(risposta.headers.get("clear-site-data")).toBeNull();
+    });
+  });
+
   it("un cookie di sessione con la firma sbagliata non è una sessione", async () => {
     const cookie = await cookieDemo(5, 1);
     const falso = { ...cookie, [COOKIE_DEMO]: (cookie[COOKIE_DEMO] ?? "").replace(/.$/, (c) => (c === "A" ? "B" : "A")) };
@@ -331,6 +394,17 @@ describe("scadenza delle sessioni, Supabase", () => {
     expect(inoltrata(risposta, "cookie") ?? "").not.toContain("sb-prova-auth-token");
     for (const nome of ["sb-prova-auth-token", "sb-prova-auth-token.1"]) expect(tolto(risposta, nome)).toBe(true);
     expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies"');
+  });
+
+  it("«Esci» con la sessione scaduta: uscita locale da Supabase, cookie e memoria del sito tolti", async () => {
+    supabase.claims = claims(12 * 60 + 5);
+    const risposta = await proxy(
+      richiesta("/esci", { metodo: "POST", intestazioni: { origin: SITO }, cookie: { "sb-prova-auth-token": "a" }, modulo: {} }),
+    );
+    expect(supabase.uscite).toEqual(["local"]);
+    expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?esito=uscito`);
+    expect(tolto(risposta, "sb-prova-auth-token")).toBe(true);
+    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
   });
 
   it("sessione attiva: nessuna uscita, cookie dell'attività scritto", async () => {

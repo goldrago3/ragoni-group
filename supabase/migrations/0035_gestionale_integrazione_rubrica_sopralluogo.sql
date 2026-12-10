@@ -1,4 +1,4 @@
--- 0038 · Integrazione di rubrica e sopralluogo: quali dati riservati ci sono, per i soci; i file
+-- 0035 · Integrazione di rubrica e sopralluogo: quali dati riservati ci sono, per i soci; i file
 -- mandati all'archivio e mai confermati, per la pulizia notturna.
 --
 -- Dati riservati presenti. Codice fiscale, IBAN e documento d'identità stanno cifrati in

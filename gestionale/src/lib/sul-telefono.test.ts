@@ -18,6 +18,7 @@ import {
   fotoInVigore,
   fraseUscita,
   iscriviCaricamenti,
+  lavoroDaAvvisare,
   lavoroSulTelefono,
   raggruppaFoto,
   riepilogaLavoro,
@@ -70,6 +71,19 @@ describe("bozze del taccuino sul telefono", () => {
     expect(bustaBozza(bozza(adesso + 3_600_000), adesso)).toBeNull();
     expect(bustaBozza(bozza(adesso, ["chissà"]), adesso)).toBeNull();
     expect(bustaBozza(JSON.stringify({ campi: ["note"], scrittaIl: adesso }), adesso)).toBeNull();
+  });
+
+  it("riconosce solo i campi che il taccuino conosce: una bozza con sole voci sconosciute non si conta", () => {
+    // Scritta da una versione diversa dell'app: aprendo il sopralluogo non ci sarebbe niente da
+    // recuperare (leggiBozza la scarta), quindi all'uscita non deve comparire «1 bozza non salvata».
+    expect(bustaBozza(bozza(adesso, ["voce:sconosciuta"]), adesso)).toBeNull();
+    expect(bustaBozza(bozza(adesso, ["voce:sconosciuta", "voce:umidita", "voce:umidita"]), adesso)?.campi).toEqual(["voce:umidita"]);
+    expect(bustaBozza(bozza(adesso, ["presenti", "voce:Umidita", "voce:"]), adesso)?.campi).toEqual(["presenti"]);
+    const voci: [string, string | null][] = [
+      [chiaveBozza(IO, "s1"), bozza(adesso, ["voce:sconosciuta"])],
+      [chiaveBozza(IO, "s2"), bozza(adesso, ["voce:occupazione"])],
+    ];
+    expect(bozzeDellaPersona(voci, IO, adesso)).toEqual(["s2"]);
   });
 
   it("si contano solo quelle buone di chi esce", () => {
@@ -185,6 +199,61 @@ describe("avviso all'uscita", () => {
     const lavoro = await lavoroSulTelefono(IO);
     expect(lavoro).toMatchObject({ foto: 0, bozze: 1, fotoIncerte: false });
     expect(lavoro.sopralluoghi.map((s) => s.sopralluogoId)).toEqual(["s1"]);
+  });
+
+  it("una memoria delle foto che non si apre vale come «non si sa», e la volta dopo si riprova", async () => {
+    for (const evento of ["onerror", "onblocked"] as const) {
+      vi.resetModules();
+      let aperture = 0;
+      // indexedDB.open che fallisce poco dopo, come fa il browser: errore, o bloccata da un'altra scheda.
+      vi.stubGlobal("indexedDB", {
+        open: () => {
+          aperture += 1;
+          const richiesta: Record<string, unknown> = { error: new Error("memoria finta rotta") };
+          setTimeout(() => (richiesta[evento] as (() => void) | undefined)?.(), 0);
+          return richiesta;
+        },
+      });
+      const modulo = await import("./sul-telefono");
+      // Prima della correzione: nessuna foto, come senza IndexedDB, e all'uscita nessun avviso.
+      const lavoro = await modulo.lavoroSulTelefono(IO, 1000);
+      expect(lavoro, evento).toMatchObject({ foto: 0, bozze: 0, fotoIncerte: true });
+      expect(await modulo.lavoroDaAvvisare(IO), evento).toMatchObject({ fotoIncerte: true });
+      // La scelta del sopralluogo invece non mostra niente, senza errori.
+      expect(await modulo.fotoSulTelefono(IO), evento).toEqual([]);
+      // L'apertura fallita non resta in memoria: ogni volta si riprova (prima restava per sempre).
+      await expect(modulo.apriMemoriaFoto(), evento).rejects.toThrow();
+      expect(aperture, evento).toBe(4);
+    }
+  });
+
+  it("un'apertura che lancia subito un'eccezione vale come «non si sa»; senza IndexedDB nessuna foto", async () => {
+    vi.resetModules();
+    vi.stubGlobal("indexedDB", {
+      open: () => {
+        throw new Error("memoria negata");
+      },
+    });
+    const conEccezione = await import("./sul-telefono");
+    expect(await conEccezione.lavoroSulTelefono(IO, 1000)).toMatchObject({ fotoIncerte: true });
+    vi.unstubAllGlobals();
+    vi.resetModules();
+    const senza = await import("./sul-telefono");
+    expect(await senza.apriMemoriaFoto()).toBeNull();
+    expect(await senza.lavoroSulTelefono(IO, 1000)).toMatchObject({ foto: 0, fotoIncerte: false });
+  });
+
+  it("prima di «Esci»: null se non c'è niente, il lavoro se c'è, e un conteggio rotto vale come «non si sa»", async () => {
+    const niente = riepilogaLavoro([], []);
+    const bozzaMia = riepilogaLavoro([], ["s1"]);
+    expect(await lavoroDaAvvisare(IO, async () => niente)).toBeNull();
+    expect(await lavoroDaAvvisare(IO, async () => bozzaMia)).toBe(bozzaMia);
+    // Prima un conteggio rifiutato lasciava «Esci» fermo fino al ricaricamento della pagina.
+    const rotto = await lavoroDaAvvisare(IO, async () => {
+      throw new Error("conteggio finto rotto");
+    });
+    expect(rotto).toEqual(riepilogaLavoro([], [], true));
+    expect(fraseUscita(rotto!)).toContain("Non è stato possibile controllare");
   });
 
   it("una memoria delle foto che non risponde non blocca l'uscita, ma vale come «non si sa»", async () => {

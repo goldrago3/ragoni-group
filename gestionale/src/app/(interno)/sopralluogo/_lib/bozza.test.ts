@@ -1,7 +1,8 @@
 // Prove della bozza del taccuino conservata nel telefono: si rilegge solo se integra e recente,
 // e al recupero rimette solo i campi non salvati.
 import { describe, expect, it } from "vitest";
-import { statiVuoti, type ValoriTaccuino } from "../valori";
+import { bustaBozza } from "@/lib/sul-telefono";
+import { TUTTI_I_CAMPI, statiVuoti, type ValoriTaccuino } from "../valori";
 import { DURATA_BOZZA, applicaBozza, chiaveBozza, leggiBozza, soloCampi, type Bozza } from "./bozza";
 
 const adesso = Date.UTC(2026, 11, 10, 10, 0);
@@ -27,6 +28,22 @@ describe("bozza del taccuino", () => {
     expect(leggiBozza(JSON.stringify({ ...bozza, scrittaIl: adesso + 3_600_000 }), adesso)).toBeNull();
     expect(leggiBozza(JSON.stringify({ ...bozza, campi: ["voce:giardino", 3] }), adesso)).toBeNull();
     expect(leggiBozza(JSON.stringify("testo"), adesso)).toBeNull();
+  });
+
+  it("il recupero qui e il conteggio prima di «Esci» vedono le stesse bozze", () => {
+    // Ogni campo del taccuino da solo, voci sconosciute (di un'altra versione dell'app) e miste.
+    const elenchi: unknown[][] = [
+      ...TUTTI_I_CAMPI.map((campo) => [campo]),
+      ["voce:sconosciuta"],
+      ["voce:sconosciuta", "voce:luce"],
+      ["voce:", "Note", 7],
+      [],
+    ];
+    for (const campi of elenchi) {
+      const scritta = JSON.stringify({ campi, valori, scrittaIl: adesso - 1000 });
+      expect(leggiBozza(scritta, adesso) !== null, JSON.stringify(campi)).toBe(bustaBozza(scritta, adesso) !== null);
+    }
+    expect(leggiBozza(JSON.stringify({ campi: ["voce:sconosciuta"], valori, scrittaIl: adesso }), adesso)).toBeNull();
   });
 
   it("pulisce valori strani e taglia i testi troppo lunghi", () => {

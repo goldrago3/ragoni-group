@@ -9,7 +9,6 @@ import {
   MASSIMO_NOTA_VOCE,
   MASSIMO_NOTE,
   MASSIMO_PRESENTI,
-  eCampoTaccuino,
   eEsito,
   statiVuoti,
   type CampoTaccuino,
@@ -33,13 +32,12 @@ function testo(valore: unknown, massimo: number): string {
 
 /** La bozza letta dal telefono, controllata pezzo per pezzo; null se manca, è rovinata, vuota o vecchia. */
 export function leggiBozza(scritta: string | null, adesso: number): Bozza | null {
-  // La forma generale (JSON, età, campi) la controlla la stessa funzione che conta le bozze prima
-  // di «Esci»: così l'avviso all'uscita e il recupero qui vedono le stesse bozze.
+  // La forma generale (JSON, età, campi che il taccuino conosce) la controlla la stessa funzione
+  // che conta le bozze prima di «Esci», con gli stessi campi (src/lib/campi-taccuino.ts): così
+  // l'avviso all'uscita e il recupero qui vedono le stesse bozze.
   const busta = bustaBozza(scritta, adesso);
   if (!busta) return null;
-  const { campi, valori, scrittaIl } = busta;
-  const validi = [...new Set(campi.filter(eCampoTaccuino))];
-  if (validi.length === 0) return null;
+  const { campi: validi, valori, scrittaIl } = busta;
   const { note, presenti, voci } = valori as Record<string, unknown>;
   const stati = statiVuoti();
   if (voci && typeof voci === "object") {

@@ -1,7 +1,8 @@
 // Prove dei caricamenti diretti (src/server/documenti.ts) sul database di prova e sull'archivio
 // locale della modalità dimostrativa: la ricevuta si legge senza conoscerne il formato, la
-// conferma si può ripetere (anche scaduta, anche due insieme) senza togliere il file di una scheda
-// già scritta, e la pulizia notturna toglie soltanto i file mandati e mai confermati (0038).
+// conferma si può ripetere (anche scaduta, anche due insieme, anche da chi nel frattempo ha perso
+// il permesso) senza togliere il file di una scheda già scritta, e la pulizia notturna toglie
+// soltanto i file mandati e mai confermati (0035).
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { archivio } from "@/server/archivio";
 import { confermaCaricamento, leggiRicevuta, preparaCaricamento, togliFileMaiConfermati, type NuovoDocumento } from "@/server/documenti";
-import { BENI, come, comeEConferma } from "../aiuto";
+import { BENI, CANTIERI, UTENTI, come, comeEConferma } from "../aiuto";
 import { chiudiModuli, preparaModuli, utenteDiProva } from "./aiuto-moduli";
 
 // Archivio locale e segreto dimostrativo: prima che il server legga l'ambiente.
@@ -116,6 +117,32 @@ describe("conferma ripetibile", () => {
     await expect(confermaCaricamento(utenteDiProva("admin"), altrui.ricevuta)).rejects.toThrow("Caricamento scaduto: riprova.");
     expect(sulDisco(altrui.percorso)).toBe(true);
     await expect(confermaCaricamento(socio(), `${altrui.ricevuta.split(".")[0]}.firma-finta`)).rejects.toThrow("Caricamento non riconosciuto.");
+  });
+
+  it("chi perde il permesso tra due conferme è rifiutato, ma il file della scheda già scritta resta", async () => {
+    const tecnico = utenteDiProva("tecnico");
+    const dati: NuovoDocumento = { titolo: "Foto finta del cantiere", tipo: "foto", cantiereId: CANTIERI.a, visibileCollaboratori: true };
+    const { ricevuta } = await preparaCaricamento(tecnico, { nome: "cantiere.jpg", dimensione: JPEG.length, mime: "image/jpeg" }, dati);
+    const percorso = percorsoDi(ricevuta);
+    await archivio().salva(percorso, JPEG, "image/jpeg");
+    const { id } = await confermaCaricamento(tecnico, ricevuta);
+    // La risposta della prima conferma si è persa e intanto il tecnico è stato tolto dal cantiere:
+    // non rilegge più la scheda e il suo insert fallisce per le policy, non per il doppione.
+    const assegnazione = [CANTIERI.a, UTENTI.tecnico];
+    await pg.query("delete from public.cantieri_assegnazioni where cantiere_id = $1 and utente_id = $2", assegnazione);
+    try {
+      await expect(confermaCaricamento(tecnico, ricevuta)).rejects.toThrow("Non hai il permesso");
+      expect(await schede(id)).toBe(1);
+      // Prima della correzione il file si toglieva e la scheda restava con il link rotto.
+      expect(sulDisco(percorso)).toBe(true);
+      // Anche se intanto la scheda è stata tolta a mano dal database: il registro la ricorda e il
+      // file resta, come per la pulizia notturna (si guarda prima di decidere).
+      await pg.query("delete from public.documenti where id = $1", [id]);
+      await expect(confermaCaricamento(tecnico, ricevuta)).rejects.toThrow("Non hai il permesso");
+      expect(sulDisco(percorso)).toBe(true);
+    } finally {
+      await pg.query("insert into public.cantieri_assegnazioni (cantiere_id, utente_id, ruolo) values ($1, $2, 'tecnico')", assegnazione);
+    }
   });
 
   it("un file che non passa i controlli si toglie dall'archivio, come prima", async () => {

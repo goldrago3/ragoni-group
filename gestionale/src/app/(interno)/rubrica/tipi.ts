@@ -86,7 +86,7 @@ export const STATO_RISERVATI: StatoRiservati = {};
 
 /**
  * Quali dati riservati ci sono, soltanto sì o no: per gli interni che non sono amministratori (i
- * soci), dalla funzione riservati_presenti (0038). Né il dato né le ultime cifre dell'IBAN.
+ * soci), dalla funzione riservati_presenti (0035). Né il dato né le ultime cifre dell'IBAN.
  */
 export interface RiservatiPresenti {
   codiceFiscale: boolean;

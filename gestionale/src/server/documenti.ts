@@ -9,8 +9,9 @@
 //   (Vercel non accetta richieste più grandi); poi il server lo rilegge, lo controlla allo
 //   stesso modo e solo allora scrive la scheda. Se il controllo non passa, il file si toglie.
 //   La conferma si può ripetere (una risposta persa per strada): se la scheda di quella ricevuta
-//   c'è già, risponde come la prima volta e il file resta. I file mandati e mai confermati li
-//   toglie la pulizia notturna (togliFileMaiConfermati).
+//   c'è già, risponde come la prima volta e il file resta; se chi conferma non la vede più (ha
+//   perso il permesso nel frattempo), la conferma è rifiutata ma il file resta lo stesso. I file
+//   mandati e mai confermati li toglie la pulizia notturna (togliFileMaiConfermati).
 import "server-only";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -219,6 +220,28 @@ async function giaConfermata(utente: Utente, p: Prenotazione): Promise<boolean> 
   return riga !== null;
 }
 
+/**
+ * Il file di questa prenotazione appartiene a una scheda, anche se chi conferma non la vede più:
+ * un collaboratore tolto dal cantiere tra due conferme non la rilegge (giaConfermata) e il suo
+ * insert fallisce per le policy, non per il doppione. Si guarda col ruolo di servizio, come la
+ * pulizia notturna (file_mai_confermati, 0035): una scheda con quel percorso, o qualcosa nel
+ * registro per quel documento. Nel dubbio (database che non risponde) il file è di una scheda.
+ */
+async function fileDiUnaScheda(p: Prenotazione): Promise<boolean> {
+  try {
+    const database = await db();
+    const riga = await database.come(servizio("file di una scheda, prima di toglierlo"), (tx) =>
+      tx.una<{ usato: boolean }>(sql`
+        select exists (select 1 from public.documenti d where d.percorso = ${p.percorso})
+          or exists (select 1 from public.registro r where r.tabella = 'documenti' and r.riga_id = ${p.id}) as usato
+      `),
+    );
+    return riga?.usato !== false;
+  } catch {
+    return true;
+  }
+}
+
 /** Il doppione di una scheda di questa stessa prenotazione: l'id e il percorso vengono dalla ricevuta. */
 function eDoppioneDellaScheda(errore: unknown): boolean {
   return (
@@ -298,7 +321,9 @@ export async function confermaCaricamento(utente: Utente, ricevuta: string): Pro
     // Due conferme della stessa ricevuta insieme: l'altra ha scritto la scheda, il file è suo.
     // Vale anche per chi può scrivere la scheda ma non rileggerla (giaConfermata non la vede).
     if (eDoppioneDellaScheda(errore)) return { id: p.id };
-    await archivio().elimina([p.percorso]).catch(() => {});
+    // Il file si toglie subito solo se non è di nessuna scheda; se resta per un dubbio e non lo è
+    // davvero, lo toglie la pulizia notturna.
+    if (!(await fileDiUnaScheda(p))) await archivio().elimina([p.percorso]).catch(() => {});
     throw errore;
   }
 }
@@ -309,7 +334,7 @@ const FILE_PER_NOTTE = 200;
 /**
  * La pulizia notturna dell'archivio (dalla route /api/conservazione): toglie i file mandati con
  * il link firmato e mai confermati, che senza scheda nessuno vede più. Quali sono lo dice il
- * database col ruolo di servizio (file_mai_confermati, 0038: da più di un giorno, con il percorso
+ * database col ruolo di servizio (file_mai_confermati, 0035: da più di un giorno, con il percorso
  * dei documenti, nessuna scheda né adesso né nel registro); qui si tolgono dall'archivio, l'unico
  * modulo che ci scrive. Restituisce quanti.
  */

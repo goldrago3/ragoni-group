@@ -3,6 +3,7 @@
 // salvate (colonna sopralluoghi.verifiche), i campi che il taccuino salva da solo, le ore dei
 // campi del modulo e l'elenco «Chi c'era». Niente dipendenze dal server né dal browser: valgono
 // uguali nelle pagine, nelle azioni, nel file server e nelle prove (valori.test.ts).
+import { CHIAVI_VOCI, TUTTI_I_CAMPI, eCampoTaccuino, type CampoTaccuino, type ChiaveVoce } from "@/lib/campi-taccuino";
 import { FUSO } from "@/lib/formato";
 import { normalizza } from "@/lib/ricerca";
 import type { Tono } from "@/ui/tono";
@@ -44,19 +45,9 @@ export const MASSIMO_NOTE = 8000;
 export const MASSIMO_PRESENTI = 500;
 export const MASSIMO_NOTA_VOCE = 300;
 
-export const CHIAVI_VOCI = [
-  "stato_generale",
-  "impianto_elettrico",
-  "impianto_idraulico",
-  "infissi",
-  "umidita",
-  "tetto_facciata",
-  "luce",
-  "rumori",
-  "parti_comuni",
-  "occupazione",
-] as const;
-export type ChiaveVoce = (typeof CHIAVI_VOCI)[number];
+// Le chiavi delle voci e i campi del taccuino stanno in src/lib/campi-taccuino.ts: li usa anche il
+// guscio, che conta le bozze prima di «Esci». Da qui si importano come sempre.
+export { CHIAVI_VOCI, TUTTI_I_CAMPI, eCampoTaccuino, type CampoTaccuino, type ChiaveVoce };
 
 export interface VoceRapida {
   chiave: ChiaveVoce;
@@ -238,14 +229,6 @@ export function vociNonViste(voci: StatiVoci): VoceRapida[] {
 }
 
 // ─── I campi del taccuino (check list, note, chi c'era) ──────────────────────────────────────
-
-/** Ogni pezzo che il taccuino salva da solo: le note, chi c'era, ogni voce della check list. */
-export type CampoTaccuino = "note" | "presenti" | `voce:${ChiaveVoce}`;
-export const TUTTI_I_CAMPI: readonly CampoTaccuino[] = ["note", "presenti", ...CHIAVI_VOCI.map((c) => `voce:${c}` as const)];
-
-export function eCampoTaccuino(valore: string): valore is CampoTaccuino {
-  return (TUTTI_I_CAMPI as readonly string[]).includes(valore);
-}
 
 export interface ValoriTaccuino {
   note: string;

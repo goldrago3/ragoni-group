@@ -5,10 +5,21 @@
 // e, se chi esce ne ha, chiede conferma: «Aspetta» chiude il dialogo, «Esci lo stesso» esce.
 // Senza lavoro in sospeso si esce subito, come prima; senza JavaScript il modulo va a /esci
 // come sempre (il server non vede la memoria del telefono, quindi non c'è niente da contare).
+// Se il conteggio non riesce si avvisa lo stesso («non si sa», lavoroDaAvvisare). Il dialogo dice
+// anche, sempre, che su un telefono condiviso si cancella il lavoro non inviato delle altre
+// persone: la pagina non lo legge (non è suo), ma «storage» butta la memoria del sito per intero.
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { consiglioUscita, daAvvisare, descriviSopralluogo, fraseUscita, lavoroSulTelefono, titoloUscita, type LavoroSulTelefono } from "@/lib/sul-telefono";
+import {
+  AVVISO_TELEFONO_CONDIVISO,
+  consiglioUscita,
+  descriviSopralluogo,
+  fraseUscita,
+  lavoroDaAvvisare,
+  titoloUscita,
+  type LavoroSulTelefono,
+} from "@/lib/sul-telefono";
 import { FinestraDialogo } from "../Dialogo";
 import { Pulsante } from "../Pulsante";
 import type { AzioneEsci } from "./condivisi";
@@ -57,11 +68,19 @@ export function ModuloUscita({ esci, utenteId, ovunque, className, children }: M
     evento.preventDefault();
     if (inConteggio.current) return;
     inConteggio.current = true;
-    void lavoroSulTelefono(utenteId).then((trovato) => {
-      inConteggio.current = false;
-      if (daAvvisare(trovato)) setLavoro(trovato);
-      else esciAdesso();
-    });
+    void lavoroDaAvvisare(utenteId).then(
+      (trovato) => {
+        inConteggio.current = false;
+        if (trovato) setLavoro(trovato);
+        else esciAdesso();
+      },
+      () => {
+        // lavoroDaAvvisare non rifiuta; se succedesse, «Esci» non deve restare fermo fino al
+        // ricaricamento della pagina: si esce, come senza JavaScript.
+        inConteggio.current = false;
+        esciAdesso();
+      },
+    );
   }
 
   return (
@@ -104,6 +123,7 @@ export function ModuloUscita({ esci, utenteId, ovunque, className, children }: M
                   </ul>
                 </>
               ) : null}
+              <p className="piccolo grigio">{AVVISO_TELEFONO_CONDIVISO}</p>
             </FinestraDialogo>,
             document.body,
           )

@@ -534,7 +534,7 @@ export default async function PaginaContatto({ params, searchParams }: { params:
               ) : c.riservati ? (
                 <DatiRiservati contattoId={c.id} presenza={c.riservati} />
               ) : c.riservatiPresenti ? (
-                // Il socio sa soltanto se ci sono (riservati_presenti, 0038): il dato resta all'amministratore.
+                // Il socio sa soltanto se ci sono (riservati_presenti, 0035): il dato resta all'amministratore.
                 <>
                   <ElencoDati>
                     <Dato termine="Codice fiscale">{c.riservatiPresenti.codiceFiscale ? "Presente" : <Assente />}</Dato>

@@ -46,12 +46,15 @@ const INTESTAZIONI_INTERNE = ["x-nonce", "x-percorso", "content-security-policy"
  * Lì il sopralluogo tiene le foto non ancora caricate (IndexedDB, 14 giorni) e le bozze del taccuino
  * (localStorage, 7 giorni), ciascuna legata a chi l'ha fatta (src/lib/sul-telefono.ts): chi ha
  * lavorato a lungo senza rete e trova la sessione scaduta deve ritrovarle dopo essere rientrato.
- * «storage» resta all'uscita volontaria (/esci), che prima avvisa se c'è lavoro in sospeso.
+ * «storage» resta all'uscita volontaria (/esci), che prima avvisa se c'è lavoro in sospeso, anche
+ * quando la sessione è già scaduta (uscitaSenzaSessione).
  * I cookie della sessione chiudiSessione li toglie già uno per uno; «cookies» vale per tutto il
  * dominio registrabile (ragonigroup.com e i sottodomini, non solo app.) e il sito pubblico oggi non
  * scrive cookie (DECISIONI.md).
  */
 const DATI_DEL_SITO = '"cache", "cookies"';
+/** All'uscita chiesta dalla persona, anche la memoria del sito: come src/app/esci/route.ts (uscitaSenzaSessione). */
+const DATI_DEL_SITO_ALL_USCITA = '"cache", "cookies", "storage"';
 /**
  * La CSP delle risposte che non sono pagine (il prefetch): solo frame-ancestors (V3.4.6).
  * next.config.ts scrive la stessa solo per i percorsi che il proxy non vede.
@@ -177,6 +180,8 @@ function rimando(request: NextRequest, destinazione: string): NextResponse {
  */
 function indirizzoScaduta(request: NextRequest, legge: boolean): string | null {
   const percorso = request.nextUrl.pathname;
+  // «Esci» con la sessione scaduta: non qui, lo chiude uscitaSenzaSessione.
+  if (percorso === "/esci" && request.method === "POST") return null;
   if (percorso === "/accesso" && request.nextUrl.searchParams.get("motivo") === MOTIVO_SCADUTA) return null;
   if (PAGINE_DEI_LINK.some((p) => sotto(percorso, p))) return legge ? null : `${percorso}${request.nextUrl.search}`;
   const da = sotto(percorso, "/accesso")
@@ -185,6 +190,35 @@ function indirizzoScaduta(request: NextRequest, legge: boolean): string | null {
       ? null
       : percorso;
   return `/accesso?motivo=${MOTIVO_SCADUTA}${da ? `&da=${encodeURIComponent(da.slice(0, 300))}` : ""}`;
+}
+
+/**
+ * «Esci» (POST /esci) quando la sessione non c'è più: scaduta e chiusa qui, o chiusa prima da
+ * un'altra scheda. La route non la vedrebbe (si andrebbe all'accesso senza buttare la memoria del
+ * sito), ma la persona ha chiesto di uscire e il dialogo le ha appena detto che foto e bozze non
+ * inviate si cancellano: si risponde come la route, memoria compresa, con l'esito dell'uscita.
+ * «Esci da tutti i dispositivi» senza sessione non si può fare (non si sa più chi è): dopo
+ * l'accesso si torna a Sicurezza, per ripeterlo.
+ */
+async function uscitaSenzaSessione(
+  request: NextRequest,
+  scritture: Scrittura[],
+  cache: Record<string, string>,
+  csp: string,
+  scaduta: boolean,
+): Promise<NextResponse> {
+  let ovunque = false;
+  try {
+    ovunque = (await request.formData()).get("ovunque") === "1";
+  } catch {
+    // Un corpo che non è un modulo vale «solo questo dispositivo», come nella route.
+  }
+  const destinazione = ovunque
+    ? `/accesso?${scaduta ? `motivo=${MOTIVO_SCADUTA}&` : ""}da=${encodeURIComponent("/sicurezza")}`
+    : "/accesso?esito=uscito";
+  const risposta = concludi(rimando(request, destinazione), scritture, cache, csp, false);
+  risposta.headers.set("clear-site-data", DATI_DEL_SITO_ALL_USCITA);
+  return risposta;
 }
 
 /** La sessione di Supabase Auth: getClaims verifica il token e, se serve, lo rinnova nei cookie. */
@@ -314,6 +348,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       scritture.push({ nome: COOKIE_ATTIVITA, valore, opzioni: { maxAge: DURATA_MASSIMA_SECONDI } });
     }
   }
+
+  // «Esci» senza più la sessione (scaduta qui sopra o chiusa da un'altra scheda): uscitaSenzaSessione.
+  if (!sessione && percorso === "/esci" && request.method === "POST") return uscitaSenzaSessione(request, scritture, cache, csp, chiusa);
 
   const pubblica = PUBBLICHE.some((p) => sotto(percorso, p));
   if (!sessione && !pubblica && !percorso.startsWith("/api/")) {

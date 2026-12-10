@@ -14,6 +14,7 @@
 // Qui sta anche l'elenco delle foto che il motore del sopralluogo carica in sottofondo, per
 // l'indicatore del guscio mentre si è su un'altra pagina. Tutto gira solo nel browser; ogni
 // lettura, se il browser non ce la fa, si arrende senza rompere niente.
+import { eCampoTaccuino, type CampoTaccuino } from "./campi-taccuino";
 
 export const DATABASE_FOTO = "ragoni-sopralluogo";
 export const NEGOZIO_FOTO = "foto";
@@ -22,8 +23,6 @@ export const SCADENZA_FOTO = 14 * 24 * 60 * 60 * 1000;
 /** Una bozza del taccuino dopo una settimana non vale più. */
 export const DURATA_BOZZA = 7 * 24 * 60 * 60 * 1000;
 export const PREFISSO_BOZZA = "ragoni:sopralluogo:";
-/** I campi che una bozza può avere: le note, chi c'era e le voci della check list. */
-const CAMPO_BOZZA = /^(note|presenti|voce:[a-z_]+)$/;
 
 export function chiaveBozza(utenteId: string, sopralluogoId: string): string {
   return `${PREFISSO_BOZZA}${utenteId}:${sopralluogoId}`;
@@ -39,15 +38,17 @@ export function sopralluogoDellaBozza(chiave: string, utenteId: string): string 
 
 /** La busta di una bozza: la forma generale, senza guardare dentro i valori. */
 export interface BustaBozza {
-  campi: string[];
+  /** Solo i campi che il taccuino conosce (src/lib/campi-taccuino.ts), senza doppioni. */
+  campi: CampoTaccuino[];
   valori: object;
   scrittaIl: number;
 }
 
 /**
  * La bozza scritta nel telefono, se è ancora buona: JSON intero, scritta nell'ultima settimana
- * (e non dal futuro), con almeno un campo riconoscibile. Il taccuino poi controlla i valori uno
- * per uno (leggiBozza); qui basta per contarla.
+ * (e non dal futuro), con almeno un campo che il taccuino conosce. Il taccuino poi controlla i
+ * valori uno per uno (leggiBozza); qui basta per contarla. Gli stessi campi per tutti e due: una
+ * bozza con sole voci sconosciute non si recupera, e quindi non si conta all'uscita.
  */
 export function bustaBozza(scritta: string | null, adesso: number): BustaBozza | null {
   if (!scritta) return null;
@@ -61,7 +62,7 @@ export function bustaBozza(scritta: string | null, adesso: number): BustaBozza |
   const { campi, valori, scrittaIl } = dati as Record<string, unknown>;
   if (typeof scrittaIl !== "number" || adesso - scrittaIl > DURATA_BOZZA || scrittaIl - adesso > 60_000) return null;
   if (!Array.isArray(campi) || !valori || typeof valori !== "object") return null;
-  const validi = campi.filter((campo): campo is string => typeof campo === "string" && CAMPO_BOZZA.test(campo));
+  const validi = [...new Set(campi.filter((campo): campo is CampoTaccuino => typeof campo === "string" && eCampoTaccuino(campo)))];
   return validi.length > 0 ? { campi: validi, valori, scrittaIl } : null;
 }
 
@@ -132,27 +133,40 @@ export function raggruppaFoto(foto: readonly Pick<FotoRegistrata, "utenteId" | "
   return [...gruppi.values()];
 }
 
-let apertura: Promise<IDBDatabase | null> | null = null;
+let apertura: Promise<IDBDatabase> | null = null;
 
-/** La memoria delle foto, aperta una volta per scheda; null senza IndexedDB (navigazione privata, browser vecchi). */
+/**
+ * La memoria delle foto, aperta una volta per scheda. null solo se il browser non ha IndexedDB
+ * (browser vecchi): lì nessuna foto è mai rimasta. Un'apertura che non riesce (errore, bloccata da
+ * un'altra scheda, eccezione) invece rifiuta, perché le foto potrebbero esserci: all'uscita si
+ * avvisa lo stesso (fotoIncerte) e il motore va avanti senza memoria. L'apertura fallita non resta:
+ * la volta dopo si riprova da capo.
+ */
 export function apriMemoriaFoto(): Promise<IDBDatabase | null> {
-  apertura ??= new Promise((risolvi) => {
-    try {
-      if (typeof indexedDB === "undefined") {
-        risolvi(null);
-        return;
-      }
-      const richiesta = indexedDB.open(DATABASE_FOTO, 1);
-      richiesta.onupgradeneeded = () => {
-        const database = richiesta.result;
-        if (!database.objectStoreNames.contains(NEGOZIO_FOTO)) database.createObjectStore(NEGOZIO_FOTO, { keyPath: "chiave" });
-      };
-      richiesta.onsuccess = () => risolvi(richiesta.result);
-      richiesta.onerror = () => risolvi(null);
-      richiesta.onblocked = () => risolvi(null);
-    } catch {
-      risolvi(null);
-    }
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  apertura ??= new Promise<IDBDatabase>((risolvi, rifiuta) => {
+    let rifiutata = false;
+    const richiesta = indexedDB.open(DATABASE_FOTO, 1);
+    richiesta.onupgradeneeded = () => {
+      const database = richiesta.result;
+      if (!database.objectStoreNames.contains(NEGOZIO_FOTO)) database.createObjectStore(NEGOZIO_FOTO, { keyPath: "chiave" });
+    };
+    richiesta.onsuccess = () => {
+      // Arrivata dopo «bloccata», quando l'apertura è già stata data per persa: non serve più.
+      if (rifiutata) richiesta.result.close();
+      else risolvi(richiesta.result);
+    };
+    richiesta.onerror = () => {
+      rifiutata = true;
+      rifiuta(richiesta.error ?? new Error("Memoria delle foto non disponibile."));
+    };
+    richiesta.onblocked = () => {
+      rifiutata = true;
+      rifiuta(new Error("Memoria delle foto bloccata da un'altra scheda."));
+    };
+  }).catch((errore: unknown) => {
+    apertura = null;
+    throw errore;
   });
   return apertura;
 }
@@ -195,8 +209,9 @@ async function leggiFoto(utenteId: string): Promise<FotoRimaste[] | null> {
 }
 
 /**
- * Le foto non ancora caricate che questa persona ha nel telefono, per avvisarla: nella scelta del
- * sopralluogo e all'uscita dal gestionale. Vuoto se non ce ne sono o se il browser non ha memoria.
+ * Le foto non ancora caricate che questa persona ha nel telefono, per mostrarle nella scelta del
+ * sopralluogo. Vuoto se non ce ne sono, se il browser non ha memoria o se non si è riusciti a
+ * leggerla (all'uscita invece quel caso si dice: lavoroSulTelefono, fotoIncerte).
  */
 export async function fotoSulTelefono(utenteId: string): Promise<FotoRimaste[]> {
   return (await leggiFoto(utenteId)) ?? [];
@@ -256,6 +271,32 @@ export async function lavoroSulTelefono(utenteId: string, attesa = 3000): Promis
   clearTimeout(orologio);
   return foto === "scaduta" || foto === null ? riepilogaLavoro([], bozze, true) : riepilogaLavoro(foto, bozze);
 }
+
+/**
+ * Che cosa dire prima di «Esci»: il lavoro da mostrare nel dialogo, o null se si può uscire subito.
+ * Non rifiuta mai: se il conteggio si rompe vale come «non si sa» e si avvisa (meglio un dialogo in
+ * più che le foto perse), così «Esci» non resta mai fermo a metà. `conta` si cambia nelle prove.
+ */
+export async function lavoroDaAvvisare(
+  utenteId: string,
+  conta: (utenteId: string) => Promise<LavoroSulTelefono> = lavoroSulTelefono,
+): Promise<LavoroSulTelefono | null> {
+  let lavoro: LavoroSulTelefono;
+  try {
+    lavoro = await conta(utenteId);
+  } catch {
+    lavoro = riepilogaLavoro([], [], true);
+  }
+  return daAvvisare(lavoro) ? lavoro : null;
+}
+
+/**
+ * Detto sempre nel dialogo di uscita, senza guardare il lavoro degli altri: Clear-Site-Data
+ * «storage» butta la memoria del sito per intero, quindi su un telefono usato da più persone
+ * uscendo si cancella anche quello che le altre non hanno ancora inviato.
+ */
+export const AVVISO_TELEFONO_CONDIVISO =
+  "Se questo telefono lo usano anche altre persone, uscendo si cancellano anche le loro foto e bozze non inviate.";
 
 function quante(numero: number, una: string, tante: string): string {
   return numero === 1 ? `1 ${una}` : `${numero} ${tante}`;

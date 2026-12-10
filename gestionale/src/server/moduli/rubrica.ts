@@ -12,7 +12,7 @@
 // li scrive src/server/riservati.ts, solo per l'amministratore. Qui, per l'amministratore, si legge
 // soltanto quali ci sono (e le ultime cifre dell'IBAN), mai il dato, nemmeno cifrato; la RLS di
 // contatti_riservati (0005) non dà righe a nessun altro. Al socio si dice soltanto se ci sono
-// (riservati_presenti, 0038: sì o no per ciascuno), così sa che cosa chiedere all'amministratore.
+// (riservati_presenti, 0035: sì o no per ciascuno), così sa che cosa chiedere all'amministratore.
 //
 // Doppioni: all'inserimento vale la regola degli annunci (cercaContattoEsistente in
 // src/server/annunci.ts, la stessa di trovaOCreaContatto e del server MCP: stessa email, poi

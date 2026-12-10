@@ -3,7 +3,7 @@
 // collaboratori, né investitori, né clienti), elenco con filtri e ricerca per codice, scheda,
 // doppioni con la regola degli annunci (senza lasciare tracce), modifica e archivio, storico dei
 // contatti, collegamenti scritti a mano e quelli che vengono dai dati, dati riservati (mai al
-// socio né in chiaro né cifrati: soltanto se ci sono, dalla 0038; ogni lettura nel registro), note dei
+// socio né in chiaro né cifrati: soltanto se ci sono, dalla 0035; ogni lettura nel registro), note dei
 // collegamenti nascoste nel registro e tolte dalla cancellazione dei dati. Ogni prova che scrive
 // usa persone sue, con nomi palesemente finti: l'ordine delle prove non conta.
 import { randomUUID } from "node:crypto";
@@ -559,7 +559,7 @@ describe("dati riservati", () => {
     expect((await schedaContatto(admin(), id))?.riservati).toMatchObject({ codiceFiscale: true, iban: false, documento: false, ibanFinale: null });
   });
 
-  it("il socio sa soltanto se ci sono (riservati_presenti, 0038); gli altri e il token di Supabase niente", async () => {
+  it("il socio sa soltanto se ci sono (riservati_presenti, 0035); gli altri e il token di Supabase niente", async () => {
     const id = await nuova("Prova Presenti Esempio");
     expect((await schedaContatto(socio(), id))?.riservatiPresenti).toEqual({ codiceFiscale: false, iban: false, documento: false });
     await salvaRiservati(admin(), id, { codiceFiscale: "FNTPRV00A01X000Y", iban: null, documento: "Documento finto n. 0001" });
