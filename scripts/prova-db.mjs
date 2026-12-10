@@ -6,9 +6,11 @@
 // loro prove, più fitte, in gestionale/test/db (npm run prova:db dentro gestionale/).
 //
 // Uso: npm run db:prova
-import { readFile, readdir } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { opzioniTlsSupabase } from "./db.mjs";
 
 const CARTELLA = path.join(process.cwd(), "supabase", "migrations");
 const db = new PGlite();
@@ -164,5 +166,32 @@ r = await db.query("select relname from pg_class c join pg_namespace n on n.oid 
 verifica("RLS attiva su tutte le tabelle di public", r.rows.length === 0, JSON.stringify(r.rows));
 
 await db.close();
+
+// La connessione di npm run db:migra verso il pooler di Supabase (scripts/db.mjs): verificata con il
+// certificato della CA, altrimenti nessuna connessione (la password del database non parte). Senza
+// rete: si guardano solo le opzioni TLS. Il certificato qui è finto.
+const PEM_FINTO = "-----BEGIN CERTIFICATE-----\nY2VydGlmaWNhdG8gZmludG8=\n-----END CERTIFICATE-----\n";
+const erroreDi = (variabili) => {
+  try {
+    opzioniTlsSupabase(variabili);
+    return null;
+  } catch (errore) {
+    return String(errore.message ?? errore);
+  }
+};
+verifica("db:migra senza certificato della CA: nessuna connessione", /certificato della CA/.test(erroreDi({}) ?? ""), String(erroreDi({})));
+let tls = opzioniTlsSupabase({ DATABASE_CA_CERT: PEM_FINTO });
+verifica("db:migra con DATABASE_CA_CERT: connessione verificata", tls.rejectUnauthorized === true && tls.ca === PEM_FINTO, JSON.stringify(tls));
+const cartella = await mkdtemp(path.join(os.tmpdir(), "prova-ca-"));
+try {
+  await writeFile(path.join(cartella, "ca.crt"), PEM_FINTO);
+  tls = opzioniTlsSupabase({ SUPABASE_CA_CERT_FILE: path.join(cartella, "ca.crt") });
+  verifica("db:migra con SUPABASE_CA_CERT_FILE: connessione verificata", tls.rejectUnauthorized === true && tls.ca === PEM_FINTO, JSON.stringify(tls));
+  const mancante = erroreDi({ SUPABASE_CA_CERT_FILE: path.join(cartella, "non-esiste.crt") });
+  verifica("db:migra con un file del certificato che non c'è: si ferma", /non si legge/.test(mancante ?? ""), String(mancante));
+} finally {
+  await rm(cartella, { recursive: true, force: true });
+}
+
 console.log(falliti === 0 ? "\nTutto a posto." : `\n${falliti} prove fallite.`);
 process.exit(falliti === 0 ? 0 : 1);
