@@ -32,11 +32,11 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 1. [~] Fondamenta: inviti, ruoli, MFA, sessioni, blocco dopo tentativi falliti, uscita ovunque, recupero, ricerca globale (`/cerca`), pagina Sicurezza, parametri con storico e registro nel database · in corso: pagine di Impostazioni (parametri, utenti e inviti, token, registro, privacy)
 2. [x] Conti delle operazioni: motore del Calcolo ROI, max veloce, cessione del preliminare, aste, Renovation, ripartizione, cassa, investitori in `src/conti`, con il test di accettazione al centesimo · in corso: pagine `/conti` · motore rivisto e corretto (535 prove verdi su conti, FatturaPA e SDI) · pagine fatte: elenco dei calcoli, nuovo calcolo con anteprima dal vivo, risultato per scenario, versioni e Definitivo, Max veloce (100 prove)
 3. [x] Mercato libero: Pipeline con evidenza e colori sul prezzo, Chiamate per contatto, Archivio con «rimetti in Pipeline», nuovo annuncio con doppioni (stessa regola dello strumento MCP, `src/server/annunci.ts`), scheda immobile con Note mie solo per l'amministratore e check list documentale (107 prove)
-4. [~] Aste: Lotti vivi, Censimento, Archivio esiti, calendario · in corso
+4. [x] Aste: Lotti vivi con triage e watchlist, Censimento con promozione, Archivio esiti con statistiche e «il nostro max avrebbe vinto», calendario di termini, visite e gare, inserimento rapido, esiti con ribasso (formule nel motore, `@/conti/aste.ts`) (76 prove)
 5. [~] Operazioni: scheda con i gate, check list, calcolo collegato, libro cassa, cronoprogramma, vendita per unità, ripartizione · in corso
 6. [~] Cassa: movimenti, salvadanai, quadratura, importazione degli estratti conto · in corso
-7. [~] Soci e investitori: capitale per operazione (tre formule), calendario, rendiconti, riepilogo annuale PDF · in corso
-8. [~] Ragoni Renovation e cantieri · in corso (due moduli: Renovation e Cantieri)
+7. [x] Soci e investitori: posizioni nelle tre formule con firma e stime all'avvio, stime successive con storico, calendario di rimborsi e distribuzioni, rendiconto per persona e per operazione con simulazione della ripartizione, vista di gruppo senza paniere, riepilogo annuale in PDF in italiano e inglese; note interne in tabelle che l'investitore non legge (D-041)
+8. [~] Ragoni Renovation e cantieri · in corso: Cantieri (con Impostazioni) nella coppia 3, Renovation nella coppia 7
 9. [~] Documenti e fatture: XML FatturaPA validato contro lo schema ufficiale e invio SDI finto fatti (`src/server/fatturapa`, `src/server/sdi`) · in corso: pagine di archivio, fatture e scadenzario
 10. [~] Rubrica con storico dei contatti, collegamenti e dati riservati · in corso
 11. [~] Cruscotto · in corso
@@ -54,7 +54,7 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 - [ ] Schermate da desktop e da telefono in `docs/schermate`
 - [x] CI su GitHub Actions per sito e gestionale (`.github/workflows/controlli.yml`): primo giro verde su tutti e tre i lavori
 - [x] Sito: link «Area riservata» nel piede, HSTS in `vercel.json`; `AREA_RISERVATA_URL` identica al ramo `area-riservata` (D-031)
-- [~] Documenti: DA_FARE_LUCA.md completo (20 passi), MODELLO_DATI.md (60 tabelle, controllato in automatico contro il database) e SVILUPPO.md (come si scrive un modulo) · da fare: README, SICUREZZA.md (ASVS livello 2), GUIDA.md
+- [~] Documenti: DA_FARE_LUCA.md completo (21 passi), MODELLO_DATI.md (60 tabelle, controllato in automatico contro il database) e SVILUPPO.md (come si scrive un modulo) · da fare: README, SICUREZZA.md (ASVS livello 2), GUIDA.md
 
 ## Fase 4 · Revisione e profondità
 
@@ -72,3 +72,4 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 - 09/12/2026 · Dati dimostrativi con prove; componenti rifiniti; build ermetico e alias `/accedi`; CI verde su GitHub Actions; DA_FARE_LUCA completo. Il ramo del revisore indipendente (`revisione-gestionale`) non esiste ancora: si controlla a ogni gruppo chiuso.
 - 09/12/2026 · Correzioni del revisore su conti e FatturaPA completate (scaglione d'esempio a 350.000, parametri malformati come controlli e non eccezioni, niente scenari falsi senza prezzo). Ogni finestra di utilizzo di 5 ore, condivisa con le altre sessioni, si esauriva in 20-50 minuti perché ogni agente rileggeva da capo circa 350 KB di sorgenti: scritte SVILUPPO.md e MODELLO_DATI.md, che gli agenti leggono al loro posto, e moduli ripartiti a coppie (D-035). Alle 21 partono conti e mercato.
 - 09/12/2026 · Calcolo ROI e Mercato libero costruiti, rivisti (nessun problema importante) e corretti; parti comuni delle pagine e regole degli annunci condivise col server MCP. Verifica su una copia pulita senza i moduli a metà: tipi, lint e build verdi. Partono aste e investitori.
+- 10/12/2026 · Aste e Soci e investitori costruiti, rivisti (un problema importante, posizioni contate due volte, corretto) e corretti. Nell'integrazione, valutazioni e note interne spostate in tabelle che collaboratori, clienti e investitori non leggono (D-041, migrazioni 0019 e 0030); formule del ribasso nel motore. Verifica su una copia pulita: tipi, lint e build verdi, 1401 prove. Decisioni dei quattro moduli in DECISIONI.md (D-036-D-042). Partono impostazioni e cantieri. Il rapporto del revisore indipendente è ancora vuoto; la parte 5 dell'area riservata è ancora aperta.
