@@ -1,6 +1,7 @@
 // Il proxy (src/proxy.ts) chiamato come lo chiama Next, senza server acceso: controllo dell'origine,
 // CSP con il nonce, eccezione del prefetch solo in lettura, scadenza delle sessioni (modalità
-// dimostrativa e Supabase finto) anche per le Server Actions.
+// dimostrativa e Supabase finto) anche per le Server Actions, e le pagine dei link delle email
+// che con una sessione vecchia si aprono lo stesso, con il token.
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import {
@@ -126,7 +127,8 @@ describe("eccezione del prefetch", () => {
     );
     expect(risposta.headers.get("x-middleware-next")).toBe("1");
     expect(risposta.headers.get("location")).toBeNull();
-    expect(risposta.headers.get("content-security-policy")).toBeNull();
+    // Niente CSP con il nonce (non è una pagina), ma frame-ancestors sì: next.config.ts non la scrive più qui.
+    expect(risposta.headers.get("content-security-policy")).toBe("frame-ancestors 'none'");
     expect(inoltrata(risposta, "x-nonce")).toBeNull();
     expect(inoltrata(risposta, "x-percorso")).toBeNull();
   });
@@ -234,6 +236,48 @@ describe("scadenza delle sessioni, modalità dimostrativa", () => {
     expect(risposta.headers.get("x-middleware-next")).toBe("1");
     expect(tolto(risposta, COOKIE_DEMO)).toBe(true);
     expect(inoltrata(risposta, "cookie") ?? "").not.toContain(COOKIE_DEMO);
+    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+  });
+
+  it("il link della password nuova con una sessione di 13 ore: sessione chiusa, pagina aperta con il token", async () => {
+    const indirizzo = "/accesso/nuova-password?token_hash=abc123&type=recovery";
+    const risposta = await proxy(richiesta(indirizzo, { cookie: await cookieDemo(13 * 60) }));
+    // Prima di questa correzione: 303 verso /accesso?motivo=scaduta, e token_hash e type persi.
+    expect(risposta.headers.get("location")).toBeNull();
+    expect(risposta.headers.get("x-middleware-next")).toBe("1");
+    expect(risposta.headers.get("x-middleware-rewrite")).toBeNull();
+    // La pagina riceve l'indirizzo intero (searchParams) e la richiesta senza la sessione vecchia.
+    expect(inoltrata(risposta, "x-percorso")).toBe(indirizzo);
+    expect(inoltrata(risposta, "cookie") ?? "").not.toContain(COOKIE_DEMO);
+    expect(tolto(risposta, COOKIE_DEMO)).toBe(true);
+    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+  });
+
+  it("anche l'invito e la richiesta di un link nuovo; le altre pagine di /accesso rimandano come prima", async () => {
+    for (const indirizzo of ["/accesso/invito?token_hash=abc123&type=invite", "/accesso/invito/password", "/accesso/recupero"]) {
+      const risposta = await proxy(richiesta(indirizzo, { cookie: await cookieDemo(120, 61) }));
+      expect(risposta.headers.get("location"), indirizzo).toBeNull();
+      expect(tolto(risposta, COOKIE_DEMO), indirizzo).toBe(true);
+    }
+    const verifica = await proxy(richiesta("/accesso/verifica?da=%2Fimmobili", { cookie: await cookieDemo(120, 61) }));
+    expect(verifica.headers.get("location")).toBe(`${SITO}/accesso?motivo=scaduta&da=%2Fimmobili`);
+    // Un percorso che somiglia a una pagina dei link non lo è.
+    const simile = await proxy(richiesta("/accesso/invitoxyz", { cookie: await cookieDemo(120, 61) }));
+    expect(simile.headers.get("location")).toBe(`${SITO}/accesso?motivo=scaduta`);
+  });
+
+  it("il pulsante di una pagina dei link con la sessione scaduta torna alla pagina, con la query intera", async () => {
+    const indirizzo = "/accesso/invito?token_hash=abc123&type=invite";
+    const azione = await proxy(
+      richiesta(indirizzo, { metodo: "POST", intestazioni: { origin: SITO, "next-action": "abc123" }, cookie: await cookieDemo(13 * 60) }),
+    );
+    expect(azione.headers.get("x-action-redirect")).toBe(`${indirizzo};replace`);
+    expect(tolto(azione, COOKIE_DEMO)).toBe(true);
+    expect(azione.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+    // Senza JavaScript: 303 verso la stessa pagina, che poi si apre (GET).
+    const modulo = await proxy(richiesta(indirizzo, { metodo: "POST", intestazioni: { origin: SITO }, cookie: await cookieDemo(13 * 60) }));
+    expect(modulo.status).toBe(303);
+    expect(modulo.headers.get("location")).toBe(`${SITO}${indirizzo}`);
   });
 
   it("un cookie di sessione con la firma sbagliata non è una sessione", async () => {
@@ -271,6 +315,19 @@ describe("scadenza delle sessioni, Supabase", () => {
     expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?motivo=scaduta&da=%2Fimmobili`);
     for (const nome of ["sb-prova-auth-token", "sb-prova-auth-token.1", COOKIE_ATTIVITA]) expect(tolto(risposta, nome)).toBe(true);
     expect(risposta.cookies.get("sb-prova-auth-token")).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/" });
+  });
+
+  it("il link dell'invito con una sessione di mesi fa: uscita da Supabase, pagina dell'invito con il token", async () => {
+    supabase.claims = claims(90 * 24 * 60);
+    const indirizzo = "/accesso/invito?token_hash=abc123&type=invite";
+    const risposta = await proxy(richiesta(indirizzo, { cookie: { "sb-prova-auth-token": "a", "sb-prova-auth-token.1": "b" } }));
+    expect(supabase.uscite).toEqual(["local"]);
+    expect(risposta.headers.get("location")).toBeNull();
+    expect(risposta.headers.get("x-middleware-next")).toBe("1");
+    expect(inoltrata(risposta, "x-percorso")).toBe(indirizzo);
+    expect(inoltrata(risposta, "cookie") ?? "").not.toContain("sb-prova-auth-token");
+    for (const nome of ["sb-prova-auth-token", "sb-prova-auth-token.1"]) expect(tolto(risposta, nome)).toBe(true);
+    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
   });
 
   it("sessione attiva: nessuna uscita, cookie dell'attività scritto", async () => {

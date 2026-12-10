@@ -4,7 +4,8 @@
 // 60 minuti senza attività, 12 ore al massimo (le regole in src/server/auth/scadenza.ts).
 //
 // Il proxy non decide chi può vedere cosa: lo fanno le pagine, le azioni e le policy del
-// database. Qui si manda al login chi non ha una sessione o ce l'ha scaduta.
+// database. Qui si manda al login chi non ha una sessione o ce l'ha scaduta (tranne che dalle
+// pagine dei link delle email, che si aprono senza la sessione vecchia: PAGINE_DEI_LINK).
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import {
@@ -29,10 +30,29 @@ const PUBBLICHE = ["/accesso", "/accedi", "/api/salute"];
  */
 const CON_TOKEN_PROPRIO = ["/api/mcp", "/api/conservazione", "/api/salute", "/api/archivio"];
 const SENZA_CONTROLLO_ORIGINE = ["/api/mcp"];
+/**
+ * Le pagine dei link delle email (invito e password nuova, con token_hash e type nell'indirizzo) e
+ * quella per chiedere un link nuovo: nessuna ha bisogno della sessione di prima. I cookie di
+ * Supabase restano per mesi e il rinnovo tiene l'ora dell'accesso, quindi chi è entrato tempo fa
+ * senza premere «Esci» arriva qui con una sessione scaduta: mandarlo all'accesso come dalle altre
+ * pagine perderebbe il link (la persona leggerebbe «sessione scaduta» invece di scegliere la
+ * password). La sessione vecchia si chiude lo stesso e la pagina si apre con l'indirizzo intero.
+ */
+const PAGINE_DEI_LINK = ["/accesso/invito", "/accesso/nuova-password", "/accesso/recupero"];
 /** Le intestazioni che il proxy scrive per le pagine: quelle mandate dal browser non passano mai. */
 const INTESTAZIONI_INTERNE = ["x-nonce", "x-percorso", "content-security-policy"];
-/** Alla chiusura della sessione il browser butta cache, cookie e memoria del sito (V14.3.1). */
+/**
+ * Alla chiusura della sessione il browser butta cache, cookie e memoria del sito (V14.3.1).
+ * «cookies» vale per tutto il dominio registrabile (ragonigroup.com e i sottodomini, non solo app.):
+ * è voluto, perché all'uscita da /esci, se Supabase non risponde, signOut lascia i cookie sb-* e solo
+ * questo li toglie; il sito pubblico oggi non scrive cookie (DECISIONI.md).
+ */
 const DATI_DEL_SITO = '"cache", "cookies", "storage"';
+/**
+ * La CSP delle risposte che non sono pagine (il prefetch): solo frame-ancestors (V3.4.6).
+ * next.config.ts scrive la stessa solo per i percorsi che il proxy non vede.
+ */
+const CSP_SENZA_PAGINA = "frame-ancestors 'none'";
 /** Le risposte che scrivono cookie di sessione non si conservano in nessuna cache (come vuole @supabase/ssr). */
 const SENZA_CACHE: Record<string, string> = {
   "cache-control": "private, no-cache, no-store, must-revalidate, max-age=0",
@@ -145,12 +165,16 @@ function rimando(request: NextRequest, destinazione: string): NextResponse {
 }
 
 /**
- * Dove va chi ha la sessione scaduta: /accesso con il motivo (la pagina lo spiega) e la pagina da
- * cui veniva, per tornarci dopo. null se è già lì: la pagina si apre, senza la sessione.
+ * Dove va chi ha la sessione scaduta (già chiusa): /accesso con il motivo (la pagina lo spiega) e
+ * la pagina da cui veniva, per tornarci dopo. null = la pagina chiesta si apre, senza la sessione:
+ * l'accesso con il motivo (è già lì) e, in lettura, le pagine dei link. Chi scrive da una pagina
+ * dei link (il suo pulsante, da una scheda rimasta aperta) ci torna con la query intera: il link
+ * non si perde, e la GET che segue si apre comunque, senza rimandi in cerchio.
  */
-function indirizzoScaduta(request: NextRequest): string | null {
+function indirizzoScaduta(request: NextRequest, legge: boolean): string | null {
   const percorso = request.nextUrl.pathname;
   if (percorso === "/accesso" && request.nextUrl.searchParams.get("motivo") === MOTIVO_SCADUTA) return null;
+  if (PAGINE_DEI_LINK.some((p) => sotto(percorso, p))) return legge ? null : `${percorso}${request.nextUrl.search}`;
   const da = sotto(percorso, "/accesso")
     ? request.nextUrl.searchParams.get("da")
     : percorso === "/" || percorso === "/esci" || percorso.startsWith("/api/")
@@ -220,13 +244,15 @@ async function chiudiSessione(sessione: SessioneProxy, request: NextRequest, scr
   }
 }
 
-function concludi(risposta: NextResponse, scritture: Scrittura[], cache: Record<string, string>, csp: string): NextResponse {
+/** Cookie scritti o tolti, niente cache se ce ne sono, CSP; e il browser pulito se la sessione è stata chiusa qui. */
+function concludi(risposta: NextResponse, scritture: Scrittura[], cache: Record<string, string>, csp: string, chiusa: boolean): NextResponse {
   for (const { nome, valore, opzioni } of scritture) {
     risposta.cookies.set(nome, valore, { ...opzioni, ...OPZIONI_COOKIE });
   }
   if (scritture.length > 0) {
     for (const [nome, valore] of Object.entries({ ...SENZA_CACHE, ...cache })) risposta.headers.set(nome, valore);
   }
+  if (chiusa) risposta.headers.set("clear-site-data", DATI_DEL_SITO);
   risposta.headers.set("content-security-policy", csp);
   return risposta;
 }
@@ -239,9 +265,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // un'attività della persona), ma solo in lettura: una richiesta che scrive con questa
   // intestazione passa da tutti i controlli, altrimenti l'intestazione basterebbe a saltarli. Le
   // intestazioni interne mandate dal browser si tolgono anche qui. Una sessione scaduta non vede
-  // comunque niente: la ricontrolla utenteCorrente (src/server/contesto.ts).
+  // comunque niente: la ricontrolla utenteCorrente (src/server/contesto.ts). La CSP del prefetch
+  // ha solo frame-ancestors: non è una pagina, ma nessuna risposta si mostra dentro altri siti.
   if (legge && request.headers.has("next-router-prefetch")) {
-    return NextResponse.next({ request: { headers: senzaInterne(request.headers) } });
+    const risposta = NextResponse.next({ request: { headers: senzaInterne(request.headers) } });
+    risposta.headers.set("content-security-policy", CSP_SENZA_PAGINA);
+    return risposta;
   }
 
   // CSRF: chi scrive deve arrivare dalle nostre pagine. Il server MCP usa un token
@@ -261,6 +290,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const cache: Record<string, string> = {};
 
   let sessione = CON_TOKEN_PROPRIO.some((p) => sotto(percorso, p)) ? null : await leggiSessione(request, scritture, cache);
+  /** La sessione è stata chiusa qui per scadenza: ogni risposta da qui in poi pulisce il browser. */
+  let chiusa = false;
   if (sessione) {
     const segreto = segretoFirme();
     // Senza segreto il cookie dell'attività non si verifica: la sessione si chiude (meglio fuori che dentro senza controllo).
@@ -270,12 +301,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     if (esito.scaduta) {
       await chiudiSessione(sessione, request, scritture);
       sessione = null;
-      const destinazione = indirizzoScaduta(request);
-      if (destinazione) {
-        const risposta = rimando(request, destinazione);
-        risposta.headers.set("clear-site-data", DATI_DEL_SITO);
-        return concludi(risposta, scritture, cache, csp);
-      }
+      chiusa = true;
+      const destinazione = indirizzoScaduta(request, legge);
+      if (destinazione) return concludi(rimando(request, destinazione), scritture, cache, csp, chiusa);
     } else if (esito.aggiornaAttivita && segreto) {
       const valore = await valoreCookieAttivita(segreto, sessione.id, adesso());
       request.cookies.set(COOKIE_ATTIVITA, valore);
@@ -285,7 +313,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const pubblica = PUBBLICHE.some((p) => sotto(percorso, p));
   if (!sessione && !pubblica && !percorso.startsWith("/api/")) {
-    return concludi(rimando(request, `/accesso${percorso === "/" ? "" : `?da=${encodeURIComponent(percorso)}`}`), scritture, cache, csp);
+    return concludi(rimando(request, `/accesso${percorso === "/" ? "" : `?da=${encodeURIComponent(percorso)}`}`), scritture, cache, csp, chiusa);
   }
 
   // Le intestazioni per la pagina si copiano adesso, dopo i cookie: vede quelli rinnovati o tolti.
@@ -295,7 +323,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // La pagina chiesta, per i layout (che non la conoscono): dopo l'accesso o la seconda
   // verifica si torna lì. Chi la legge la passa sempre da destinazioneSicura.
   intestazioni.set("x-percorso", `${percorso}${request.nextUrl.search}`.slice(0, 300));
-  return concludi(NextResponse.next({ request: { headers: intestazioni } }), scritture, cache, csp);
+  return concludi(NextResponse.next({ request: { headers: intestazioni } }), scritture, cache, csp, chiusa);
 }
 
 export const config = {

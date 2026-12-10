@@ -3,8 +3,8 @@
 // - La modalità dimostrativa (GESTIONALE_DEMO=1: PGlite e accesso finto) esiste solo in sviluppo:
 //   se è accesa, `next build` e `next start` si fermano con un errore.
 // - Le intestazioni di sicurezza fisse stanno qui; la CSP con il nonce, che cambia a ogni
-//   richiesta, la scrive src/proxy.ts. Qui ce n'è una seconda con il solo frame-ancestors, per le
-//   risposte che il proxy non tocca (file statici, prefetch).
+//   richiesta, la scrive src/proxy.ts. Qui ce n'è una con il solo frame-ancestors, ma solo per i
+//   percorsi che il proxy non vede (file statici, icone, robots.txt, manifesto).
 import path from "node:path";
 import type { NextConfig } from "next";
 import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants";
@@ -18,11 +18,6 @@ const INTESTAZIONI = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
-  // Il gestionale non si mostra dentro le pagine di altri siti, nemmeno i file statici (V3.4.6).
-  // Solo frame-ancestors: se una risposta ha anche la CSP del proxy, il browser le applica tutte e
-  // due (ognuna può solo restringere), quindi qui non va nient'altro o toglierebbe il nonce agli
-  // script. Con `next start` la CSP del proxy, scritta dopo, sostituisce questa.
-  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   { key: "Referrer-Policy", value: "same-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
@@ -31,6 +26,18 @@ const INTESTAZIONI = [
   // Il gestionale non va nei motori di ricerca (anche robots.txt lo chiede).
   { key: "X-Robots-Tag", value: "noindex, nofollow" },
 ];
+
+/**
+ * I percorsi che il proxy non vede: gli stessi esclusi da config.matcher in src/proxy.ts (che
+ * deve restare scritto per esteso, Next lo legge senza eseguirlo), cioè quelli che cominciano così.
+ * Solo qui la CSP con il solo frame-ancestors: anche i file statici non si mostrano dentro le
+ * pagine di altri siti (V3.4.6). Sulle pagine la CSP la scrive il proxy, con il nonce: una seconda
+ * intestazione con lo stesso nome dipenderebbe dall'ordine in cui la piattaforma le scrive (con
+ * `next start` vince il proxy, su Vercel non è verificato), e senza quella del proxy le pagine
+ * resterebbero senza script-src. src/configurazione.test.ts controlla che i due insiemi non si
+ * sovrappongano e non lascino buchi.
+ */
+const SENZA_PROXY = "/:escluso((?:_next/static|_next/image|favicon.ico|icona|robots.txt|manifest.webmanifest).*)";
 
 export default function configurazione(fase: string): NextConfig {
   const demo = process.env.GESTIONALE_DEMO === "1";
@@ -64,7 +71,10 @@ export default function configurazione(fase: string): NextConfig {
       },
     },
     async headers() {
-      return [{ source: "/:path*", headers: INTESTAZIONI }];
+      return [
+        { source: "/:path*", headers: INTESTAZIONI },
+        { source: SENZA_PROXY, headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }] },
+      ];
     },
   };
 }
