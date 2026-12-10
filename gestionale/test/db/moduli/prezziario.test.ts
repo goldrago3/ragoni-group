@@ -190,9 +190,14 @@ describe("prezziario", () => {
       await expect(registraPrezzo(u, prezzo({ lavorazione: "Prezzo finto non mio" })), chi).rejects.toMatchObject({ codice: "permesso" });
       await expect(eliminaPrezzo(u, riga.id), chi).rejects.toMatchObject({ codice: "non_trovato" });
     }
-    const senzaVerifica = utenteDiProva("socio", { aal: "aal1" });
-    expect((await elencoPrezziario(senzaVerifica, { pagina: 1, perPagina: 50 })).prezzi).toEqual([]);
-    await expect(registraPrezzo(senzaVerifica, prezzo({ lavorazione: "Prezzo finto senza verifica" }))).rejects.toMatchObject({ codice: "permesso" });
+    // Socio e amministratore senza la seconda verifica: niente, come gli esterni.
+    for (const chi of ["socio", "admin"] as const) {
+      const senzaVerifica = utenteDiProva(chi, { aal: "aal1" });
+      expect((await elencoPrezziario(senzaVerifica, { pagina: 1, perPagina: 50 })).prezzi, chi).toEqual([]);
+      expect(await leggiPrezzo(senzaVerifica, riga.id), chi).toBeNull();
+      await expect(registraPrezzo(senzaVerifica, prezzo({ lavorazione: "Prezzo finto senza verifica" })), chi).rejects.toMatchObject({ codice: "permesso" });
+      await expect(eliminaPrezzo(senzaVerifica, riga.id), chi).rejects.toMatchObject({ codice: "non_trovato" });
+    }
 
     expect(await eliminaPrezzo(s, riga.id)).toEqual({ lavorazione: "Prezzo finto da togliere", chiave: riga.chiave });
     expect(await leggiPrezzo(s, riga.id)).toBeNull();

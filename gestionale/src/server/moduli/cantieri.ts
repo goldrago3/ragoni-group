@@ -13,7 +13,8 @@
 // e beneficiari arrivano dalla funzione contatti_cantiere, che dà solo nome, ruoli, telefono ed
 // email delle persone del cantiere, con le regole delle policy (l'impresa non vede le concorrenti).
 // Le imprese non leggono nemmeno i prezzi di riferimento del computo (la nostra stima): le
-// lavorazioni, con le quantità, arrivano a loro da lavorazioni_cantiere.
+// lavorazioni, con le quantità, arrivano a loro da lavorazioni_cantiere. E non leggono il budget
+// dei lavori del committente: i loro cantieri arrivano da cantieri_impresa(), senza budget.
 //
 // Le date escono come testo 'AAAA-MM-GG', gli importi come numeri (float8): mai Date o
 // stringhe numeriche nelle pagine. I conti (margine, scostamenti, confronto) stanno in
@@ -66,6 +67,21 @@ function rubricaDi(cantiereId: string): Frammento {
 
 /** Il nome del committente di un cantiere `c`: dalla rubrica per gli interni, dalla funzione per gli altri. */
 const NOME_CLIENTE = sql`coalesce(k.nome, (select x.nome from public.contatti_cantiere(c.id) x where x.contatto_id = c.cliente_id))`;
+
+/**
+ * I cantieri che chi chiede può leggere, come CTE «cv» con le colonne della tabella: dalla
+ * tabella (RLS) per interni, tecnico, direttore dei lavori e cliente; da cantieri_impresa() per
+ * l'impresa, che la riga intera non la legge (migrazione 0020): per lei il budget è mancante.
+ */
+const CANTIERI_VISIBILI = sql`cv as (
+  select c.id, c.codice, c.nome, c.stato, c.bene_id, c.operazione_id, c.cliente_id, c.inizio_previsto, c.fine_prevista,
+    c.inizio_effettivo, c.fine_effettiva, c.budget_lavori, c.descrizione, c.testo_ricerca, c.creato_il, c.aggiornato_il
+  from public.cantieri c
+  union all
+  select i.id, i.codice, i.nome, i.stato, i.bene_id, i.operazione_id, i.cliente_id, i.inizio_previsto, i.fine_prevista,
+    i.inizio_effettivo, i.fine_effettiva, null::numeric, i.descrizione, i.testo_ricerca, i.creato_il, i.aggiornato_il
+  from public.cantieri_impresa() i
+)`;
 
 // ─── Elenco ─────────────────────────────────────────────────────────────────────────────
 
@@ -139,10 +155,11 @@ export async function elencoCantieri(utente: Utente, filtri: FiltriCantieri): Pr
   const scarto = (Math.max(filtri.pagina, 1) - 1) * perPagina;
   return comeUtente(utente, async (tx) => {
     const conta = await tx.una<{ n: number }>(sql`
-      select count(*)::int as n from public.cantieri c left join public.contatti k on k.id = c.cliente_id ${dove}
+      with ${CANTIERI_VISIBILI}
+      select count(*)::int as n from cv c left join public.contatti k on k.id = c.cliente_id ${dove}
     `);
     const righe = await tx.righe<CantiereElenco & { miei: string | null }>(sql`
-      with base as (
+      with ${CANTIERI_VISIBILI}, base as (
         select c.id, c.codice, c.nome, c.stato, c.bene_id, c.cliente_id, ${NOME_CLIENTE} as cliente_nome,
           c.operazione_id, o.codice as operazione_codice,
           coalesce(c.inizio_effettivo, c.inizio_previsto)::text as inizio,
@@ -155,7 +172,7 @@ export async function elencoCantieri(utente: Utente, filtri: FiltriCantieri): Pr
           (select max(d.data)::text from public.diario d where d.cantiere_id = c.id) as ultimo_diario,
           (select count(*)::int from public.attivita t where t.cantiere_id = c.id and t.stato in ('da_fare', 'in_corso', 'bloccata')
             and t.inizio <= current_date) as attivita_aperte
-        from public.cantieri c
+        from cv c
         left join public.contatti k on k.id = c.cliente_id
         left join public.operazioni o on o.id = c.operazione_id
         ${dove}
@@ -175,8 +192,12 @@ export type QuadroCantieri = {
   in_corso: number;
   in_ritardo: number;
   sal_da_approvare: number;
+  /** Pagamenti previsti da oggi a 30 giorni (non quelli con la data già passata). */
   pagamenti_30: number;
   pagamenti_30_numero: number;
+  /** Pagamenti previsti con la data passata, non ancora segnati pagati. */
+  pagamenti_scaduti: number;
+  pagamenti_scaduti_numero: number;
 };
 
 /** I numeri in cima all'elenco (per gli interni): che cosa chiede attenzione. */
@@ -189,12 +210,16 @@ export async function quadroCantieri(utente: Utente): Promise<QuadroCantieri> {
           where stato <> 'chiuso' and fine_effettiva is null and fine_prevista < current_date) as in_ritardo,
         (select count(*)::int from public.sal where stato = 'presentato') as sal_da_approvare,
         (select coalesce(sum(importo), 0)::float8 from public.pagamenti
-          where stato = 'previsto' and data_prevista <= current_date + 30) as pagamenti_30,
+          where stato = 'previsto' and data_prevista between current_date and current_date + 30) as pagamenti_30,
         (select count(*)::int from public.pagamenti
-          where stato = 'previsto' and data_prevista <= current_date + 30) as pagamenti_30_numero
+          where stato = 'previsto' and data_prevista between current_date and current_date + 30) as pagamenti_30_numero,
+        (select coalesce(sum(importo), 0)::float8 from public.pagamenti
+          where stato = 'previsto' and data_prevista < current_date) as pagamenti_scaduti,
+        (select count(*)::int from public.pagamenti
+          where stato = 'previsto' and data_prevista < current_date) as pagamenti_scaduti_numero
     `),
   );
-  return riga ?? { in_corso: 0, in_ritardo: 0, sal_da_approvare: 0, pagamenti_30: 0, pagamenti_30_numero: 0 };
+  return riga ?? { in_corso: 0, in_ritardo: 0, sal_da_approvare: 0, pagamenti_30: 0, pagamenti_30_numero: 0, pagamenti_scaduti: 0, pagamenti_scaduti_numero: 0 };
 }
 
 // ─── Scheda ─────────────────────────────────────────────────────────────────────────────
@@ -226,6 +251,7 @@ export async function leggiCantiere(utente: Utente, id: string): Promise<Cantier
   if (!eId(id)) return null;
   const riga = await comeUtente(utente, (tx) =>
     tx.una<Omit<Cantiere, "miei_ruoli"> & { miei: string | null }>(sql`
+      with ${CANTIERI_VISIBILI}
       select c.id, c.codice, c.nome, c.stato, c.bene_id, b.codice as bene_codice, c.operazione_id, o.codice as operazione_codice,
         c.cliente_id, ${NOME_CLIENTE} as cliente_nome,
         c.inizio_previsto::text as inizio_previsto, c.fine_prevista::text as fine_prevista,
@@ -234,7 +260,7 @@ export async function leggiCantiere(utente: Utente, id: string): Promise<Cantier
         c.aggiornato_il::text as aggiornato_il,
         (select string_agg(a.ruolo, ',' order by a.ruolo) from public.cantieri_assegnazioni a
           where a.cantiere_id = c.id and a.utente_id = ${utente.id}) as miei
-      from public.cantieri c
+      from cv c
       left join public.beni b on b.id = c.bene_id
       left join public.contatti k on k.id = c.cliente_id
       left join public.operazioni o on o.id = c.operazione_id
@@ -449,6 +475,27 @@ async function collegaAlCantiere(tx: Transazione, cantiereId: string, contattoId
   `);
 }
 
+/**
+ * Toglie il collegamento con il cantiere quando ne cade il motivo: nessuna assegnazione con quel
+ * ruolo e, per un'impresa, nessun preventivo scelto. Così chi esce dalla squadra, o l'impresa il
+ * cui preventivo non è più scelto, non resta tra le persone che collaboratori e cliente vedono.
+ * Un collegamento con una nota l'ha scritto qualcuno a mano e resta in rubrica: nel cantiere
+ * comunque non compare più, perché contatti_cantiere non mostra i collegamenti smentiti dai dati.
+ */
+async function scollegaDalCantiere(tx: Transazione, cantiereId: string, contattoId: string, ruolo: string): Promise<void> {
+  await tx.esegui(sql`
+    delete from public.collegamenti l
+    where l.cantiere_id = ${cantiereId}::uuid and l.contatto_id = ${contattoId}::uuid and l.ruolo = ${ruolo}::text
+      and l.note is null
+      and not exists (
+        select 1 from public.cantieri_assegnazioni a join public.profili p on p.id = a.utente_id
+        where a.cantiere_id = l.cantiere_id and a.ruolo = l.ruolo and p.contatto_id = l.contatto_id)
+      and not (l.ruolo = 'impresa' and exists (
+        select 1 from public.preventivi r
+        where r.cantiere_id = l.cantiere_id and r.impresa_id = l.contatto_id and r.stato = 'scelto'))
+  `);
+}
+
 export async function assegnaAlCantiere(utente: Utente, cantiereId: string, utenteId: string, ruolo: RuoloCantiere): Promise<void> {
   try {
     await comeUtente(utente, async (tx) => {
@@ -468,11 +515,18 @@ export async function assegnaAlCantiere(utente: Utente, cantiereId: string, uten
   }
 }
 
+/** Toglie una persona dalla squadra: con l'assegnazione se ne va anche il suo collegamento al cantiere. */
 export async function togliDalCantiere(utente: Utente, cantiereId: string, assegnazioneId: string): Promise<void> {
-  const toccate = await comeUtente(utente, (tx) =>
-    tx.esegui(sql`delete from public.cantieri_assegnazioni where id = ${assegnazioneId} and cantiere_id = ${cantiereId}`),
-  );
-  if (toccate === 0) throw new ErroreDati("non_trovato", "Assegnazione non trovata.");
+  await comeUtente(utente, async (tx) => {
+    const tolta = richiedi(
+      await tx.una<{ ruolo: string; contatto_id: string | null }>(sql`
+        delete from public.cantieri_assegnazioni a where a.id = ${assegnazioneId} and a.cantiere_id = ${cantiereId}
+        returning a.ruolo, (select p.contatto_id from public.profili p where p.id = a.utente_id) as contatto_id
+      `),
+      "Assegnazione non trovata.",
+    );
+    if (tolta.contatto_id) await scollegaDalCantiere(tx, cantiereId, tolta.contatto_id, tolta.ruolo);
+  });
 }
 
 // ─── Computo metrico ────────────────────────────────────────────────────────────────────
@@ -673,7 +727,12 @@ export interface DatiPreventivoDb {
 export async function salvaPreventivo(utente: Utente, cantiereId: string, preventivoId: string | undefined, d: DatiPreventivoDb): Promise<string> {
   return comeUtente(utente, async (tx) => {
     let id: string;
+    let impresaPrima: string | null = null;
     if (preventivoId) {
+      const prima = await tx.una<{ impresa_id: string }>(sql`
+        select impresa_id from public.preventivi where id = ${preventivoId} and cantiere_id = ${cantiereId}
+      `);
+      impresaPrima = prima?.impresa_id ?? null;
       const toccate = await tx.esegui(sql`
         update public.preventivi set impresa_id = ${d.impresaId}, numero = ${d.numero ?? null}, data = ${d.data ?? null},
           importo = ${d.importo ?? 0}, stato = ${d.stato}, visibile_cliente = ${d.visibileCliente}, note = ${d.note ?? null}
@@ -692,8 +751,9 @@ export async function salvaPreventivo(utente: Utente, cantiereId: string, preven
     }
     // Un'impresa entra nella squadra del cantiere (collegamenti) solo quando il suo preventivo è
     // scelto: finché è in gara la vedono gli interni, il tecnico e il direttore dei lavori, non le
-    // altre imprese né il cliente.
+    // altre imprese né il cliente. Se il preventivo non è più scelto (o cambia impresa), esce.
     if (d.stato === "scelto") await collegaAlCantiere(tx, cantiereId, d.impresaId, "impresa");
+    if (impresaPrima) await scollegaDalCantiere(tx, cantiereId, impresaPrima, "impresa");
     return id;
   });
 }
@@ -713,17 +773,21 @@ export async function cambiaStatoPreventivo(utente: Utente, cantiereId: string, 
     const toccate = await tx.esegui(sql`update public.preventivi set stato = ${stato} where id = ${preventivoId} and cantiere_id = ${cantiereId}`);
     if (toccate === 0) throw new ErroreDati("permesso", "Non puoi cambiare lo stato di questo preventivo.");
     if (stato === "scelto") await collegaAlCantiere(tx, cantiereId, attuale.impresa_id, "impresa");
+    else await scollegaDalCantiere(tx, cantiereId, attuale.impresa_id, "impresa");
   });
 }
 
 export async function eliminaPreventivo(utente: Utente, cantiereId: string, preventivoId: string): Promise<void> {
   await comeUtente(utente, async (tx) => {
     const attuale = richiedi(
-      await tx.una<{ stato: StatoPreventivo }>(sql`select stato from public.preventivi where id = ${preventivoId} and cantiere_id = ${cantiereId}`),
+      await tx.una<{ stato: StatoPreventivo; impresa_id: string }>(sql`
+        select stato, impresa_id from public.preventivi where id = ${preventivoId} and cantiere_id = ${cantiereId}
+      `),
       "Il preventivo non esiste.",
     );
     if (attuale.stato === "scelto") throw new ErroreDati("regola", "Questo preventivo è scelto: togli prima la scelta, poi eliminalo.");
     await tx.esegui(sql`delete from public.preventivi where id = ${preventivoId} and cantiere_id = ${cantiereId}`);
+    await scollegaDalCantiere(tx, cantiereId, attuale.impresa_id, "impresa");
   });
 }
 
@@ -938,18 +1002,40 @@ export interface DatiSalDb {
 
 const VINCOLO_NUMERO_SAL = "sal_cantiere_id_impresa_id_numero_key";
 
-/** L'impresa assegnata prepara o presenta il suo SAL, con la funzione presenta_sal. */
-export async function presentaSalImpresa(utente: Utente, cantiereId: string, d: DatiSalDb): Promise<string> {
+/** Il numero del SAL è già di un altro SAL della stessa impresa: l'azione lo mostra sul campo «numero». */
+export function eNumeroSalDoppio(errore: unknown): errore is ErroreDati {
+  return errore instanceof ErroreDati && errore.codice === "doppione";
+}
+
+/**
+ * L'impresa assegnata prepara o presenta il suo SAL, con la funzione presenta_sal. La funzione
+ * riconosce il SAL dal numero e, se è in bozza, ne sostituisce importo e voci: per questo un SAL
+ * nuovo (senza `salId`) non può usare il numero di un altro SAL dell'impresa, e uno già salvato
+ * tiene il suo numero.
+ */
+export async function presentaSalImpresa(utente: Utente, cantiereId: string, d: DatiSalDb, salId?: string): Promise<string> {
   const voci = JSON.stringify(
     d.voci.map((v) => ({ computo_voce_id: v.computoVoceId ?? "", descrizione: v.descrizione, percentuale: v.percentuale ?? "", importo: v.importo })),
   );
   try {
-    const riga = await comeUtente(utente, (tx) =>
-      tx.una<{ id: string }>(sql`
+    const riga = await comeUtente(utente, async (tx) => {
+      const stesso = await tx.una<{ id: string }>(sql`
+        select s.id from public.sal s
+        where s.cantiere_id = ${cantiereId} and s.numero = ${d.numero} and s.impresa_id = public.mio_contatto()
+      `);
+      if (stesso && stesso.id !== salId) {
+        throw new ErroreDati(
+          "doppione",
+          `Hai già il SAL n. ${d.numero} in questo cantiere: aprilo dall'elenco dei SAL per correggerlo, oppure usa un altro numero.`,
+          VINCOLO_NUMERO_SAL,
+        );
+      }
+      if (salId && !stesso) throw new ErroreDati("regola", "Il numero di un SAL già salvato non cambia.");
+      return tx.una<{ id: string }>(sql`
         select public.presenta_sal(${cantiereId}::uuid, ${d.numero}::smallint, ${d.data}::date, ${d.periodoDal ?? null}::date,
           ${d.periodoAl ?? null}::date, ${d.importo}::numeric, ${voci}::jsonb, ${d.presenta}::boolean) as id
-      `),
-    );
+      `);
+    });
     return richiedi(riga).id;
   } catch (errore) {
     return doppione(errore, VINCOLO_NUMERO_SAL, `Esiste già il SAL n. ${d.numero} di questa impresa.`);
@@ -1028,6 +1114,31 @@ export async function segnaSalPagato(utente: Utente, cantiereId: string, salId: 
     tx.esegui(sql`update public.sal set stato = 'pagato' where id = ${salId} and cantiere_id = ${cantiereId} and stato = 'approvato'`),
   );
   if (toccate === 0) throw new ErroreDati("regola", "Si segna pagato solo un SAL approvato.");
+}
+
+/**
+ * Un SAL segnato pagato per errore torna tra gli approvati. Non se i pagamenti registrati lo
+ * coprono tutto: lì lo stato lo decidono i pagamenti, e si correggono quelli.
+ */
+export async function riportaSalApprovato(utente: Utente, cantiereId: string, salId: string): Promise<void> {
+  await comeUtente(utente, async (tx) => {
+    const sal = richiedi(
+      await tx.una<{ stato: StatoSal; netto: number; pagato: number }>(sql`
+        select s.stato, (s.importo - s.ritenuta)::float8 as netto,
+          (select coalesce(sum(g.importo), 0) from public.pagamenti g where g.sal_id = s.id and g.stato = 'pagato')::float8 as pagato
+        from public.sal s where s.id = ${salId} and s.cantiere_id = ${cantiereId}
+      `),
+      "Il SAL non esiste.",
+    );
+    if (sal.stato !== "pagato") throw new ErroreDati("regola", "Torna tra gli approvati solo un SAL segnato pagato.");
+    if (sal.netto > 0 && sal.pagato >= sal.netto) {
+      throw new ErroreDati("regola", "I pagamenti registrati coprono tutto il SAL: se uno è sbagliato, correggi prima quello.");
+    }
+    const toccate = await tx.esegui(sql`
+      update public.sal set stato = 'approvato' where id = ${salId} and cantiere_id = ${cantiereId} and stato = 'pagato'
+    `);
+    if (toccate === 0) throw new ErroreDati("permesso", "Non puoi modificare questo SAL.");
+  });
 }
 
 export async function aggiornaRitenutaSal(utente: Utente, cantiereId: string, salId: string, ritenuta: number, note: string | undefined): Promise<void> {
@@ -1198,13 +1309,24 @@ export async function leggiPagamento(utente: Utente, cantiereId: string, pagamen
   return comeUtente(utente, (tx) => tx.una<Pagamento>(sql`${selezionePagamenti(cantiereId)} where g.cantiere_id = ${cantiereId} and g.id = ${pagamentoId}`));
 }
 
-/** Un SAL approvato pagato del tutto (netto della ritenuta) passa a «pagato» da solo. */
-async function chiudiSalSaldato(tx: Transazione, salId: string | null): Promise<void> {
+/**
+ * Lo stato di un SAL segue i suoi pagamenti, in tutte e due le direzioni: approvato e pagato del
+ * tutto (netto della ritenuta) passa a «pagato»; «pagato» ma non più coperto (un pagamento
+ * corretto in previsto, ridotto o spostato su un altro SAL) torna «approvato». Si chiama dopo ogni
+ * modifica ai pagamenti di quel SAL.
+ */
+async function allineaStatoSal(tx: Transazione, salId: string | null): Promise<void> {
   if (!salId) return;
   await tx.esegui(sql`
-    update public.sal s set stato = 'pagato'
-    where s.id = ${salId} and s.stato = 'approvato' and s.importo - s.ritenuta > 0
-      and (select coalesce(sum(g.importo), 0) from public.pagamenti g where g.sal_id = s.id and g.stato = 'pagato') >= s.importo - s.ritenuta
+    with conto as (
+      select s.id, s.importo - s.ritenuta as netto,
+        (select coalesce(sum(g.importo), 0) from public.pagamenti g where g.sal_id = s.id and g.stato = 'pagato') as pagato
+      from public.sal s where s.id = ${salId}
+    )
+    update public.sal s set stato = case when s.stato = 'approvato' then 'pagato' else 'approvato' end
+    from conto
+    where s.id = conto.id and conto.netto > 0
+      and ((s.stato = 'approvato' and conto.pagato >= conto.netto) or (s.stato = 'pagato' and conto.pagato < conto.netto))
   `);
 }
 
@@ -1233,7 +1355,12 @@ export async function salvaPagamento(utente: Utente, cantiereId: string, pagamen
     }
     const dataPagamento = d.stato === "pagato" ? (d.dataPagamento ?? null) : null;
     let id: string;
+    let salPrima: string | null = null;
     if (pagamentoId) {
+      const prima = await tx.una<{ sal_id: string | null }>(sql`
+        select sal_id from public.pagamenti where id = ${pagamentoId} and cantiere_id = ${cantiereId}
+      `);
+      salPrima = prima?.sal_id ?? null;
       const toccate = await tx.esegui(sql`
         update public.pagamenti set beneficiario_id = ${d.beneficiarioId}, sal_id = ${d.salId ?? null}, descrizione = ${d.descrizione},
           importo = ${d.importo}, data_prevista = ${d.dataPrevista ?? null}, stato = ${d.stato}, data_pagamento = ${dataPagamento},
@@ -1252,7 +1379,9 @@ export async function salvaPagamento(utente: Utente, cantiereId: string, pagamen
       `);
       id = richiedi(riga, "Non hai il permesso di registrare pagamenti.").id;
     }
-    await chiudiSalSaldato(tx, d.salId ?? null);
+    // Lo stato dei SAL toccati: quello di adesso e, se il pagamento è passato a un altro, quello di prima.
+    await allineaStatoSal(tx, d.salId ?? null);
+    if (salPrima && salPrima !== d.salId) await allineaStatoSal(tx, salPrima);
     return id;
   });
 }
@@ -1265,7 +1394,7 @@ export async function segnaPagamentoFatto(utente: Utente, cantiereId: string, pa
       returning sal_id
     `);
     richiedi(riga, "Si segna pagato solo un pagamento previsto.");
-    await chiudiSalSaldato(tx, riga?.sal_id ?? null);
+    await allineaStatoSal(tx, riga?.sal_id ?? null);
   });
 }
 

@@ -23,8 +23,9 @@ function nomePreventivo(p: Preventivo): string {
   return `${p.impresa_nome ?? "Impresa"}${p.numero ? ` n. ${p.numero}` : ""}`;
 }
 
-/** Più caro del computo: da guardare; meno caro: bene. */
-function tonoDifferenza(differenza: number): "positivo" | "negativo" | "neutro" {
+/** Più caro del computo: da guardare; meno caro: bene. Senza prezzo nel computo: niente giudizio. */
+function tonoDifferenza(differenza: number | null): "positivo" | "negativo" | "neutro" {
+  if (differenza === null) return "neutro";
   return differenza > 0 ? "negativo" : differenza < 0 ? "positivo" : "neutro";
 }
 
@@ -67,7 +68,7 @@ function colonneConfronto(colonne: readonly Preventivo[]): Colonna<RigaVista>[] 
               {cella.migliore ? <span className={stili.migliore}>Migliore</span> : null}
               <span className={stili.cellaSotto}>
                 {cella.prezzoUnitario === null ? "—" : `${formatoEuro(cella.prezzoUnitario)} al ${voce.unita_misura}`}
-                {voce.prezzo_riferimento === null ? null : (
+                {cella.differenzaComputo === null ? null : (
                   <>
                     {" · "}
                     <Importo valore={cella.differenzaComputo} segno tono={tonoDifferenza(cella.differenzaComputo)} descrizione="rispetto al computo" />
@@ -230,7 +231,12 @@ export default async function PaginaPreventivi({ params, searchParams }: { param
               chiave={(t) => t.preventivoId}
               collegamento={(t) => `${indirizzoCantiere(c.id, "preventivi")}/${t.preventivoId}`}
               evidenzia={(t) => (t.migliore ? "Il più basso" : false)}
-              nota="Il totale è quello dichiarato dall'impresa; «fuori computo» sono le voci che non corrispondono a lavorazioni del computo."
+              larga={interno}
+              nota={
+                confronto.vociSenzaPrezzo > 0
+                  ? `Il totale è quello dichiarato dall'impresa. Il computo ha ${confronto.vociSenzaPrezzo === 1 ? "1 voce" : `${confronto.vociSenzaPrezzo} voci`} senza prezzo di riferimento: la differenza dal computo si vede voce per voce, sulle voci con il prezzo.`
+                  : "Il totale è quello dichiarato dall'impresa; «fuori computo» sono le voci che non corrispondono a lavorazioni del computo."
+              }
             />
           </Sezione>
         ) : null}

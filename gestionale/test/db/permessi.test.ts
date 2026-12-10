@@ -125,8 +125,10 @@ const MATRICE: Record<string, RigaMatrice> = {
   // collaboratori e clienti leggono (prova a parte qui sotto). Nessuno cancella a mano.
   beni_riservati: SOLO_INTERNI,
   operazioni: SOLO_INTERNI,
+  // 0020: l'impresa non legge la riga (c'è il budget del committente): i suoi cantieri arrivano da
+  // cantieri_impresa(), senza budget (prova in test/db/moduli/cantieri.test.ts).
   cantieri: {
-    lettura: interniEPoi({ tecnico: 1, direttore: 1, impresa: 1, tecnico_b: 1, cliente: 1, cliente2: 1 }),
+    lettura: interniEPoi({ tecnico: 1, direttore: 1, tecnico_b: 1, cliente: 1, cliente2: 1 }),
     modifica: interniEPoi(),
     inserimento: "solo_interni",
   },

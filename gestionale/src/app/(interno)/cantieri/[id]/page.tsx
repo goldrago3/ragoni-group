@@ -68,11 +68,10 @@ export default async function PaginaCantiere({ params, searchParams }: { params:
   const giorno = oggi();
   const [dati, persone] = await Promise.all([riepilogoCantiere(utente, c.id), contattiCantiere(utente, c.id)]);
 
-  // L'impresa vede solo i suoi numeri: niente budget, solo le sue varianti.
+  // L'impresa vede solo i suoi numeri: il budget non lo legge (cantieri_impresa) e le varianti,
+  // come preventivi, SAL e pagamenti, le arrivano solo sue (policy varianti_collaboratori, 0020).
   const soloImpresa = impresa && !vedeTutto;
-  const margine = soloImpresa
-    ? margineCantiere({ ...c, budget_lavori: null }, { ...dati, varianti: dati.varianti.filter((v) => v.impresa_id === utente.contattoId) }, giorno)
-    : margineCantiere(c, dati, giorno);
+  const margine = margineCantiere(soloImpresa ? { ...c, budget_lavori: null } : c, dati, giorno);
 
   const daApprovare = dati.sal.filter((s) => s.stato === "presentato");
   const rimandati = dati.sal.filter((s) => s.stato === "respinto");

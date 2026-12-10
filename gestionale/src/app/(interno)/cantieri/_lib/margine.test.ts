@@ -132,6 +132,49 @@ describe("margine del cantiere", () => {
     expect(m.avanzamentoTemporale).toBeCloseTo(70 / 120, 10);
     expect(m.scarto).toBeCloseTo(20_000 / 95_000 - 70 / 120, 10);
   });
+
+  it("una voce del computo senza prezzo è mancante: niente scostamenti falsi né spesa da un computo incompleto", () => {
+    // Computo: una voce da 1.000 e una senza prezzo; preventivo scelto da 3.000 (1.000 + 2.000).
+    const dati: DatiMargine = {
+      ...CANTIERE_A,
+      budget: 10_000,
+      computo: [
+        { id: "v1", importo: 1_000, prezzoRiferimento: 25 },
+        { id: "v2", importo: 0, prezzoRiferimento: null },
+      ],
+      preventivi: [{ id: "p1", stato: "scelto", importo: 3_000 }],
+      vociPreventivi: [
+        { preventivoId: "p1", computoVoceId: "v1", importo: 1_000 },
+        { preventivoId: "p1", computoVoceId: "v2", importo: 2_000 },
+      ],
+      varianti: [],
+    };
+    const m = calcolaMargine(dati);
+    expect(m).toMatchObject({
+      computo: 1_000,
+      vociSenzaPrezzo: 1,
+      computoCompleto: false,
+      contratto: 3_000,
+      spesaPrevista: 3_000,
+      margine: 7_000,
+      // Non +2.000 (+200%): sul totale il confronto col computo incompleto non si fa.
+      scostamentoContratto: null,
+      scostamentoPercentuale: null,
+      // Sulle voci con il prezzo lo scostamento c'è, ed è zero.
+      scostamentoVoci: 0,
+    });
+    expect(m.voci[1]).toEqual({ computoVoceId: "v2", computo: null, contratto: 2_000, scostamento: null, maturato: 0, avanzamento: null });
+
+    // Senza preventivo scelto la spesa non si stima da un computo incompleto: margine mancante.
+    const senzaScelta = calcolaMargine({ ...dati, preventivi: [{ id: "p1", stato: "ricevuto", importo: 3_000 }] });
+    expect(senzaScelta).toMatchObject({ baseSpesa: "computo", spesaPrevista: null, margine: null, margineConProposte: null, avanzamentoEconomico: null });
+
+    // Nessuna voce con il prezzo: il computo è mancante, non zero.
+    const senzaPrezzi = calcolaMargine({ ...dati, computo: [{ id: "v2", importo: 0, prezzoRiferimento: null }] });
+    expect(senzaPrezzi.computo).toBeNull();
+    expect(senzaPrezzi.computoCompleto).toBe(false);
+    expect(calcolaMargine({ ...dati, computo: [] }).computo).toBeNull();
+  });
 });
 
 describe("tempo", () => {

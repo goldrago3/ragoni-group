@@ -44,7 +44,7 @@ import { apriCantiere, idDallIndirizzo, oggi, RUOLI_CANTIERI, type CantiereApert
 import { ModuloDecisioneSal, ModuloRitenuta, ModuloSal } from "../../../_parti/ModuliSal";
 import { Conferma, Consulente, Stato } from "../../../_parti/parti";
 import { TestaParte } from "../../../_parti/TestaCantiere";
-import { eliminaSalAzione, riapriSalAzione, salPagatoAzione } from "../../../azioni";
+import { eliminaSalAzione, riapriSalAzione, salApprovatoAzione, salPagatoAzione } from "../../../azioni";
 import stili from "../../../cantieri.module.css";
 
 export const metadata: Metadata = { title: "SAL" };
@@ -294,7 +294,7 @@ export default async function PaginaUnSal({ params, searchParams }: { params: Pr
           </Dato>
           <Dato termine="Presentato">{sal.presentato_il ? <Data valore={sal.presentato_il} formato="data-ora" /> : <Assente />}</Dato>
           {sal.approvato_il ? (
-            <Dato termine={sal.stato === "respinto" ? "Rimandato" : "Approvato"}>
+            <Dato termine="Approvato">
               <Data valore={sal.approvato_il} formato="data-ora" />
               {sal.approvato_da_nome ? ` da ${sal.approvato_da_nome}` : null}
             </Dato>
@@ -361,6 +361,16 @@ export default async function PaginaUnSal({ params, searchParams }: { params: Pr
                 <BarraAzioni nota="Quando il committente ha pagato all'impresa tutto il dovuto per questo SAL.">
                   <Pulsante type="submit" variante="secondario">
                     Segna il SAL come pagato
+                  </Pulsante>
+                </BarraAzioni>
+              </form>
+            ) : sal.stato === "pagato" ? (
+              <form action={salApprovatoAzione} className={stili.modulo}>
+                <input type="hidden" name="cantiereId" value={c.id} />
+                <input type="hidden" name="salId" value={sal.id} />
+                <BarraAzioni nota="Se è stato segnato pagato per errore: i pagamenti registrati non cambiano.">
+                  <Pulsante type="submit" variante="secondario">
+                    Rimetti tra gli approvati
                   </Pulsante>
                 </BarraAzioni>
               </form>

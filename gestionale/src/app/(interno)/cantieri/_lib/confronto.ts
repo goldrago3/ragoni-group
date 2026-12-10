@@ -4,13 +4,18 @@
 // Si confrontano solo i preventivi arrivati (ricevuti o scelti): quelli richiesti non hanno
 // ancora prezzi, quelli scartati non contano più. Il migliore è il più basso; a pari importo
 // lo sono tutti e due.
+//
+// Una voce del computo senza prezzo di riferimento è mancante, non zero: le imprese si
+// confrontano lo stesso tra loro, ma la differenza dal computo su quella voce non c'è, e sul
+// totale c'è solo quando il computo è completo (altrimenti ogni preventivo sembrerebbe caro).
 import { centesimi, dividi, sommaImporti } from "@/conti";
 import type { StatoPreventivo } from "./nomi";
 
 export interface VoceComputoConfronto {
   id: string;
   quantita: number;
-  importo: number;
+  /** Importo della voce nel computo; null se manca il prezzo di riferimento. */
+  importo: number | null;
 }
 
 export interface PreventivoConfronto {
@@ -32,8 +37,8 @@ export interface CellaConfronto {
   importo: number;
   /** Il prezzo unitario dell'impresa, o quello che si ricava dalla quantità del computo. */
   prezzoUnitario: number | null;
-  /** Importo dell'impresa - importo del computo. */
-  differenzaComputo: number;
+  /** Importo dell'impresa - importo del computo; null se la voce del computo non ha prezzo. */
+  differenzaComputo: number | null;
   migliore: boolean;
 }
 
@@ -53,8 +58,8 @@ export interface TotaleConfronto {
   fuoriComputo: number;
   /** Quante voci del computo l'impresa ha prezzato. */
   vociPrezzate: number;
-  /** Totale dichiarato - totale del computo. */
-  differenzaComputo: number;
+  /** Totale dichiarato - totale del computo; null se il computo è vuoto o ha voci senza prezzo. */
+  differenzaComputo: number | null;
   /** Il totale più basso tra i preventivi confrontati. */
   migliore: boolean;
 }
@@ -64,7 +69,10 @@ export interface Confronto {
   colonne: string[];
   righe: RigaConfronto[];
   totali: TotaleConfronto[];
-  computo: number;
+  /** Il totale delle voci del computo con il prezzo; null se nessuna ce l'ha. */
+  computo: number | null;
+  /** Voci del computo senza prezzo di riferimento: il totale del computo è parziale. */
+  vociSenzaPrezzo: number;
 }
 
 /** Arrivati: ricevuti o scelti. */
@@ -77,7 +85,11 @@ function cella(voce: VoceComputoConfronto, collegate: readonly VocePreventivoCon
   const importo = sommaImporti(collegate.map((v) => v.importo));
   const unica = collegate.length === 1 ? collegate[0] : undefined;
   const prezzoUnitario = unica?.prezzoUnitario ?? (voce.quantita > 0 ? dividi(importo, voce.quantita) : null);
-  return { importo: centesimi(importo), prezzoUnitario: prezzoUnitario === null ? null : centesimi(prezzoUnitario), differenzaComputo: centesimi(importo - voce.importo) };
+  return {
+    importo: centesimi(importo),
+    prezzoUnitario: prezzoUnitario === null ? null : centesimi(prezzoUnitario),
+    differenzaComputo: voce.importo === null ? null : centesimi(importo - voce.importo),
+  };
 }
 
 export function confrontaPreventivi(
@@ -87,7 +99,10 @@ export function confrontaPreventivi(
 ): Confronto {
   const confrontati = preventivi.filter((p) => eConfrontabile(p.stato));
   const colonne = confrontati.map((p) => p.id);
-  const totaleComputo = sommaImporti(computo.map((v) => v.importo));
+  const prezzate = computo.flatMap((v) => (v.importo === null ? [] : [v.importo]));
+  const vociSenzaPrezzo = computo.length - prezzate.length;
+  const totaleComputo = prezzate.length > 0 ? sommaImporti(prezzate) : null;
+  const computoCompleto = computo.length > 0 && vociSenzaPrezzo === 0;
 
   const righe: RigaConfronto[] = computo.map((voce) => {
     const parziali = confrontati.map((p) => cella(voce, voci.filter((v) => v.preventivoId === p.id && v.computoVoceId === voce.id)));
@@ -112,10 +127,10 @@ export function confrontaPreventivi(
       sommaVoci: centesimi(sommaImporti(sue.map((v) => v.importo))),
       fuoriComputo: centesimi(sommaImporti(sue.filter((v) => v.computoVoceId === null || !computo.some((c) => c.id === v.computoVoceId)).map((v) => v.importo))),
       vociPrezzate: computo.filter((c) => sue.some((v) => v.computoVoceId === c.id)).length,
-      differenzaComputo: centesimi(p.importo - totaleComputo),
+      differenzaComputo: computoCompleto && totaleComputo !== null ? centesimi(p.importo - totaleComputo) : null,
       migliore: confrontati.length > 1 && centesimi(p.importo) === minimo,
     };
   });
 
-  return { colonne, righe, totali, computo: centesimi(totaleComputo) };
+  return { colonne, righe, totali, computo: totaleComputo === null ? null : centesimi(totaleComputo), vociSenzaPrezzo };
 }

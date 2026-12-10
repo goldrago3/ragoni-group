@@ -32,6 +32,7 @@ import {
   creaCantiere,
   decidiVariante,
   eId,
+  eNumeroSalDoppio,
   eliminaAttivita,
   eliminaPreventivo,
   eliminaSal,
@@ -44,6 +45,7 @@ import {
   modificaCantiere,
   presentaSalImpresa,
   riapriSal,
+  riportaSalApprovato,
   salvaAttivita,
   salvaPagamento,
   salvaPreventivo,
@@ -382,9 +384,11 @@ export async function salvaSalAzione(_prima: StatoAzione, dati: FormData): Promi
     }
     const sal: DatiSalDb = { numero, data: d.data, periodoDal: d.periodoDal, periodoAl: d.periodoAl, importo, voci: voci.voci, presenta: d.presenta };
     id = comeImpresa
-      ? await presentaSalImpresa(utente, d.cantiereId, sal)
+      ? await presentaSalImpresa(utente, d.cantiereId, sal, d.salId)
       : await salvaSalInterno(utente, d.cantiereId, d.salId, { ...sal, impresaId, ritenuta: d.ritenuta ?? 0, note: d.note });
   } catch (errore) {
+    // Un numero già usato dall'impresa: si corregge sul campo, senza toccare l'altro SAL.
+    if (eNumeroSalDoppio(errore)) return { messaggio: "Controlla i campi segnati.", errori: { numero: errore.message }, valori };
     return { messaggio: messaggioDa(errore), valori };
   }
   aggiorna(d.cantiereId);
@@ -440,6 +444,20 @@ export async function salPagatoAzione(dati: FormData): Promise<void> {
     await segnaSalPagato(utente, d.cantiereId, d.salId);
     aggiorna(d.cantiereId);
     return { testo: "SAL segnato come pagato.", destinazione: `/cantieri/${d.cantiereId}/sal/${d.salId}` };
+  });
+}
+
+/** Un SAL segnato pagato per errore torna tra gli approvati (non se i pagamenti lo coprono tutto). */
+export async function salApprovatoAzione(dati: FormData): Promise<void> {
+  const utente = await richiediInterno();
+  await comando(dati, schemaSalSemplice, "sal", async (d) => {
+    await riportaSalApprovato(utente, d.cantiereId, d.salId);
+    aggiorna(d.cantiereId);
+    return {
+      testo: "SAL rimesso tra gli approvati.",
+      dettaglio: "Il residuo da pagare all'impresa torna a contare.",
+      destinazione: `/cantieri/${d.cantiereId}/sal/${d.salId}`,
+    };
   });
 }
 

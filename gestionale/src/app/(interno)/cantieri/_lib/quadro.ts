@@ -32,7 +32,7 @@ export function margineCantiere(cantiere: DateCantiere, dati: DatiConto, oggi: s
 /** I preventivi arrivati affiancati voce per voce del computo. */
 export function confrontoCantiere(dati: Pick<DatiRiepilogo, "computo" | "preventivi" | "vociPreventivi">): Confronto {
   return confrontaPreventivi(
-    dati.computo.map((v) => ({ id: v.id, quantita: v.quantita, importo: v.importo })),
+    dati.computo.map((v) => ({ id: v.id, quantita: v.quantita, importo: v.prezzo_riferimento === null ? null : v.importo })),
     dati.preventivi.map((p) => ({ id: p.id, stato: p.stato, importo: p.importo })),
     dati.vociPreventivi.map((v) => ({
       preventivoId: v.preventivo_id,

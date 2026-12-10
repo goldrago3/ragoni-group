@@ -172,7 +172,18 @@ export default async function PaginaCantieri({ searchParams }: { searchParams: P
           <Kpi
             etichetta="Pagamenti nei prossimi 30 giorni"
             valore={<Importo valore={quadro.pagamenti_30} decimali={0} />}
-            nota={`${quadro.pagamenti_30_numero} previsti, dal committente alle imprese e ai tecnici`}
+            tono={quadro.pagamenti_scaduti_numero > 0 ? "attenzione" : "neutro"}
+            nota={
+              quadro.pagamenti_scaduti_numero > 0 ? (
+                <>
+                  {quadro.pagamenti_30_numero} previsti. In più {quadro.pagamenti_scaduti_numero === 1 ? "1 scaduto" : `${quadro.pagamenti_scaduti_numero} scaduti`}{" "}
+                  per <Importo valore={quadro.pagamenti_scaduti} decimali={0} />:{" "}
+                  {quadro.pagamenti_scaduti_numero === 1 ? "segnalo pagato o sposta la data" : "segnali pagati o sposta le date"}
+                </>
+              ) : (
+                `${quadro.pagamenti_30_numero} previsti, dal committente alle imprese e ai tecnici`
+              )
+            }
           />
         </GruppoKpi>
 
@@ -231,6 +242,7 @@ export default async function PaginaCantieri({ searchParams }: { searchParams: P
               chiave={(c) => c.id}
               ordinamento={ordinamento}
               collegamento={(c) => indirizzoCantiere(c.id)}
+              larga
               evidenzia={(c) => (c.sal_da_approvare > 0 ? "SAL da approvare" : inRitardo(c, giorno) ? "In ritardo sulla fine prevista" : null)}
               vuoto={
                 <Vuoto titolo="Nessun cantiere con questi filtri" compatto azione={<Link href={azzera}>Togli i filtri</Link>}>

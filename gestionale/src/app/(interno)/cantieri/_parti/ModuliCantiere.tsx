@@ -161,8 +161,22 @@ export function ModuloPagamento({
         />
         <CampoImporto id={idCampo("importo")} etichetta="Importo" nome="importo" larghezza="meta" defaultValue={v.importo} errore={e.importo} required />
         <Scelta legenda="Stato" nome="stato" opzioni={STATI_PAGAMENTO_MODULO} valore={v.stato ?? "previsto"} errore={e.stato} inRiga obbligatorio />
-        <CampoData id={idCampo("dataPrevista")} etichetta="Data prevista" nome="dataPrevista" defaultValue={v.dataPrevista} errore={e.dataPrevista} facoltativo />
-        <CampoData id={idCampo("dataPagamento")} etichetta="Pagato il" nome="dataPagamento" defaultValue={v.dataPagamento} errore={e.dataPagamento} facoltativo />
+        <CampoData
+          id={idCampo("dataPrevista")}
+          etichetta="Data prevista"
+          nome="dataPrevista"
+          defaultValue={v.dataPrevista}
+          errore={e.dataPrevista}
+          aiuto="Obbligatoria se il pagamento è previsto."
+        />
+        <CampoData
+          id={idCampo("dataPagamento")}
+          etichetta="Pagato il"
+          nome="dataPagamento"
+          defaultValue={v.dataPagamento}
+          errore={e.dataPagamento}
+          aiuto="Obbligatoria se è già pagato."
+        />
         <AreaTesto
           id={idCampo("note")}
           etichetta="Note"

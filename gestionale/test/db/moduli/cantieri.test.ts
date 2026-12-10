@@ -39,12 +39,14 @@ import {
   eliminaSal,
   eliminaVariante,
   eliminaVoceDiario,
+  eNumeroSalDoppio,
   fotoDiario,
   leggiAttivita,
   leggiCantiere,
   leggiPagamento,
   leggiPreventivo,
   leggiSal,
+  leggiVariante,
   leggiVoceDiario,
   modificaCantiere,
   pagamentiDi,
@@ -54,6 +56,7 @@ import {
   quadroCantieri,
   riapriSal,
   riepilogoCantiere,
+  riportaSalApprovato,
   salDi,
   salvaAttivita,
   salvaPagamento,
@@ -64,7 +67,9 @@ import {
   salvaVoceDiario,
   salvaVociPreventivo,
   segnaPagamentoFatto,
+  segnaSalPagato,
   togliDalCantiere,
+  variantiDi,
   vociPreventivi,
   voceDiarioDelCantiere,
   type DatiAttivitaDb,
@@ -159,12 +164,52 @@ describe("chi vede quali cantieri", () => {
       expect(righe.map((r) => r.id)).toEqual(expect.arrayContaining([CANTIERI.a, CANTIERI.b, CANTIERI.c]));
       expect(totale).toBeGreaterThanOrEqual(3);
     }
-    const senzaVerifica = utenteDiProva("socio", { aal: "aal1" });
-    expect(await elencoCantieri(senzaVerifica, FILTRI)).toEqual({ righe: [], totale: 0 });
-    expect(await leggiCantiere(senzaVerifica, CANTIERI.a)).toBeNull();
-    expect(await computoDi(senzaVerifica, CANTIERI.a)).toEqual([]);
-    expect(await salDi(senzaVerifica, CANTIERI.a)).toEqual([]);
-    expect(await quadroCantieri(senzaVerifica)).toEqual({ in_corso: 0, in_ritardo: 0, sal_da_approvare: 0, pagamenti_30: 0, pagamenti_30_numero: 0 });
+    // Socio e amministratore senza la seconda verifica: niente.
+    for (const chi of ["socio", "admin"] as const) {
+      const senzaVerifica = utenteDiProva(chi, { aal: "aal1" });
+      expect(await elencoCantieri(senzaVerifica, FILTRI), chi).toEqual({ righe: [], totale: 0 });
+      expect(await leggiCantiere(senzaVerifica, CANTIERI.a), chi).toBeNull();
+      expect(await computoDi(senzaVerifica, CANTIERI.a), chi).toEqual([]);
+      expect(await salDi(senzaVerifica, CANTIERI.a), chi).toEqual([]);
+      expect(await pagamentiDi(senzaVerifica, CANTIERI.a), chi).toEqual([]);
+      expect(await contattiCantiere(senzaVerifica, CANTIERI.a), chi).toEqual([]);
+      expect(await quadroCantieri(senzaVerifica), chi).toEqual({
+        in_corso: 0,
+        in_ritardo: 0,
+        sal_da_approvare: 0,
+        pagamenti_30: 0,
+        pagamenti_30_numero: 0,
+        pagamenti_scaduti: 0,
+        pagamenti_scaduti_numero: 0,
+      });
+      await expect(modificaCantiere(senzaVerifica, CANTIERI.a, undefined, { stato: "chiuso" }), chi).rejects.toMatchObject({ codice: "non_trovato" });
+    }
+  });
+
+  it("l'impresa legge il suo cantiere ma non il budget dei lavori del committente", async () => {
+    const impresa = utenteDiProva("impresa");
+    const suo = await leggiCantiere(impresa, CANTIERI.a);
+    expect(suo).toMatchObject({ id: CANTIERI.a, miei_ruoli: ["impresa"], budget_lavori: null });
+    // Il bene e il committente li legge ancora (codice dell'immobile e nome del cliente).
+    expect(suo?.bene_codice).not.toBeNull();
+    expect(suo?.cliente_nome).toBe(await nomeContatto(CONTATTI.cliente));
+    const elenco = await elencoCantieri(impresa, FILTRI);
+    expect(elenco.righe.map((r) => [r.id, r.budget_lavori])).toEqual([[CANTIERI.a, null]]);
+    expect(elenco.totale).toBe(1);
+    // Nemmeno dalla tabella, con il suo token: la riga non c'è, e senza errori che lo tradiscano.
+    const diretta = await come(pg, "impresa", "select budget_lavori from public.cantieri");
+    expect(diretta.errore).toBeNull();
+    expect(diretta.righe).toEqual([]);
+    // Dalla funzione arrivano i suoi cantieri, senza la colonna del budget.
+    const funzione = await come<Record<string, unknown>>(pg, "impresa", "select * from public.cantieri_impresa()");
+    expect(funzione.righe.map((r) => r.id)).toEqual([CANTIERI.a]);
+    expect(Object.keys(funzione.righe[0] ?? {})).not.toContain("budget_lavori");
+    // Chi lavora dalla parte del committente il budget lo legge; la funzione a loro non dà niente.
+    for (const chi of ["tecnico", "direttore", "cliente"] as const) {
+      expect((await leggiCantiere(utenteDiProva(chi), CANTIERI.a))?.budget_lavori, chi).toBe(120000);
+      expect((await come(pg, chi, "select * from public.cantieri_impresa()")).righe, chi).toEqual([]);
+    }
+    expect((await leggiCantiere(socio(), CANTIERI.a))?.budget_lavori).toBe(120000);
   });
 
   it("un collaboratore vede solo i cantieri a cui è assegnato, con i suoi ruoli e il nome del committente", async () => {
@@ -291,13 +336,12 @@ describe("SAL: l'impresa presenta, il direttore dei lavori approva", () => {
     // In bozza il cliente non lo vede.
     expect((await salDi(utenteDiProva("cliente"), CANTIERI.a)).map((s) => s.id)).not.toContain(id);
 
-    const ripresentato = await presentaSalImpresa(impresa, CANTIERI.a, {
-      numero: 3,
-      data: oggi,
-      importo: 3500,
-      presenta: true,
-      voci: [{ descrizione: "Opere finte di prova", importo: 3500 }],
-    });
+    const ripresentato = await presentaSalImpresa(
+      impresa,
+      CANTIERI.a,
+      { numero: 3, data: oggi, importo: 3500, presenta: true, voci: [{ descrizione: "Opere finte di prova", importo: 3500 }] },
+      id,
+    );
     expect(ripresentato).toBe(id);
     expect(await leggiSal(direttore, CANTIERI.a, id)).toMatchObject({ stato: "presentato", importo: 3500 });
     expect((await salDi(utenteDiProva("cliente"), CANTIERI.a)).map((s) => s.id)).toContain(id);
@@ -305,6 +349,28 @@ describe("SAL: l'impresa presenta, il direttore dei lavori approva", () => {
     await expect(
       salvaSalInterno(socio(), CANTIERI.a, undefined, { impresaId: CONTATTI.impresa, numero: 3, data: oggi, importo: 1, ritenuta: 0, presenta: false, voci: [] }),
     ).rejects.toMatchObject({ codice: "doppione" });
+  });
+
+  it("un SAL nuovo dell'impresa non sovrascrive una sua bozza con lo stesso numero", async () => {
+    const impresa = utenteDiProva("impresa");
+    const bozza = await presentaSalImpresa(impresa, CANTIERI.a, {
+      numero: 9,
+      data: oggi,
+      importo: 500,
+      presenta: false,
+      voci: [{ descrizione: "Opere finte della bozza", importo: 500 }],
+    });
+    const nuovo = { numero: 9, data: oggi, importo: 700, presenta: false, voci: [{ descrizione: "Altre opere finte", importo: 700 }] };
+    const errore: unknown = await presentaSalImpresa(impresa, CANTIERI.a, nuovo).catch((e: unknown) => e);
+    expect(errore).toMatchObject({ codice: "doppione" });
+    expect(eNumeroSalDoppio(errore)).toBe(true);
+    // La bozza è com'era, con le sue voci.
+    expect(await leggiSal(impresa, CANTIERI.a, bozza)).toMatchObject({ numero: 9, importo: 500, stato: "bozza" });
+    // Si corregge dal suo id; il numero di un SAL salvato non cambia.
+    expect(await presentaSalImpresa(impresa, CANTIERI.a, { ...nuovo, importo: 600 }, bozza)).toBe(bozza);
+    expect(await leggiSal(impresa, CANTIERI.a, bozza)).toMatchObject({ importo: 600 });
+    await expect(presentaSalImpresa(impresa, CANTIERI.a, { ...nuovo, numero: 10 }, bozza)).rejects.toMatchObject({ codice: "regola" });
+    await eliminaSal(socio(), CANTIERI.a, bozza);
   });
 
   it("ognuno vede i SAL, i preventivi e i pagamenti che gli spettano", async () => {
@@ -396,6 +462,62 @@ describe("le persone del cantiere", () => {
     expect(await leggiCantiere(tecnicoB, id)).toBeNull();
     expect(await leggiCantiere(utenteDiProva("direttore"), id)).toBeNull();
     await expect(togliDalCantiere(s, id, UTENTI.tecnico_b)).rejects.toMatchObject({ codice: "non_trovato" });
+  });
+
+  it("chi esce dalla squadra e l'impresa non più scelta spariscono dalle persone del cantiere", async () => {
+    const s = socio();
+    const id = await nuovoCantiere();
+    await assegnaAlCantiere(s, id, UTENTI.tecnico_b, "tecnico");
+    await assegnaAlCantiere(s, id, UTENTI.impresa, "impresa");
+    await assegnaAlCantiere(s, id, UTENTI.direttore, "direttore_lavori");
+    const tecnicoB = utenteDiProva("tecnico_b");
+    const impresa = utenteDiProva("impresa");
+    const cliente2 = utenteDiProva("cliente2");
+    const persone = async (u: ReturnType<typeof socio>) => (await contattiCantiere(u, id)).map((c) => c.contatto_id);
+    const collegati = async (ruolo: string) =>
+      (await come<{ contatto_id: string }>(pg, "admin", "select contatto_id from public.collegamenti where cantiere_id = $1 and ruolo = $2", [id, ruolo])).righe.map(
+        (r) => r.contatto_id,
+      );
+    for (const u of [tecnicoB, impresa, cliente2]) expect(await persone(u), u.ruolo).toContain(CONTATTI.direttore);
+
+    // Il direttore dei lavori esce dalla squadra: sparisce per tutti, e con lui il collegamento.
+    const delDirettore = (await assegnazioniCantiere(s, id)).find((a) => a.ruolo === "direttore_lavori");
+    await togliDalCantiere(s, id, delDirettore?.id ?? "");
+    for (const u of [tecnicoB, impresa, cliente2, s]) expect(await persone(u), u.ruolo).not.toContain(CONTATTI.direttore);
+    expect(await collegati("direttore_lavori")).toEqual([]);
+    // Un collegamento rimasto (scritto a mano, con una nota) non lo riporta nella squadra.
+    await comeEConferma(
+      pg,
+      "admin",
+      `insert into public.collegamenti (contatto_id, cantiere_id, ruolo, note) values ('${CONTATTI.direttore}', '${id}', 'direttore_lavori', 'Nota di prova')`,
+    );
+    for (const u of [tecnicoB, impresa, cliente2]) expect(await persone(u), u.ruolo).not.toContain(CONTATTI.direttore);
+
+    // L'impresa concorrente: in gara la vede solo chi confronta i preventivi; scelta entra nella
+    // squadra; scartata, rimessa in gara o eliminata ne esce.
+    const p = await salvaPreventivo(s, id, undefined, { impresaId: CONTATTI.impresa2, stato: "ricevuto", visibileCliente: false, importo: 1000 });
+    expect(await persone(impresa)).not.toContain(CONTATTI.impresa2);
+    expect(await persone(cliente2)).not.toContain(CONTATTI.impresa2);
+    expect(await persone(tecnicoB)).toContain(CONTATTI.impresa2);
+    await cambiaStatoPreventivo(s, id, p, "scelto");
+    expect(await persone(impresa)).toContain(CONTATTI.impresa2);
+    expect(await persone(cliente2)).toContain(CONTATTI.impresa2);
+    expect((await collegati("impresa")).sort()).toEqual([CONTATTI.impresa, CONTATTI.impresa2].sort());
+    await cambiaStatoPreventivo(s, id, p, "scartato");
+    expect(await persone(impresa)).not.toContain(CONTATTI.impresa2);
+    expect(await persone(cliente2)).not.toContain(CONTATTI.impresa2);
+    // Esce solo il suo collegamento: quello dell'impresa assegnata ha ancora un motivo.
+    expect(await collegati("impresa")).toEqual([CONTATTI.impresa]);
+
+    await cambiaStatoPreventivo(s, id, p, "scelto");
+    await salvaPreventivo(s, id, p, { impresaId: CONTATTI.impresa2, stato: "ricevuto", visibileCliente: false, importo: 1000 });
+    expect(await persone(impresa)).not.toContain(CONTATTI.impresa2);
+    expect(await persone(cliente2)).not.toContain(CONTATTI.impresa2);
+    expect(await collegati("impresa")).toEqual([CONTATTI.impresa]);
+    await eliminaPreventivo(s, id, p);
+    expect(await persone(tecnicoB)).not.toContain(CONTATTI.impresa2);
+    // L'impresa assegnata resta nella squadra: il suo collegamento ha ancora un motivo.
+    expect(await persone(cliente2)).toContain(CONTATTI.impresa);
   });
 });
 
@@ -558,6 +680,40 @@ describe("preventivi, margine e scostamenti", () => {
     expect(margine.avanzamentoTemporale).toBeNull();
   });
 
+  it("una voce del computo senza prezzo è mancante nel margine e nel confronto, non zero", async () => {
+    const s = socio();
+    const id = await nuovoCantiere(10000);
+    const prezzata = await salvaVoceComputo(s, id, undefined, { categoria: "Prova", descrizione: "Voce finta con prezzo", unitaMisura: "a corpo", quantita: 1, prezzoRiferimento: 1000 });
+    const senza = await salvaVoceComputo(s, id, undefined, { categoria: "Prova", descrizione: "Voce finta senza prezzo", unitaMisura: "a corpo", quantita: 1 });
+    const p = await salvaPreventivo(s, id, undefined, { impresaId: CONTATTI.impresa2, stato: "ricevuto", visibileCliente: false, importo: 1 });
+    await salvaVociPreventivo(
+      s,
+      id,
+      p,
+      [
+        { computoVoceId: prezzata, descrizione: "Voce con prezzo", importo: 1000 },
+        { computoVoceId: senza, descrizione: "Voce senza prezzo", importo: 2000 },
+      ],
+      [],
+      true,
+    );
+    const cantiere = await leggiCantiere(s, id);
+    // Senza preventivo scelto la spesa non si stima da un computo incompleto.
+    let dati = await riepilogoCantiere(s, id);
+    expect(margineCantiere(cantiere!, dati, oggi)).toMatchObject({ computo: 1000, vociSenzaPrezzo: 1, baseSpesa: "computo", spesaPrevista: null, margine: null });
+    const confronto = confrontoCantiere(dati);
+    expect(confronto).toMatchObject({ computo: 1000, vociSenzaPrezzo: 1 });
+    expect(confronto.totali[0]?.differenzaComputo).toBeNull();
+    expect(confronto.righe.map((r) => r.celle[0]?.differenzaComputo)).toEqual([0, null]);
+
+    // Con il preventivo scelto: spesa e margine dal contratto, nessuno scostamento inventato.
+    await cambiaStatoPreventivo(s, id, p, "scelto");
+    dati = await riepilogoCantiere(s, id);
+    const margine = margineCantiere(cantiere!, dati, oggi);
+    expect(margine).toMatchObject({ contratto: 3000, spesaPrevista: 3000, margine: 7000, scostamentoContratto: null, scostamentoVoci: 0 });
+    expect(margine.voci.find((v) => v.computoVoceId === senza)).toMatchObject({ computo: null, contratto: 2000, scostamento: null });
+  });
+
   it("regole dei preventivi: il totale prima della scelta, le voci del proprio computo, niente eliminazioni dello scelto", async () => {
     const s = socio();
     const id = await nuovoCantiere();
@@ -588,7 +744,80 @@ describe("preventivi, margine e scostamenti", () => {
   });
 });
 
+describe("varianti", () => {
+  it("l'impresa legge solo le sue varianti; tecnico, direttore dei lavori e cliente tutte", async () => {
+    const s = socio();
+    const impresa = utenteDiProva("impresa");
+    const altra = await salvaVariante(s, CANTIERI.a, undefined, {
+      numero: 50,
+      data: oggi,
+      descrizione: "Variante finta di un'altra impresa",
+      impresaId: CONTATTI.impresa2,
+      importo: 1000,
+    });
+    const sue = await variantiDi(impresa, CANTIERI.a);
+    expect(sue.length).toBeGreaterThan(0);
+    expect(sue.every((v) => v.impresa_id === CONTATTI.impresa)).toBe(true);
+    expect(await leggiVariante(impresa, CANTIERI.a, altra)).toBeNull();
+    expect((await come(pg, "impresa", "select id from public.varianti where id = $1", [altra])).righe).toEqual([]);
+    // E dalla variante non scopre l'impresa concorrente.
+    expect((await contattiCantiere(impresa, CANTIERI.a)).map((c) => c.contatto_id)).not.toContain(CONTATTI.impresa2);
+    for (const chi of ["tecnico", "direttore", "cliente"] as const) {
+      expect((await variantiDi(utenteDiProva(chi), CANTIERI.a)).map((v) => v.id), chi).toContain(altra);
+    }
+    await eliminaVariante(s, CANTIERI.a, altra);
+  });
+});
+
 describe("pagamenti", () => {
+  it("i pagamenti dei prossimi 30 giorni non contano quelli scaduti, che si contano a parte", async () => {
+    const s = socio();
+    const prima = await quadroCantieri(s);
+    const id = await nuovoCantiere();
+    const base = { beneficiarioId: CONTATTI.impresa2, stato: "previsto" as const };
+    await salvaPagamento(s, id, undefined, { ...base, descrizione: "Pagamento finto scaduto", importo: 7000, dataPrevista: traGiorni(-90) });
+    await salvaPagamento(s, id, undefined, { ...base, descrizione: "Pagamento finto vicino", importo: 300, dataPrevista: traGiorni(3) });
+    await salvaPagamento(s, id, undefined, { ...base, descrizione: "Pagamento finto lontano", importo: 50, dataPrevista: traGiorni(60) });
+    const dopo = await quadroCantieri(s);
+    expect(dopo.pagamenti_30 - prima.pagamenti_30).toBe(300);
+    expect(dopo.pagamenti_30_numero - prima.pagamenti_30_numero).toBe(1);
+    expect(dopo.pagamenti_scaduti - prima.pagamenti_scaduti).toBe(7000);
+    expect(dopo.pagamenti_scaduti_numero - prima.pagamenti_scaduti_numero).toBe(1);
+  });
+
+  it("lo stato «pagato» di un SAL segue i pagamenti, anche all'indietro", async () => {
+    const s = socio();
+    const id = await nuovoCantiere();
+    const sal = await salvaSalInterno(s, id, undefined, { impresaId: CONTATTI.impresa2, numero: 1, data: oggi, importo: 1000, ritenuta: 0, presenta: true, voci: [] });
+    await approvaSal(s, id, sal, true, undefined);
+    const stato = async () => (await leggiSal(s, id, sal))?.stato;
+    const dati = { beneficiarioId: CONTATTI.impresa2, descrizione: "SAL 1 finto", importo: 1000 };
+    const pagamento = await salvaPagamento(s, id, undefined, { ...dati, salId: sal, stato: "pagato", dataPagamento: oggi });
+    expect(await stato()).toBe("pagato");
+
+    // Corretto in «previsto» dalla sua pagina: il SAL torna tra gli approvati.
+    await salvaPagamento(s, id, pagamento, { ...dati, salId: sal, stato: "previsto", dataPrevista: traGiorni(5) });
+    expect(await stato()).toBe("approvato");
+    await segnaPagamentoFatto(s, id, pagamento, oggi);
+    expect(await stato()).toBe("pagato");
+    // Spostato fuori dal SAL: torna approvato.
+    await salvaPagamento(s, id, pagamento, { ...dati, stato: "pagato", dataPagamento: oggi });
+    expect(await stato()).toBe("approvato");
+
+    // Segnato pagato a mano (pagato fuori dal gestionale) si rimette tra gli approvati…
+    await segnaSalPagato(s, id, sal);
+    expect(await stato()).toBe("pagato");
+    await riportaSalApprovato(s, id, sal);
+    expect(await stato()).toBe("approvato");
+    await expect(riportaSalApprovato(s, id, sal)).rejects.toMatchObject({ codice: "regola" });
+    // …ma non se i pagamenti registrati lo coprono tutto.
+    await salvaPagamento(s, id, pagamento, { ...dati, salId: sal, stato: "pagato", dataPagamento: oggi });
+    expect(await stato()).toBe("pagato");
+    await expect(riportaSalApprovato(s, id, sal)).rejects.toMatchObject({ codice: "regola" });
+    // I collaboratori non toccano lo stato dei SAL.
+    await expect(riportaSalApprovato(utenteDiProva("direttore"), id, sal)).rejects.toMatchObject({ codice: "non_trovato" });
+  });
+
   it("chi paga lo decide il cantiere: il cliente sui cantieri dei clienti, Ragoni sulle sue operazioni", async () => {
     const s = socio();
     const base = { beneficiarioId: CONTATTI.impresa2, descrizione: "Pagamento finto", importo: 100, stato: "previsto" as const, dataPrevista: traGiorni(30) };

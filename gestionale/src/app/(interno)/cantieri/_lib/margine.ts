@@ -5,6 +5,9 @@
 // Le regole:
 // - la spesa prevista è il contratto (i preventivi scelti) più le varianti approvate; finché
 //   non c'è un preventivo scelto si stima dal computo, e lo si dice;
+// - una voce del computo senza prezzo di riferimento è mancante, non zero: non entra negli
+//   scostamenti, il totale del computo è parziale e dal computo incompleto non si stima la spesa
+//   (né il margine), perché uscirebbero numeri più belli del vero;
 // - margine = budget approvato - spesa prevista: positivo vuol dire che i lavori stanno dentro
 //   il budget. Le varianti ancora proposte si mostrano a parte, come rischio;
 // - avanzamento economico = SAL approvati / spesa prevista; avanzamento temporale = giorni
@@ -18,7 +21,7 @@ import { SAL_APPROVATI, type StatoPagamento, type StatoPreventivo, type StatoSal
 
 export interface VoceComputoConto {
   id: string;
-  /** Quantità per prezzo di riferimento (0 se il prezzo manca). */
+  /** Quantità per prezzo di riferimento (il database scrive 0 se il prezzo manca: qui non conta). */
   importo: number;
   prezzoRiferimento: number | null;
 }
@@ -79,11 +82,11 @@ export interface DatiMargine {
 
 export interface ScostamentoVoce {
   computoVoceId: string;
-  /** Importo della voce nel computo. */
-  computo: number;
+  /** Importo della voce nel computo; null se la voce non ha il prezzo di riferimento. */
+  computo: number | null;
   /** Somma delle voci dei preventivi scelti collegate a questa voce; null se nessuna. */
   contratto: number | null;
-  /** Contratto - computo: positivo costa più del previsto. Null senza contratto. */
+  /** Contratto - computo: positivo costa più del previsto. Null senza contratto o senza prezzo nel computo. */
   scostamento: number | null;
   /** Lavori maturati sulla voce nei SAL approvati. */
   maturato: number;
@@ -93,21 +96,24 @@ export interface ScostamentoVoce {
 
 export interface Margine {
   budget: number | null;
-  computo: number;
-  /** Voci del computo senza prezzo di riferimento: il totale del computo è incompleto. */
+  /** Il totale delle voci del computo con il prezzo di riferimento; null se nessuna ce l'ha. */
+  computo: number | null;
+  /** Voci del computo senza prezzo di riferimento: il totale del computo è parziale. */
   vociSenzaPrezzo: number;
+  /** Il computo ha voci e tutte hanno il prezzo: solo allora si confronta col contratto. */
+  computoCompleto: boolean;
   contratto: number | null;
   preventiviScelti: number;
   variantiApprovate: number;
   variantiProposte: number;
-  /** Contratto (o computo, se non c'è) più varianti approvate. */
+  /** Contratto (o computo completo, se non c'è) più varianti approvate. */
   spesaPrevista: number | null;
   baseSpesa: "contratto" | "computo" | null;
   /** Budget - spesa prevista. */
   margine: number | null;
   /** Il margine se anche le varianti proposte venissero approvate. */
   margineConProposte: number | null;
-  /** Contratto - computo. */
+  /** Contratto - computo, solo con il computo completo. */
   scostamentoContratto: number | null;
   /** Lo scostamento rispetto al computo, in frazione. */
   scostamentoPercentuale: number | null;
@@ -128,7 +134,7 @@ export interface Margine {
   voci: ScostamentoVoce[];
   /** Voci dei preventivi scelti che non corrispondono a nessuna voce del computo. */
   fuoriComputo: number;
-  /** Somma degli scostamenti delle voci che hanno un contratto. */
+  /** Somma degli scostamenti delle voci che hanno sia il prezzo nel computo sia un contratto. */
   scostamentoVoci: number | null;
 }
 
@@ -162,17 +168,27 @@ export function calcolaMargine(dati: DatiMargine): Margine {
   const scelti = new Set(dati.preventivi.filter((p) => p.stato === "scelto").map((p) => p.id));
   const approvati = new Set(dati.sal.filter((s) => SAL_APPROVATI.includes(s.stato)).map((s) => s.id));
 
-  const computo = somma(dati.computo.map((v) => v.importo));
-  const vociSenzaPrezzo = dati.computo.filter((v) => v.prezzoRiferimento === null).length;
+  // Le voci senza prezzo di riferimento non valgono zero: restano fuori dal totale, che diventa
+  // parziale, e dai confronti.
+  const prezzate = dati.computo.filter((v) => v.prezzoRiferimento !== null);
+  const vociSenzaPrezzo = dati.computo.length - prezzate.length;
+  const computoCompleto = dati.computo.length > 0 && vociSenzaPrezzo === 0;
+  const computo = prezzate.length > 0 ? somma(prezzate.map((v) => v.importo)) : null;
   const contratto = scelti.size > 0 ? somma(dati.preventivi.filter((p) => scelti.has(p.id)).map((p) => p.importo)) : null;
   const variantiApprovate = somma(dati.varianti.filter((v) => v.stato === "approvata").map((v) => v.importo));
   const variantiProposte = somma(dati.varianti.filter((v) => v.stato === "proposta").map((v) => v.importo));
 
-  // Senza contratto si stima dal computo, ma solo se il computo c'è davvero.
+  // Senza contratto si stima dal computo, ma solo se il computo c'è ed è completo: con voci senza
+  // prezzo la stima sarebbe più bassa del vero, e il margine più alto.
   const baseSpesa = contratto !== null ? "contratto" : dati.computo.length > 0 ? "computo" : null;
-  const spesaPrevista = baseSpesa === "contratto" && contratto !== null ? contratto + variantiApprovate : baseSpesa === "computo" ? computo + variantiApprovate : null;
+  const spesaPrevista =
+    baseSpesa === "contratto" && contratto !== null
+      ? contratto + variantiApprovate
+      : baseSpesa === "computo" && computoCompleto && computo !== null
+        ? computo + variantiApprovate
+        : null;
   const margine = dati.budget !== null && spesaPrevista !== null ? dati.budget - spesaPrevista : null;
-  const scostamentoContratto = contratto !== null && dati.computo.length > 0 ? contratto - computo : null;
+  const scostamentoContratto = contratto !== null && computoCompleto && computo !== null ? contratto - computo : null;
 
   const salApprovati = dati.sal.filter((s) => approvati.has(s.id));
   const totaleSal = somma(salApprovati.map((s) => s.importo));
@@ -194,11 +210,12 @@ export function calcolaMargine(dati: DatiMargine): Margine {
     const contrattoVoce = collegate.length > 0 ? somma(collegate.map((v) => v.importo)) : null;
     const maturate = vociMaturate.filter((v) => v.computoVoceId === voce.id);
     const percentuali = maturate.map((v) => v.percentuale).filter((p): p is number => p !== null);
+    const computoVoce = voce.prezzoRiferimento === null ? null : voce.importo;
     return {
       computoVoceId: voce.id,
-      computo: centesimi(voce.importo),
+      computo: computoVoce === null ? null : centesimi(computoVoce),
       contratto: contrattoVoce === null ? null : centesimi(contrattoVoce),
-      scostamento: contrattoVoce === null ? null : centesimi(contrattoVoce - voce.importo),
+      scostamento: contrattoVoce === null || computoVoce === null ? null : centesimi(contrattoVoce - computoVoce),
       maturato: centesimi(somma(maturate.map((v) => v.importo))),
       avanzamento: percentuali.length > 0 ? Math.max(...percentuali) / 100 : null,
     };
@@ -209,8 +226,9 @@ export function calcolaMargine(dati: DatiMargine): Margine {
   const arrotondato = (valore: number | null) => (valore === null ? null : centesimi(valore));
   return {
     budget: arrotondato(dati.budget),
-    computo: centesimi(computo),
+    computo: arrotondato(computo),
     vociSenzaPrezzo,
+    computoCompleto,
     contratto: arrotondato(contratto),
     preventiviScelti: scelti.size,
     variantiApprovate: centesimi(variantiApprovate),
@@ -220,7 +238,7 @@ export function calcolaMargine(dati: DatiMargine): Margine {
     margine: arrotondato(margine),
     margineConProposte: margine === null ? null : centesimi(margine - variantiProposte),
     scostamentoContratto: arrotondato(scostamentoContratto),
-    scostamentoPercentuale: scostamentoContratto === null || computo <= 0 ? null : dividi(scostamentoContratto, computo),
+    scostamentoPercentuale: scostamentoContratto === null || computo === null || computo <= 0 ? null : dividi(scostamentoContratto, computo),
     salApprovati: centesimi(totaleSal),
     ritenute: centesimi(ritenute),
     pagato: centesimi(pagato),

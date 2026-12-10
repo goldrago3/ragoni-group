@@ -82,4 +82,35 @@ describe("preventivi a confronto", () => {
     );
     expect(c.righe[0]?.celle[0]).toEqual({ importo: 1_500, prezzoUnitario: 37.5, differenzaComputo: 500, migliore: false });
   });
+
+  it("una voce del computo senza prezzo: le imprese si confrontano, la differenza dal computo è mancante", () => {
+    const c = confrontaPreventivi(
+      [
+        { id: "v1", quantita: 40, importo: 1_000 },
+        { id: "v2", quantita: 1, importo: null },
+      ],
+      [
+        { id: "a", stato: "scelto", importo: 3_000 },
+        { id: "b", stato: "ricevuto", importo: 3_500 },
+      ],
+      [
+        { preventivoId: "a", computoVoceId: "v1", quantita: null, prezzoUnitario: null, importo: 1_000 },
+        { preventivoId: "a", computoVoceId: "v2", quantita: null, prezzoUnitario: null, importo: 2_000 },
+        { preventivoId: "b", computoVoceId: "v2", quantita: null, prezzoUnitario: null, importo: 2_500 },
+      ],
+    );
+    expect(c.computo).toBe(1_000);
+    expect(c.vociSenzaPrezzo).toBe(1);
+    expect(c.righe[0]?.celle[0]?.differenzaComputo).toBe(0);
+    expect(c.righe[1]?.celle).toEqual([
+      { importo: 2_000, prezzoUnitario: 2_000, differenzaComputo: null, migliore: true },
+      { importo: 2_500, prezzoUnitario: 2_500, differenzaComputo: null, migliore: false },
+    ]);
+    // Sul totale niente «+2.000 rispetto al computo»: il computo è parziale.
+    expect(c.totali.map((t) => t.differenzaComputo)).toEqual([null, null]);
+    // Computo vuoto: niente totale né differenza, non «tutto il preventivo in più».
+    const vuoto = confrontaPreventivi([], [{ id: "a", stato: "ricevuto", importo: 3_000 }], []);
+    expect(vuoto.computo).toBeNull();
+    expect(vuoto.totali[0]?.differenzaComputo).toBeNull();
+  });
 });

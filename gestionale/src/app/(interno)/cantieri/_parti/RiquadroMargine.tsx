@@ -27,6 +27,11 @@ import type { Margine, ScostamentoVoce } from "../_lib/margine";
 import { TESTO_CONSULENTE } from "../_lib/nomi";
 import stili from "../cantieri.module.css";
 
+/** «1 voce senza prezzo», «3 voci senza prezzo». */
+function senzaPrezzo(voci: number): string {
+  return voci === 1 ? "1 voce senza prezzo" : `${voci} voci senza prezzo`;
+}
+
 function tonoMargine(valore: number | null): Tono {
   if (valore === null) return "neutro";
   return valore < 0 ? "negativo" : "positivo";
@@ -48,7 +53,8 @@ function Avanzamenti({ margine, etichettaLavori }: { margine: Margine; etichetta
     <div className={stili.avanzamenti}>
       {economico === null ? (
         <p>
-          <strong>{etichettaLavori}</strong>: <Assente /> <span className={stili.nota}>manca la spesa prevista (preventivi scelti o computo).</span>
+          <strong>{etichettaLavori}</strong>: <Assente />{" "}
+          <span className={stili.nota}>manca la spesa prevista: scegli un preventivo, o completa i prezzi del computo.</span>
         </p>
       ) : (
         <BarraAvanzamento
@@ -126,8 +132,28 @@ export function RiquadroMargine({ margine, computo, modifica }: { margine: Margi
     margine.baseSpesa === "contratto"
       ? `Preventivi scelti (${margine.preventiviScelti}) più varianti approvate`
       : margine.baseSpesa === "computo"
-        ? "Nessun preventivo scelto: computo più varianti approvate"
+        ? margine.computoCompleto
+          ? "Nessun preventivo scelto: computo più varianti approvate"
+          : `Nessun preventivo scelto e ${senzaPrezzo(margine.vociSenzaPrezzo)} nel computo: completa i prezzi per la stima`
         : "Mancano computo e preventivi scelti";
+  // Con voci senza prezzo il totale del computo è parziale: sul totale non si confronta, sulle
+  // voci con il prezzo sì.
+  const notaScostamento =
+    margine.scostamentoPercentuale !== null ? (
+      <>
+        <Percentuale frazione={margine.scostamentoPercentuale} decimali={1} segno /> sul computo
+      </>
+    ) : margine.contratto !== null && margine.vociSenzaPrezzo > 0 ? (
+      margine.scostamentoVoci === null ? (
+        `${senzaPrezzo(margine.vociSenzaPrezzo)} nel computo: completa i prezzi per il confronto`
+      ) : (
+        <>
+          {senzaPrezzo(margine.vociSenzaPrezzo)} nel computo. Sulle voci con il prezzo: <Importo valore={margine.scostamentoVoci} decimali={0} segno />
+        </>
+      )
+    ) : (
+      "Contratto meno computo"
+    );
 
   return (
     <Riquadro titolo="Margine e scostamenti" piede={<p className={stili.consulente}>{TESTO_CONSULENTE}</p>}>
@@ -159,15 +185,7 @@ export function RiquadroMargine({ margine, computo, modifica }: { margine: Margi
             etichetta="Scostamento dal computo"
             valore={<Importo valore={margine.scostamentoContratto} decimali={0} segno />}
             tono={tonoScostamento(margine.scostamentoContratto)}
-            nota={
-              margine.scostamentoPercentuale === null ? (
-                "Contratto meno computo"
-              ) : (
-                <>
-                  <Percentuale frazione={margine.scostamentoPercentuale} decimali={1} segno /> sul computo
-                </>
-              )
-            }
+            nota={notaScostamento}
           />
         </GruppoKpi>
 
@@ -176,7 +194,7 @@ export function RiquadroMargine({ margine, computo, modifica }: { margine: Margi
         <ElencoDati colonne={2}>
           <Dato numero
             termine="Computo metrico"
-            nota={margine.vociSenzaPrezzo > 0 ? `${margine.vociSenzaPrezzo} voci senza prezzo di riferimento: totale incompleto` : "Stima di Ragoni"}
+            nota={margine.vociSenzaPrezzo > 0 ? `${senzaPrezzo(margine.vociSenzaPrezzo)} di riferimento: totale parziale` : "Stima di Ragoni"}
           >
             <Importo valore={margine.computo} decimali={0} />
           </Dato>
@@ -223,13 +241,18 @@ export function RiquadroMargine({ margine, computo, modifica }: { margine: Margi
                 maturato: <Importo valore={margine.salApprovati} decimali={0} />,
               }}
               nota={
-                margine.fuoriComputo !== 0 ? (
-                  <>
-                    Voci dei preventivi scelti fuori dal computo: <Importo valore={margine.fuoriComputo} decimali={0} />.
-                  </>
-                ) : (
-                  "Contratto: le voci dei preventivi scelti collegate alla voce del computo."
-                )
+                <>
+                  {margine.vociSenzaPrezzo > 0
+                    ? `${senzaPrezzo(margine.vociSenzaPrezzo)} di riferimento: i totali di computo e scostamento contano solo le voci con il prezzo. `
+                    : null}
+                  {margine.fuoriComputo !== 0 ? (
+                    <>
+                      Voci dei preventivi scelti fuori dal computo: <Importo valore={margine.fuoriComputo} decimali={0} />.
+                    </>
+                  ) : (
+                    "Contratto: le voci dei preventivi scelti collegate alla voce del computo."
+                  )}
+                </>
               }
             />
           </details>

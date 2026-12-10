@@ -143,7 +143,7 @@ export function ModuloCantiere({ cantiereId, opzioni, clienti, iniziali, annulla
             defaultValue={v.budgetLavori}
             errore={e.budgetLavori}
             placeholder="Es. 120.000"
-            aiuto="Il budget approvato dal cliente, IVA esclusa: è la base del margine. Lo vedono anche tecnico e direttore dei lavori."
+            aiuto="Il budget approvato dal cliente, IVA esclusa: è la base del margine. Lo vedono anche tecnico, direttore dei lavori e cliente; le imprese no."
             facoltativo
           />
           <AreaTesto
