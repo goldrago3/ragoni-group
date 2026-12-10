@@ -247,6 +247,9 @@ export async function verificaSecondoPasso(codice: string, da?: string | null): 
   const pulito = codice.replace(/\s/g, "");
   const ok = /^\d{6}$/.test(pulito) && (await prova(prenotazione, () => accesso.verificaMfa(pulito)));
   if (!ok) {
+    // Ogni codice sbagliato resta nel registro con la persona (ASVS V16.3.1): sono pochi, perché
+    // al quinto il gestionale blocca, e chi li prova ha già la password giusta.
+    await evento("mfa_negata", { ...traccia(emailImpronta), fase: "verifica" }, identitaWeb(sessione.utenteId, "aal1"));
     if (ultimoConcesso(prenotazione)) {
       await evento("blocco_accesso", { ...traccia(emailImpronta), fase: "mfa" });
       await accesso.esci();
@@ -283,6 +286,7 @@ export async function confermaAttivazione(fattoreId: string, codice: string, da?
   const pulito = codice.replace(/\s/g, "");
   const ok = /^\d{6}$/.test(pulito) && (await prova(prenotazione, () => accesso.confermaAttivazioneMfa(fattoreId, pulito)));
   if (!ok) {
+    await evento("mfa_negata", { ...traccia(emailImpronta), fase: "attivazione" }, identitaWeb(sessione.utenteId, "aal1"));
     // Come per il codice all'accesso: il quinto sbagliato blocca, finisce nel registro e chiude la sessione.
     if (ultimoConcesso(prenotazione)) {
       await evento("blocco_accesso", { ...traccia(emailImpronta), fase: "mfa" });

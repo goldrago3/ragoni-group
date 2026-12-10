@@ -56,6 +56,19 @@ function dati<T = Record<string, unknown>>(risultato: CallToolResult): T {
   return JSON.parse(testo(risultato)) as T;
 }
 
+/** Gli eventi «token_rifiutato» scritti dopo l'id `dopoId` (letti dal proprietario del database). */
+async function rifiuti(dopoId = 0): Promise<{ id: number; dopo: { inizio: string; motivo: string }; utente_id: string | null; canale: string }[]> {
+  const { rows } = await pg.query<{ id: number; dopo: { inizio: string; motivo: string }; utente_id: string | null; canale: string }>(
+    "select id::integer as id, dopo, utente_id, canale from public.registro where evento = 'token_rifiutato' and id > $1 order by id",
+    [dopoId],
+  );
+  return rows;
+}
+
+async function ultimoId(): Promise<number> {
+  return (await pg.query<{ id: number }>("select coalesce(max(id), 0)::integer as id from public.registro")).rows[0]?.id ?? 0;
+}
+
 async function riga<T = Record<string, unknown>>(query: string, parametri: unknown[] = []): Promise<T | undefined> {
   return (await pg.query<T>(query, parametri)).rows[0];
 }
@@ -77,6 +90,7 @@ afterAll(chiudiModuli);
 
 describe("autenticazione dei token", () => {
   it("rifiuta intestazioni mancanti, malformate e token sconosciuti con lo stesso messaggio", async () => {
+    const prima = await ultimoId();
     const esiti = await Promise.all([
       autentica(database, null),
       autentica(database, "Basic abc"),
@@ -86,13 +100,41 @@ describe("autenticazione dei token", () => {
     for (const esito of esiti) {
       expect(esito).toEqual({ ok: false, stato: 401, messaggio: "Token mancante, scaduto o revocato." });
     }
+    // Nel registro solo il token scritto bene, come sistema: le intestazioni malformate sono rumore.
+    expect((await rifiuti(prima)).map((r) => ({ ...r.dopo, utente_id: r.utente_id, canale: r.canale }))).toEqual([
+      { inizio: "rg_AAAAAAA", motivo: "sconosciuto", utente_id: null, canale: "sistema" },
+    ]);
   });
 
   it("rifiuta token revocati, scaduti, di persone disattivate o che non sono interne", async () => {
+    const prima = await ultimoId();
     for (const valore of [token.revocato, token.scaduto, token.disattivato, token.investitore]) {
       const esito = await autentica(database, `Bearer ${valore}`);
       expect(esito.ok).toBe(false);
     }
+    // Ognuno nel registro con il suo inizio (quello dell'elenco dei token) e il motivo.
+    expect((await rifiuti(prima)).map((r) => r.dopo)).toEqual([
+      { inizio: token.revocato.slice(0, 10), motivo: "revocato" },
+      { inizio: token.scaduto.slice(0, 10), motivo: "scaduto" },
+      { inizio: token.disattivato.slice(0, 10), motivo: "persona non attiva o senza accesso a MCP" },
+      { inizio: token.investitore.slice(0, 10), motivo: "persona non attiva o senza accesso a MCP" },
+    ]);
+  });
+
+  it("nel registro al massimo 20 rifiuti l'ora, in tutto: oltre, il token è rifiutato senza scrivere", async () => {
+    await pg.query(
+      `insert into public.contatori_frequenza (chiave, finestra_inizio, conteggio) values ('registro:token_rifiutato', now(), 20)
+       on conflict (chiave) do update set finestra_inizio = now(), conteggio = 20`,
+    );
+    const prima = await ultimoId();
+    try {
+      expect(await autentica(database, `Bearer rg_${"B".repeat(43)}`)).toMatchObject({ ok: false, stato: 401 });
+      expect(await rifiuti(prima)).toEqual([]);
+    } finally {
+      await pg.query("delete from public.contatori_frequenza where chiave = 'registro:token_rifiutato'");
+    }
+    expect(await autentica(database, `Bearer rg_${"B".repeat(43)}`)).toMatchObject({ ok: false, stato: 401 });
+    expect(await rifiuti(prima)).toHaveLength(1);
   });
 
   it("riconosce un token valido: persona, permesso e canale mcp con la seconda verifica", async () => {

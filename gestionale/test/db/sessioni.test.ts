@@ -1,10 +1,12 @@
 // La scadenza delle sessioni ricontrollata dal server (utenteCorrente in src/server/contesto.ts):
 // anche nelle richieste che il proxy lascia passare senza guardarle (il prefetch dei collegamenti)
-// una sessione ferma da un'ora o aperta da 12 non legge il profilo né altro. Finti la sessione di
-// Supabase e i cookie della richiesta; profili e policy sono quelli veri del database di prova.
+// una sessione ferma da un'ora o aperta da 12 non legge il profilo né altro. E chi chiede una pagina
+// del ruolo sbagliato resta nel registro (richiediUtente). Finti la sessione di Supabase, i cookie e
+// le intestazioni della richiesta; profili, policy e registro sono quelli veri del database di prova.
+import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { adesso, COOKIE_ATTIVITA, valoreCookieAttivita } from "@/server/auth/scadenza";
-import { utenteCorrente } from "@/server/contesto";
+import { richiediAdmin, utenteCorrente } from "@/server/contesto";
 import { UTENTI } from "./aiuto";
 import { chiudiModuli, preparaModuli } from "./moduli/aiuto-moduli";
 
@@ -16,6 +18,8 @@ const { SEGRETO, finto } = vi.hoisted(() => {
     finto: {
       sessione: null as null | Record<string, unknown>,
       cookie: new Map<string, string>(),
+      /** Il percorso che il proxy scrive in x-percorso. */
+      percorso: null as string | null,
     },
   };
 });
@@ -24,7 +28,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (nome: string) => (finto.cookie.has(nome) ? { name: nome, value: finto.cookie.get(nome) } : undefined),
   }),
-  headers: async () => new Headers(),
+  headers: async () => new Headers(finto.percorso ? { "x-percorso": finto.percorso } : {}),
 }));
 vi.mock("@/server/auth/index", () => ({ servizioAccesso: () => ({ leggiSessione: async () => finto.sessione }) }));
 
@@ -32,11 +36,11 @@ const SESSIONE = "5b0e8f3e-1111-4222-8333-444444444444";
 const ALTRA = "5b0e8f3e-9999-4222-8333-444444444444";
 const MINUTO = 60;
 
-/** La sessione del socio di prova, entrato `accessoMinutiFa` minuti fa (null = non si sa). */
-function sessione(accessoMinutiFa: number | null): void {
+/** La sessione di una persona di prova (il socio), entrata `accessoMinutiFa` minuti fa (null = non si sa). */
+function sessione(accessoMinutiFa: number | null, chi: "socio" | "admin" = "socio"): void {
   finto.sessione = {
-    utenteId: UTENTI.socio,
-    email: "socio@esempio.test",
+    utenteId: UTENTI[chi],
+    email: `${chi}@esempio.test`,
     aal: "aal2",
     sessioneId: SESSIONE,
     mfaAttiva: true,
@@ -48,15 +52,36 @@ async function attivita(minutiFa: number, sessioneId = SESSIONE): Promise<void> 
   finto.cookie.set(COOKIE_ATTIVITA, await valoreCookieAttivita(SEGRETO, sessioneId, adesso() - minutiFa * MINUTO));
 }
 
+let pg: PGlite;
+
 beforeAll(async () => {
-  await preparaModuli();
+  ({ pg } = await preparaModuli());
 });
 afterAll(chiudiModuli);
 
 beforeEach(() => {
   finto.sessione = null;
   finto.cookie.clear();
+  finto.percorso = null;
 });
+
+async function permessiNegati(): Promise<{ utente_id: string; dopo: unknown }[]> {
+  const { rows } = await pg.query<{ utente_id: string; dopo: unknown }>(
+    "select utente_id, dopo from public.registro where evento = 'permesso_negato' order by id",
+  );
+  return rows;
+}
+
+/** Il rimando di next/navigation: un errore con il digest «NEXT_REDIRECT;tipo;destinazione;...». */
+async function rimandoDi(promessa: Promise<unknown>): Promise<string> {
+  const errore: unknown = await promessa.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  const digest = String((errore as { digest?: unknown } | null)?.digest ?? "");
+  expect(digest).toMatch(/^NEXT_REDIRECT;/);
+  return digest.split(";")[2] ?? "";
+}
 
 describe("utenteCorrente e la scadenza delle sessioni", () => {
   it("sessione attiva: la persona c'è", async () => {
@@ -92,5 +117,31 @@ describe("utenteCorrente e la scadenza delle sessioni", () => {
     sessione(null);
     await attivita(1);
     expect(await utenteCorrente()).toBeNull();
+  });
+});
+
+describe("pagina del ruolo sbagliato", () => {
+  it("si torna alla propria pagina e resta nel registro con il percorso, una volta ogni 10 minuti per persona", async () => {
+    sessione(5);
+    await attivita(1);
+    finto.percorso = "/impostazioni/chiavi";
+    const prima = (await permessiNegati()).length;
+
+    expect(await rimandoDi(richiediAdmin())).toBe("/");
+    expect((await permessiNegati()).slice(prima)).toEqual([
+      { utente_id: UTENTI.socio, dopo: { percorso: "/impostazioni/chiavi", ruolo: "socio" } },
+    ]);
+    // Ricaricata la pagina: di nuovo fuori, ma il registro non si riempie.
+    expect(await rimandoDi(richiediAdmin())).toBe("/");
+    expect(await permessiNegati()).toHaveLength(prima + 1);
+  });
+
+  it("l'amministratore con la seconda verifica passa, e niente nel registro", async () => {
+    sessione(5, "admin");
+    await attivita(1);
+    finto.percorso = "/impostazioni/chiavi";
+    const prima = (await permessiNegati()).length;
+    expect((await richiediAdmin()).id).toBe(UTENTI.admin);
+    expect(await permessiNegati()).toHaveLength(prima);
   });
 });

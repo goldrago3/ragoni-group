@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { segreto } from "./ambiente";
 import { servizioAccesso, type SessioneAccesso } from "./auth";
 import { controllaSessione, COOKIE_ATTIVITA } from "./auth/scadenza";
-import { come, sql, type IdentitaUtente, type Transazione } from "./db";
+import { come, servizio, sql, type IdentitaUtente, type Transazione } from "./db";
 import { casaDi, eInterno, eRuolo, type Ruolo } from "./ruoli";
 
 export interface Utente {
@@ -99,9 +99,35 @@ export async function richiediUtente(requisiti: Requisiti = {}, da?: string): Pr
   if (!utente) redirect(`/accesso${ritorno}`);
   if (eInterno(utente.ruolo) && !utente.mfaAttiva) redirect(`/accesso/mfa${ritorno}`);
   if (utente.mfaAttiva && utente.aal !== "aal2") redirect(`/accesso/verifica${ritorno}`);
-  if (requisiti.admin && !utente.eAdmin) redirect(casaDi(utente.ruolo));
-  if (requisiti.ruoli && !requisiti.ruoli.includes(utente.ruolo)) redirect(casaDi(utente.ruolo));
+  if ((requisiti.admin && !utente.eAdmin) || (requisiti.ruoli && !requisiti.ruoli.includes(utente.ruolo))) {
+    await segnaPermessoNegato(utente, indietro);
+    redirect(casaDi(utente.ruolo));
+  }
   return utente;
+}
+
+/** Eventi «permesso_negato» al massimo uno ogni 10 minuti per persona. */
+const PERMESSO_NEGATO_OGNI_SECONDI = 600;
+
+/**
+ * Una persona entrata che chiede una pagina o un'azione del ruolo sbagliato resta nel registro
+ * (ASVS V16.3.2), con il percorso. Al massimo una volta ogni 10 minuti per persona: il registro non
+ * si cancella, e una scheda ricaricata o un collegamento vecchio non devono riempirlo. Se il
+ * registro non risponde si va avanti lo stesso: il rimando alla pagina giusta conta di più.
+ */
+async function segnaPermessoNegato(utente: Utente, percorso: string | undefined): Promise<void> {
+  try {
+    const entro = await come(servizio("limite degli eventi di permesso negato"), (tx) =>
+      tx.una<{ ok: boolean }>(
+        sql`select public.consuma_frequenza(${`registro:permesso_negato:${utente.id}`}, 1, ${PERMESSO_NEGATO_OGNI_SECONDI}) as ok`,
+      ),
+    );
+    if (!entro?.ok) return;
+    const dettagli = { percorso: (percorso ?? "").slice(0, 200) || null, ruolo: utente.ruolo };
+    await comeUtente(utente, (tx) => tx.esegui(sql`select public.registra_evento('permesso_negato', ${JSON.stringify(dettagli)}::jsonb)`));
+  } catch (errore) {
+    console.error("[permesso negato] evento non scritto:", errore instanceof Error ? errore.name : typeof errore);
+  }
 }
 
 /**

@@ -170,6 +170,13 @@ describe("blocco del codice a tempo", () => {
     expect(accesso.verificaMfa).toHaveBeenCalledTimes(5);
     expect(accesso.esci).toHaveBeenCalledTimes(2);
     expect(await eventi("blocco_accesso", email)).toBe(1);
+    // Ogni codice sbagliato è nel registro, con la persona; quelli fermati dal blocco no.
+    expect(await eventi("mfa_negata", email)).toBe(5);
+    const { rows } = await pg.query<{ utente_id: string; fase: string }>(
+      "select distinct utente_id, dopo ->> 'fase' as fase from public.registro where evento = 'mfa_negata' and dopo ->> 'email' = $1",
+      [improntaDi("email", email).slice(0, 12)],
+    );
+    expect(rows).toEqual([{ utente_id: UTENTI.socio, fase: "verifica" }]);
     // La password della stessa email non è bloccata.
     expect(await accediConPassword(email, PASSWORD_GIUSTA)).toEqual({ ok: true, destinazione: "/cantieri" });
   });
@@ -183,6 +190,7 @@ describe("blocco del codice a tempo", () => {
     expect(await confermaAttivazione("fattore-prova", CODICE_GIUSTO)).toEqual(negato(MESSAGGI.troppi));
     expect(accesso.confermaAttivazioneMfa).toHaveBeenCalledTimes(5);
     expect(await eventi("blocco_accesso", email)).toBe(1);
+    expect(await eventi("mfa_negata", email)).toBe(5);
   });
 });
 
