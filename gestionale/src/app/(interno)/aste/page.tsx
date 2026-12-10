@@ -420,6 +420,7 @@ export default async function PaginaLottiVivi({ searchParams }: { searchParams: 
           descrizione="I lotti che oggi non reggono: sotto quale cifra deve scendere l'offerta minima e a quale esperimento ci arriva, se le aste vanno deserte."
         >
           <Tabella
+            larga
             didascalia={`Watchlist: ${watchlistFiltrata.length} lotti`}
             colonne={colonneWatchlist(oggi, torna)}
             righe={watchlistFiltrata}

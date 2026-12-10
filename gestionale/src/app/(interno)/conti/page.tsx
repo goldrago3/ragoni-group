@@ -227,6 +227,7 @@ export default async function PaginaCalcoli({ searchParams }: { searchParams: Pr
             <MenuOrdina ordinamento={ordinamento} opzioni={OPZIONI_ORDINE} />
 
             <Tabella
+              larga
               didascalia={`Calcoli salvati: ${elenco.totale} ${cosa}, pagina ${pagina}`}
               colonne={COLONNE}
               righe={elenco.righe}

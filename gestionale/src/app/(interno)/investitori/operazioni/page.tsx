@@ -136,6 +136,7 @@ export default async function PaginaPerOperazione({ searchParams }: { searchPara
           </Filtri>
 
           <Tabella
+            larga
             didascalia={`Operazioni con soci e investitori: ${righe.length} ${cosa}`}
             colonne={COLONNE}
             righe={righe}

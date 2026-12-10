@@ -10,6 +10,9 @@
 
 .contenitore {
   margin-inline: calc(var(--fuori) * -1);
+  /* Gli elementi posizionati nelle celle (i testi per i lettori di schermo) restano dentro la
+     tabella: senza, quando la tabella scorre di lato uscivano dal contenitore e allargavano la pagina. */
+  position: relative;
 }
 
 /* Sotto i 1024 px (e per le tabelle larghe) la tabella scorre di lato invece di allargare la pagina. */

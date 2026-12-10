@@ -244,6 +244,7 @@ export default async function PaginaPersona({ params, searchParams }: { params: 
           </GruppoKpi>
 
           <Tabella
+            larga
             didascalia={`Le posizioni firmate di ${persona.nome}`}
             colonne={COLONNE_FIRMATE}
             righe={firmate}
@@ -330,6 +331,7 @@ export default async function PaginaPersona({ params, searchParams }: { params: 
             }
           >
             <Tabella
+              larga
               didascalia={`Prossimi movimenti di ${persona.nome}`}
               colonne={colonneProssimi(oggi, percorso)}
               righe={prossimi}

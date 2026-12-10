@@ -272,6 +272,7 @@ export default async function PaginaCalendario({ searchParams }: { searchParams:
                     <SommeMese mese={sommeDi.get(gruppo.mese)} />
                   </div>
                   <Tabella
+                    larga
                     didascalia={`Movimenti di ${formatoMese(`${gruppo.mese}-01`)}`}
                     colonne={colonne(oggi, torna)}
                     righe={gruppo.righe}

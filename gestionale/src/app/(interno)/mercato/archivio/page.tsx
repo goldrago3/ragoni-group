@@ -148,6 +148,7 @@ export default async function PaginaArchivio({ searchParams }: { searchParams: P
           </Filtri>
 
           <Tabella
+            larga
             didascalia={`Archivio del mercato libero: ${elenco.totale} ${cosa}, pagina ${pagina}`}
             colonne={colonne(torna)}
             righe={elenco.righe}

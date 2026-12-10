@@ -1,0 +1,99 @@
+// Il giro delle pagine: parte da alcune pagine, segue i link interni e apre una pagina per forma
+// di indirizzo (gli uuid diventano «:id», i codici «:codice»). Per ognuna controlla che si apra
+// davvero: risposta sotto 400, nessuna pagina «non trovata» o d'errore, nessun errore nel browser
+// né del server (in sviluppo Next li mostra nella sua sovrapposizione), niente scorrimento
+// orizzontale. Le prove fatte con Vitest non aprono le pagine: questo sì.
+import type { Page } from "@playwright/test";
+
+/** Indirizzi da non aprire: cambiano lo stato (uscita, lingua), scaricano file o sono di servizio. */
+const ESCLUSI: readonly RegExp[] = [
+  /^\/esci/,
+  /^\/accedi/,
+  /^\/accesso/,
+  /^\/area\/lingua/,
+  /^\/area\/riepilogo/,
+  /^\/documenti\/[^/]+\/apri/,
+  /^\/investitori\/[^/]+\/riepilogo/,
+  /^\/api\//,
+  /^\/kit/,
+];
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+export function forma(percorso: string): string {
+  return percorso.replace(UUID, ":id").replace(/\/[A-Z]{2,3}-\d{2,}(?=\/|$)/g, "/:codice");
+}
+
+export interface EsitoGiro {
+  aperte: string[];
+  problemi: string[];
+}
+
+/**
+ * `saltare`: prefissi dei moduli non ancora costruiti, i cui link ci sono già (per esempio i
+ * codici OP- che portano alle Operazioni). Si svuota man mano che i moduli arrivano.
+ */
+export async function giro(page: Page, partenze: readonly string[], opzioni: { saltare?: readonly string[]; massimo?: number } = {}): Promise<EsitoGiro> {
+  const { saltare = [], massimo = 150 } = opzioni;
+  const viste = new Set<string>();
+  const coda = [...partenze];
+  const aperte: string[] = [];
+  const problemi: string[] = [];
+  let erroriPagina: string[] = [];
+  // Le violazioni della CSP si leggono dall'evento del browser, che dice quale elemento è stato
+  // bloccato: quelle della sovrapposizione di sviluppo di Next (che non esiste in produzione) non
+  // contano, tutte le altre sì.
+  await page.addInitScript(() => {
+    const registro: string[] = [];
+    Object.defineProperty(window, "__violazioniCsp", { value: registro });
+    document.addEventListener("securitypolicyviolation", (evento) => {
+      const bersaglio = evento.target instanceof Element ? evento.target : null;
+      if (bersaglio?.closest("nextjs-portal, [data-nextjs-dev-overlay]")) return;
+      if (/next-devtools/.test(evento.sourceFile)) return;
+      const elemento = bersaglio ? bersaglio.tagName.toLowerCase() : "documento";
+      registro.push(`${evento.effectiveDirective} su ${elemento} (${evento.sourceFile}:${evento.lineNumber}) ${evento.sample}`.slice(0, 300));
+    });
+  });
+  page.on("console", (messaggio) => {
+    if (messaggio.type() !== "error") return;
+    if (/favicon\.ico/.test(messaggio.location().url)) return;
+    if (/Content Security Policy/.test(messaggio.text())) return;
+    erroriPagina.push(messaggio.text().slice(0, 300));
+  });
+  page.on("pageerror", (errore) => erroriPagina.push(errore.message.slice(0, 300)));
+
+  while (coda.length > 0 && aperte.length < massimo) {
+    const percorso = coda.shift() as string;
+    const chiave = forma(percorso);
+    if (viste.has(chiave)) continue;
+    viste.add(chiave);
+    if (saltare.some((prefisso) => percorso === prefisso || percorso.startsWith(`${prefisso}/`))) continue;
+    erroriPagina = [];
+    const risposta = await page.goto(percorso, { waitUntil: "load" });
+    aperte.push(percorso);
+    const stato = risposta?.status() ?? 0;
+    const segnala = (cosa: string) => problemi.push(`${percorso} (${chiave}): ${cosa}`);
+    if (stato >= 400) segnala(`risposta ${stato}`);
+    const titolo = page.getByRole("heading", { level: 1 }).first();
+    const testoTitolo = (await titolo.count()) > 0 ? ((await titolo.textContent()) ?? "").trim() : "";
+    if (!testoTitolo) segnala("nessun titolo h1");
+    if (/^(Pagina non trovata|Qualcosa non ha funzionato)$/.test(testoTitolo)) segnala(`pagina «${testoTitolo}»`);
+    // La sovrapposizione di Next (solo in sviluppo): errori del server e del browser.
+    const problemiNext = await page.locator("nextjs-portal").getByText(/^\d+ Issues?$/).count();
+    if (problemiNext > 0) segnala("Next segnala errori (sovrapposizione di sviluppo)");
+    if (await page.getByRole("dialog", { name: /Error/ }).count()) segnala("finestra d'errore di Next aperta");
+    if (erroriPagina.length > 0) segnala(`errori nel browser: ${erroriPagina.join(" | ")}`);
+    const violazioni = await page.evaluate(() => (window as unknown as { __violazioniCsp?: string[] }).__violazioniCsp ?? []);
+    if (violazioni.length > 0) segnala(`CSP: ${violazioni.join(" | ")}`);
+    const larghezze = await page.evaluate(() => ({ contenuto: document.documentElement.scrollWidth, finestra: window.innerWidth }));
+    if (larghezze.contenuto > larghezze.finestra + 1) segnala(`più larga dello schermo (${larghezze.contenuto} px su ${larghezze.finestra})`);
+
+    const collegamenti = await page.locator("a[href^='/']").evaluateAll((elementi) => elementi.map((a) => a.getAttribute("href") ?? ""));
+    for (const href of collegamenti) {
+      const nuovo = href.split("#")[0]?.split("?")[0] ?? "";
+      if (!nuovo || ESCLUSI.some((regola) => regola.test(nuovo))) continue;
+      if (!viste.has(forma(nuovo))) coda.push(nuovo);
+    }
+  }
+  return { aperte, problemi };
+}
