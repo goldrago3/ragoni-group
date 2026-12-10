@@ -60,6 +60,22 @@ jobs:
           cache: npm
           cache-dependency-path: gestionale/package-lock.json
       - run: npm ci
+      # Distinta dei componenti (SBOM, CycloneDX) di ogni build, scaricabile dalla pagina del
+      # lavoro (ASVS V15.1.x): l'elenco viene da package-lock.json, cioè da ciò che npm ci installa.
+      # --legacy-peer-deps perché npm sbom rifiuta un albero con conflitti tra peer, e oggi eslint 10
+      # è fuori dall'intervallo dichiarato da eslint-plugin-react ed eslint-plugin-jsx-a11y: con il
+      # flag le dipendenze di produzione ci sono tutte, restano fuori solo alcuni strumenti di
+      # sviluppo arrivati come peer (vite, rolldown, lightningcss). Non --omit=dev: con questo
+      # albero toglie anche pacchetti di produzione, zod compreso.
+      - name: Distinta dei componenti (SBOM)
+        run: npm sbom --package-lock-only --legacy-peer-deps --sbom-format=cyclonedx --sbom-type=application > sbom-gestionale.cdx.json
+      - name: Conserva la distinta dei componenti
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-gestionale
+          path: gestionale/sbom-gestionale.cdx.json
+          if-no-files-found: error
+          retention-days: 90
       - name: Lint
         run: npm run lint
       - name: Tipi
