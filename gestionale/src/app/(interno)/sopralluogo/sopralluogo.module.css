@@ -116,10 +116,6 @@
   text-decoration: none;
 }
 
-.precedente:hover .vai {
-  text-decoration-thickness: 2px;
-}
-
 /* ---------- Foto ---------- */
 
 .foto {
@@ -533,4 +529,45 @@
   .valore {
     min-height: 56px;
   }
+}
+
+.comandiCoda {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.comandiCoda :is(a, button) {
+  min-height: var(--tocco);
+}
+
+/* ---------- Foto rimaste sul telefono (scelta del sopralluogo) ---------- */
+
+.rimaste {
+  display: grid;
+  margin: var(--spazio-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rimasta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--spazio-2) 0;
+}
+
+.rimasta + .rimasta {
+  border-top: var(--filo);
+}
+
+.rimasta :is(a, button) {
+  min-height: var(--tocco);
+}
+
+.comandiRimasta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
 }

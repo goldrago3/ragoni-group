@@ -19,9 +19,11 @@ export interface LavoroSopralluogoProps {
   annulla?: string;
   /** Le verifiche scritte fuori dalla check list rapida: si leggono subito dopo di lei. */
   altreVerifiche?: ReactNode;
+  /** Se il sopralluogo è iniziato un altro giorno, l'inizio da mostrare: concludendo si chiede di controllarlo. */
+  inizioDiUnAltroGiorno?: ReactNode;
 }
 
-export function LavoroSopralluogo({ sopralluogoId, utenteId, iniziali, persone, modo, inizio, fine, giudizio, annulla, altreVerifiche }: LavoroSopralluogoProps) {
+export function LavoroSopralluogo({ sopralluogoId, utenteId, iniziali, persone, modo, inizio, fine, giudizio, annulla, altreVerifiche, inizioDiUnAltroGiorno }: LavoroSopralluogoProps) {
   const taccuino = useTaccuino({ sopralluogoId, utenteId, iniziali });
   return (
     <>
@@ -35,6 +37,7 @@ export function LavoroSopralluogo({ sopralluogoId, utenteId, iniziali, persone, 
           giudizio={giudizio}
           svuota={taccuino.svuota}
           annulla={annulla}
+          inizioDiUnAltroGiorno={inizioDiUnAltroGiorno}
         />
       </Sezione>
     </>

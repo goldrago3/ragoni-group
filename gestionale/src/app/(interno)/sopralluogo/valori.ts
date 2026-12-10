@@ -6,6 +6,7 @@
 import { FUSO } from "@/lib/formato";
 import { normalizza } from "@/lib/ricerca";
 import type { Tono } from "@/ui/tono";
+import { STATI_CHIUSI } from "../aste/_parti/regole";
 
 // ─── Esiti e giudizi ─────────────────────────────────────────────────────────────────────────
 
@@ -356,6 +357,12 @@ export function alternaPresente(testo: string, nome: string): string {
   return risultato.join(", ").slice(0, MASSIMO_PRESENTI);
 }
 
+/** Due istanti nello stesso giorno, nell'ora di Roma (non in quella del server o del telefono). */
+export function stessoGiorno(a: string, b: string): boolean {
+  const giorno = perCampoOra(a).slice(0, 10);
+  return giorno !== "" && giorno === perCampoOra(b).slice(0, 10);
+}
+
 /** Quante foto, a parole: «Nessuna foto», «1 foto», «12 foto». */
 export function quanteFoto(numero: number): string {
   if (numero <= 0) return "Nessuna foto";
@@ -367,9 +374,6 @@ export function quanteFoto(numero: number): string {
 /** Dove porta il prossimo passo: dare il giudizio, la check list documentale, la scheda dell'immobile. */
 export type DovePasso = "giudizio" | "checklist" | "scheda";
 
-/** Gli stati di un lotto in cui l'asta è finita: non c'è più un'offerta da preparare. */
-const LOTTO_CHIUSO = ["aggiudicato", "non_aggiudicato", "abbandonato"];
-
 /**
  * Che cosa fare dopo, in una riga, dal giudizio e da dove sta l'immobile (stato dell'annuncio in
  * Pipeline, stato del lotto all'asta). Si suggerisce soltanto: gli stati degli altri moduli li
@@ -378,7 +382,8 @@ const LOTTO_CHIUSO = ["aggiudicato", "non_aggiudicato", "abbandonato"];
 export function prossimoPasso(giudizio: Giudizio | null, dove: { annuncio: string | null; lotto: string | null }): { testo: string; dove: DovePasso } {
   if (!giudizio) return { testo: "Manca il giudizio: dallo quando hai deciso.", dove: "giudizio" };
   if (giudizio === "dubbio") return { testo: "Prima di decidere, segna nella check list documentale che cosa va verificato.", dove: "checklist" };
-  const asta = dove.lotto !== null && !LOTTO_CHIUSO.includes(dove.lotto);
+  // Un lotto chiuso (aggiudicato, non aggiudicato, abbandonato: gli stati del modulo Aste) non ha più un'offerta da preparare.
+  const asta = dove.lotto !== null && !(STATI_CHIUSI as readonly string[]).includes(dove.lotto);
   const pipeline = dove.annuncio !== null && dove.annuncio !== "archiviato";
   if (giudizio === "promosso") {
     if (asta) return { testo: "Promosso: aggiorna il lotto all'asta e prepara l'offerta.", dove: "scheda" };

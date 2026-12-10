@@ -1,20 +1,45 @@
 "use client";
 // La sezione Foto: si scatta (fotocamera posteriore, più foto di fila) o si scelgono dalla
 // galleria del telefono, e sotto si vede la coda: anteprima, a che punto è ogni foto, la barra
-// di tutta la coda. Le foto ferme per un errore si riprovano o si tolgono con un tocco.
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { Avviso, BarraAvanzamento, CaricaFile, Icona, Pulsante } from "@/ui";
+// di tutta la coda. Le foto caricate restano in elenco finché la galleria non le mostra. Le
+// foto ferme per un rifiuto si riprovano (anche tutte insieme) o si tolgono dopo una conferma:
+// una foto fatta con la fotocamera di solito non finisce nella galleria del telefono, e tolta
+// da qui non si recupera.
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { Avviso, BarraAvanzamento, CaricaFile, Dialogo, Icona, Pulsante } from "@/ui";
 import { MASSIMO_FOTO_PER_VOLTA } from "../tipi";
-import { avanzamentoTotale, conteggi, riepilogoCoda, testoStato } from "../_lib/coda";
+import { avanzamentoTotale, avvisoScelta, conteggi, riepilogoCoda, testoStato } from "../_lib/coda";
 import { useFotoSopralluogo } from "./ContestoFoto";
 import stili from "../sopralluogo.module.css";
+
+/** «Togli», con la conferma: la foto non è caricata e sparisce dal telefono. */
+function TogliFoto({ nome, togli }: { nome: string; togli: () => void }) {
+  const modulo = useId();
+  return (
+    <Dialogo
+      titolo="Togliere la foto?"
+      descrizione="Non è ancora caricata: sparisce da questo telefono e non si recupera."
+      apri={{ etichetta: "Togli", variante: "filo" }}
+      azioni={
+        <Pulsante type="submit" form={modulo} variante="pericolo">
+          Togli la foto
+        </Pulsante>
+      }
+    >
+      {/* method="dialog": confermando, la finestra si chiude da sola. */}
+      <form id={modulo} method="dialog" onSubmit={togli}>
+        <p className={stili.nomeFoto}>{nome}</p>
+      </form>
+    </Dialogo>
+  );
+}
 
 export function CaricaFoto({ etichetta = "Scatta le foto" }: { etichetta?: string }) {
   const { coda, inLinea, motore } = useFotoSopralluogo();
   // Cambia a ogni scelta: i campi file ripartono vuoti, pronti per le prossime foto.
   const [giro, setGiro] = useState(0);
   const [avviso, setAvviso] = useState<string | null>(null);
-  const { daCaricare, caricate } = conteggi(coda);
+  const { daCaricare, caricate, inErrore } = conteggi(coda);
   const modulo = useRef<HTMLFormElement>(null);
 
   // Foto scelte prima che la pagina fosse pronta (connessione lenta): sono nei campi e nessuno le
@@ -34,8 +59,8 @@ export function CaricaFoto({ etichetta = "Scatta le foto" }: { etichetta?: strin
     // Il campo si svuota subito: nessuna foto si prende due volte.
     campo.value = "";
     if (file.length === 0) return;
-    const fuori = motore.aggiungi(file);
-    setAvviso(fuori > 0 ? `${fuori === 1 ? "1 foto non aggiunta" : `${fuori} foto non aggiunte`}: al massimo ${MASSIMO_FOTO_PER_VOLTA} per volta. Sceglile di nuovo.` : null);
+    const { oltre, nonFoto } = motore.aggiungi(file);
+    setAvviso(avvisoScelta(oltre, nonFoto, MASSIMO_FOTO_PER_VOLTA));
     setGiro((prima) => prima + 1);
   }
 
@@ -79,12 +104,19 @@ export function CaricaFoto({ etichetta = "Scatta le foto" }: { etichetta?: strin
             valore={avanzamentoTotale(coda)}
             testo={riepilogoCoda(coda) || `${caricate === 1 ? "1 foto caricata" : `${caricate} foto caricate`}`}
           />
+          {inErrore > 1 ? (
+            <div className={stili.comandiCoda}>
+              <Pulsante type="button" variante="secondario" onClick={() => motore.riprovaTutte()}>
+                {`Riprova le ${inErrore} foto ferme`}
+              </Pulsante>
+            </div>
+          ) : null}
           <ul className={stili.elencoCoda}>
             {coda.map((foto) => (
               <li key={foto.chiave} className={stili.fotoCoda} data-stato={foto.stato}>
                 {foto.anteprima ? (
                   // eslint-disable-next-line @next/next/no-img-element -- anteprima locale (blob:) della foto ancora sul telefono: next/image non serve
-                  <img src={foto.anteprima} alt="" width={56} height={56} className={stili.anteprima} />
+                  <img src={foto.anteprima} alt="" width={56} height={56} loading="lazy" decoding="async" className={stili.anteprima} />
                 ) : (
                   <span className={stili.anteprima} aria-hidden="true" />
                 )}
@@ -99,11 +131,7 @@ export function CaricaFoto({ etichetta = "Scatta le foto" }: { etichetta?: strin
                       Riprova
                     </Pulsante>
                   ) : null}
-                  {foto.stato === "errore" || foto.stato === "in_attesa" ? (
-                    <Pulsante type="button" variante="filo" onClick={() => motore.togli(foto.chiave)} aria-label={`Togli ${foto.nome}`}>
-                      Togli
-                    </Pulsante>
-                  ) : null}
+                  {foto.stato === "errore" || foto.stato === "in_attesa" ? <TogliFoto nome={foto.nome} togli={() => motore.togli(foto.chiave)} /> : null}
                 </div>
               </li>
             ))}

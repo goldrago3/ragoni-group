@@ -116,8 +116,6 @@ export async function giro(page: Page, partenze: readonly string[], opzioni: { s
 // quando il modulo arriva (docs/PROGRESSO.md).
 export const NON_ANCORA: readonly string[] = [
   "/",
-  "/rubrica",
-  "/sopralluogo",
   "/renovation",
   "/documenti",
   "/fatture",

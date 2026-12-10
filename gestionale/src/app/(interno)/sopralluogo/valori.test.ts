@@ -20,6 +20,7 @@ import {
   nomiPresenti,
   perCampoOra,
   prossimoPasso,
+  stessoGiorno,
   quanteFoto,
   riassuntoVerifiche,
   statiVuoti,
@@ -225,5 +226,15 @@ describe("dopo il sopralluogo", () => {
     expect(prossimoPasso("bocciato", { annuncio: null, lotto: "visitato" }).testo).toMatch(/scarta il lotto/);
     expect(prossimoPasso("bocciato", { annuncio: "da_vedere", lotto: null }).testo).toMatch(/archivia/);
     expect(prossimoPasso("bocciato", nessuno).dove).toBe("scheda");
+  });
+});
+
+describe("giorno dell'inizio", () => {
+  it("confronta i giorni nell'ora di Roma", () => {
+    // 22:30 UTC del 9 dicembre sono le 23:30 a Roma: un altro giorno rispetto alle 9 del 10.
+    expect(stessoGiorno("2026-12-09T22:30:00Z", "2026-12-10T08:00:00Z")).toBe(false);
+    // 23:30 UTC del 9 dicembre sono già le 0:30 del 10 a Roma.
+    expect(stessoGiorno("2026-12-09T23:30:00Z", "2026-12-10T08:00:00Z")).toBe(true);
+    expect(stessoGiorno("non è una data", "2026-12-10T08:00:00Z")).toBe(false);
   });
 });

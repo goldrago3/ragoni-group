@@ -1,7 +1,8 @@
 // La bozza del taccuino nel telefono (localStorage): le modifiche non ancora salvate, per non
 // perderle se la pagina si chiude senza rete. Si scrive a ogni modifica e si cancella quando
 // tutto è salvato; alla riapertura la pagina chiede se recuperarla. Solo le modifiche di chi usa
-// il telefono, per quel sopralluogo; dopo una settimana non vale più.
+// il telefono, per quel sopralluogo, e solo i campi non salvati (soloCampi): nel browser resta
+// il minimo. Dopo una settimana non vale più e si toglie (pulisciBozze).
 import {
   CHIAVI_VOCI,
   MASSIMO_NOTA_VOCE,
@@ -25,8 +26,10 @@ export interface Bozza {
 
 export const DURATA_BOZZA = 7 * 24 * 60 * 60 * 1000;
 
+const PREFISSO = "ragoni:sopralluogo:";
+
 export function chiaveBozza(utenteId: string, sopralluogoId: string): string {
-  return `ragoni:sopralluogo:${utenteId}:${sopralluogoId}`;
+  return `${PREFISSO}${utenteId}:${sopralluogoId}`;
 }
 
 function testo(valore: unknown, massimo: number): string {
@@ -80,6 +83,17 @@ export function applicaBozza(attuali: ValoriTaccuino, bozza: Bozza): ValoriTaccu
   return { note, presenti, voci };
 }
 
+/** Solo i valori dei campi da salvare, gli altri vuoti: nel telefono non resta niente di già salvato. */
+export function soloCampi(valori: ValoriTaccuino, campi: readonly CampoTaccuino[]): ValoriTaccuino {
+  const voci = statiVuoti();
+  for (const campo of campi) {
+    if (!campo.startsWith("voce:")) continue;
+    const chiave = campo.slice("voce:".length) as ChiaveVoce;
+    voci[chiave] = valori.voci[chiave];
+  }
+  return { note: campi.includes("note") ? valori.note : "", presenti: campi.includes("presenti") ? valori.presenti : "", voci };
+}
+
 // ─── Nel browser ─────────────────────────────────────────────────────────────────────────────
 
 export function scriviBozza(chiave: string, bozza: Bozza): void {
@@ -103,5 +117,19 @@ export function bozzaDelTelefono(chiave: string, adesso: number): Bozza | null {
     return leggiBozza(localStorage.getItem(chiave), adesso);
   } catch {
     return null;
+  }
+}
+
+/** Toglie dal telefono le bozze scadute o rovinate, di chiunque: oltre la settimana non servono a nessuno. */
+export function pulisciBozze(adesso: number): void {
+  try {
+    const via: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const chiave = localStorage.key(i);
+      if (chiave?.startsWith(PREFISSO) && !leggiBozza(localStorage.getItem(chiave), adesso)) via.push(chiave);
+    }
+    for (const chiave of via) localStorage.removeItem(chiave);
+  } catch {
+    // Memoria negata: niente da togliere.
   }
 }

@@ -2,7 +2,7 @@
 // e al recupero rimette solo i campi non salvati.
 import { describe, expect, it } from "vitest";
 import { statiVuoti, type ValoriTaccuino } from "../valori";
-import { DURATA_BOZZA, applicaBozza, chiaveBozza, leggiBozza, type Bozza } from "./bozza";
+import { DURATA_BOZZA, applicaBozza, chiaveBozza, leggiBozza, soloCampi, type Bozza } from "./bozza";
 
 const adesso = Date.UTC(2026, 11, 10, 10, 0);
 
@@ -50,5 +50,14 @@ describe("bozza del taccuino", () => {
     expect(recuperati.presenti).toBe("Socio Esempio");
     expect(recuperati.voci.umidita).toEqual({ esito: "ko", nota: "Muffa in camera" });
     expect(recuperati.voci.luce).toEqual({ esito: "ok", nota: "" });
+  });
+
+  it("nel telefono tiene solo i campi da salvare: gli altri restano vuoti", () => {
+    const ridotti = soloCampi(valori, ["voce:umidita"]);
+    expect(ridotti).toEqual({ note: "", presenti: "", voci: { ...statiVuoti(), umidita: { esito: "ko", nota: "Muffa in camera" } } });
+    expect(soloCampi(valori, ["note", "presenti"])).toEqual({ note: "Bagno da rifare.", presenti: "Socio Esempio", voci: statiVuoti() });
+    // Recuperata, la bozza ridotta rimette esattamente i campi che aveva.
+    const attuali: ValoriTaccuino = { note: "Note dal server", presenti: "Admin Esempio", voci: statiVuoti() };
+    expect(applicaBozza(attuali, { campi: ["voce:umidita"], valori: ridotti, scrittaIl: adesso })).toEqual({ ...attuali, voci: { ...statiVuoti(), umidita: { esito: "ko", nota: "Muffa in camera" } } });
   });
 });

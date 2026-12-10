@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { formatoData } from "@/lib/formato";
+import { adesso, formatoData } from "@/lib/formato";
 import { linkFoto } from "@/server/documenti";
 import { richiediInterno } from "@/server/contesto";
 import { leggiSopralluogo, type SchedaSopralluogo } from "@/server/moduli/sopralluogo";
@@ -17,7 +17,6 @@ import {
   MenuAzioni,
   parametro,
   Pila,
-  Pulsante,
   SeparatoreAzioni,
   Sezione,
   VoceAzione,
@@ -30,6 +29,7 @@ import { NomeImmobile } from "../../_parti/NomeImmobile";
 import { NoteAi } from "../../_parti/NoteAi";
 import { Storico } from "../../_parti/Storico";
 import { AllaPorta, ChecklistDocumentale } from "../_parti/AllaPorta";
+import { AzioneConcluso } from "../_parti/AzioneConcluso";
 import { CaricaFoto } from "../_parti/CaricaFoto";
 import { FotoSopralluogo } from "../_parti/ContestoFoto";
 import { Eliminazione } from "../_parti/Eliminazione";
@@ -39,7 +39,7 @@ import { PulsanteScatta } from "../_parti/PulsanteScatta";
 import { AltreVerifiche, ProssimoPasso, Riepilogo, RiepilogoCheckList, RiepilogoNote } from "../_parti/Riepilogo";
 import { riapriAzione } from "../azioni";
 import { NOMI_CAMPI_STORICO } from "../tipi";
-import { statoCheckList, type ValoriTaccuino } from "../valori";
+import { statoCheckList, stessoGiorno, type ValoriTaccuino } from "../valori";
 import stili from "../sopralluogo.module.css";
 
 export const metadata: Metadata = { title: "Sopralluogo" };
@@ -98,11 +98,13 @@ export default async function PaginaSopralluogo({ params, searchParams }: { para
     inizio: s.quando,
     fine: s.fine,
     giudizio: s.giudizio,
+    // Riaperto, o concluso in ritardo: concludendo si chiede di controllare l'inizio.
+    inizioDiUnAltroGiorno: stessoGiorno(s.quando, adesso().toISOString()) ? undefined : <Data valore={s.quando} formato="data-ora" />,
   };
 
   if (s.inCorso) {
     return (
-      <FotoSopralluogo key={s.id} sopralluogoId={s.id}>
+      <FotoSopralluogo key={s.id} utenteId={utente.id} sopralluogoId={s.id} etichetta={bene.codice}>
         <IntestazionePagina
           briciole={briciole}
           sopratitolo={nome}
@@ -158,7 +160,7 @@ export default async function PaginaSopralluogo({ params, searchParams }: { para
 
   if (correggi) {
     return (
-      <FotoSopralluogo key={s.id} sopralluogoId={s.id}>
+      <FotoSopralluogo key={s.id} utenteId={utente.id} sopralluogoId={s.id} etichetta={bene.codice}>
         <IntestazionePagina
           briciole={[...briciole, { etichetta: `Sopralluogo del ${formatoData(s.quando)}`, href: indirizzo }]}
           sopratitolo={nome}
@@ -181,7 +183,7 @@ export default async function PaginaSopralluogo({ params, searchParams }: { para
 
   const riapri = `riapri-${s.id}`;
   return (
-    <FotoSopralluogo key={s.id} sopralluogoId={s.id}>
+    <FotoSopralluogo key={s.id} utenteId={utente.id} sopralluogoId={s.id} etichetta={bene.codice}>
       <IntestazionePagina
         briciole={briciole}
         sopratitolo={nome}
@@ -208,11 +210,7 @@ export default async function PaginaSopralluogo({ params, searchParams }: { para
             </VoceAzione>
           </MenuAzioni>
         }
-        azionePrincipale={
-          <Pulsante href={schedaImmobile} icona="destra" iconaDopo>
-            Scheda immobile
-          </Pulsante>
-        }
+        azionePrincipale={<AzioneConcluso scheda={schedaImmobile} />}
       />
       <form id={riapri} action={riapriAzione} hidden>
         <input type="hidden" name="sopralluogo" value={s.id} />

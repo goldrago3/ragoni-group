@@ -12,6 +12,7 @@ import { MessaggioFlash } from "@/ui/server";
 import { NomeImmobile } from "../_parti/NomeImmobile";
 import { NOMI_STATI_LOTTO } from "../immobili/valori";
 import { nomeDi, NOMI_STATI } from "../mercato/valori";
+import { FotoSulTelefono } from "./_parti/FotoSulTelefono";
 import { Giudizio } from "./_parti/Precedenti";
 import { quanteFoto } from "./valori";
 import stili from "./sopralluogo.module.css";
@@ -133,6 +134,7 @@ export default async function PaginaSopralluogo({ searchParams }: { searchParams
       />
       <Pila spazio="sezioni">
         <MessaggioFlash parametri={parametri} />
+        <FotoSulTelefono utenteId={utente.id} />
 
         <form role="search" action="/sopralluogo" method="get" className={stili.ricerca}>
           <Campo

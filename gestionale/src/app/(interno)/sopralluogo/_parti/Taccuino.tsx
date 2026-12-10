@@ -6,11 +6,12 @@
 // rete le modifiche restano nel telefono (bozza) e partono appena la rete torna; se la pagina
 // si chiude prima, alla riapertura si possono recuperare. Senza JavaScript «Salva adesso»
 // manda tutto il modulo.
+import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { formatoOra } from "@/lib/formato";
 import { AreaTesto, Avviso, Pulsante, Sezione } from "@/ui";
 import { salvaTaccuinoAzione, salvaTaccuinoModuloAzione } from "../azioni";
-import { applicaBozza, bozzaDelTelefono, chiaveBozza, scriviBozza, togliBozza, type Bozza } from "../_lib/bozza";
+import { applicaBozza, bozzaDelTelefono, chiaveBozza, pulisciBozze, scriviBozza, soloCampi, togliBozza, type Bozza } from "../_lib/bozza";
 import { attesaPerTentativo } from "../_lib/coda";
 import {
   ESITI,
@@ -55,6 +56,7 @@ export interface StatoTaccuino {
 }
 
 export function useTaccuino({ sopralluogoId, utenteId, iniziali }: { sopralluogoId: string; utenteId: string; iniziali: ValoriTaccuino }): StatoTaccuino {
+  const router = useRouter();
   const chiave = chiaveBozza(utenteId, sopralluogoId);
   const [valori, setValori] = useState(iniziali);
   const [salvataggio, setSalvataggio] = useState<StatoSalvataggio>({ tipo: "salvato", alle: null });
@@ -67,15 +69,21 @@ export function useTaccuino({ sopralluogoId, utenteId, iniziali }: { sopralluogo
   const inViaggio = useRef<Promise<boolean> | null>(null);
   const tentativi = useRef(0);
 
-  // La bozza rimasta nel telefono da una volta precedente: si legge dopo l'idratazione.
+  // La bozza rimasta nel telefono da una volta precedente: si legge dopo l'idratazione. Intanto
+  // si tolgono le bozze scadute, così nel telefono non restano oltre la settimana.
   useEffect(() => {
-    const attesa = window.setTimeout(() => setBozza(bozzaDelTelefono(chiave, Date.now())), 0);
+    const attesa = window.setTimeout(() => {
+      const adesso = Date.now();
+      pulisciBozze(adesso);
+      setBozza(bozzaDelTelefono(chiave, adesso));
+    }, 0);
     return () => window.clearTimeout(attesa);
   }, [chiave]);
 
   function annotaBozza() {
-    if (sporchi.current.size === 0) togliBozza(chiave);
-    else scriviBozza(chiave, { campi: [...sporchi.current], valori: attuali.current, scrittaIl: Date.now() });
+    const campi = [...sporchi.current];
+    if (campi.length === 0) togliBozza(chiave);
+    else scriviBozza(chiave, { campi, valori: soloCampi(attuali.current, campi), scrittaIl: Date.now() });
   }
 
   function programma(ritardo: number) {
@@ -154,6 +162,16 @@ export function useTaccuino({ sopralluogoId, utenteId, iniziali }: { sopralluogo
     if (sporchi.current.size === 0) return;
     void svuota();
   });
+  // Uscendo con un collegamento del gestionale la pagina si smonta senza pagehide: si salva lo
+  // stesso e, se intanto si è tornati a questo sopralluogo (il riepilogo dopo «Correggi»), lo
+  // si rilegge, così mostra l'ultima modifica e non quella di prima.
+  const salvaUscendo = useEffectEvent(() => {
+    if (sporchi.current.size === 0) return;
+    const qui = `/sopralluogo/${sopralluogoId}`;
+    void svuota().then((salvato) => {
+      if (salvato && window.location.pathname === qui) router.refresh();
+    });
+  });
   useEffect(() => {
     const nascosta = () => {
       if (document.visibilityState === "hidden") salvaOra();
@@ -166,6 +184,7 @@ export function useTaccuino({ sopralluogoId, utenteId, iniziali }: { sopralluogo
       document.removeEventListener("visibilitychange", nascosta);
       window.removeEventListener("pagehide", subito);
       window.removeEventListener("online", subito);
+      salvaUscendo();
     };
   }, []);
 

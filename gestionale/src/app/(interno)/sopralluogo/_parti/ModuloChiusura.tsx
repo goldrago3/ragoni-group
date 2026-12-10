@@ -1,9 +1,13 @@
 "use client";
 // La fine del sopralluogo: il giudizio (o «decido dopo») e l'ora di fine, che di norma è
 // adesso. Prima di concludere si salva quello che il taccuino non ha ancora salvato; se ci sono
-// foto ancora in caricamento lo si dice (continuano anche dopo, finché la pagina resta aperta).
-// Lo stesso modulo corregge ore e giudizio di un sopralluogo concluso.
-import { startTransition, useActionState, useState, type FormEvent } from "react";
+// foto ancora in caricamento lo si dice (continuano da sole, anche cambiando pagina). Se il
+// sopralluogo è iniziato un altro giorno (riaperto, o concluso in ritardo) si mostra anche
+// l'inizio: concludendo «adesso», la durata si conterebbe da allora.
+// Lo stesso modulo corregge ore e giudizio di un sopralluogo concluso; «Torna al riepilogo»
+// prima salva il taccuino e poi torna, così il riepilogo mostra le ultime modifiche.
+import { useRouter } from "next/navigation";
+import { startTransition, useActionState, useState, type FormEvent, type ReactNode } from "react";
 import { STATO_VUOTO } from "@/lib/moduli";
 import { Avviso, BarraAzioni, CampoData, Pulsante, Scelta } from "@/ui";
 import { RiepilogoErrori } from "../../_parti/RiepilogoErrori";
@@ -31,9 +35,12 @@ export interface ModuloChiusuraProps {
   svuota: () => Promise<boolean>;
   /** Dove torna «Torna al riepilogo» (solo correggendo). */
   annulla?: string;
+  /** Se il sopralluogo è iniziato un altro giorno, l'inizio da mostrare (giorno e ora): concludendo si chiede di controllarlo. */
+  inizioDiUnAltroGiorno?: ReactNode;
 }
 
-export function ModuloChiusura({ sopralluogoId, modo, inizio, fine, giudizio, svuota, annulla }: ModuloChiusuraProps) {
+export function ModuloChiusura({ sopralluogoId, modo, inizio, fine, giudizio, svuota, annulla, inizioDiUnAltroGiorno }: ModuloChiusuraProps) {
+  const router = useRouter();
   const [stato, invia, inAttesa] = useActionState(concludiAzione, STATO_VUOTO);
   const { coda } = useFotoSopralluogo();
   const [preparazione, setPreparazione] = useState(false);
@@ -43,6 +50,21 @@ export function ModuloChiusura({ sopralluogoId, modo, inizio, fine, giudizio, sv
   const valori = stato.valori ?? {};
   const occupato = preparazione || inAttesa;
   const fotoInSospeso = modo === "concludi" && daCaricare > 0;
+  const altroGiorno = modo === "concludi" && Boolean(inizioDiUnAltroGiorno);
+
+  /** Salva quello che il taccuino non ha ancora salvato, poi fa il resto; se non ci riesce lo dice e si ferma. */
+  function dopoIlTaccuino(poi: () => void) {
+    setProblema(null);
+    setPreparazione(true);
+    void svuota().then((salvato) => {
+      if (!salvato) {
+        setPreparazione(false);
+        setProblema("Le ultime modifiche del taccuino non sono ancora salvate: controlla la connessione e riprova.");
+        return;
+      }
+      poi();
+    });
+  }
 
   function chiudi(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -53,16 +75,15 @@ export function ModuloChiusura({ sopralluogoId, modo, inizio, fine, giudizio, sv
       return;
     }
     const dati = new FormData(evento.currentTarget);
-    setProblema(null);
-    setPreparazione(true);
-    void svuota().then((salvato) => {
+    dopoIlTaccuino(() => {
       setPreparazione(false);
-      if (!salvato) {
-        setProblema("Le ultime modifiche del taccuino non sono ancora salvate: controlla la connessione e riprova.");
-        return;
-      }
       startTransition(() => invia(dati));
     });
+  }
+
+  function torna(indirizzo: string) {
+    if (occupato) return;
+    dopoIlTaccuino(() => router.push(indirizzo));
   }
 
   const testo = occupato ? "Salvo…" : modo === "correggi" ? "Salva ore e giudizio" : fotoInSospeso && avvisato ? "Concludi lo stesso" : "Concludi sopralluogo";
@@ -78,7 +99,12 @@ export function ModuloChiusura({ sopralluogoId, modo, inizio, fine, giudizio, sv
       <input type="hidden" name="sopralluogo" value={sopralluogoId} />
       <input type="hidden" name="modo" value={modo} />
       <Scelta legenda="Com'è andata?" nome="giudizio" opzioni={OPZIONI_GIUDIZIO} valore={valori.giudizio ?? giudizio ?? undefined} errore={stato.errori?.giudizio} />
-      {modo === "correggi" ? (
+      {altroGiorno ? (
+        <Avviso tipo="attenzione" titolo={<>Iniziato il {inizioDiUnAltroGiorno}</>}>
+          Se oggi è un&apos;altra visita, correggi l&apos;inizio: la durata si conta da lì.
+        </Avviso>
+      ) : null}
+      {modo === "correggi" || altroGiorno ? (
         <CampoData conOra etichetta="Inizio" nome="inizio" defaultValue={valori.inizio ?? perCampoOra(inizio)} errore={stato.errori?.inizio} larghezza="piena" />
       ) : null}
       <CampoData
@@ -93,7 +119,7 @@ export function ModuloChiusura({ sopralluogoId, modo, inizio, fine, giudizio, sv
       />
       {fotoInSospeso && avvisato ? (
         <Avviso tipo="attenzione" variante="striscia" titolo={daCaricare === 1 ? "1 foto ancora in caricamento" : `${daCaricare} foto ancora in caricamento`}>
-          Continuano anche dopo: resta su questa pagina finché non sono tutte caricate.
+          Continuano da sole, anche se cambi pagina: non chiudere il browser finché non sono tutte caricate.
         </Avviso>
       ) : null}
       {modo === "concludi" ? (
@@ -105,7 +131,7 @@ export function ModuloChiusura({ sopralluogoId, modo, inizio, fine, giudizio, sv
       ) : (
         <BarraAzioni nota="Check list, chi c'era e note si salvano da sole.">
           {annulla ? (
-            <Pulsante href={annulla} variante="secondario">
+            <Pulsante type="button" variante="secondario" disabled={occupato} onClick={() => torna(annulla)}>
               Torna al riepilogo
             </Pulsante>
           ) : null}

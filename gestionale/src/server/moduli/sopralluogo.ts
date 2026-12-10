@@ -395,7 +395,14 @@ export interface Chiusura {
   fine?: string;
 }
 
-/** Conclude il sopralluogo (o ne corregge ore e giudizio): la fine non prima dell'inizio né nel futuro. */
+/** Il rifiuto di correggere ore e giudizio di un sopralluogo che intanto qualcuno ha riaperto. */
+export const RIAPERTO = "Il sopralluogo è stato riaperto: ricarica la pagina.";
+
+/**
+ * Conclude il sopralluogo (o ne corregge ore e giudizio): la fine non prima dell'inizio né nel
+ * futuro. Correggere vale solo per uno concluso: il modulo di correzione aperto prima di una
+ * riapertura non deve richiuderlo mentre un altro ci sta lavorando.
+ */
 export async function chiudiSopralluogo(utente: Utente, id: string, chiusura: Chiusura): Promise<RiferimentoSopralluogo> {
   const inizio = chiusura.inizio ? istanteRoma(chiusura.inizio) : sql`s.quando`;
   // Senza ora scritta: correggendo resta quella che era; concludendo è adesso, ma un sopralluogo
@@ -406,18 +413,22 @@ export async function chiudiSopralluogo(utente: Utente, id: string, chiusura: Ch
       ? sql`s.fine`
       : sql`(case when s.in_corso then now() else coalesce(s.fine, now()) end)`;
   return comeUtente(utente, async (tx) => {
-    const controllo = await tx.una<{ ordinate: boolean; futura: boolean; inizioFuturo: boolean }>(sql`
-      select coalesce(${fine} >= ${inizio}, true) as ordinate,
+    // «for update»: la riga resta ferma fino alla fine, così una riapertura arriva prima o dopo, non in mezzo.
+    const controllo = await tx.una<{ inCorso: boolean; ordinate: boolean; futura: boolean; inizioFuturo: boolean }>(sql`
+      select s.in_corso as "inCorso",
+        coalesce(${fine} >= ${inizio}, true) as ordinate,
         coalesce(${fine} > now() + interval '10 minutes', false) as futura,
         ${inizio} > now() + interval '10 minutes' as "inizioFuturo"
       from public.sopralluoghi s where s.id = ${id}
+      for update
     `);
     if (!controllo) throw new ErroreDati("non_trovato", "Sopralluogo non trovato.");
+    if (chiusura.modo === "correggi" && controllo.inCorso) throw new ErroreDati("regola", RIAPERTO);
     if (controllo.inizioFuturo) throw new ErroreDati("regola", ERRORI_ORE.inizioFuturo);
     if (!controllo.ordinate) throw new ErroreDati("regola", ERRORI_ORE.fineAvanti);
     if (controllo.futura) throw new ErroreDati("regola", ERRORI_ORE.fineFutura);
     const riga = await tx.una<RiferimentoSopralluogo>(sql`
-      update public.sopralluoghi s set quando = ${inizio}, fine = ${fine}, giudizio = ${chiusura.giudizio}, in_corso = false
+      update public.sopralluoghi s set quando = ${inizio}, fine = ${fine}, giudizio = ${chiusura.giudizio}${chiusura.modo === "concludi" ? sql`, in_corso = false` : sql.vuoto}
       from public.beni b
       where s.id = ${id} and b.id = s.bene_id
       returning s.id, s.bene_id as "beneId", b.codice, b.nome

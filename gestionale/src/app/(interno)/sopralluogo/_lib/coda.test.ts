@@ -2,8 +2,9 @@
 // conteggi e testi sotto le foto.
 import { describe, expect, it } from "vitest";
 import {
-  MASSIMO_TENTATIVI,
+  TENTATIVI_VELOCI,
   attesaPerTentativo,
+  avvisoScelta,
   avanzamentoTotale,
   conteggi,
   dopoErroreDiRete,
@@ -12,6 +13,7 @@ import {
   prossimaDaCaricare,
   riepilogoCoda,
   rimettiInCoda,
+  rimettiTutteInCoda,
   riprendiOra,
   testoStato,
   togli,
@@ -36,12 +38,21 @@ describe("coda delle foto", () => {
     expect([0, 1, 2, 3, 4, 5, 9].map(attesaPerTentativo)).toEqual([0, 2_000, 5_000, 15_000, 30_000, 60_000, 60_000]);
   });
 
-  it("dopo un errore di rete riprova più tardi; senza rete non conta il tentativo; poi si ferma", () => {
+  it("dopo un errore di rete riprova più tardi; senza rete non conta il tentativo; non si ferma mai da sola", () => {
     const inviata = foto("a", { stato: "invio", avanzamento: 0.4 });
     const conRete = dopoErroreDiRete(inviata, 10_000, true);
     expect(conRete).toMatchObject({ stato: "in_attesa", tentativi: 1, prossimoTentativo: 12_000, avanzamento: 0, errore: "Connessione lenta: riprovo da sola." });
     expect(dopoErroreDiRete(inviata, 10_000, false)).toMatchObject({ stato: "in_attesa", tentativi: 0, errore: "Senza rete: parte appena torna." });
-    expect(dopoErroreDiRete(foto("a", { tentativi: MASSIMO_TENTATIVI }), 10_000, true)).toMatchObject({ stato: "errore", errore: expect.any(String) });
+    // Con la rete debole, dopo i primi tentativi si riprova ogni minuto, per sempre.
+    expect(dopoErroreDiRete(foto("a", { tentativi: TENTATIVI_VELOCI }), 10_000, true)).toMatchObject({
+      stato: "in_attesa",
+      tentativi: TENTATIVI_VELOCI + 1,
+      prossimoTentativo: 70_000,
+      errore: "Connessione debole: riprovo ogni minuto.",
+    });
+    expect(dopoErroreDiRete(foto("a", { tentativi: 50 }), 10_000, true)).toMatchObject({ stato: "in_attesa", prossimoTentativo: 70_000 });
+    // Dopo una conferma senza risposta si aspetta almeno quanto chiesto.
+    expect(dopoErroreDiRete(inviata, 10_000, true, 20_000).prossimoTentativo).toBe(30_000);
   });
 
   it("riprova a mano e riparte subito quando torna la rete", () => {
@@ -49,7 +60,18 @@ describe("coda delle foto", () => {
     expect(rimettiInCoda(ferma, "a")[0]).toMatchObject({ stato: "in_attesa", errore: null, tentativi: 0, prossimoTentativo: 0 });
     expect(riprendiOra(ferma)[1]).toMatchObject({ prossimoTentativo: 0, tentativi: 2 });
     expect(riprendiOra(ferma)[0]).toBe(ferma[0]);
+    // Dopo una conferma senza risposta, nemmeno la rete che torna anticipa il minimo.
+    const confermaPersa = dopoErroreDiRete(foto("c", { stato: "conferma" }), 10_000, true, 20_000);
+    expect(riprendiOra([confermaPersa])[0]?.prossimoTentativo).toBe(30_000);
     expect(togli(ferma, "a").map((f) => f.chiave)).toEqual(["b"]);
+    const tutte = rimettiTutteInCoda([...ferma, foto("c", { stato: "errore", errore: "Rifiutata" }), foto("d", { stato: "caricata" })]);
+    expect(tutte.map((f) => [f.stato, f.errore])).toEqual([
+      ["in_attesa", null],
+      ["in_attesa", null],
+      ["in_attesa", null],
+      ["caricata", null],
+    ]);
+    expect(tutte[1]).toBe(ferma[1]);
   });
 
   it("conta, misura l'avanzamento e lo dice in due parole", () => {
@@ -63,5 +85,12 @@ describe("coda delle foto", () => {
     expect(testoStato(foto("c", { ripresa: true }))).toBe("Ripresa dal telefono: in coda");
     expect(testoStato(foto("c", { errore: "Senza rete: parte appena torna." }))).toBe("Senza rete: parte appena torna.");
     expect(testoStato(foto("d", { stato: "errore", errore: null }))).toBe("Non caricata");
+  });
+
+  it("dopo una scelta dice che cosa è rimasto fuori, e niente se sono entrate tutte", () => {
+    expect(avvisoScelta(0, 0, 40)).toBeNull();
+    expect(avvisoScelta(3, 0, 40)).toBe("3 foto non aggiunte: al massimo 40 per volta. Sceglile di nuovo.");
+    expect(avvisoScelta(0, 1, 40)).toBe("1 file non è una foto: non aggiunto.");
+    expect(avvisoScelta(1, 2, 40)).toBe("2 file non sono foto: non aggiunti. 1 foto non aggiunta: al massimo 40 per volta. Sceglile di nuovo.");
   });
 });

@@ -1,15 +1,18 @@
 "use client";
 // Le foto del sopralluogo, condivise da chi le scatta (il pulsante «Scatta foto» nella fascia in
-// basso e la sezione Foto) e da chi deve saperlo (la fine del sopralluogo avvisa se ce ne sono
-// ancora in caricamento). Il lavoro lo fa il motore (_lib/motore.ts); qui lo si collega al
-// browser, al server e a React. Finché ci sono foto da caricare, chiudere la pagina chiede
+// basso e la sezione Foto) e da chi deve saperlo (la fine del sopralluogo e il comando principale
+// del concluso dicono se ce ne sono ancora in caricamento). Il lavoro lo fa il motore
+// (_lib/motore.ts); qui lo si collega al browser, al server e a React. Il motore è della scheda
+// del browser, non della pagina (_lib/registro.ts): uscendo dalla pagina le foto continuano a
+// salire, tornando si ritrova lo stesso motore. Chiudere la scheda con foto da caricare chiede
 // conferma; se la si chiude lo stesso, le foto restano nel telefono e ripartono alla riapertura.
 import { useRouter } from "next/navigation";
 import { createContext, use, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { confermaFotoAzione, preparaFotoAzione } from "../azioni";
 import { inviaConAvanzamento, memoriaFoto, riduci } from "../_lib/browser";
-import { conteggi, type FotoInCoda } from "../_lib/coda";
+import type { FotoInCoda } from "../_lib/coda";
 import { MotoreFoto, type ServiziFoto } from "../_lib/motore";
+import { motoreDi } from "../_lib/registro";
 
 interface FotoDelSopralluogo {
   coda: readonly FotoInCoda[];
@@ -34,15 +37,15 @@ function iscriviRete(avvisa: () => void): () => void {
 const reteAdesso = () => navigator.onLine;
 const reteSulServer = () => true;
 
-/** Il browser e il server per il motore. */
-function serviziDelBrowser(sopralluogoId: string, aggiornaPagina: () => void): ServiziFoto {
+/** Il browser e il server per il motore: le foto in memoria sono di chi le scatta, per questo sopralluogo. */
+function serviziDelBrowser(utenteId: string, sopralluogoId: string, etichetta: string): ServiziFoto {
   return {
     sopralluogoId,
     riduci,
     prepara: preparaFotoAzione,
     invia: inviaConAvanzamento,
     conferma: confermaFotoAzione,
-    memoria: memoriaFoto(sopralluogoId),
+    memoria: memoriaFoto(utenteId, sopralluogoId, etichetta),
     anteprima: (file) => {
       try {
         return URL.createObjectURL(file);
@@ -51,7 +54,6 @@ function serviziDelBrowser(sopralluogoId: string, aggiornaPagina: () => void): S
       }
     },
     liberaAnteprima: (indirizzo) => URL.revokeObjectURL(indirizzo),
-    aggiornaPagina,
     adesso: () => Date.now(),
     inLinea: () => navigator.onLine,
     dopo: (ms, fn) => {
@@ -62,31 +64,32 @@ function serviziDelBrowser(sopralluogoId: string, aggiornaPagina: () => void): S
   };
 }
 
+export interface FotoSopralluogoProps {
+  utenteId: string;
+  sopralluogoId: string;
+  /** Il codice dell'immobile, per riconoscere le foto rimaste nel telefono. */
+  etichetta: string;
+  children: ReactNode;
+}
+
 /** Avvolge la pagina del sopralluogo: da qui in giù si scattano e si caricano le foto. */
-export function FotoSopralluogo({ sopralluogoId, children }: { sopralluogoId: string; children: ReactNode }) {
+export function FotoSopralluogo({ utenteId, sopralluogoId, etichetta, children }: FotoSopralluogoProps) {
   const router = useRouter();
-  const [motore] = useState(() => new MotoreFoto(serviziDelBrowser(sopralluogoId, () => router.refresh())));
+  // Nel browser il motore della scheda, che sopravvive alla pagina. Sul server uno usa e getta
+  // che non parte mai: serve solo a disegnare la pagina con la coda vuota.
+  const [motore] = useState(() => {
+    const crea = () => new MotoreFoto(serviziDelBrowser(utenteId, sopralluogoId, etichetta));
+    return typeof window === "undefined" ? crea() : motoreDi(utenteId, sopralluogoId, crea);
+  });
   const coda = useSyncExternalStore(motore.iscrivi, motore.istantanea, codaSulServer);
   const inLinea = useSyncExternalStore(iscriviRete, reteAdesso, reteSulServer);
-  const inSospeso = conteggi(coda).daCaricare > 0;
 
+  // La prima volta il motore riprende le foto rimaste nel telefono e parte; la pagina si collega
+  // per rileggere la galleria. Smontandosi si scollega soltanto: il motore va avanti.
   useEffect(() => {
     void motore.avvia();
-    return () => motore.ferma();
-  }, [motore]);
-
-  // La rete è tornata: le foto che aspettavano partono subito.
-  useEffect(() => {
-    if (inLinea) motore.riprendi();
-  }, [inLinea, motore]);
-
-  // Chiudere o ricaricare la pagina con foto ancora da caricare chiede conferma.
-  useEffect(() => {
-    if (!inSospeso) return;
-    const avvisa = (evento: BeforeUnloadEvent) => evento.preventDefault();
-    window.addEventListener("beforeunload", avvisa);
-    return () => window.removeEventListener("beforeunload", avvisa);
-  }, [inSospeso]);
+    return motore.collega(() => router.refresh());
+  }, [motore, router]);
 
   const valore = useMemo(() => ({ coda, inLinea, motore }), [coda, inLinea, motore]);
   return <Contesto value={valore}>{children}</Contesto>;

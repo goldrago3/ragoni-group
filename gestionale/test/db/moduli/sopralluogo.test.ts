@@ -1,9 +1,9 @@
 // Prove della modalità sopralluogo (src/server/moduli/sopralluogo.ts) sul database di prova: la
 // scelta dell'immobile (in corso, da vedere, ultimi visti, ricerca), un sopralluogo dall'inizio
 // alla fine (check list rapida, note, chi c'era, ore), le foto legate al sopralluogo e i
-// permessi: lo fanno gli interni con la seconda verifica; collaboratori, investitori, clienti e
-// interni senza seconda verifica non vedono né scrivono niente, foto comprese, anche quando
-// l'immobile lo vedono. Le prove che scrivono usano ognuna il suo sopralluogo: l'ordine conta
+// permessi: lo fanno gli interni con la seconda verifica; collaboratori (di quel cantiere e di
+// altri), investitori, clienti, interni senza seconda verifica, il socio disattivato e chi non ha
+// un profilo non vedono né scrivono niente, foto comprese, anche quando l'immobile lo vedono. Le prove che scrivono usano ognuna il suo sopralluogo: l'ordine conta
 // solo dove lo dice la prova.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -12,6 +12,7 @@ import { GIUDIZI } from "@/app/(interno)/sopralluogo/valori";
 import type { Utente } from "@/server/contesto";
 import {
   GIA_IN_CORSO,
+  RIAPERTO,
   chiudiSopralluogo,
   creaSopralluogo,
   documentoFoto,
@@ -38,9 +39,15 @@ const admin = () => utenteDiProva("admin");
 /** Chi non deve vedere né fare sopralluoghi. */
 const ESCLUSI: [string, () => Utente][] = [
   ["tecnico del cantiere A", () => utenteDiProva("tecnico")],
+  ["direttore dei lavori del cantiere A", () => utenteDiProva("direttore")],
   ["impresa", () => utenteDiProva("impresa")],
+  ["tecnico di un altro cantiere", () => utenteDiProva("tecnico_b")],
   ["investitore", () => utenteDiProva("investitore")],
+  ["un altro investitore", () => utenteDiProva("investitore2")],
   ["cliente", () => utenteDiProva("cliente")],
+  ["un altro cliente", () => utenteDiProva("cliente2")],
+  ["socio disattivato", () => utenteDiProva("disattivato")],
+  ["chi non ha un profilo nel gestionale", () => utenteDiProva("estraneo")],
   ["socio senza seconda verifica", () => utenteDiProva("socio", { aal: "aal1" })],
   ["amministratore senza seconda verifica", () => utenteDiProva("admin", { aal: "aal1" })],
 ];
@@ -187,6 +194,22 @@ describe("un sopralluogo dal telefono", () => {
     expect((await leggiSopralluogo(socio(), chiave))?.sopralluogo).toMatchObject({ inCorso: true, fine: null, quando: "2025-01-10T09:00:00Z" });
     await chiudiSopralluogo(socio(), chiave, { modo: "concludi", giudizio: "bocciato" });
     expect((await leggiSopralluogo(socio(), chiave))?.sopralluogo).toMatchObject({ inCorso: false, giudizio: "bocciato" });
+  });
+
+  it("la correzione aperta prima di una riapertura non lo richiude mentre un altro ci lavora", async () => {
+    await riapriSopralluogo(admin(), chiave);
+    await expect(chiudiSopralluogo(socio(), chiave, { modo: "correggi", giudizio: "promosso", fine: "2025-01-10T11:00" })).rejects.toMatchObject({
+      codice: "regola",
+      message: RIAPERTO,
+    });
+    expect((await leggiSopralluogo(socio(), chiave))?.sopralluogo).toMatchObject({ inCorso: true, fine: null, giudizio: "bocciato" });
+    // Concludendo di nuovo si può anche spostare l'inizio (riaperto un altro giorno).
+    await chiudiSopralluogo(socio(), chiave, { modo: "concludi", giudizio: "bocciato", inizio: "2025-01-10T10:00", fine: "2025-01-10T11:30" });
+    expect((await leggiSopralluogo(socio(), chiave))?.sopralluogo).toMatchObject({
+      inCorso: false,
+      quando: "2025-01-10T09:00:00Z",
+      fine: "2025-01-10T10:30:00Z",
+    });
   });
 });
 
