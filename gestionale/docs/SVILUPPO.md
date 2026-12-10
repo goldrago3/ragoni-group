@@ -500,7 +500,7 @@ Tutti da `@/ui`, tranne `MessaggioFlash` (`@/ui/server`). «base» = props dei c
 | `Data`, `DataRelativa`, `Assente` | data; «tra 3 giorni»; «—» | `valore`, `formato?` (`breve`, `estesa`, `mese`, `data-ora`…); `valore`, `tipo?` (`evento`, `scadenza`); nessuna |
 | `GruppoKpi`, `Kpi` | numeri chiave in alto | `colonne?`; `etichetta`, `valore`, `nota?`, `tono?`, `giudizio?`, `href?`, `stima?` |
 | `ElencoDati`, `Dato` | coppie nome–valore | `colonne?`; `termine`, `children`, `numero?` (a destra), `totale?`, `largo?` |
-| `Tabella` | tabella; schede sul telefono | `didascalia`, `colonne`, `righe`, `chiave(r)`, `ordinamento?`, `collegamento?(r)`, `vuoto?`, `evidenzia?`, `totali?`, `suTelefono?` |
+| `Tabella` | tabella; schede sul telefono | `didascalia`, `colonne`, `righe`, `chiave(r)`, `ordinamento?`, `collegamento?(r)`, `vuoto?`, `evidenzia?`, `totali?`, `suTelefono?`, `larga?` (più di 6 colonne o testi lunghi: scorre di lato anche sul computer invece di allargare la pagina a 1280 px) |
 | `Filtri`, `MenuOrdina` | filtri in GET; scelta dell'ordine | `azione`, `etichetta`, `ricerca?`, `attivi?`, `azzera?`, `conservati?`, `risultati?`, `children`; `ordinamento`, `opzioni` |
 | `BarraAvanzamento`, `GraficoBarre`, `Sparkline`, `Galleria` | avanzamento; grafici SVG; foto | `etichetta`, `valore`, `massimo?` (1); `titolo`, `dati`; `valori`, `etichetta`; `foto`, `etichetta` |
 | `Avviso`, `Vuoto` | messaggio; niente da mostrare | `tipo?` (`info`, `successo`, `attenzione`, `errore`), `titolo?`, `variante?` (`riquadro`, `striscia`); `titolo`, `azione?` |
@@ -778,6 +778,15 @@ nessuno C) e un'impresa solo i suoi preventivi, SAL e pagamenti; i clienti solo 
 
 Funzioni pure: prove unitarie accanto al file (`src/app/(interno)/esempio/_lib/conti.test.ts`),
 con `import { describe, expect, it } from "vitest";`.
+
+Il giro delle pagine (`e2e/giro.ts`, `e2e/giro.spec.ts`, `e2e/telefono.spec.ts`) apre nel
+browser ogni pagina raggiungibile dal menu, una per forma di indirizzo, dal computer (1280 px) e
+dal telefono: risposta sotto 400, un `h1`, nessun errore del browser o del server, nessuna
+violazione della CSP, niente scorrimento di lato. Le prove con Vitest non aprono le pagine: un
+errore che si vede solo dal server vero lo trova il giro. Lo lancia l'integrazione della coppia,
+non tu. Perché passi: ogni pagina ha `IntestazionePagina` (l'`h1`), niente `style`, tabelle
+larghe con `larga`, `notFound()` solo per id sbagliati o righe invisibili; quando il tuo modulo
+arriva, l'integrazione toglie il suo prefisso da `NON_ANCORA` in `e2e/giro.ts`.
 
 ## 13. Comandi
 
