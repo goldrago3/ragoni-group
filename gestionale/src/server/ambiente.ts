@@ -23,21 +23,46 @@ const schema = z.object({
   SUPABASE_SECRET_KEY: z.string().optional(),
   /** Fornitore per l'invio delle fatture allo SDI: «finto» finché Luca non sceglie. */
   SDI_FORNITORE: z.string().optional(),
+  /** La scrive Next durante `next build` («phase-production-build»); a server acceso non c'è. */
+  NEXT_PHASE: z.string().optional(),
+});
+
+/**
+ * In produzione le connessioni verso Supabase si verificano sempre (ASVS V12.3.1, V12.3.2,
+ * V12.3.4): il database con il certificato della CA di Supabase, Auth e Storage in HTTPS. Senza,
+ * il server non parte invece di collegarsi senza controllare con chi parla. Restano fuori la
+ * modalità dimostrativa (che in produzione si ferma da sola, modalitaDemo) e `next build`, che
+ * gira senza segreti (CI) e non si collega a niente: le pagine si disegnano solo a richiesta.
+ */
+const schemaVerificato = schema.superRefine((a, contesto) => {
+  if (a.NODE_ENV !== "production" || a.GESTIONALE_DEMO === "1" || a.NEXT_PHASE === "phase-production-build") return;
+  if (!a.DATABASE_CA_CERT?.includes("BEGIN CERTIFICATE")) {
+    contesto.addIssue({ code: "custom", path: ["DATABASE_CA_CERT"], message: "In produzione serve il certificato della CA (PEM)." });
+  }
+  if (a.NEXT_PUBLIC_SUPABASE_URL && !a.NEXT_PUBLIC_SUPABASE_URL.startsWith("https://")) {
+    contesto.addIssue({ code: "custom", path: ["NEXT_PUBLIC_SUPABASE_URL"], message: "In produzione l'indirizzo è in HTTPS." });
+  }
 });
 
 export type Ambiente = z.infer<typeof schema>;
 
+/**
+ * Controlla le variabili. L'errore dice solo i nomi delle variabili sbagliate, mai i valori
+ * (finirebbero nei log).
+ */
+export function controllaAmbiente(variabili: Record<string, string | undefined>): Ambiente {
+  const esito = schemaVerificato.safeParse(variabili);
+  if (!esito.success) {
+    const nomi = [...new Set(esito.error.issues.map((i) => i.path.join(".")))].join(", ");
+    throw new Error(`Configurazione non valida: controlla ${nomi}`);
+  }
+  return esito.data;
+}
+
 let letto: Ambiente | null = null;
 
 export function ambiente(): Ambiente {
-  if (letto) return letto;
-  const esito = schema.safeParse(process.env);
-  if (!esito.success) {
-    // Solo i nomi delle variabili sbagliate, mai i valori.
-    const nomi = esito.error.issues.map((i) => i.path.join(".")).join(", ");
-    throw new Error(`Configurazione non valida: controlla ${nomi}`);
-  }
-  letto = esito.data;
+  letto ??= controllaAmbiente(process.env);
   return letto;
 }
 

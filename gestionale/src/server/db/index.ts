@@ -20,7 +20,12 @@ async function crea(): Promise<Database> {
     return avviaDatabaseDemo();
   }
   const { databasePostgres } = await import("./postgres");
-  return databasePostgres({ url: richiesta("DATABASE_URL"), certificatoCa: ambiente().DATABASE_CA_CERT });
+  const a = ambiente();
+  return databasePostgres({
+    url: richiesta("DATABASE_URL"),
+    certificatoCa: a.DATABASE_CA_CERT,
+    produzione: a.NODE_ENV === "production",
+  });
 }
 
 export function db(): Promise<Database> {
