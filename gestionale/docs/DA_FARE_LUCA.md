@@ -48,6 +48,10 @@ applicano con lo stesso strumento del sito, prima su staging e poi su produzione
 3. `npm run db:migra`: le applica in ordine, ognuna in una transazione.
 4. Prova il gestionale contro staging (punti 4-8 con i valori di staging), poi ripeti 1-3 con i valori
    di **produzione**.
+5. Prima della produzione, su staging, entra con tre utenti di prova di un cantiere (un'impresa, un
+   tecnico, un cliente) e controlla la `0020`: l'impresa vede il computo senza prezzi e non vede il
+   budget; il tecnico vede la squadra con telefono ed email; il cliente vede il cronoprogramma senza
+   note.
 
 Le migrazioni `0001`-`0003` (quelle del sito) non sono state toccate.
 
@@ -110,6 +114,14 @@ echo "1:$(openssl rand -base64 32)"
 
 È `GESTIONALE_CHIAVI_CIFRATURA` (cifra IBAN, codici fiscali e documenti d'identità).
 
+```bash
+openssl rand -base64 48
+```
+
+È `CRON_SECRET`: Vercel lo manda ogni notte alla pulizia di conservazione (`gestionale/vercel.json`,
+`/api/conservazione`). Senza, la pulizia non parte da sola e va lanciata a mano da Impostazioni →
+Privacy → «Applica adesso».
+
 **Salva una copia di `GESTIONALE_CHIAVI_CIFRATURA` fuori da Vercel** (gestore di password o carta in
 cassaforte): se la perdi, i dati cifrati non si leggono più. La rotazione delle chiavi è descritta in
 SICUREZZA.md.
@@ -122,7 +134,7 @@ SICUREZZA.md.
 3. **Environment Variables** (Production; per le anteprime usa i valori di staging), i nomi sono in
    `gestionale/.env.example`:
    - `GESTIONALE_URL` = `https://app.ragonigroup.com`
-   - `GESTIONALE_SEGRETO`, `GESTIONALE_CHIAVI_CIFRATURA` (punto 6)
+   - `GESTIONALE_SEGRETO`, `GESTIONALE_CHIAVI_CIFRATURA`, `CRON_SECRET` (punto 6)
    - `DATABASE_URL`, `DATABASE_CA_CERT` (punto 5)
    - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase → Project Settings →
      API Keys: la chiave «publishable»)
@@ -132,6 +144,10 @@ SICUREZZA.md.
 4. **Settings → Domains**: aggiungi `app.ragonigroup.com` e crea il record DNS che Vercel indica.
 5. Primo deploy. Controllo: `https://app.ragonigroup.com/api/salute` risponde, e
    `https://app.ragonigroup.com/` porta all'accesso.
+6. **Settings → Cron Jobs**: c'è «/api/conservazione» ogni notte. Il giorno dopo, in Impostazioni →
+   Registro, filtro «Eventi», trovi l'esito della pulizia.
+7. `GESTIONALE_URL` deve essere l'indirizzo vero: le istruzioni dei token MCP (Impostazioni → Token)
+   mostrano da lì l'indirizzo di `/api/mcp` da dare a Claude.
 
 ## 8. Il primo amministratore [prima del lancio]
 
@@ -150,6 +166,10 @@ Gli altri li inviterai tu dal gestionale (Impostazioni → Utenti); il primo si 
    (Il trigger aggiunge la stessa persona alla tabella `amministratori` del sito.)
 3. Entra su `https://app.ragonigroup.com/accesso`: al primo accesso il gestionale chiede di attivare la
    seconda verifica con un'app di autenticazione (codice di 6 cifre). Senza, non si entra.
+4. **Un secondo amministratore, o la procedura scritta.** Azzerare la seconda verifica di un
+   amministratore lo può fare solo un altro amministratore. Con uno solo, se perdi il telefono il
+   recupero si fa dal pannello: Supabase → Authentication → Users → la persona → togliere il fattore
+   MFA; poi al primo accesso la riattivi.
 
 ## 9. Parametri veri e dati della società [prima del lancio]
 
@@ -158,8 +178,10 @@ Nel codice ci sono solo valori di esempio (repository pubblico). Dopo il primo a
 1. **Impostazioni → Parametri**: per ogni gruppo («calcolo», «vendite», «imposte», «max_veloce»,
    «aste», «renovation», «conservazione») scrivi i valori veri con la data da cui valgono. Ogni modifica è
    una versione nuova: lo storico resta. Finché un gruppo è di esempio, il gestionale lo dice in alto.
-2. Gruppo **«societa»**: ragione sociale, partita IVA, codice fiscale, regime fiscale, sede, PEC e IBAN
-   delle società che fatturano. Servono per le fatture elettroniche.
+2. Gruppo **«societa»**: ragione sociale, partita IVA, codice fiscale, regime fiscale, sede, PEC, IBAN
+   ed email per la privacy di Ragoni Group e di Ragoni Renovation. Servono alle fatture elettroniche e
+   alle informative (il titolare si legge da lì; dove manca un dato compare «[da completare nei
+   parametri]»).
 3. Aliquote, imposte e regimi sono stime da validare col commercialista (punto 12): il gestionale lo
    scrive accanto a ogni numero fiscale.
 4. Gruppo **«max_veloce»**: le uscite €/mq per zona usano i nomi di zona che scriverete su immobili e
@@ -167,7 +189,9 @@ Nel codice ci sono solo valori di esempio (repository pubblico). Dopo il primo a
 5. Gruppo **«aste»**: frazione dell'offerta minima sulla base (di norma 0,75, art. 571 c.p.c.) e ribasso
    a ogni asta deserta (fino a un quarto, art. 591 c.p.c.). Chiedi ai delegati se nei vostri tribunali
    il ribasso è sempre lo stesso: il triage ne usa uno solo.
-6. Con i parametri veri, riapri i Calcoli ROI salvati con quelli di esempio (sono segnati «parametri di
+6. Gruppo **«conservazione»**: dopo la revisione dell'avvocato (punto 12) scrivi i tempi confermati,
+   con data di partenza e nota. Finché non lo fai sono valori di esempio, e il gestionale lo dice.
+7. Con i parametri veri, riapri i Calcoli ROI salvati con quelli di esempio (sono segnati «parametri di
    esempio»): **Nuova versione**, poi **Salva il calcolo**. Il server ricalcola e aggiorna offerta max e
    prezzo limite dell'immobile.
 
@@ -206,6 +230,9 @@ Da far vedere al **commercialista**:
 Da far vedere all'**avvocato** (in Impostazioni → Privacy sono marcati BOZZA):
 - informative per investitori e clienti di Ragoni Renovation, registro dei trattamenti, tempi di
   conservazione;
+- che cosa resta nel registro attività dopo una cancellazione (DECISIONI.md, D-045): nomi, recapiti,
+  azienda, indirizzo e note sono «nascosti», restano leggibili categorie, partita IVA e date. Il
+  registro non si cancella mai: va bene così, o serve una scadenza?
 - i contratti di trattamento dei dati (DPA) con Supabase e Vercel: si accettano dai loro pannelli
   (Supabase: Organization → Legal Documents; Vercel: Settings → Legal);
 - le frasi dell'area riservata: «non è un'offerta di investimento»; Ragoni Renovation consulente, non
@@ -319,6 +346,11 @@ Poi, a mano:
    vede le sue posizioni firmate e scarica il riepilogo annuale.
 4. Gli annunci nuovi della Pipeline entrano da Mercato → Nuovo annuncio oppure dal tuo Claude con lo
    strumento `aggiungi_annuncio`: il controllo dei doppioni è lo stesso.
+5. **Imprese dei cantieri**: ogni utente di un'impresa va collegato al contatto della sua impresa in
+   rubrica (Impostazioni → Utenti → la persona → contatto). Senza, l'impresa non può preparare né
+   presentare un SAL, e la pagina glielo dice.
+6. **Prezziario**: i prezzi di riferimento del Prezzario regionale (fonte «Prezzario regionale», con
+   codice e data) per le lavorazioni più usate, così il confronto con le imprese ha una base.
 
 ## 19. HSTS del dominio [dopo]
 
@@ -334,7 +366,7 @@ GitHub → Settings → Branches → regola per `main`: pull request obbligatori
 
 ## 21. Scelte da confermare e prove dal telefono [quando vuoi]
 
-Ho deciso io per non fermare il lavoro (DECISIONI.md, D-036-D-039). Se una non va, dimmelo: sono
+Ho deciso io per non fermare il lavoro (DECISIONI.md, D-036-D-045). Se una non va, dimmelo: sono
 modifiche piccole.
 
 1. **Chi elimina una versione di un Calcolo ROI**: oggi amministratore e soci, come per salvare. Se
@@ -347,6 +379,23 @@ modifiche piccole.
    Confermalo o dammi quello giusto.
 5. **Voci tipiche della check list** (da 3 a 4 per sezione, `VOCI_TIPICHE` in
    `src/app/(interno)/immobili/valori.ts`): le ho proposte io, dimmi cosa aggiungere o togliere.
-6. **Dal tuo iPhone**, appena il gestionale gira: Mercato → Chiamate (il tocco sul numero apre il
+6. **Budget dei lavori**: lo leggono interni, tecnico, direttore dei lavori e cliente; l'impresa no
+   (D-044). Se anche il cliente non deve vederlo, si sposta in una tabella riservata.
+7. **Note condivise dei cantieri** (preventivi, SAL, varianti, pagamenti, descrizione): le leggono
+   impresa, direttore e cliente, e i moduli lo scrivono accanto al campo. Rileggi le etichette: chi
+   scrive deve saperlo.
+8. **Dal tuo iPhone**, appena il gestionale gira: Mercato → Chiamate (il tocco sul numero apre il
    telefono, il cambio di stato riporta alla stessa pagina) e Aste (inserimento rapido, calendario,
-   registrazione di un esito). Le prove automatiche non aprono il telefono vero.
+   registrazione di un esito); Cantieri → Diario → nuova voce con una foto dalla fotocamera, anche
+   grande (oltre 3,5 MB va col caricamento diretto e il link firmato: serve `NEXT_PUBLIC_SUPABASE_URL`,
+   che la CSP usa per permettere lo storage). Le prove automatiche non aprono il telefono vero.
+
+## 22. Dopo la cancellazione dei dati di una persona [quando capita]
+
+Impostazioni → Privacy → la persona → «Cancella i dati» fa tutto quello che il database può fare.
+Restano due cose a mano:
+1. Se la persona aveva un accesso, resta sospeso con nome ed email: se non serve più, Supabase →
+   Authentication → Users → la persona → Delete user (il profilo si cancella con lui).
+2. I file dei suoi documenti restano nell'archivio finché il modulo Documenti non saprà cancellarli:
+   se non servono per legge, Supabase → Storage → bucket dei documenti → toglili a mano. La pagina
+   della cancellazione dice quanti sono.

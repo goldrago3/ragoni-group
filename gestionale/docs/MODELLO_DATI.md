@@ -3,10 +3,12 @@
 Il database del gestionale di Ragoni Group, tabella per tabella. Fonte: le migrazioni
 `supabase/migrations/0001`–`0012`, che sono la verità: se questo documento e il SQL non
 coincidono, vale il SQL (e va corretto il documento). Le migrazioni dalla `0013` in su sono
-dei moduli in costruzione: sono solo elencate nella sezione 9. Eccezione: le colonne interne che
-la `0019` e la `0030` tolgono da tabelle lette da un esterno e spostano in tabelle solo per gli
-interni (`posizioni_note`, `flussi_note`, `beni_riservati`) sono descritte già nel loro posto
-nuovo, nelle sezioni 2–6, perché il codice non cerchi colonne che non ci sono più.
+dei moduli in costruzione: sono solo elencate nella sezione 9. Eccezioni, descritte già nelle
+sezioni 2–6 perché il codice non cerchi colonne o permessi che non ci sono più: le colonne interne
+che la `0019` e la `0030` spostano in tabelle solo per gli interni (`posizioni_note`, `flussi_note`,
+`beni_riservati`); i permessi dei cantieri che la `0020` toglie agli esterni, con le funzioni che
+danno loro solo i campi che servono (§2.5); i dati personali che la `0024` nasconde nel registro
+(§4.1, `registro`).
 
 Come leggerlo a pezzi:
 
@@ -155,10 +157,10 @@ in `test/db/permessi.test.ts`.
 | `registro` | L | L | — | — | — | nessuno scrive a mano: solo trigger e `registra_evento()` |
 | `parametri` | L S | L | — | — | — | S = solo insert di una versione nuova con `esempio = false` |
 | `token_mcp` | L S | L S | — | — | — | insert solo per sé; il socio vede e revoca i suoi, l'amministratore tutti; S = insert e update di `revocato_il` |
-| `contatti` | L S | L S | L | — | L | collab. e cliente: sé stessi e le persone dei cantieri che vedono (`vede_contatto`) |
+| `contatti` | L S | L S | — | — | — | 0020: collab. e cliente non leggono la tabella; le persone dei loro cantieri da `contatti_cantiere()` (§2.5) |
 | `contatti_riservati` | L S | — | — | — | — | dati cifrati |
 | `contatti_storico` | L S | L S | — | — | — | |
-| `collegamenti` | L S | L S | L | — | L | solo i collegamenti a un cantiere che vedono |
+| `collegamenti` | L S | L S | — | — | — | 0020: solo interni (le note dei collegamenti sono interne) |
 | `note_ai` | L S | L S | — | — | — | S = solo insert |
 | `beni` | L S | L S | L | — | L | collab. e cliente: i beni dei cantieri che vedono (offerta max, prezzo limite e Note mie non sono qui: `beni_riservati`) |
 | `beni_riservati` | L S | L S | — | — | — | 0030; S = insert e update, niente delete; `note_mie` solo l'amministratore dal web; collab. e cliente non leggono nemmeno le righe dei beni che vedono |
@@ -168,18 +170,19 @@ in `test/db/permessi.test.ts`.
 | `operazioni` | L S | L S | — | — | — | l'investitore vede un riepilogo da `area_mie_operazioni()` |
 | `operazioni_gate` | L S | L S | — | — | — | S = solo update (nascono con l'operazione) |
 | `unita`, `ripartizioni` | L S | L S | — | — | — | |
-| `attivita` | L S | L S | L S | — | L | collab.: tutte le attività dei suoi cantieri, S = `aggiorna_attivita_cantiere()`; cliente: `visibile_cliente` |
+| `attivita` | L S | L S | L S | — | — | collab.: tutte le attività dei suoi cantieri, S = `aggiorna_attivita_cantiere()`; cliente (0020): solo `cronoprogramma_cliente()`, senza note né responsabile |
 | `salvadanai`, `movimenti`, `estratti_conto`, `righe_estratto` | L S | L S | — | — | — | |
 | `quadrature` | L S | L S | — | — | — | S = insert e delete, niente update |
 | `posizioni` | L S | L S | — | L | — | invest.: le sue, non in bozza |
 | `flussi` | L S | L S | — | L | — | invest.: delle sue posizioni non in bozza |
 | `posizioni_note`, `flussi_note` | L S | L S | — | — | — | 0019: le note interne; l'investitore non le legge, nemmeno delle sue posizioni |
-| `cantieri` | L S | L S | L | — | L | collab.: assegnati; cliente: i suoi |
+| `cantieri` | L S | L S | L | — | L | tecnico e direttore: assegnati; cliente: i suoi; impresa (0020): niente riga, i suoi cantieri da `cantieri_impresa()` senza il budget |
 | `cantieri_assegnazioni` | L S | L S | L | — | — | collab.: solo le proprie righe |
 | `clienti_renovation` | L S | L S | — | — | L | cliente: la sua riga |
 | `offerte_renovation`, `incarichi` | L S | L S | — | — | L | cliente: i suoi, non in bozza |
 | `offerte_righe`, `incarichi_tranche` | L S | L S | — | — | L | a catena: righe delle offerte e degli incarichi che vede |
-| `computo_voci`, `varianti` | L S | L S | L | — | L | tutte quelle dei cantieri che vedono |
+| `computo_voci` | L S | L S | L | — | L | tecnico, direttore e cliente: tutte quelle dei loro cantieri; impresa (0020): niente, le lavorazioni senza prezzi da `lavorazioni_cantiere()` |
+| `varianti` | L S | L S | L | — | L | tutte quelle dei cantieri che vedono; impresa (0020): solo le sue |
 | `preventivi`, `preventivi_voci` | L S | L S | L | — | L | impresa: solo i suoi; cliente: `visibile_cliente` |
 | `prezziario` | L S | L S | — | — | — | S = insert e delete, niente update |
 | `sal`, `sal_voci` | L S | L S | L S | — | L | impresa: solo i suoi; S solo da funzione (`presenta_sal`, `riapri_sal`; il direttore lavori `approva_sal`); cliente: non in bozza |
@@ -202,12 +205,36 @@ e SAL o il `beneficiario_id` dei pagamenti.
 
 | cosa | tecnico | direttore_lavori | impresa |
 |---|---|---|---|
-| cantiere, bene, collegamenti, computo, varianti, diario, attività | tutto il cantiere | tutto il cantiere | tutto il cantiere |
+| cantiere | la riga (budget compreso) | idem | da `cantieri_impresa()`, senza il budget |
+| bene, diario, attività | tutto il cantiere | tutto il cantiere | tutto il cantiere (il bene con `bene_dei_miei_cantieri()`) |
+| computo | tutte le voci | idem | `lavorazioni_cantiere()`: senza prezzi né importi |
+| varianti | tutte | tutte | solo le sue |
+| persone del cantiere | `contatti_cantiere()`, `persone_cantiere()` | idem | idem (le imprese concorrenti no) |
 | `preventivi` e voci, `sal` e voci | tutti | tutti | solo i suoi (`impresa_id = mio_contatto()`) |
 | `pagamenti` | tutti | tutti | solo dove è `beneficiario_id` |
 | `documenti` | quelli con `visibile_collaboratori` | idem | idem |
 | scrive con le tabelle | diario (sue voci), documenti (carica) | idem | idem |
 | scrive con le funzioni | `aggiorna_attivita_cantiere` | `aggiorna_attivita_cantiere`, `approva_sal` | `aggiorna_attivita_cantiere`, `presenta_sal`, `riapri_sal` |
+
+### 2.5 Funzioni per le persone e i dati dei cantieri (0020)
+
+La RLS sceglie le righe, non le colonne: dove un esterno deve vedere solo alcuni campi di una riga,
+la 0020 gli toglie la lettura della tabella e gli dà una funzione `security definer` che controlla
+il cantiere (assegnato, o del cliente) e restituisce solo quei campi. Per l'area del cliente e per
+le pagine dei cantieri lette da un esterno si usano queste, non le tabelle (che per loro sono vuote).
+
+| funzione | restituisce | per chi |
+|---|---|---|
+| `persone_cantiere(p_cantiere)` | utente, nome e ruolo di chi lavora nel cantiere (assegnati, autori del diario, chi ha approvato un SAL) | chi vede il cantiere |
+| `contatti_cantiere(p_cantiere)` | `contatto_id`, nome, ruoli nel cantiere, telefono ed email; mai note, categorie, indirizzo o dati fiscali. Segue i dati vivi: un collegamento smentito non compare, le imprese scelte arrivano dai preventivi | chi vede il cantiere; l'impresa non vede le imprese concorrenti |
+| `cronoprogramma_cliente(p_cantiere)` | le attività `visibile_cliente`, senza note né responsabile | il cliente del cantiere |
+| `lavorazioni_cantiere(p_cantiere)` | categoria, descrizione, unità e quantità del computo, senza prezzi | l'impresa assegnata |
+| `cantieri_impresa()` | i cantieri dell'impresa, senza `budget_lavori` | l'impresa |
+| `bene_dei_miei_cantieri(p_bene)` | vero se il bene è di un cantiere assegnato (usata dalla policy `beni_lettura_cantiere`) | policy |
+
+`vede_contatto()` (0005) resta definita ma nessuna policy la usa più: si può togliere in una
+migrazione futura. La vista `ricerca_globale` (0010) legge `cantieri` con i permessi di chi cerca,
+quindi l'impresa non vi trova i suoi cantieri (li ha nell'elenco /cantieri).
 
 ### 2.4 Ruoli di Postgres e grant
 
@@ -413,7 +440,17 @@ aggiunta, anche per amministratore e server, con una catena di impronte. Migrazi
 
 Indici `registro_quando_idx` (quando desc), `registro_riga_idx` (tabella, riga_id, id desc),
 `registro_utente_idx` (utente_id, id desc). In `prima` e `dopo` mancano sempre `aggiornato_il` e
-`testo_ricerca`; le colonne personali con un valore diventano `"***"`.
+`testo_ricerca`; le colonne personali con un valore diventano `"***"` (in una modifica compaiono
+con `"***"` prima e dopo: il campo è cambiato, il valore non si scrive).
+
+**Colonne personali** (argomenti di `registra_modifica` nei trigger; 0024 per le ultime): `contatti`
+nome, telefono, email, pec, linkedin, sito, azienda, ruolo_aziendale, indirizzo, cap, comune,
+provincia, nazionalita, note; `contatti_riservati` i dati cifrati; `contatti_storico` il testo;
+`clienti_renovation` profilo, cosa_cerca, note, come_ci_ha_conosciuti, zona, budget,
+prossimo_passo; `posizioni_note` e `flussi_note` il testo. Il registro non si cancella mai,
+nemmeno dopo una richiesta di cancellazione: per questo un dato che la cancellazione toglie non
+deve entrarci (D-045). Una tabella nuova con testo libero su una persona passa le sue colonne al
+trigger.
 
 **Permessi.** `revoke all` anche a `service_role`; grant `select` ad authenticated e
 `service_role`. `registro_lettura_interni` (select): `e_interno()`. Scrive solo
@@ -2260,7 +2297,7 @@ seconda verifica di una persona; l'unico aggiunto dalla 0012). Nel registro: `ta
 | funzione | dà | tipo | esegue | cosa fa |
 |---|---|---|---|---|
 | `esporta_dati_contatto(p_contatto uuid)` | jsonb | definer | authenticated (dentro: solo `e_admin()`, se no 42501) | tutti i dati di una persona: `contatto` (senza `testo_ricerca`), `riservati` (restano cifrati: li apre il server), `profilo`, `storico`, `collegamenti`, `posizioni` con i loro `flussi` (alla chiave `note` le note interne di `posizioni_note` e `flussi_note`: ridefinita nella 0019), `cliente_renovation`, `fatture`, `movimenti`, `documenti` (id, titolo, tipo, nome del file, data), `esportato_il`; P0002 se la persona non c'è; evento `esportazione_dati` |
-| `cancella_dati_contatto(p_contatto uuid)` | text: `completa` o `parziale` | definer | authenticated (solo `e_admin()`) | sempre: cancella `contatti_storico`, svuota `profilo`, `cosa_cerca`, `note`, `come_ci_ha_conosciuti` di `clienti_renovation`, disattiva i profili collegati. Se ci sono fatture degli ultimi `fattureAnni` (10 se il parametro manca) o posizioni in `bozza`/`attiva` → **parziale**: svuota telefono, email, pec, linkedin, sito, nazionalità, note e IBAN e documento cifrati (restano nome, indirizzo, dati fiscali e codice fiscale). Se no → **completa**: cancella `contatti_riservati`, nome «Persona cancellata <primi 8 caratteri dell'id>», svuota gli altri dati, `archiviato = true`, `anonimizzato_il = now()`. Evento `cancellazione_dati` con l'esito. I file li cancella il server. P0002 se la persona non c'è |
+| `cancella_dati_contatto(p_contatto uuid)` | text: `completa` o `parziale` | definer | authenticated (solo `e_admin()`) | sempre: cancella `contatti_storico`, svuota `profilo`, `cosa_cerca`, `note`, `come_ci_ha_conosciuti`, `zona`, `budget`, `prossimo_passo` di `clienti_renovation` (gli ultimi tre dalla 0024), disattiva i profili collegati. Se ci sono fatture degli ultimi `fattureAnni` (10 se il parametro manca) o posizioni in `bozza`/`attiva` → **parziale**: svuota telefono, email, pec, linkedin, sito, nazionalità, note e IBAN e documento cifrati (restano nome, indirizzo, dati fiscali e codice fiscale). Se no → **completa**: cancella le note interne delle sue posizioni e dei loro flussi (`posizioni_note`, `flussi_note`, dalla 0024), cancella `contatti_riservati`, nome «Persona cancellata <primi 8 caratteri dell'id>», svuota gli altri dati, `archiviato = true`, `anonimizzato_il = now()`. Evento `cancellazione_dati` con l'esito. I file li cancella il server. P0002 se la persona non c'è |
 | `cancella_dati_sito(p_email text)` | integer (righe cancellate) | definer | authenticated (solo `e_admin()`) | cancella le `richieste` con quell'email (senza badare a maiuscole) e l'`iscritto`; evento `cancellazione_dati` con `fonte = 'sito'` e i conteggi |
 | `applica_conservazione()` | jsonb {`richieste`, `iscritti`, `tentativi`, `contatori`} | definer | authenticated e service_role (dentro: `e_admin()` o claim `role = 'service_role'`, se no 42501) | secondo il parametro `conservazione`: richieste `chiusa`/`spam` non aggiornate da `richiesteMesi` (24), iscritti disiscritti da più di `iscrittiDisiscrittiMesi` (1), tentativi più vecchi di `tentativiGiorni` (90), contatori con finestra di più di un giorno. Tra parentesi i valori usati se il parametro manca. La lancia il server una volta al giorno |
 
@@ -2377,10 +2414,12 @@ Percorsi:
 ## 9. Migrazioni dei moduli (in costruzione)
 
 Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il SQL. Situazione
-al 2026-12-10 (i numeri da 0013 a 0018 e da 0021 a 0029 non sono ancora nel repository):
+al 2026-12-10 (i numeri da 0013 a 0018, da 0021 a 0023 e da 0025 a 0029 non sono ancora nel
+repository):
 
 | file | cosa aggiunge |
 |---|---|
 | `0019_gestionale_investitori.sql` | colonna `posizioni.periodicita_interessi` (`scadenza`, `trimestrale`, `semestrale`, `annuale`; solo per `prestito`); trigger `posizioni_firma` (`proteggi_firma_posizione`: una posizione firmata non torna in `bozza`); tabella `stime_posizioni` (stime peggiore e target per voce, in sola aggiunta, che l'investitore legge per le sue posizioni) con le funzioni `stima_coerente` e `proteggi_stima_posizione`; `stime_posizioni` è già nella matrice delle prove; le note interne di posizioni e flussi passano dalle colonne `note` (tolte) alle tabelle `posizioni_note` e `flussi_note`, solo per gli interni (descritte in 4.8), ed `esporta_dati_contatto` le rimette nell'esportazione |
-| `0020_gestionale_cantieri.sql` | funzione `persone_cantiere(p_cantiere uuid)`: nome, ruolo e contatto delle persone assegnate a un cantiere, di chi ha scritto nel suo diario e di chi ha approvato un suo SAL; solo per interni e collaboratori assegnati (i collaboratori leggono solo il proprio profilo) |
+| `0020_gestionale_cantieri.sql` | i permessi dei cantieri per gli esterni e le funzioni che danno loro solo i campi che servono (descritti in 2.2, 2.3 e 2.5): `persone_cantiere`, `contatti_cantiere`, `cronoprogramma_cliente`, `lavorazioni_cantiere`, `cantieri_impresa`, `bene_dei_miei_cantieri`; tolte le letture dirette di `contatti` e `collegamenti` agli esterni, `attivita` al cliente, `computo_voci` e il budget di `cantieri` all'impresa; varianti dell'impresa solo sue |
+| `0024_gestionale_impostazioni.sql` | nessuna tabella: più colonne personali nei trigger del registro (`contatti`, `clienti_renovation`, `posizioni_note`, `flussi_note`; descritte in 4.1, `registro`) e `cancella_dati_contatto` che toglie anche zona, budget e prossimo passo del cliente Renovation e, se completa, le note interne delle posizioni (D-045) |
 | `0030_gestionale_colonne_riservate.sql` | tabella `beni_riservati` (descritta in 4.3): offerta max, prezzo limite, fonte, data e Note mie escono da `beni`, che collaboratori e clienti leggono per i loro cantieri, e passano in una tabella solo per gli interni; il trigger `proteggi_note_mie` passa sulla tabella nuova |

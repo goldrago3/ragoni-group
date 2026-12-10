@@ -29,14 +29,14 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 
 ## Fase 2 · Moduli in piedi
 
-1. [~] Fondamenta: inviti, ruoli, MFA, sessioni, blocco dopo tentativi falliti, uscita ovunque, recupero, ricerca globale (`/cerca`), pagina Sicurezza, parametri con storico e registro nel database · in corso: pagine di Impostazioni (parametri, utenti e inviti, token, registro, privacy)
+1. [x] Fondamenta: inviti, ruoli, MFA, sessioni, blocco dopo tentativi falliti, uscita ovunque, recupero, ricerca globale (`/cerca`), pagina Sicurezza, parametri con storico e registro nel database; Impostazioni: parametri a versioni con il confronto, utenti e inviti, token MCP, registro con la verifica d'integrità e il filtro per riga, privacy (76 prove)
 2. [x] Conti delle operazioni: motore del Calcolo ROI, max veloce, cessione del preliminare, aste, Renovation, ripartizione, cassa, investitori in `src/conti`, con il test di accettazione al centesimo · in corso: pagine `/conti` · motore rivisto e corretto (535 prove verdi su conti, FatturaPA e SDI) · pagine fatte: elenco dei calcoli, nuovo calcolo con anteprima dal vivo, risultato per scenario, versioni e Definitivo, Max veloce (100 prove)
 3. [x] Mercato libero: Pipeline con evidenza e colori sul prezzo, Chiamate per contatto, Archivio con «rimetti in Pipeline», nuovo annuncio con doppioni (stessa regola dello strumento MCP, `src/server/annunci.ts`), scheda immobile con Note mie solo per l'amministratore e check list documentale (107 prove)
 4. [x] Aste: Lotti vivi con triage e watchlist, Censimento con promozione, Archivio esiti con statistiche e «il nostro max avrebbe vinto», calendario di termini, visite e gare, inserimento rapido, esiti con ribasso (formule nel motore, `@/conti/aste.ts`) (76 prove)
 5. [~] Operazioni: scheda con i gate, check list, calcolo collegato, libro cassa, cronoprogramma, vendita per unità, ripartizione · in corso
 6. [~] Cassa: movimenti, salvadanai, quadratura, importazione degli estratti conto · in corso
 7. [x] Soci e investitori: posizioni nelle tre formule con firma e stime all'avvio, stime successive con storico, calendario di rimborsi e distribuzioni, rendiconto per persona e per operazione con simulazione della ripartizione, vista di gruppo senza paniere, riepilogo annuale in PDF in italiano e inglese; note interne in tabelle che l'investitore non legge (D-041)
-8. [~] Ragoni Renovation e cantieri · in corso: Cantieri (con Impostazioni) nella coppia 3, Renovation nella coppia 7
+8. [~] Ragoni Renovation e cantieri · Cantieri fatto: computo, preventivi a confronto, prezziario con storico, SAL con approvazione del direttore dei lavori, varianti, pagamenti, diario con foto, cronoprogramma, margine e scostamenti in tempo reale; esterni con i soli campi che servono (migrazione 0020) · in corso: Renovation nella coppia 7
 9. [~] Documenti e fatture: XML FatturaPA validato contro lo schema ufficiale e invio SDI finto fatti (`src/server/fatturapa`, `src/server/sdi`) · in corso: pagine di archivio, fatture e scadenzario
 10. [~] Rubrica con storico dei contatti, collegamenti e dati riservati · in corso
 11. [~] Cruscotto · in corso
@@ -45,16 +45,16 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 14. [~] Sito pubblico: richieste e iscritti, immobili e progetti · in corso
 15. [~] Area riservata di investitori e clienti, in italiano e in inglese: guscio, lingua, accesso e menu (rotte e parole della specifica del ramo `area-riservata`, D-030) fatti · in corso: pagine dell'investitore (dopo il modulo investitori) e del cliente (dopo i cantieri). Design visivo: quando sul ramo `area-riservata` la parte 5 è chiusa (oggi no)
 16. [x] Server MCP con token personali (`mcp/`, `/api/mcp`): i nove strumenti del brief, con i permessi della persona
-17. [~] GDPR: esportazione, cancellazione e conservazione nel database (migrazione 0010) · in corso: pagina Privacy, registro dei trattamenti e informative in bozza
+17. [x] GDPR: esportazione, cancellazione e conservazione nel database (migrazioni 0010 e 0024), pagina Privacy con registro dei trattamenti e informative in BOZZA, pulizia di conservazione ogni notte (`/api/conservazione`), registro attività senza i dati personali che la cancellazione toglie (D-045)
 
 ## Fase 3 · Insieme
 
 - [~] Dati dimostrativi: tre operazioni (un'asta, un frazionamento sul mercato libero, un cantiere Renovation) che attraversano tutti i moduli, con prove (`src/server/demo/dati.test.ts`) · da estendere alle tabelle nuove dei moduli quando sono chiusi
-- [~] Prove e2e con Playwright: accesso con MFA fatto (5 prove verdi) · da fare: investitore, Pipeline, SAL, telefono
+- [~] Prove e2e con Playwright: accesso con MFA, Pipeline, SAL, giro di tutte le pagine dal computer e dal telefono (ogni pagina raggiungibile dal menu: 137, senza errori del browser, link annidati né scorrimento di lato) · da fare: investitore e cliente (con l'area)
 - [ ] Schermate da desktop e da telefono in `docs/schermate`
 - [x] CI su GitHub Actions per sito e gestionale (`.github/workflows/controlli.yml`): primo giro verde su tutti e tre i lavori
 - [x] Sito: link «Area riservata» nel piede, HSTS in `vercel.json`; `AREA_RISERVATA_URL` identica al ramo `area-riservata` (D-031)
-- [~] Documenti: DA_FARE_LUCA.md completo (21 passi), MODELLO_DATI.md (60 tabelle, controllato in automatico contro il database) e SVILUPPO.md (come si scrive un modulo) · da fare: README, SICUREZZA.md (ASVS livello 2), GUIDA.md
+- [~] Documenti: DA_FARE_LUCA.md completo (22 passi), MODELLO_DATI.md (60 tabelle, controllato in automatico contro il database) e SVILUPPO.md (come si scrive un modulo) · da fare: README, SICUREZZA.md (ASVS livello 2), GUIDA.md
 
 ## Fase 4 · Revisione e profondità
 
@@ -73,3 +73,4 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 - 09/12/2026 · Correzioni del revisore su conti e FatturaPA completate (scaglione d'esempio a 350.000, parametri malformati come controlli e non eccezioni, niente scenari falsi senza prezzo). Ogni finestra di utilizzo di 5 ore, condivisa con le altre sessioni, si esauriva in 20-50 minuti perché ogni agente rileggeva da capo circa 350 KB di sorgenti: scritte SVILUPPO.md e MODELLO_DATI.md, che gli agenti leggono al loro posto, e moduli ripartiti a coppie (D-035). Alle 21 partono conti e mercato.
 - 09/12/2026 · Calcolo ROI e Mercato libero costruiti, rivisti (nessun problema importante) e corretti; parti comuni delle pagine e regole degli annunci condivise col server MCP. Verifica su una copia pulita senza i moduli a metà: tipi, lint e build verdi. Partono aste e investitori.
 - 10/12/2026 · Aste e Soci e investitori costruiti, rivisti (un problema importante, posizioni contate due volte, corretto) e corretti. Nell'integrazione, valutazioni e note interne spostate in tabelle che collaboratori, clienti e investitori non leggono (D-041, migrazioni 0019 e 0030); formule del ribasso nel motore. Verifica su una copia pulita: tipi, lint e build verdi, 1401 prove. Decisioni dei quattro moduli in DECISIONI.md (D-036-D-042). Partono impostazioni e cantieri. Il rapporto del revisore indipendente è ancora vuoto; la parte 5 dell'area riservata è ancora aperta.
+- 10/12/2026 · Impostazioni e Cantieri costruiti, rivisti e corretti (coppia 3; la finestra delle 21 si era esaurita alle 0.52, ripresa alle 2). Nell'integrazione: i file finti della demo nell'archivio locale, un link annidato nei Pagamenti, giro delle pagine con impostazioni e cantieri (137 pagine, computer e telefono), prova nel browser del SAL; migrazione 0024 (registro senza dati personali, cancellazione più completa, D-045), pulizia di conservazione ogni notte. Tutto il gestionale compila: la CI gira di nuovo ed è verde. Parte la coppia 4 (operazioni e cassa).

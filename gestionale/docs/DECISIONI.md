@@ -609,3 +609,147 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
 - **Alternative:** due link nella stessa cella; togliere il link di riga.
 - **Motivo:** un link dentro un altro non è HTML valido e sul telefono il tocco finisce sul bersaglio
   sbagliato.
+
+## D-043 · Impostazioni e privacy: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Esportazione dei dati con un modulo POST verso un percorso dedicato (privacy/esporta/route.ts)
+  che restituisce il JSON come file da scaricare, senza cache.** *Alternativa:* Un collegamento GET;
+  un'azione server. *Motivo:* L'esportazione scrive l'evento esportazione_dati: con un collegamento
+  GET potrebbe partire da un'altra pagina o da un precaricamento, mentre il POST passa dal controllo
+  d'origine di src/proxy.ts. Un'azione server non restituisce bene un file. Il file non resta
+  salvato da nessuna parte.
+- **Doppia conferma della cancellazione: prima una pagina con i numeri veri della persona (che cosa
+  si cancella, che cosa resta, completa o parziale, accessi che si sospendono, invito a esportare
+  prima), poi casella spuntata e nome scritto a mano (senza badare a maiuscole e accenti).**
+  *Alternativa:* Una sola finestra di conferma. *Motivo:* Non si torna indietro e il GDPR chiede di
+  spiegare che cosa resta per obblighi di legge. La pagina usa la stessa regola della funzione del
+  database, quindi dice la verità prima.
+- **L'amministratore non può cancellare la scheda collegata al proprio accesso. La pagina lo spiega
+  e il server lo blocca.** *Alternativa:* Lasciarlo fare. *Motivo:* La funzione del database
+  sospende gli accessi collegati alla scheda: resterebbe chiuso fuori.
+- **Nessuna migrazione. La cancellazione completa resta quella della funzione del database: partita
+  IVA e codice destinatario restano, l'accesso collegato viene solo sospeso. La pagina lo dice tra
+  le cose che restano.** *Alternativa:* Una migrazione 0024 che cancelli anche partita IVA e codice
+  destinatario, ed eliminare l'account con eliminaUtente. *Motivo:* Lo schema definisce partita IVA
+  e codice destinatario dati pubblici d'impresa. Eliminare l'account tocca tabelle che dipendono
+  dagli utenti senza prove sugli effetti a cascata. Meglio una spiegazione onesta e il passo manuale
+  nelle cose da fare.
+- **Nel dettaglio del registro i soci vedono tutti i campi, Note mie comprese. I dati personali
+  arrivano già scritti come «***» dal database.** *Alternativa:* Nascondere le Note mie ai soci.
+  *Motivo:* D-006 vieta ai soci di scrivere le Note mie, non di leggerle. Lo Storico delle schede fa
+  già lo stesso. Il registro lo leggono solo gli interni con la seconda verifica.
+- **Se la verifica d'integrità trova una voce alterata, porta dritti a quella voce con un messaggio
+  d'errore chiaro. Il registro resta in sola lettura anche per l'amministratore.** *Alternativa:*
+  Solo un messaggio sull'elenco. *Motivo:* Chi deve indagare vede subito da dove la catena non è più
+  affidabile.
+- **Aggiunto a cercaRegistro un filtro per riga (insieme alla tabella), usato da «Storia di questa
+  riga».** *Alternativa:* Solo filtri per tabella e persona. *Motivo:* Si vede tutta la vita di una
+  riga e gli altri moduli possono collegarsi lì.
+- **Lo stato della seconda verifica viene dagli eventi del registro: l'ultima attivazione o verifica
+  dopo l'ultimo azzeramento, altrimenti «Non risulta».** *Alternativa:* Leggere i fattori MFA di
+  Supabase con il ruolo di servizio. *Motivo:* La regola vieta il ruolo di servizio per i dati delle
+  persone. Il registro è affidabile e la consegna chiede lo stato «se noto».
+- **Bozze privacy generate in codice dai parametri in vigore (titolare da «societa», tempi da
+  «conservazione»), su un'unica pagina con sezioni apribili e sempre segnate BOZZA.** *Alternativa:*
+  Testi fissi in file Markdown o pagine separate. *Motivo:* Se cambiano i parametri cambiano anche i
+  testi. Dove manca un dato si vede «[da completare nei parametri]». L'avvocato trova tutto in un
+  posto.
+- **Inviti: se la scrittura dell'invito fallisce, l'accesso appena creato si toglie. Gli accessi mai
+  usati di inviti revocati o scaduti si tolgono prima di invitare di nuovo la stessa email.
+  Nell'evento del registro non vanno né email né nome.** *Alternativa:* Lasciare accessi orfani;
+  scrivere l'email nell'evento. *Motivo:* Nessun link vecchio resta valido. Il registro non si
+  cancella mai, quindi non deve contenere dati personali.
+- **Chi passa a un ruolo esterno o viene sospeso perde i token MCP, con un evento per ciascuno.
+  Riattivarlo non ridà i token.** *Alternativa:* Lasciare i token attivi. *Motivo:* I token servono
+  solo a chi lavora nel gestionale. Un accesso sospeso non deve lasciare porte aperte verso Claude.
+- **Nuova versione dei parametri: l'anteprima delle differenze passa dai controlli del motore dei
+  conti, e il salvataggio verifica un'impronta dell'anteprima.** *Alternativa:* Salvare direttamente
+  quanto inviato. *Motivo:* Si salva esattamente quello che si è visto. Una versione che rompe i
+  conti si ferma prima.
+- **La Privacy dice che il server non ha ancora un lavoro pianificato per la pulizia giornaliera e
+  offre «Applica adesso» all'amministratore.** *Alternativa:* Scrivere «si cancellano da sole», come
+  la documentazione. *Motivo:* Il lavoro pianificato non esiste nel repository e la pagina non deve
+  promettere quello che non succede.
+
+## D-044 · Cantieri: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Le note condivise di preventivi, SAL, varianti, pagamenti e della descrizione del cantiere
+  restano nelle tabelle. I moduli dicono chiaramente chi le legge (impresa, direttore, cliente).**
+  *Alternativa:* Tabelle laterali per le note interne, come beni_riservati. *Motivo:* Le policy
+  esistenti danno già quelle righe alle controparti. Spostarle richiedeva di cambiare
+  src/server/demo e test/db/aiuto.ts, fuori dai miei percorsi. L'etichetta evita che un interno ci
+  scriva dati riservati.
+- **Il riquadro del margine e degli scostamenti è solo per amministratore e soci. Tecnico e
+  direttore vedono avanzamento e SAL; l'impresa vede i suoi numeri, senza budget né margine.**
+  *Alternativa:* Mostrare il margine a tutta la squadra del cantiere. *Motivo:* Il margine è un dato
+  economico di Ragoni. Ai collaboratori serve lo stato dei lavori, non il guadagno.
+- **Tutti gli assegnati vedono le varianti. Solo gli interni le approvano o le respingono e vedono
+  l'effetto sul margine.** *Alternativa:* Varianti visibili solo agli interni. *Motivo:* Impresa e
+  direttore le propongono e ci lavorano. Il confronto col budget resta interno.
+- **Il prezziario è dei soli interni (RLS prezziario_interni). Ai collaboratori la pagina spiega in
+  breve che lo tengono amministratore e soci.** *Alternativa:* Aprirlo in lettura a tecnici e
+  direttori. *Motivo:* Contiene i prezzi di imprese concorrenti: un esterno vedrebbe le offerte
+  degli altri.
+- **Nel prezziario ogni prezzo nuovo è una riga nuova con la sua data. Non c'è modifica: una riga
+  sbagliata si elimina, con conferma. Dai preventivi si registrano solo righe nuove.**
+  *Alternativa:* Aggiornare il prezzo esistente tenendo uno storico a parte. *Motivo:* La specifica
+  chiede di non sovrascrivere mai. Così lo storico, l'andamento e lo scarto dal Prezzario regionale
+  restano veri.
+- **Le foto del diario si scattano dalla fotocamera (capture) e il browser le riduce in JPEG,
+  eliminando i dati EXIF e la posizione GPS. Le foto oltre 3,5 MB vanno su con il caricamento
+  diretto, con link firmato e ricevuta. Sono salvate come documenti del cantiere e mostrate con link
+  firmati.** *Alternativa:* Caricare l'originale con la server action. *Motivo:* Le server action
+  hanno un limite di dimensione e i telefoni scattano foto da 5-10 MB. Togliere la posizione
+  protegge chi lavora in cantiere.
+- **Le pagine «nuovo» e «nuova» stanno dentro i segmenti dinamici ([voceId], [preventivoId],
+  [salId], [varianteId], [pagamentoId], [diarioId], [attivitaId]).** *Alternativa:* Una cartella
+  statica nuova/ accanto a ogni [id]. *Motivo:* Una sola pagina crea e modifica con lo stesso
+  modulo: meno file e meno differenze.
+- **Anche amministratore e soci possono approvare o rimandare un SAL, come permette la funzione del
+  database. La riapertura passa solo dalla funzione apposita.** *Alternativa:* Solo il direttore dei
+  lavori decide. *Motivo:* Nei cantieri senza un direttore esterno qualcuno deve poter decidere. Le
+  prove verificano che l'impresa non possa approvare e che il direttore non possa presentare.
+- **Il numero del SAL dell'impresa è fisso mentre il SAL è in bozza.** *Alternativa:* Lasciare il
+  numero modificabile. *Motivo:* presenta_sal riconosce la bozza da cantiere, impresa e numero:
+  cambiare il numero creerebbe un secondo SAL.
+- **Le imprese vedono il computo da lavorazioni_cantiere(), senza prezzo di riferimento né importi.
+  Anche i conteggi delle schede usano questa funzione.** *Alternativa:* Lasciare alle imprese la
+  lettura di computo_voci. *Motivo:* Il prezzo di riferimento è la stima di Ragoni: darlo
+  all'impresa che deve fare il prezzo la favorirebbe.
+- **Le note delle attività restano leggibili dalla squadra assegnata. Il cliente non le vede più e
+  usa cronoprogramma_cliente().** *Alternativa:* Togliere le note anche ai collaboratori. *Motivo:*
+  Sono note di cantiere che i collaboratori stessi scrivono quando aggiornano l'avanzamento.
+- **Chi paga un pagamento dipende dal cantiere: il cliente, se c'è, altrimenti Ragoni come
+  committente. Le pagine lo dicono.** *Alternativa:* Un campo libero «chi paga» nel modulo.
+  *Motivo:* Come consulente Ragoni non paga i lavori dei clienti; nelle operazioni proprie paga come
+  committente. Così il dato è sempre coerente.
+- **Calcoli in funzioni pure in _lib (margine, confronto, prezzi, SAL, cronoprogramma, campi) basate
+  su @/conti, con 50 prove unitarie. I toni dei numeri seguono il segno, senza soglie inventate.**
+  *Alternativa:* Calcoli nelle pagine o in SQL; soglie percentuali fisse per l'«attenzione».
+  *Motivo:* Le pagine non rifanno formule e le funzioni si provano senza database. Le soglie
+  andrebbero in parametri.ts, che è fuori dai miei percorsi.
+- **Comandi di riga (elimina, pagato, annulla, scegli) con un dialogo di conferma, poi redirect
+  replace alla stessa parte del cantiere con il messaggio.** *Alternativa:* Pagine di conferma
+  separate. *Motivo:* Meno passaggi sul telefono, e la conferma arriva sempre prima delle azioni che
+  non si annullano.
+## D-045 · Nel registro nessun dato che la cancellazione toglie
+
+- **Scelta:** il registro attività scrive come «***» ogni campo che parla della persona: oltre a nome,
+  recapiti, indirizzo, nazionalità e note della scheda, anche sito, azienda, ruolo, CAP, comune e
+  provincia; del cliente Renovation profilo, richieste, «come ci ha conosciuti», zona, budget, prossimo
+  passo e note; il testo delle note interne di posizioni e flussi (migrazione 0024). Resta scritto che il
+  campo è cambiato, chi e quando; lo storico delle schede lo mostra come «nascosto» e porta al registro.
+  La cancellazione toglie anche zona, budget e prossimo passo del cliente e, se completa, le note interne
+  delle posizioni chiuse della persona.
+- **Alternative:** lasciare quei campi in chiaro (com'era: lo storico racconta di più, e la 0019 aveva
+  scelto di lasciare leggibile il testo delle note delle posizioni); riscrivere o cancellare le voci del
+  registro quando si cancella una persona.
+- **Motivo:** il registro è in sola aggiunta anche per l'amministratore, quindi quello che ci entra resta
+  dopo una richiesta di cancellazione (art. 17 del GDPR); con azienda, ruolo e comune una persona si
+  riconosce anche senza il nome. Riscrivere il registro romperebbe la catena delle impronte che lo rende
+  affidabile. Per sapere chi ha cambiato che cosa e quando basta il campo senza il valore. Da far
+  confermare all'avvocato insieme ai tempi di conservazione (DA_FARE_LUCA.md).

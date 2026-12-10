@@ -338,7 +338,7 @@ export default async function PaginaPrivacy({ searchParams }: { searchParams: Pr
               <Dialogo
                 titolo="Applicare adesso i tempi di conservazione?"
                 apri={{ etichetta: "Applica adesso", variante: "secondario" }}
-                descrizione="Quello che è scaduto si cancella per sempre. Il server non ha ancora un lavoro pianificato che la lanci ogni giorno: finché non c'è, lanciala da qui ogni tanto."
+                descrizione="Quello che è scaduto si cancella per sempre. Il server la lancia da solo ogni notte (se su Vercel c'è CRON_SECRET): da qui serve solo per non aspettare."
                 azioni={
                   <Pulsante type="submit" form="applica-conservazione" variante="pericolo">
                     Applica e cancella
@@ -373,7 +373,7 @@ export default async function PaginaPrivacy({ searchParams }: { searchParams: Pr
               </Dialogo>
             </div>
           ) : (
-            <p className={stili.nota}>La pulizia di conservazione la lancia l&apos;amministratore da qui, finché il server non avrà un lavoro pianificato che la faccia ogni giorno.</p>
+            <p className={stili.nota}>La pulizia di conservazione la lancia il server ogni notte; l&apos;amministratore può lanciarla anche da qui.</p>
           )}
         </Sezione>
 
