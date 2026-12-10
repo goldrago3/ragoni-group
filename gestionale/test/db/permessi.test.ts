@@ -7,7 +7,9 @@
 // tabella nuova senza la sua riga qui fa fallire le prove.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { BENI, CANTIERI, CONTATTI, POSIZIONI, come, creaDatabaseDiProva, type Chi } from "./aiuto";
+import {
+  BENI, CANTIERI, CONTATTI, OPERAZIONI, POSIZIONI, SAL, UTENTI, come, creaDatabaseDiProva, type Chi, type Esito,
+} from "./aiuto";
 
 type Ruolo =
   | "anon"
@@ -252,6 +254,35 @@ afterAll(async () => {
   await pg?.close();
 });
 
+/** Tutte le persone di prova, amministratore compreso: per il token di Supabase senza canale. */
+const PERSONE = Object.keys(UTENTI) as (keyof typeof UTENTI)[];
+
+/**
+ * Un inserimento che copia una riga esistente della tabella (tranne le colonne generate): basta a
+ * provare chi può aggiungere righe. null se la tabella è vuota.
+ */
+async function inserimentoDi(tabella: string): Promise<{ testo: string; parametri: unknown[] } | null> {
+  const generate = await pg.query<{ column_name: string }>(
+    `select column_name from information_schema.columns
+     where table_schema = 'public' and table_name = $1 and (is_generated = 'ALWAYS' or identity_generation = 'ALWAYS')`,
+    [tabella],
+  );
+  const escluse = new Set(generate.rows.map((c) => c.column_name));
+  const tutte = await pg.query<{ column_name: string }>(
+    `select column_name from information_schema.columns where table_schema = 'public' and table_name = $1 order by ordinal_position`,
+    [tabella],
+  );
+  const colonne = tutte.rows.map((c) => c.column_name).filter((c) => !escluse.has(c));
+  const esempio = await pg.query<{ riga: unknown }>(`select to_jsonb(t) as riga from public.${tabella} t limit 1`);
+  const dati = esempio.rows[0]?.riga;
+  if (!dati) return null;
+  const elenco = colonne.map((c) => `"${c}"`).join(", ");
+  return {
+    testo: `insert into public.${tabella} (${elenco}) select ${elenco} from jsonb_populate_record(null::public.${tabella}, $1)`,
+    parametri: [JSON.stringify(dati)],
+  };
+}
+
 function attesaPer(riga: Partial<Record<Ruolo, Attesa>> | undefined, ruolo: Ruolo, tabella: string): number | "negato" {
   const valore = riga?.[ruolo] ?? (ruolo === "anon" ? "negato" : 0);
   if (valore === "tutte") return totali.get(tabella) ?? 0;
@@ -297,35 +328,66 @@ describe("matrice dei permessi", () => {
 
       if (riga.inserimento !== "a_parte") {
         it("inserimento negato a chi non è autorizzato", async () => {
-          const generate = await pg.query<{ column_name: string }>(
-            `select column_name from information_schema.columns
-             where table_schema = 'public' and table_name = $1 and (is_generated = 'ALWAYS' or identity_generation = 'ALWAYS')`,
-            [tabella],
-          );
-          const escluse = new Set(generate.rows.map((c) => c.column_name));
-          const tutte = await pg.query<{ column_name: string }>(
-            `select column_name from information_schema.columns where table_schema = 'public' and table_name = $1 order by ordinal_position`,
-            [tabella],
-          );
-          const colonne = tutte.rows.map((c) => c.column_name).filter((c) => !escluse.has(c));
-          const esempio = await pg.query<{ riga: unknown }>(`select to_jsonb(t) as riga from public.${tabella} t limit 1`);
-          const dati = esempio.rows[0]?.riga;
-          if (!dati) return;
-          const elenco = colonne.map((c) => `"${c}"`).join(", ");
-          const testo = `insert into public.${tabella} (${elenco}) select ${elenco} from jsonb_populate_record(null::public.${tabella}, $1)`;
+          const inserimento = await inserimentoDi(tabella);
+          if (!inserimento) return;
           for (const ruolo of RUOLI) {
             const autorizzato =
               (riga.inserimento === "solo_interni" && INTERNI.includes(ruolo)) ||
               (riga.inserimento === "solo_admin" && ruolo === "admin");
             if (autorizzato) continue;
             const { chi, aal } = chiDi(ruolo);
-            const r = await come(pg, chi, testo, [JSON.stringify(dati)], { aal });
+            const r = await come(pg, chi, inserimento.testo, inserimento.parametri, { aal });
             expect(r.codice, `${ruolo} inserisce in ${tabella}: ${r.errore ?? "riuscito"}`).toBe("42501");
           }
         });
       }
+
+      // La Data API e GraphQL di Supabase ricevono dal browser il token della persona, senza il
+      // canale che mette solo il server: con quello nessuno, amministratore compreso, legge o
+      // scrive una riga (policy solo_dal_server e funzioni dei ruoli, migrazione 0031).
+      it("token di Supabase senza canale: niente da leggere né da scrivere, per nessuno", async () => {
+        const inserimento = await inserimentoDi(tabella);
+        const opzioni = { tokenSupabase: true };
+        const negatoOErrore = (r: Esito) => (r.codice === "42501" ? "negato" : r.errore ? `errore: ${r.errore}` : null);
+        for (const persona of PERSONE) {
+          const lettura = await come<{ n: number }>(pg, persona, `select count(*)::int as n from public.${tabella}`, [], opzioni);
+          const modifica = await come(pg, persona, `update public.${tabella} set ${riga.set ?? "id = id"}`, [], opzioni);
+          const cancellazione = await come(pg, persona, `delete from public.${tabella}`, [], opzioni);
+          const visto = {
+            lettura: negatoOErrore(lettura) ?? lettura.righe[0]?.n,
+            modifica: negatoOErrore(modifica) ?? modifica.toccate,
+            cancellazione: negatoOErrore(cancellazione) ?? cancellazione.toccate,
+            // Nessun inserimento passa: sempre 42501 (permesso o policy), mai un altro errore.
+            inserimento: inserimento ? ((await come(pg, persona, inserimento.testo, inserimento.parametri, opzioni)).codice ?? "riuscito") : "42501",
+          };
+          expect(visto, `${persona} su ${tabella}`).toEqual({
+            lettura: visto.lettura === "negato" ? "negato" : 0,
+            modifica: visto.modifica === "negato" ? "negato" : 0,
+            cancellazione: visto.cancellazione === "negato" ? "negato" : 0,
+            inserimento: "42501",
+          });
+        }
+      });
     });
   }
+
+  it("ogni tabella di public con la RLS ha la policy restrittiva solo_dal_server (0031)", async () => {
+    const r = await pg.query<{ nome: string; policy: { permissive: string; cmd: string; roles: string[]; qual: string; with_check: string } | null }>(
+      `select c.relname as nome,
+         (select to_jsonb(p) from pg_policies p
+          where p.schemaname = 'public' and p.tablename = c.relname and p.policyname = 'solo_dal_server') as policy
+       from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relrowsecurity order by 1`,
+    );
+    expect(r.rows.length).toBeGreaterThan(50);
+    const sbagliate = r.rows
+      .filter(({ policy: p }) =>
+        !p || p.permissive !== "RESTRICTIVE" || p.cmd !== "ALL" || p.roles.join(",") !== "authenticated" ||
+        !/canale_valido\(\)/.test(p.qual ?? "") || !/canale_valido\(\)/.test(p.with_check ?? ""),
+      )
+      .map((t) => t.nome);
+    expect(sbagliate, "tabelle senza la policy solo_dal_server (vedi la migrazione 0031 per aggiungerla)").toEqual([]);
+  });
 
   it("ogni tabella dello schema public è nella matrice e ha la RLS attiva", async () => {
     const r = await pg.query<{ nome: string; rls: boolean }>(
@@ -445,5 +507,162 @@ describe("colonne riservate: le righe sì, le note e le valutazioni no", () => {
     expect((await come(pg, "cliente2", "select * from public.cronoprogramma_cliente($1)", [CANTIERI.a])).righe).toEqual([]);
     // I collaboratori del cantiere le leggono tutte, note comprese: le scrivono anche loro.
     expect((await come(pg, "impresa", "select note from public.attivita where cantiere_id = $1", [CANTIERI.a])).righe).toHaveLength(2);
+  });
+});
+
+// Le funzioni che authenticated può eseguire si chiamano anche direttamente, con il token di
+// Supabase (Data API: /rest/v1/rpc/…). Quelle security definer non passano dalla RLS: senza il
+// canale del server devono rifiutare (42501) o non restituire niente. Per ognuna c'è anche la
+// controprova: la stessa persona, dal server, qualcosa ottiene (la prova non è vuota per caso).
+// Una funzione nuova eseguibile da authenticated senza la sua riga qui fa fallire le prove.
+describe("funzioni eseguibili da authenticated: niente senza il canale del server (0031)", () => {
+  type Persona = keyof typeof UTENTI;
+  type ProvaFunzione =
+    /** Un valore: dal server non vuoto (né false); senza canale null o false. */
+    | { tipo: "valore"; chi: Persona; sql: string; parametri?: unknown[] }
+    /** Righe: dal server almeno una; senza canale nessuna. */
+    | { tipo: "righe"; chi: Persona; sql: string; parametri?: unknown[] }
+    /** Scrive o legge dati: dal server passa il controllo di chi chiama; senza canale 42501. */
+    | { tipo: "rifiuto"; chi: Persona; sql: string; parametri?: unknown[] }
+    /** Calcola dai soli argomenti, con i permessi di chi chiama (security invoker): nessun dato. */
+    | { tipo: "pura" }
+    /** Funzione di un trigger: non si chiama direttamente. */
+    | { tipo: "trigger" };
+
+  // Un'attività del cantiere A, che il tecnico può aggiornare: la cerca il proprietario del database.
+  let attivitaA = "";
+  beforeAll(async () => {
+    const r = await pg.query<{ id: string }>("select id from public.attivita where cantiere_id = $1 order by titolo limit 1", [CANTIERI.a]);
+    attivitaA = r.rows[0]?.id ?? "";
+  });
+
+  const FUNZIONI: Record<string, ProvaFunzione> = {
+    // --- chi è la persona (le usano policy e funzioni security definer) ---
+    canale_valido: { tipo: "valore", chi: "admin", sql: "select public.canale_valido() as valore" },
+    ruolo_attivo: { tipo: "valore", chi: "admin", sql: "select public.ruolo_attivo() as valore" },
+    e_admin: { tipo: "valore", chi: "admin", sql: "select public.e_admin() as valore" },
+    e_interno: { tipo: "valore", chi: "socio", sql: "select public.e_interno() as valore" },
+    e_collaboratore: { tipo: "valore", chi: "tecnico", sql: "select public.e_collaboratore() as valore" },
+    e_investitore: { tipo: "valore", chi: "investitore", sql: "select public.e_investitore() as valore" },
+    e_cliente: { tipo: "valore", chi: "cliente", sql: "select public.e_cliente() as valore" },
+    mio_contatto: { tipo: "valore", chi: "investitore", sql: "select public.mio_contatto() as valore" },
+    vede_cantiere: { tipo: "valore", chi: "tecnico", sql: "select public.vede_cantiere($1) as valore", parametri: [CANTIERI.a] },
+    assegnato_cantiere: { tipo: "valore", chi: "tecnico", sql: "select public.assegnato_cantiere($1) as valore", parametri: [CANTIERI.a] },
+    cliente_cantiere: { tipo: "valore", chi: "cliente", sql: "select public.cliente_cantiere($1) as valore", parametri: [CANTIERI.a] },
+    vede_contatto: { tipo: "valore", chi: "admin", sql: "select public.vede_contatto($1) as valore", parametri: [CONTATTI.investitore] },
+    mia_operazione: { tipo: "valore", chi: "investitore", sql: "select public.mia_operazione($1) as valore", parametri: [OPERAZIONI.o1] },
+    mia_posizione: { tipo: "valore", chi: "investitore", sql: "select public.mia_posizione($1) as valore", parametri: [POSIZIONI.investitoreO1] },
+    bene_dei_miei_cantieri: { tipo: "valore", chi: "tecnico", sql: "select public.bene_dei_miei_cantieri($1) as valore", parametri: [BENI.clienteA] },
+    // Security invoker: legge con la RLS di chi chiama.
+    parametro: { tipo: "valore", chi: "admin", sql: "select public.parametro('prova') as valore" },
+
+    // --- letture ---
+    area_mie_operazioni: { tipo: "righe", chi: "investitore", sql: "select * from public.area_mie_operazioni()" },
+    cantieri_impresa: { tipo: "righe", chi: "impresa", sql: "select * from public.cantieri_impresa()" },
+    contatti_cantiere: { tipo: "righe", chi: "tecnico", sql: "select * from public.contatti_cantiere($1)", parametri: [CANTIERI.a] },
+    cronoprogramma_cliente: { tipo: "righe", chi: "cliente", sql: "select * from public.cronoprogramma_cliente($1)", parametri: [CANTIERI.a] },
+    lavorazioni_cantiere: { tipo: "righe", chi: "impresa", sql: "select * from public.lavorazioni_cantiere($1)", parametri: [CANTIERI.a] },
+    persone_cantiere: { tipo: "righe", chi: "tecnico", sql: "select * from public.persone_cantiere($1)", parametri: [CANTIERI.a] },
+    // Security invoker: legge con la RLS di chi chiama.
+    saldi_salvadanai: { tipo: "righe", chi: "admin", sql: "select * from public.saldi_salvadanai(current_date)" },
+    verifica_registro: { tipo: "rifiuto", chi: "admin", sql: "select * from public.verifica_registro()" },
+    esporta_dati_contatto: { tipo: "rifiuto", chi: "admin", sql: "select public.esporta_dati_contatto($1)", parametri: [CONTATTI.investitore] },
+
+    // --- scritture ---
+    registra_evento: { tipo: "rifiuto", chi: "admin", sql: "select public.registra_evento('accesso', null)" },
+    imposta_mia_lingua: { tipo: "rifiuto", chi: "admin", sql: "select public.imposta_mia_lingua('en')" },
+    // Il parametro (l'attività) arriva dal beforeAll qui sopra.
+    aggiorna_attivita_cantiere: { tipo: "rifiuto", chi: "tecnico", sql: "select public.aggiorna_attivita_cantiere($1::uuid, 'in_corso', 50::smallint, null)" },
+    presenta_sal: {
+      tipo: "rifiuto",
+      chi: "impresa",
+      sql: "select public.presenta_sal($1, 2::smallint, current_date, null::date, null::date, 1000, '[]'::jsonb, false)",
+      parametri: [CANTIERI.a],
+    },
+    approva_sal: { tipo: "rifiuto", chi: "admin", sql: "select public.approva_sal($1, true, null)", parametri: [SAL.bImpresa2] },
+    // Dal server l'amministratore passa il controllo e si ferma dopo (il SAL non è respinto: 22023).
+    riapri_sal: { tipo: "rifiuto", chi: "admin", sql: "select public.riapri_sal($1)", parametri: [SAL.aImpresa] },
+    cancella_dati_contatto: { tipo: "rifiuto", chi: "admin", sql: "select public.cancella_dati_contatto($1)", parametri: [CONTATTI.agente] },
+    cancella_dati_sito: { tipo: "rifiuto", chi: "admin", sql: "select public.cancella_dati_sito('iscritto@esempio.test')" },
+    applica_conservazione: { tipo: "rifiuto", chi: "admin", sql: "select public.applica_conservazione()" },
+
+    // --- calcoli sui soli argomenti ---
+    contenuto_registro: { tipo: "pura" },
+    effetto_salvadanaio: { tipo: "pura" },
+    nome_bene: { tipo: "pura" },
+    normalizza: { tipo: "pura" },
+    stima_coerente: { tipo: "pura" },
+
+    // --- trigger ---
+    prepara_annuncio: { tipo: "trigger" },
+    prepara_gate: { tipo: "trigger" },
+    prepara_prezzo: { tipo: "trigger" },
+    registro_immutabile: { tipo: "trigger" },
+    tocca_aggiornato_il: { tipo: "trigger" },
+  };
+
+  it("ogni funzione eseguibile da authenticated ha la sua prova, del tipo giusto", async () => {
+    const r = await pg.query<{ nome: string; definer: boolean; volatilita: string; trigger: boolean }>(
+      `select p.proname as nome, p.prosecdef as definer, p.provolatile as volatilita,
+         p.prorettype = 'trigger'::regtype as trigger
+       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+       where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+       order by 1`,
+    );
+    const nomi = r.rows.map((f) => f.nome);
+    expect(nomi.filter((nome) => !(nome in FUNZIONI)), "funzioni senza prova: aggiungile a FUNZIONI").toEqual([]);
+    expect(Object.keys(FUNZIONI).filter((nome) => !nomi.includes(nome)), "prove di funzioni che non ci sono più").toEqual([]);
+    for (const funzione of r.rows) {
+      const prova = FUNZIONI[funzione.nome];
+      // Una funzione «pura» non può scavalcare la RLS: security invoker e immutabile.
+      if (prova?.tipo === "pura") {
+        expect({ definer: funzione.definer, volatilita: funzione.volatilita }, funzione.nome).toEqual({ definer: false, volatilita: "i" });
+      }
+      expect(prova?.tipo === "trigger", `${funzione.nome}: funzione di trigger?`).toBe(funzione.trigger);
+    }
+  });
+
+  for (const [nome, prova] of Object.entries(FUNZIONI)) {
+    if (prova.tipo === "pura") continue;
+    if (prova.tipo === "trigger") {
+      it(`${nome}: una funzione di trigger non si chiama direttamente`, async () => {
+        const r = await come(pg, "admin", `select public.${nome}()`, [], { tokenSupabase: true });
+        expect(r.errore, nome).not.toBeNull();
+      });
+      continue;
+    }
+    it(`${nome}: dal server ${prova.chi} ottiene qualcosa, con il token di Supabase niente`, async () => {
+      const parametri = nome === "aggiorna_attivita_cantiere" ? [attivitaA] : (prova.parametri ?? []);
+      const dalServer = await come<{ valore?: unknown }>(pg, prova.chi, prova.sql, parametri);
+      if (prova.tipo === "valore") expect([null, false], `${nome} dal server`).not.toContain(dalServer.righe[0]?.valore ?? null);
+      if (prova.tipo === "righe") expect(dalServer.righe.length, `${nome} dal server: ${dalServer.errore ?? ""}`).toBeGreaterThan(0);
+      if (prova.tipo === "rifiuto") expect(dalServer.codice, `${nome} dal server: ${dalServer.errore ?? ""}`).not.toBe("42501");
+      else expect(dalServer.errore, `${nome} dal server`).toBeNull();
+
+      // Senza canale: la stessa persona e l'amministratore, entrambi con la seconda verifica.
+      for (const chi of new Set<Persona>([prova.chi, "admin"])) {
+        const diretta = await come<{ valore?: unknown }>(pg, chi, prova.sql, parametri, { tokenSupabase: true });
+        const etichetta = `${nome} con il token di ${chi}: ${diretta.errore ?? "nessun errore"}`;
+        if (prova.tipo === "rifiuto") {
+          expect(diretta.codice, etichetta).toBe("42501");
+        } else if (diretta.codice !== "42501") {
+          expect(diretta.errore, etichetta).toBeNull();
+          if (prova.tipo === "valore") expect([null, false], etichetta).toContain(diretta.righe[0]?.valore ?? null);
+          else expect(diretta.righe, etichetta).toEqual([]);
+        }
+      }
+    });
+  }
+
+  it("registra_evento: senza canale nessun evento, nemmeno per scoprire quali esistono; dal server e dal servizio sì", async () => {
+    // Il controllo viene prima del nome dell'evento: la risposta non dice quali eventi sono ammessi.
+    for (const evento of ["cancellazione_dati", "evento_inventato"]) {
+      const diretta = await come(pg, "admin", "select public.registra_evento($1, '{\"finto\": true}')", [evento], { tokenSupabase: true });
+      expect(diretta.codice, evento).toBe("42501");
+    }
+    // Il token ha un «canale» tra i dati che la persona scrive da sé (user_metadata): non conta.
+    expect((await come(pg, "socio", "select public.registra_evento('accesso', null)", [], { tokenSupabase: true })).codice).toBe("42501");
+    expect((await come(pg, "socio", "select public.registra_evento('accesso', null)", [], { canale: "mcp" })).errore).toBeNull();
+    expect((await come(pg, "servizio", "select public.registra_evento('accesso_negato', '{\"email\": \"abc\"}')")).errore).toBeNull();
   });
 });

@@ -21,13 +21,17 @@ function verifica(nome, condizione, dettaglio = "") {
 
 /**
  * Esegue `sql` con un ruolo e, se serve, con l'utente indicato; poi annulla tutto.
- * I claims sono quelli di un token di Supabase con la seconda verifica fatta (`aal2`):
- * l'amministratore conta solo così (migrazione 0004). `aal` permette di provare il contrario.
+ * I claims sono quelli che mette il server del gestionale: la seconda verifica fatta (`aal2`),
+ * senza la quale l'amministratore non conta (migrazione 0004), e il canale «web», senza il quale
+ * il database non risponde a nessuna persona (0031). `aal` e `canale` (null = il token di
+ * Supabase così com'è, come lo riceverebbe la Data API) permettono di provare il contrario.
  */
-async function come(ruolo, utente, sql, parametri = [], aal = "aal2") {
+async function come(ruolo, utente, sql, parametri = [], aal = "aal2", canale = "web") {
   await db.exec("begin");
   try {
-    const claims = utente ? JSON.stringify({ sub: utente, role: ruolo, aal }) : JSON.stringify({ role: ruolo });
+    const claims = utente
+      ? JSON.stringify({ sub: utente, role: ruolo, aal, ...(canale ? { canale } : {}) })
+      : JSON.stringify({ role: ruolo });
     await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
     await db.exec(`set local role ${ruolo}`);
     const esito = await db.query(sql, parametri);
@@ -119,6 +123,15 @@ r = await come("authenticated", ADMIN, "select slug from public.immobili order b
 verifica("admin vede anche le bozze", r.righe.length === 2, JSON.stringify(r));
 r = await come("authenticated", ADMIN, "update public.immobili set pubblicato = true where slug = 'bozza' returning slug");
 verifica("admin pubblica un immobile", r.righe.length === 1, JSON.stringify(r));
+
+// Con il token di Supabase usato direttamente (Data API, GraphQL), senza il server del gestionale:
+// nemmeno l'amministratore legge o scrive, e nessuno scrive eventi nel registro (0031).
+r = await come("authenticated", ADMIN, "select * from public.richieste", [], "aal2", null);
+verifica("token senza canale: l'admin non legge le richieste", r.errore === null && r.righe.length === 0, JSON.stringify(r));
+r = await come("authenticated", ADMIN, "update public.immobili set pubblicato = true where slug = 'bozza' returning slug", [], "aal2", null);
+verifica("token senza canale: l'admin non pubblica immobili", r.errore === null && r.righe.length === 0, JSON.stringify(r));
+r = await come("authenticated", ESTRANEO, "select public.registra_evento('accesso', null)", [], "aal2", null);
+verifica("token senza canale: nessun evento finto nel registro", r.errore !== null && /server del gestionale/.test(r.errore), JSON.stringify(r));
 
 // Vincoli sui dati.
 r = await come("service_role", null, "insert into public.richieste (tipo, nome) values ('richiamata', 'Senza recapito')");

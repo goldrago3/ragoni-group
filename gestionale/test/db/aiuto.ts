@@ -81,6 +81,49 @@ export interface OpzioniCome {
   /** aal2 = seconda verifica fatta. Di default sì. */
   aal?: "aal1" | "aal2";
   canale?: "web" | "mcp";
+  /**
+   * true = la persona arriva con il token che Supabase Auth le ha dato, come lo riceverebbero la
+   * Data API o GraphQL da un browser: stessi claims (seconda verifica compresa), ma senza il
+   * «canale» che mette solo il server (migrazione 0031). Per anon e servizio non cambia nulla.
+   */
+  tokenSupabase?: boolean;
+}
+
+/**
+ * I claims di un token emesso da Supabase Auth per una persona, con la forma di quelli veri.
+ * Tra i dati che la persona può scrivere da sé (user_metadata, con supabase.auth.updateUser) c'è
+ * un «canale» finto: non deve contare, conta solo quello al primo livello.
+ */
+export function claimsTokenSupabase(utenteId: string, aal: "aal1" | "aal2" = "aal2"): Record<string, unknown> {
+  const adesso = Math.floor(Date.now() / 1000);
+  const metodi = aal === "aal2" ? ["totp", "password"] : ["password"];
+  return {
+    iss: "https://progetto-di-prova.supabase.co/auth/v1",
+    aud: "authenticated",
+    sub: utenteId,
+    role: "authenticated",
+    aal,
+    amr: metodi.map((method) => ({ method, timestamp: adesso })),
+    session_id: "00000000-0000-4000-8000-0000000000ff",
+    email: "persona@esempio.test",
+    phone: "",
+    app_metadata: { provider: "email", providers: ["email"] },
+    user_metadata: { canale: "web" },
+    is_anonymous: false,
+    iat: adesso,
+    exp: adesso + 3600,
+  };
+}
+
+/** I claims e il ruolo con cui gira una query di prova: gli stessi che metterebbe il server. */
+function identitaDi(chi: Chi, opzioni: OpzioniCome): { claims: Record<string, unknown>; ruolo: string } {
+  if (chi === "anon") return { claims: { role: "anon" }, ruolo: "anon" };
+  if (chi === "servizio") return { claims: { role: "service_role" }, ruolo: "service_role" };
+  const aal = opzioni.aal ?? "aal2";
+  const claims = opzioni.tokenSupabase
+    ? claimsTokenSupabase(UTENTI[chi], aal)
+    : { sub: UTENTI[chi], role: "authenticated", aal, canale: opzioni.canale ?? "web" };
+  return { claims, ruolo: "authenticated" };
 }
 
 export interface Esito<T = Record<string, unknown>> {
@@ -105,18 +148,7 @@ export async function come<T = Record<string, unknown>>(
 ): Promise<Esito<T>> {
   await pg.exec("begin");
   try {
-    let claims: Record<string, string>;
-    let ruolo: string;
-    if (chi === "anon") {
-      claims = { role: "anon" };
-      ruolo = "anon";
-    } else if (chi === "servizio") {
-      claims = { role: "service_role" };
-      ruolo = "service_role";
-    } else {
-      claims = { sub: UTENTI[chi], role: "authenticated", aal: opzioni.aal ?? "aal2", canale: opzioni.canale ?? "web" };
-      ruolo = "authenticated";
-    }
+    const { claims, ruolo } = identitaDi(chi, opzioni);
     await pg.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
     await pg.exec(`set local role ${ruolo}`);
     const esito = await pg.query<T>(testo, parametri);
@@ -133,12 +165,9 @@ export async function come<T = Record<string, unknown>>(
 export async function comeEConferma(pg: PGlite, chi: Exclude<Chi, "anon">, testo: string, parametri: unknown[] = [], opzioni: OpzioniCome = {}) {
   await pg.exec("begin");
   try {
-    const claims =
-      chi === "servizio"
-        ? { role: "service_role" }
-        : { sub: UTENTI[chi], role: "authenticated", aal: opzioni.aal ?? "aal2", canale: opzioni.canale ?? "web" };
+    const { claims, ruolo } = identitaDi(chi, opzioni);
     await pg.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
-    await pg.exec(`set local role ${chi === "servizio" ? "service_role" : "authenticated"}`);
+    await pg.exec(`set local role ${ruolo}`);
     const esito = await pg.query(testo, parametri);
     await pg.exec("commit");
     return esito;
