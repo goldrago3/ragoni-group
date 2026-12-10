@@ -1,64 +1,64 @@
-// La rubrica, lettura e scrittura: le persone e le società con cui il gruppo lavora, lo storico
-// dei contatti (chiamate, messaggi, email, incontri), i collegamenti con immobili, operazioni e
-// cantieri (quelli scritti a mano e quelli che dicono gli altri moduli) e la sola presenza dei
-// dati riservati. Nomi, categorie e regole pure stanno in src/app/(interno)/rubrica/valori.ts
-// (li usano anche i moduli del browser).
+// La rubrica: persone e società con cui lavoriamo (contatti), lo storico dei contatti con
+// ognuna (contatti_storico), i collegamenti scritti a mano a immobili, operazioni e cantieri
+// (collegamenti) e quelli che nascono dai dati degli altri moduli (annunci, lotti, posizioni,
+// cantieri, preventivi, SAL, pagamenti, fatture…).
 //
-// Regole che valgono in tutto il file:
-// - tutto gira con i permessi di chi chiede (comeUtente): la rubrica è degli interni (policy
-//   contatti_interni, contatti_storico_interni, collegamenti_interni); le funzioni rispondono
-//   vuoto a tutti gli altri prima ancora della RLS, e la RLS fa il resto;
-// - i doppioni si cercano con trovaOCreaContatto (src/server/annunci.ts), la stessa regola del
-//   mercato e dello strumento MCP: qui la si esegue in una transazione che si annulla sempre,
-//   così cercare non crea e non modifica niente;
-// - i dati riservati (codice fiscale, IBAN, documento d'identità) qui non si leggono mai: solo se
-//   ci sono (public.riservati_presenti, 0033) e, per l'amministratore, le ultime cifre dell'IBAN.
-//   Leggerli in chiaro, con la traccia nel registro, e salvarli è di src/server/riservati.ts;
-// - un'azione vietata dice perché: «non trovato» se la riga non si vede, la regola se c'è.
+// Tutto passa da comeUtente: la RLS fa vedere rubrica, storico e collegamenti solo agli interni
+// (amministratore e socio con la seconda verifica; la 0020 li ha tolti a collaboratori e clienti,
+// che vedono le persone dei loro cantieri da contatti_cantiere()). Per questo qui non ci sono
+// controlli di ruolo: chi non può non trova niente (non_trovato) o non scrive (permesso).
+//
+// I dati riservati (codice fiscale, IBAN, documento) non passano da qui: li cifra, li decifra e
+// li scrive src/server/riservati.ts, solo per l'amministratore. Qui, per l'amministratore, si legge
+// soltanto quali ci sono (e le ultime cifre dell'IBAN), mai il dato, nemmeno cifrato; la RLS di
+// contatti_riservati (0005) non dà righe a nessun altro, e agli altri non si dice nemmeno questo.
+//
+// Doppioni: all'inserimento vale la regola degli annunci (trovaOCreaContatto in
+// src/server/annunci.ts: stessa email, poi stesso telefono, poi stesso nome se telefono ed email
+// non lo smentiscono), la stessa del server MCP, senza rifarla. La si prova in una transazione che
+// si annulla sempre: così il contatto che c'è già non cambia (trovaOCreaContatto gli
+// aggiungerebbe i recapiti che gli mancano) e nel registro non resta niente.
 import "server-only";
-import { modelloLike, preparaRicerca } from "@/lib/ricerca";
+import type { DoppioneContatto, PresenzaRiservati } from "@/app/(interno)/rubrica/tipi";
 import {
   CATEGORIE,
-  dataOraValida,
-  DESTINAZIONI,
+  DATA_ORA,
   eCategoria,
-  eUuid,
-  FONTI_LEGAME,
-  RUOLI_COLLEGAMENTO,
-  TIPI_STORICO,
-  versoPredefinito,
+  NOMI_RUOLI_COLLEGAMENTO,
   type Categoria,
-  type Destinazione,
-  type FonteLegame,
-  type Legame,
-  type OrdineRubrica,
+  type Origine,
+  type Riferimento,
   type RuoloCollegamento,
   type StatoElenco,
   type TipoContatto,
-  type TipoLegame,
+  type TipoRiferimento,
   type TipoStorico,
 } from "@/app/(interno)/rubrica/valori";
-import { trovaOCreaContatto } from "../annunci";
-import { comeUtente, type Utente } from "../contesto";
-import { ErroreDati, sql, type Frammento, type Transazione } from "../db";
-import { cercaOvunque } from "../ricerca";
-import { eInterno, type Ruolo } from "../ruoli";
+import { modelloLike, preparaRicerca } from "@/lib/ricerca";
+import { trovaOCreaContatto, type ContattoUsato } from "@/server/annunci";
+import { comeUtente, type Utente } from "@/server/contesto";
+import { ErroreDati, sql, type Frammento, type Transazione } from "@/server/db";
 
-// ─── Elenco ─────────────────────────────────────────────────────────────────────────────────
+// ---------------------------------------------------------------------------------------------
+// Elenco
+
+/** Chiave nell'indirizzo (?ordina=) → espressione SQL. Solo queste. */
+export const ORDINI = { nome: "lower(c.nome)", aggiornato: "c.aggiornato_il", sentito: "u.quando" } as const;
+export type Ordine = keyof typeof ORDINI;
 
 export interface FiltriRubrica {
-  ricerca?: string;
-  categoria?: Categoria;
-  tipo?: TipoContatto;
-  /** Predefinito «attivi»: gli archiviati (e le persone cancellate per la privacy) a parte. */
-  stato?: StatoElenco;
-  ordina?: OrdineRubrica;
-  verso?: "asc" | "desc";
-  pagina?: number;
-  perPagina?: number;
+  testo?: string | undefined;
+  categoria?: Categoria | undefined;
+  tipo?: TipoContatto | undefined;
+  stato: StatoElenco;
+  ordina: Ordine;
+  verso: "asc" | "desc";
+  pagina: number;
+  perPagina: number;
 }
 
-export interface RigaContatto {
+/** Un type, non un'interface: tx.righe<T> vuole T assegnabile a Riga. */
+export type RigaRubrica = {
   id: string;
   tipo: TipoContatto;
   nome: string;
@@ -66,167 +66,112 @@ export interface RigaContatto {
   telefono: string | null;
   email: string | null;
   azienda: string | null;
+  ruolo_aziendale: string | null;
   comune: string | null;
   archiviato: boolean;
   anonimizzato: boolean;
-  /** L'ultima voce dello storico: quando e com'è andata. */
-  ultimo: { quando: string; tipo: TipoStorico } | null;
-}
-
-export interface ElencoRubrica {
-  righe: RigaContatto[];
-  /** Le persone che rispondono a tutti i filtri (per la paginazione). */
-  totale: number;
-  /** Le persone con gli stessi filtri ma di ogni categoria (il filtro «Tutte»). */
-  senzaCategoria: number;
-  /** Per ogni categoria, quante persone con gli stessi filtri (ricerca, tipo, stato). */
-  perCategoria: Partial<Record<Categoria, number>>;
-  /** Tutta la rubrica, archiviati compresi: zero vuol dire rubrica vuota, non filtri troppo stretti. */
-  inRubrica: number;
-}
-
-const ELENCO_VUOTO: ElencoRubrica = { righe: [], totale: 0, senzaCategoria: 0, perCategoria: {}, inRubrica: 0 };
-
-/** La colonna di ordinamento (nella sottoquery r) per ogni ordine dell'indirizzo. */
-const COLONNE_ORDINE: Record<OrdineRubrica, string> = {
-  nome: "r.nome_ordine",
-  contattato: "r.ultimo_quando",
-  aggiornato: "r.aggiornato_il",
-  creato: "r.creato_il",
-};
-
-function condizioniElenco(filtri: FiltriRubrica, conCategoria: boolean): Frammento {
-  const condizioni: Frammento[] = [];
-  const stato = filtri.stato ?? "attivi";
-  if (stato === "attivi") condizioni.push(sql`not k.archiviato`);
-  if (stato === "archiviati") condizioni.push(sql`k.archiviato`);
-  if (filtri.tipo) condizioni.push(sql`k.tipo = ${filtri.tipo}`);
-  if (filtri.ricerca) {
-    // Le parole in qualsiasi ordine, come nella ricerca globale: nome, azienda, email, telefono
-    // (anche con le sole cifre), comune, categorie e partita IVA (public.prepara_contatto).
-    for (const termine of preparaRicerca(filtri.ricerca).termini) condizioni.push(sql`k.testo_ricerca like ${modelloLike(termine)}`);
-  }
-  if (conCategoria && filtri.categoria) condizioni.push(sql`${filtri.categoria} = any(k.categorie)`);
-  return condizioni.length > 0 ? sql.unisci(condizioni, " and ") : sql`true`;
-}
-
-type RigaElencoDb = {
-  id: string;
-  tipo: TipoContatto;
-  nome: string;
-  categorie: string[];
-  telefono: string | null;
-  email: string | null;
-  azienda: string | null;
-  comune: string | null;
-  archiviato: boolean;
-  anonimizzato: boolean;
+  /** L'ultima voce dello storico (ISO, UTC); null = mai sentito. */
   ultimo_quando: string | null;
   ultimo_tipo: TipoStorico | null;
 };
 
-/** La rubrica con i filtri dell'indirizzo; con i conteggi per i filtri rapidi delle categorie. */
-export async function elencoContatti(utente: Utente, filtri: FiltriRubrica = {}): Promise<ElencoRubrica> {
-  if (!eInterno(utente.ruolo)) return ELENCO_VUOTO;
-  const perPagina = Math.min(Math.max(Math.trunc(filtri.perPagina ?? 50), 1), 200);
-  const pagina = Math.max(Math.trunc(filtri.pagina ?? 1), 1);
-  const ordina = filtri.ordina ?? "nome";
-  const verso = filtri.verso ?? versoPredefinito(ordina);
-  const tutte = condizioniElenco(filtri, true);
-  const senzaCategoria = condizioniElenco(filtri, false);
+export interface ElencoRubrica {
+  righe: RigaRubrica[];
+  /** Le righe con tutti i filtri, per la paginazione. */
+  totale: number;
+  /** Quanti per categoria con gli altri filtri (testo, tipo, archiviati), per le scorciatoie. */
+  perCategoria: Partial<Record<Categoria, number>>;
+  /** Come totale, ma senza il filtro della categoria. */
+  totaleSenzaCategoria: number;
+}
+
+/** Un timestamptz come testo ISO in UTC («2026-12-10T08:30:00Z»): il driver non converte i tipi. */
+function iso(espressione: string): Frammento {
+  return sql.grezzo(`to_char(${espressione} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`);
+}
+
+/**
+ * Parole in qualsiasi ordine su nome, azienda, email, PEC, telefono (anche le sole cifre),
+ * comune, categorie e partita IVA (testo_ricerca, riempito dal database); oppure il codice di un
+ * immobile, di un'operazione o di un cantiere («ML-031»): allora le persone che ci sono collegate.
+ */
+function perTesto(testo: string | undefined): Frammento | null {
+  const pulito = testo?.trim();
+  if (!pulito) return null;
+  const { termini, codice } = preparaRicerca(pulito);
+  const perParole = termini.length > 0 ? sql.unisci(termini.map((t) => sql`c.testo_ricerca like ${modelloLike(t)}`), " and ") : null;
+  const perCodice = codice
+    ? sql`c.id in (
+        select l.contatto_id from public.collegamenti l
+          left join public.beni b on b.id = l.bene_id
+          left join public.operazioni o on o.id = l.operazione_id
+          left join public.cantieri k on k.id = l.cantiere_id
+          where ${codice} in (b.codice, o.codice, k.codice)
+        union
+        select a.contatto_id from public.annunci a join public.beni b on b.id = a.bene_id
+          where b.codice = ${codice} and a.contatto_id is not null
+        union
+        select x.persona from public.lotti lo join public.beni b on b.id = lo.bene_id
+          cross join lateral (values (lo.delegato_id), (lo.custode_id)) as x (persona)
+          where b.codice = ${codice} and x.persona is not null
+      )`
+    : null;
+  if (perParole && perCodice) return sql`(${perCodice} or (${perParole}))`;
+  return perCodice ?? perParole;
+}
+
+function dove(condizioni: readonly Frammento[]): Frammento {
+  return condizioni.length > 0 ? sql`where ${sql.unisci(condizioni, " and ")}` : sql.vuoto;
+}
+
+/** Una pagina della rubrica, il totale e i conteggi per categoria. La RLS filtra già. */
+export async function elencoRubrica(utente: Utente, f: FiltriRubrica): Promise<ElencoRubrica> {
+  const perPagina = Math.min(Math.max(Math.trunc(f.perPagina), 1), 200);
+  const pagina = Math.max(Math.trunc(f.pagina), 1);
+  const base: Frammento[] = [];
+  if (f.stato === "attivi") base.push(sql`not c.archiviato`);
+  else if (f.stato === "archiviati") base.push(sql`c.archiviato`);
+  if (f.tipo) base.push(sql`c.tipo = ${f.tipo}`);
+  const ricerca = perTesto(f.testo);
+  if (ricerca) base.push(ricerca);
+  const tutte = f.categoria ? [...base, sql`${f.categoria} = any(c.categorie)`] : base;
+  // Un'espressione fissa di ORDINI, scelta con una chiave già controllata (sql.colonna vuole un nome semplice).
+  const ordine = sql.grezzo(ORDINI[f.ordina] ?? ORDINI.nome);
 
   return comeUtente(utente, async (tx) => {
-    const righe = await tx.righe<RigaElencoDb>(sql`
-      select r.id, r.tipo, r.nome, r.categorie, r.telefono, r.email, r.azienda, r.comune, r.archiviato,
-        r.anonimizzato, r.ultimo_quando::text as ultimo_quando, r.ultimo_tipo
-      from (
-        select k.id, k.tipo, k.nome, k.categorie, k.telefono, k.email, k.azienda, k.comune, k.archiviato,
-          k.anonimizzato_il is not null as anonimizzato, k.aggiornato_il, k.creato_il,
-          public.normalizza(k.nome) as nome_ordine, u.quando as ultimo_quando, u.tipo as ultimo_tipo
-        from public.contatti k
-        left join lateral (
-          select s.quando, s.tipo from public.contatti_storico s
-          where s.contatto_id = k.id
-          order by s.quando desc, s.creato_il desc
-          limit 1
-        ) u on true
-        where ${tutte}
-      ) r
-      order by ${sql.colonna(COLONNE_ORDINE[ordina], Object.values(COLONNE_ORDINE))} ${sql.direzione(verso)} nulls last, r.nome_ordine, r.id
+    const conteggio = await tx.una<{ totale: number }>(sql`select count(*)::int as totale from public.contatti c ${dove(tutte)}`);
+    const senzaCategoria = await tx.una<{ totale: number }>(sql`select count(*)::int as totale from public.contatti c ${dove(base)}`);
+    const categorie = await tx.righe<{ categoria: string; quanti: number }>(sql`
+      select k.categoria, count(*)::int as quanti
+      from public.contatti c cross join lateral unnest(c.categorie) as k (categoria)
+      ${dove(base)}
+      group by k.categoria
+    `);
+    const righe = await tx.righe<RigaRubrica>(sql`
+      select c.id, c.tipo, c.nome, c.categorie, c.telefono, c.email, c.azienda, c.ruolo_aziendale, c.comune,
+        c.archiviato, c.anonimizzato_il is not null as anonimizzato,
+        ${iso("u.quando")} as ultimo_quando, u.tipo as ultimo_tipo
+      from public.contatti c
+      left join lateral (
+        select s.quando, s.tipo from public.contatti_storico s
+        where s.contatto_id = c.id
+        order by s.quando desc, s.creato_il desc
+        limit 1
+      ) u on true
+      ${dove(tutte)}
+      order by ${ordine} ${sql.direzione(f.verso)} nulls last, lower(c.nome), c.id
       limit ${perPagina} offset ${(pagina - 1) * perPagina}
     `);
-    const conti = await tx.una<{ totale: number; senza_categoria: number; in_rubrica: number }>(sql`
-      select count(*) filter (where ${tutte})::int as totale,
-        count(*) filter (where ${senzaCategoria})::int as senza_categoria,
-        count(*)::int as in_rubrica
-      from public.contatti k
-    `);
-    const categorie = await tx.righe<{ categoria: string; quanti: number }>(sql`
-      select c.categoria, count(*)::int as quanti
-      from public.contatti k
-      cross join lateral unnest(k.categorie) as c (categoria)
-      where ${senzaCategoria}
-      group by c.categoria
-    `);
     const perCategoria: Partial<Record<Categoria, number>> = {};
-    for (const { categoria, quanti } of categorie) if (eCategoria(categoria)) perCategoria[categoria] = quanti;
-    return {
-      righe: righe.map((r) => ({
-        id: r.id,
-        tipo: r.tipo,
-        nome: r.nome,
-        categorie: r.categorie,
-        telefono: r.telefono,
-        email: r.email,
-        azienda: r.azienda,
-        comune: r.comune,
-        archiviato: r.archiviato,
-        anonimizzato: r.anonimizzato,
-        ultimo: r.ultimo_quando && r.ultimo_tipo ? { quando: r.ultimo_quando, tipo: r.ultimo_tipo } : null,
-      })),
-      totale: conti?.totale ?? 0,
-      senzaCategoria: conti?.senza_categoria ?? 0,
-      perCategoria,
-      inRubrica: conti?.in_rubrica ?? 0,
-    };
+    for (const r of categorie) if (eCategoria(r.categoria)) perCategoria[r.categoria] = r.quanti;
+    return { righe, totale: conteggio?.totale ?? 0, perCategoria, totaleSenzaCategoria: senzaCategoria?.totale ?? 0 };
   });
 }
 
-// ─── Scheda ─────────────────────────────────────────────────────────────────────────────────
+// ---------------------------------------------------------------------------------------------
+// Scheda
 
-export interface SchedaContatto {
-  id: string;
-  tipo: TipoContatto;
-  nome: string;
-  categorie: Categoria[];
-  telefono: string | null;
-  email: string | null;
-  pec: string | null;
-  sito: string | null;
-  linkedin: string | null;
-  azienda: string | null;
-  ruoloAziendale: string | null;
-  partitaIva: string | null;
-  codiceDestinatario: string | null;
-  indirizzo: string | null;
-  cap: string | null;
-  comune: string | null;
-  provincia: string | null;
-  nazione: string;
-  nazionalita: string | null;
-  note: string | null;
-  archiviato: boolean;
-  /** Quando i dati sono stati cancellati per la privacy (cancella_dati_contatto); null se mai. */
-  anonimizzatoIl: string | null;
-  creatoIl: string;
-  aggiornatoIl: string;
-  /** Il nome di chi l'ha messa in rubrica; null se non si sa (dati importati, utente eliminato). */
-  creatoDa: string | null;
-  /** Se la persona entra nel gestionale o nell'area riservata: con che ruolo e se l'accesso è attivo. */
-  accesso: { ruolo: Ruolo; attivo: boolean } | null;
-}
-
-type SchedaDb = {
+export type SchedaContatto = {
   id: string;
   tipo: TipoContatto;
   nome: string;
@@ -248,710 +193,587 @@ type SchedaDb = {
   nazionalita: string | null;
   note: string | null;
   archiviato: boolean;
+  /** Privacy: i dati personali sono stati cancellati (la riga resta). ISO o null. */
   anonimizzato_il: string | null;
   creato_il: string;
   aggiornato_il: string;
-  creato_da: string | null;
-  accesso_ruolo: Ruolo | null;
-  accesso_attivo: boolean | null;
+  ultimo_contatto: string | null;
+  voci_storico: number;
+  /** Se la persona entra nel gestionale: il ruolo del suo profilo e se è attivo. */
+  utente_ruolo: string | null;
+  utente_attivo: boolean | null;
+  /** Quali dati riservati ci sono: solo per l'amministratore, null per tutti gli altri. */
+  riservati: PresenzaRiservati | null;
 };
 
-async function leggiScheda(tx: Transazione, id: string): Promise<SchedaContatto | null> {
-  const r = await tx.una<SchedaDb>(sql`
-    select k.id, k.tipo, k.nome, k.categorie, k.telefono, k.email, k.pec, k.sito, k.linkedin, k.azienda,
-      k.ruolo_aziendale, k.partita_iva, k.codice_destinatario, k.indirizzo, k.cap, k.comune, k.provincia,
-      k.nazione, k.nazionalita, k.note, k.archiviato, k.anonimizzato_il::text as anonimizzato_il,
-      k.creato_il::text as creato_il, k.aggiornato_il::text as aggiornato_il,
-      autore.nome as creato_da, accesso.ruolo as accesso_ruolo, accesso.attivo as accesso_attivo
-    from public.contatti k
-    left join public.profili autore on autore.id = k.creato_da
-    left join lateral (
-      select p.ruolo, p.attivo from public.profili p
-      where p.contatto_id = k.id
-      order by p.attivo desc, p.creato_il
-      limit 1
-    ) accesso on true
-    where k.id = ${id}
-  `);
-  if (!r) return null;
-  return {
-    id: r.id,
-    tipo: r.tipo,
-    nome: r.nome,
-    categorie: CATEGORIE.filter((c) => r.categorie.includes(c)),
-    telefono: r.telefono,
-    email: r.email,
-    pec: r.pec,
-    sito: r.sito,
-    linkedin: r.linkedin,
-    azienda: r.azienda,
-    ruoloAziendale: r.ruolo_aziendale,
-    partitaIva: r.partita_iva,
-    codiceDestinatario: r.codice_destinatario,
-    indirizzo: r.indirizzo,
-    cap: r.cap,
-    comune: r.comune,
-    provincia: r.provincia,
-    nazione: r.nazione,
-    nazionalita: r.nazionalita,
-    note: r.note,
-    archiviato: r.archiviato,
-    anonimizzatoIl: r.anonimizzato_il,
-    creatoIl: r.creato_il,
-    aggiornatoIl: r.aggiornato_il,
-    creatoDa: r.creato_da,
-    accesso: r.accesso_ruolo ? { ruolo: r.accesso_ruolo, attivo: r.accesso_attivo ?? false } : null,
-  };
-}
+type RigaScheda = Omit<SchedaContatto, "riservati"> & {
+  r_cf: boolean | null;
+  r_iban: boolean | null;
+  r_doc: boolean | null;
+  r_finale: string | null;
+  r_aggiornato: string | null;
+};
 
-/** La scheda di una persona; null se non c'è o se chi chiede non la vede. */
+/** Una persona, o null se non esiste o se la RLS non la fa vedere (per chi chiede è uguale). */
 export async function schedaContatto(utente: Utente, id: string): Promise<SchedaContatto | null> {
-  if (!eInterno(utente.ruolo) || !eUuid(id)) return null;
-  return comeUtente(utente, (tx) => leggiScheda(tx, id));
+  const riga = await comeUtente(utente, (tx) =>
+    tx.una<RigaScheda>(sql`
+      select c.id, c.tipo, c.nome, c.categorie, c.telefono, c.email, c.pec, c.sito, c.linkedin, c.azienda,
+        c.ruolo_aziendale, c.partita_iva, c.codice_destinatario, c.indirizzo, c.cap, c.comune, c.provincia,
+        c.nazione, c.nazionalita, c.note, c.archiviato,
+        ${iso("c.anonimizzato_il")} as anonimizzato_il, ${iso("c.creato_il")} as creato_il,
+        ${iso("c.aggiornato_il")} as aggiornato_il,
+        ${iso("s.ultimo")} as ultimo_contatto, coalesce(s.voci, 0) as voci_storico,
+        p.ruolo as utente_ruolo, p.attivo as utente_attivo,
+        r.codice_fiscale_cifrato is not null as r_cf, r.iban_cifrato is not null as r_iban,
+        r.documento_cifrato is not null as r_doc, r.iban_finale as r_finale, ${iso("r.aggiornato_il")} as r_aggiornato
+      from public.contatti c
+      left join lateral (
+        select max(x.quando) as ultimo, count(*)::int as voci
+        from public.contatti_storico x where x.contatto_id = c.id
+      ) s on true
+      left join lateral (
+        select pr.ruolo, pr.attivo from public.profili pr
+        where pr.contatto_id = c.id
+        order by pr.attivo desc, pr.creato_il
+        limit 1
+      ) p on true
+      -- Solo se ci sono, mai il dato: la RLS dà la riga al solo amministratore (0005).
+      left join public.contatti_riservati r on r.contatto_id = c.id
+      where c.id = ${id}
+    `),
+  );
+  if (!riga) return null;
+  const { r_cf, r_iban, r_doc, r_finale, r_aggiornato, ...contatto } = riga;
+  // Per chi non è amministratore la riga non c'è anche quando i dati ci sono: niente risposta, non «assenti».
+  const riservati: PresenzaRiservati | null = utente.eAdmin
+    ? { codiceFiscale: r_cf === true, iban: r_iban === true, documento: r_doc === true, ibanFinale: r_finale, aggiornatoIl: r_aggiornato }
+    : null;
+  return { ...contatto, riservati };
 }
 
-// ─── Storico ────────────────────────────────────────────────────────────────────────────────
-
-export interface Riferimento {
-  tipo: Destinazione;
-  id: string;
-  codice: string;
-  nome: string;
+/** Il nome per il titolo della scheda; null se non si vede. */
+export async function nomeContatto(utente: Utente, id: string): Promise<string | null> {
+  const riga = await comeUtente(utente, (tx) => tx.una<{ nome: string }>(sql`select nome from public.contatti where id = ${id}`));
+  return riga?.nome ?? null;
 }
 
-export interface VoceStorico {
+/** Nome e privacy di una persona, per le azioni che scrivono altrove (dati riservati). */
+export async function statoContatto(utente: Utente, id: string): Promise<{ nome: string; anonimizzato: boolean } | null> {
+  return comeUtente(utente, (tx) =>
+    tx.una<{ nome: string; anonimizzato: boolean }>(sql`select nome, anonimizzato_il is not null as anonimizzato from public.contatti where id = ${id}`),
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Storico dei contatti
+
+export type VoceStorico = {
   id: string;
-  quando: string;
   tipo: TipoStorico;
   testo: string;
-  /** Il nome di chi l'ha scritta; null se non si sa più. */
+  /** ISO, UTC. */
+  quando: string;
+  /** Chi l'ha segnata (nome del profilo); null se il profilo non c'è più. */
   autore: string | null;
-  /** L'immobile, l'operazione o il cantiere di cui si è parlato, se è stato indicato e c'è ancora. */
-  riguarda: Riferimento | null;
-  creatoIl: string;
-  /** La può eliminare chi l'ha scritta, o l'amministratore. */
-  eliminabile: boolean;
+  rif_tipo: TipoRiferimento | null;
+  rif_id: string | null;
+  rif_codice: string | null;
+  rif_nome: string | null;
+};
+
+/** Le voci più recenti dello storico di una persona (al massimo 500) e quante sono in tutto. */
+export async function storicoContatto(utente: Utente, contattoId: string, limite = 30): Promise<{ voci: VoceStorico[]; totale: number }> {
+  const quante = Math.min(Math.max(Math.trunc(limite), 1), 500);
+  return comeUtente(utente, async (tx) => {
+    const conteggio = await tx.una<{ totale: number }>(
+      sql`select count(*)::int as totale from public.contatti_storico where contatto_id = ${contattoId}`,
+    );
+    const voci = await tx.righe<VoceStorico>(sql`
+      select s.id, s.tipo, s.testo, ${iso("s.quando")} as quando, p.nome as autore,
+        case when b.id is not null then 'bene' when o.id is not null then 'operazione' when k.id is not null then 'cantiere' end as rif_tipo,
+        coalesce(b.id, o.id, k.id) as rif_id,
+        coalesce(b.codice, o.codice, k.codice) as rif_codice,
+        coalesce(b.nome, o.nome, k.nome) as rif_nome
+      from public.contatti_storico s
+      left join public.profili p on p.id = s.autore_id
+      left join public.beni b on b.id = s.bene_id
+      left join public.operazioni o on o.id = s.operazione_id
+      left join public.cantieri k on k.id = s.cantiere_id
+      where s.contatto_id = ${contattoId}
+      order by s.quando desc, s.creato_il desc, s.id
+      limit ${quante}
+    `);
+    return { voci, totale: conteggio?.totale ?? 0 };
+  });
 }
 
-type VoceDb = {
-  id: string;
-  quando: string;
+/** Che cosa scrivere nello storico. `quando` è l'ora di Roma del campo («AAAA-MM-GGTHH:MM»); vuoto = adesso. */
+export interface NuovaVoce {
+  contattoId: string;
   tipo: TipoStorico;
   testo: string;
-  autore: string | null;
-  creato_il: string;
-  eliminabile: boolean;
-  riguarda_tipo: Destinazione | null;
-  riguarda_id: string | null;
-  riguarda_codice: string | null;
-  riguarda_nome: string | null;
-};
-
-async function leggiStorico(tx: Transazione, contattoId: string, limite: number): Promise<{ voci: VoceStorico[]; totale: number }> {
-  const righe = await tx.righe<VoceDb>(sql`
-    select s.id, s.quando::text as quando, s.tipo, s.testo, p.nome as autore, s.creato_il::text as creato_il,
-      (coalesce(s.autore_id = auth.uid(), false) or public.e_admin()) as eliminabile,
-      case when b.id is not null then 'bene' when o.id is not null then 'operazione' when c.id is not null then 'cantiere' end as riguarda_tipo,
-      coalesce(b.id, o.id, c.id) as riguarda_id,
-      coalesce(b.codice, o.codice, c.codice) as riguarda_codice,
-      coalesce(b.nome, o.nome, c.nome) as riguarda_nome
-    from public.contatti_storico s
-    left join public.profili p on p.id = s.autore_id
-    left join public.beni b on b.id = s.bene_id
-    left join public.operazioni o on o.id = s.operazione_id
-    left join public.cantieri c on c.id = s.cantiere_id
-    where s.contatto_id = ${contattoId}
-    order by s.quando desc, s.creato_il desc, s.id
-    limit ${limite}
-  `);
-  const conto = await tx.una<{ totale: number }>(sql`select count(*)::int as totale from public.contatti_storico where contatto_id = ${contattoId}`);
-  return {
-    totale: conto?.totale ?? 0,
-    voci: righe.map((r) => ({
-      id: r.id,
-      quando: r.quando,
-      tipo: r.tipo,
-      testo: r.testo,
-      autore: r.autore,
-      creatoIl: r.creato_il,
-      eliminabile: r.eliminabile,
-      riguarda:
-        r.riguarda_tipo && r.riguarda_id && r.riguarda_codice && r.riguarda_nome
-          ? { tipo: r.riguarda_tipo, id: r.riguarda_id, codice: r.riguarda_codice, nome: r.riguarda_nome }
-          : null,
-    })),
-  };
+  quando?: string | undefined;
+  riferimento?: Riferimento | null | undefined;
 }
-
-/** Lo storico di una persona, dal più recente; `limite` voci al massimo (500 per «tutto»). */
-export async function storicoContatto(utente: Utente, contattoId: string, limite = 20): Promise<{ voci: VoceStorico[]; totale: number }> {
-  if (!eInterno(utente.ruolo) || !eUuid(contattoId)) return { voci: [], totale: 0 };
-  return comeUtente(utente, (tx) => leggiStorico(tx, contattoId, Math.min(Math.max(limite, 1), 500)));
-}
-
-// ─── Collegamenti ───────────────────────────────────────────────────────────────────────────
-
-/** Un collegamento scritto a mano (tabella collegamenti): la persona, il suo ruolo e la cosa. */
-export interface CollegamentoEsplicito {
-  id: string;
-  ruolo: RuoloCollegamento;
-  note: string | null;
-  tipo: Destinazione;
-  destinazioneId: string;
-  codice: string;
-  nome: string;
-  stato: string | null;
-  creatoIl: string;
-}
-
-type CollegamentoDb = {
-  id: string;
-  ruolo: RuoloCollegamento;
-  note: string | null;
-  tipo: Destinazione;
-  destinazione_id: string;
-  codice: string;
-  nome: string;
-  stato: string | null;
-  creato_il: string;
-};
-
-async function leggiCollegamenti(tx: Transazione, contattoId: string): Promise<CollegamentoEsplicito[]> {
-  const righe = await tx.righe<CollegamentoDb>(sql`
-    select g.id, g.ruolo, g.note, g.creato_il::text as creato_il,
-      case when g.bene_id is not null then 'bene' when g.operazione_id is not null then 'operazione' else 'cantiere' end as tipo,
-      coalesce(g.bene_id, g.operazione_id, g.cantiere_id) as destinazione_id,
-      coalesce(b.codice, o.codice, c.codice) as codice,
-      coalesce(b.nome, o.nome, c.nome) as nome,
-      coalesce(o.stato, c.stato) as stato
-    from public.collegamenti g
-    left join public.beni b on b.id = g.bene_id
-    left join public.operazioni o on o.id = g.operazione_id
-    left join public.cantieri c on c.id = g.cantiere_id
-    where g.contatto_id = ${contattoId} and coalesce(b.id, o.id, c.id) is not null
-    order by case when g.bene_id is not null then 1 when g.operazione_id is not null then 2 else 3 end, g.creato_il desc, g.id
-  `);
-  return righe.map((r) => ({
-    id: r.id,
-    ruolo: r.ruolo,
-    note: r.note,
-    tipo: r.tipo,
-    destinazioneId: r.destinazione_id,
-    codice: r.codice,
-    nome: r.nome,
-    stato: r.stato,
-    creatoIl: r.creato_il,
-  }));
-}
-
-/** I collegamenti scritti a mano di una persona. */
-export async function collegamentiContatto(utente: Utente, contattoId: string): Promise<CollegamentoEsplicito[]> {
-  if (!eInterno(utente.ruolo) || !eUuid(contattoId)) return [];
-  return comeUtente(utente, (tx) => leggiCollegamenti(tx, contattoId));
-}
-
-type LegameDb = {
-  fonte: FonteLegame;
-  tipo: TipoLegame;
-  destinazione_id: string;
-  riferimento_id: string;
-  codice: string | null;
-  nome: string;
-  stato: string | null;
-  importo: number | null;
-  data: string | null;
-  dettaglio: string | null;
-};
 
 /**
- * I legami che nessuno ha scritto a mano: li dicono i dati degli altri moduli. Una query sola,
- * una parte per fonte: l'agente o il venditore di un annuncio, il delegato e il custode di un
- * lotto, le posizioni dell'investitore, le unità comprate, i cantieri a cui è assegnato (per
- * il suo accesso), quelli di cui è committente, i preventivi e i pagamenti dell'impresa, il
- * cliente Ragoni Renovation (e chi ha segnalato, se è un partner), gli incarichi, le fatture.
- * Ognuno vede quello che le policy gli lasciano vedere.
+ * Una persona su cui si può ancora scrivere: esiste, si vede e non ha avuto i dati cancellati
+ * (dopo la cancellazione la scheda resta solo per ciò che la legge chiede di tenere).
  */
-async function leggiLegami(tx: Transazione, contattoId: string): Promise<Legame[]> {
-  const id = contattoId;
-  const righe = await tx.righe<LegameDb>(sql`
-    select l.fonte, l.tipo, l.destinazione_id, l.riferimento_id, l.codice, l.nome, l.stato, l.importo, l.data, l.dettaglio
-    from (
-      select 'annuncio' as fonte, 'bene' as tipo, a.bene_id as destinazione_id, a.id as riferimento_id,
-        b.codice, b.nome, a.stato, a.prezzo_richiesto::float8 as importo, a.quando::text as data,
-        a.prossima_mossa as dettaglio
-      from public.annunci a
-      join public.beni b on b.id = a.bene_id
-      where a.contatto_id = ${id}
-      union all
-      select 'delegato', 'bene', lo.bene_id, lo.id, b.codice, b.nome, lo.stato, lo.prezzo_base::float8, lo.data_asta::text,
-        nullif(concat_ws(' · ', lo.tribunale, 'RGE ' || lo.rge, 'Lotto ' || lo.numero_lotto), '')
-      from public.lotti lo
-      join public.beni b on b.id = lo.bene_id
-      where lo.delegato_id = ${id}
-      union all
-      select 'custode', 'bene', lo.bene_id, lo.id, b.codice, b.nome, lo.stato, lo.prezzo_base::float8, lo.data_asta::text,
-        nullif(concat_ws(' · ', lo.tribunale, 'RGE ' || lo.rge, 'Lotto ' || lo.numero_lotto), '')
-      from public.lotti lo
-      join public.beni b on b.id = lo.bene_id
-      where lo.custode_id = ${id}
-      union all
-      select 'posizione', 'operazione', p.operazione_id, p.id, o.codice, o.nome, p.stato, p.capitale::float8,
-        p.data_inizio::text, p.formula
-      from public.posizioni p
-      join public.operazioni o on o.id = p.operazione_id
-      where p.contatto_id = ${id}
-      union all
-      select 'acquirente', 'operazione', u.operazione_id, u.id, o.codice, o.nome, u.stato, u.prezzo_vendita::float8,
-        coalesce(u.data_rogito, u.data_preliminare, u.data_proposta)::text, u.nome
-      from public.unita u
-      join public.operazioni o on o.id = u.operazione_id
-      where u.acquirente_id = ${id}
-      union all
-      select 'assegnazione', 'cantiere', ca.cantiere_id, ca.id, c.codice, c.nome, c.stato, null::float8,
-        c.inizio_previsto::text, ca.ruolo
-      from public.cantieri_assegnazioni ca
-      join public.profili pr on pr.id = ca.utente_id
-      join public.cantieri c on c.id = ca.cantiere_id
-      where pr.contatto_id = ${id}
-      union all
-      select 'committente', 'cantiere', c.id, c.id, c.codice, c.nome, c.stato, c.budget_lavori::float8,
-        c.inizio_previsto::text, null
-      from public.cantieri c
-      where c.cliente_id = ${id}
-      union all
-      select 'preventivo', 'cantiere', pv.cantiere_id, pv.id, c.codice, c.nome, pv.stato, pv.importo::float8,
-        pv.data::text, pv.numero
-      from public.preventivi pv
-      join public.cantieri c on c.id = pv.cantiere_id
-      where pv.impresa_id = ${id}
-      union all
-      select 'pagamenti', 'cantiere', pg.cantiere_id, pg.cantiere_id, c.codice, c.nome, null,
-        (sum(pg.importo) filter (where pg.stato <> 'annullato'))::float8,
-        max(coalesce(pg.data_pagamento, pg.data_prevista))::text, count(*)::text
-      from public.pagamenti pg
-      join public.cantieri c on c.id = pg.cantiere_id
-      where pg.beneficiario_id = ${id}
-      group by pg.cantiere_id, c.codice, c.nome
-      union all
-      select 'cliente_renovation', 'renovation', cr.id, cr.id, null, coalesce(cr.zona, ''), cr.stato, cr.budget::float8,
-        cr.primo_contatto::text, cr.servizio
-      from public.clienti_renovation cr
-      where cr.contatto_id = ${id}
-      union all
-      select 'partner', 'contatto', cr.contatto_id, cr.id, null, k.nome, cr.stato, null::float8,
-        cr.primo_contatto::text, cr.servizio
-      from public.clienti_renovation cr
-      join public.contatti k on k.id = cr.contatto_id
-      where cr.partner_id = ${id}
-      union all
-      select 'incarico', case when c.id is null then 'renovation' else 'cantiere' end, coalesce(c.id, i.id), i.id,
-        c.codice, coalesce(c.nome, ''), i.stato, i.fee_concordata::float8, i.data_firma::text, i.servizio
-      from public.incarichi i
-      join public.clienti_renovation cr on cr.id = i.cliente_id
-      left join public.cantieri c on c.id = i.cantiere_id
-      where cr.contatto_id = ${id}
-      union all
-      select 'fattura', 'fattura', f.id, f.id, f.numero,
-        case f.direzione when 'attiva' then 'Fattura emessa' else 'Fattura ricevuta' end,
-        f.stato, f.totale::float8, f.data::text, f.societa
-      from public.fatture f
-      where f.controparte_id = ${id}
-    ) l
-    order by l.data desc nulls last, l.nome, l.riferimento_id
-  `);
-  return righe
-    .filter((r) => (FONTI_LEGAME as readonly string[]).includes(r.fonte))
-    .map((r) => ({
-      fonte: r.fonte,
-      tipo: r.tipo,
-      destinazioneId: r.destinazione_id,
-      riferimentoId: r.riferimento_id,
-      codice: r.codice,
-      nome: r.nome,
-      stato: r.stato,
-      importo: r.importo === null ? null : Number(r.importo),
-      data: r.data,
-      dettaglio: r.dettaglio,
-    }));
+async function contattoScrivibile(tx: Transazione, id: string): Promise<{ nome: string }> {
+  const riga = await tx.una<{ nome: string; anonimizzato: boolean }>(
+    sql`select nome, anonimizzato_il is not null as anonimizzato from public.contatti where id = ${id}`,
+  );
+  if (!riga) throw new ErroreDati("non_trovato", "Contatto non trovato.");
+  if (riga.anonimizzato) throw new ErroreDati("regola", "I dati di questa persona sono stati cancellati: la scheda non si modifica più.");
+  return { nome: riga.nome };
 }
 
-/** I legami di una persona che vengono dagli altri moduli; vuoto se la persona non si vede. */
-export async function legamiContatto(utente: Utente, contattoId: string): Promise<Legame[]> {
-  if (!eInterno(utente.ruolo) || !eUuid(contattoId)) return [];
+export async function aggiungiVoceStorico(utente: Utente, v: NuovaVoce): Promise<{ id: string }> {
+  const testo = v.testo.trim();
+  if (!testo) throw new ErroreDati("regola", "Scrivi che cosa vi siete detti.");
+  if (v.quando && !DATA_ORA.test(v.quando)) throw new ErroreDati("regola", "Data e ora non valide.");
+  const rif = v.riferimento ?? null;
   return comeUtente(utente, async (tx) => {
-    const visibile = await tx.una(sql`select 1 as c from public.contatti where id = ${contattoId}`);
-    return visibile ? leggiLegami(tx, contattoId) : [];
-  });
-}
-
-// ─── Dati riservati: solo se ci sono ────────────────────────────────────────────────────────
-
-export interface PresenzaRiservati {
-  codiceFiscale: boolean;
-  iban: boolean;
-  documento: boolean;
-  /** Le ultime quattro cifre dell'IBAN: solo per l'amministratore (per gli altri la policy le nasconde). */
-  ibanFinale: string | null;
-  /** L'ultima modifica: solo per l'amministratore. */
-  aggiornatoIl: string | null;
-}
-
-async function leggiPresenza(tx: Transazione, contattoId: string): Promise<PresenzaRiservati | null> {
-  // riservati_presenti dà tre sì o no a ogni interno; la riga vera (ultime cifre, data) la
-  // restituisce la policy contatti_riservati_admin solo all'amministratore.
-  const r = await tx.una<{ codice_fiscale: boolean; iban: boolean; documento: boolean; iban_finale: string | null; aggiornato_il: string | null }>(sql`
-    select p.codice_fiscale, p.iban, p.documento, r.iban_finale, r.aggiornato_il::text as aggiornato_il
-    from public.riservati_presenti(${contattoId}) p
-    left join public.contatti_riservati r on r.contatto_id = ${contattoId}
-  `);
-  if (!r || (!r.codice_fiscale && !r.iban && !r.documento)) return null;
-  return { codiceFiscale: r.codice_fiscale, iban: r.iban, documento: r.documento, ibanFinale: r.iban_finale, aggiornatoIl: r.aggiornato_il };
-}
-
-/** Quali dati riservati ci sono per una persona (mai il contenuto); null se nessuno. */
-export async function statoRiservati(utente: Utente, contattoId: string): Promise<PresenzaRiservati | null> {
-  if (!eInterno(utente.ruolo) || !eUuid(contattoId)) return null;
-  return comeUtente(utente, (tx) => leggiPresenza(tx, contattoId));
-}
-
-// ─── La pagina della scheda, in una lettura sola ────────────────────────────────────────────
-
-export interface PaginaContatto {
-  contatto: SchedaContatto;
-  storico: VoceStorico[];
-  totaleStorico: number;
-  collegamenti: CollegamentoEsplicito[];
-  legami: Legame[];
-  riservati: PresenzaRiservati | null;
-  /** Nessuna riga del gestionale punta alla persona: si può eliminare (altrimenti si archivia). */
-  eliminabile: boolean;
-}
-
-/** Tutto quello che mostra la scheda, nella stessa transazione: dati coerenti tra loro. */
-export async function paginaContatto(utente: Utente, id: string, opzioni: { limiteStorico?: number } = {}): Promise<PaginaContatto | null> {
-  if (!eInterno(utente.ruolo) || !eUuid(id)) return null;
-  const limite = Math.min(Math.max(opzioni.limiteStorico ?? 20, 1), 500);
-  return comeUtente(utente, async (tx) => {
-    const contatto = await leggiScheda(tx, id);
-    if (!contatto) return null;
-    const storico = await leggiStorico(tx, id, limite);
-    const collegamenti = await leggiCollegamenti(tx, id);
-    const legami = await leggiLegami(tx, id);
-    const riservati = await leggiPresenza(tx, id);
-    const eliminabile = await tx.una<{ eliminabile: boolean }>(sql`select public.contatto_eliminabile(${id}) as eliminabile`);
-    return {
-      contatto,
-      storico: storico.voci,
-      totaleStorico: storico.totale,
-      collegamenti,
-      legami,
-      riservati,
-      eliminabile: eliminabile?.eliminabile ?? false,
-    };
-  });
-}
-
-// ─── Scrittura: storico ─────────────────────────────────────────────────────────────────────
-
-export interface NuovaVoceStorico {
-  tipo: TipoStorico;
-  testo: string;
-  /** Data e ora di Roma come le scrive il selettore («2026-12-10T15:30»); senza, adesso. */
-  quando?: string;
-  /** L'immobile, l'operazione o il cantiere di cui si è parlato. */
-  riguarda?: { tipo: Destinazione; id: string } | null;
-}
-
-const TABELLE_DESTINAZIONE: Record<Destinazione, string> = {
-  bene: "public.beni",
-  operazione: "public.operazioni",
-  cantiere: "public.cantieri",
-};
-
-/** La destinazione esiste (e chi scrive la vede): altrimenti la regola, detta in chiaro. */
-async function controllaDestinazione(tx: Transazione, destinazione: { tipo: Destinazione; id: string }): Promise<void> {
-  if (!DESTINAZIONI.includes(destinazione.tipo) || !eUuid(destinazione.id)) {
-    throw new ErroreDati("regola", "Scegli l'immobile, l'operazione o il cantiere dall'elenco.");
-  }
-  const tabella = sql.grezzo(TABELLE_DESTINAZIONE[destinazione.tipo]);
-  const trovata = await tx.una(sql`select 1 as c from ${tabella} where id = ${destinazione.id}`);
-  if (!trovata) throw new ErroreDati("regola", "L'immobile, l'operazione o il cantiere scelto non c'è più: scegline un altro.");
-}
-
-/** La persona c'è, la si vede e i suoi dati non sono stati cancellati per la privacy. */
-async function controllaContatto(tx: Transazione, contattoId: string, cosa: string): Promise<{ nome: string }> {
-  const contatto = await tx.una<{ nome: string; anonimizzato: boolean }>(sql`
-    select nome, anonimizzato_il is not null as anonimizzato from public.contatti where id = ${contattoId}
-  `);
-  if (!contatto) throw new ErroreDati("non_trovato");
-  if (contatto.anonimizzato) throw new ErroreDati("regola", `I dati di questa persona sono stati cancellati per la privacy: ${cosa}.`);
-  return { nome: contatto.nome };
-}
-
-/** Aggiunge una voce allo storico (chiamata, messaggio, email, incontro…); restituisce l'id. */
-export async function aggiungiStorico(utente: Utente, contattoId: string, voce: NuovaVoceStorico): Promise<string> {
-  if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso");
-  if (!eUuid(contattoId)) throw new ErroreDati("non_trovato");
-  if (!TIPI_STORICO.includes(voce.tipo)) throw new ErroreDati("regola", "Scegli com'è andato: chiamata, messaggio, email…");
-  const testo = voce.testo.trim();
-  if (!testo || testo.length > 4000) throw new ErroreDati("regola", "Scrivi che cosa vi siete detti, al massimo 4.000 caratteri.");
-  if (voce.quando && !dataOraValida(voce.quando)) throw new ErroreDati("regola", "Scrivi una data e un'ora vere.");
-  const quando = voce.quando ? sql`(${voce.quando}::timestamp at time zone 'Europe/Rome')` : sql`now()`;
-  const riguarda = voce.riguarda ?? null;
-
-  return comeUtente(utente, async (tx) => {
-    await controllaContatto(tx, contattoId, "lo storico non si riapre");
-    if (riguarda) await controllaDestinazione(tx, riguarda);
-    // Lo storico racconta ciò che è successo: qualche minuto di margine per l'orologio del telefono.
-    const futuro = await tx.una<{ futuro: boolean }>(sql`select ${quando} > now() + interval '10 minutes' as futuro`);
-    if (futuro?.futuro) throw new ErroreDati("regola", "La data è nel futuro: lo storico racconta quello che è già successo.");
+    await contattoScrivibile(tx, v.contattoId);
+    // L'ora scritta è quella di Roma (il campo del browser non ha fuso): la converte il database.
+    const quando = v.quando ? sql`(${v.quando}::timestamp at time zone 'Europe/Rome')` : sql`now()`;
+    if (v.quando) {
+      const controllo = await tx.una<{ futuro: boolean; antico: boolean }>(
+        sql`select ${quando} > now() + interval '10 minutes' as futuro, ${quando} < timestamptz '2000-01-01 00:00:00+00' as antico`,
+      );
+      if (controllo?.futuro) throw new ErroreDati("regola", "La data è nel futuro: nello storico vanno i contatti già avvenuti.");
+      if (controllo?.antico) throw new ErroreDati("regola", "Controlla l'anno: la data è troppo indietro.");
+    }
     const riga = await tx.una<{ id: string }>(sql`
-      insert into public.contatti_storico (contatto_id, quando, tipo, testo, bene_id, operazione_id, cantiere_id)
+      insert into public.contatti_storico (contatto_id, tipo, testo, quando, bene_id, operazione_id, cantiere_id)
       values (
-        ${contattoId}, ${quando}, ${voce.tipo}, ${testo},
-        ${riguarda?.tipo === "bene" ? riguarda.id : null}::uuid,
-        ${riguarda?.tipo === "operazione" ? riguarda.id : null}::uuid,
-        ${riguarda?.tipo === "cantiere" ? riguarda.id : null}::uuid
+        ${v.contattoId}, ${v.tipo}, ${testo}, ${quando},
+        ${rif?.tipo === "bene" ? rif.id : null}, ${rif?.tipo === "operazione" ? rif.id : null}, ${rif?.tipo === "cantiere" ? rif.id : null}
       )
       returning id
     `);
     if (!riga) throw new ErroreDati("sconosciuto");
-    return riga.id;
+    return riga;
   });
 }
 
-/** Elimina una voce dello storico: solo chi l'ha scritta, o l'amministratore. */
-export async function eliminaStorico(utente: Utente, contattoId: string, voceId: string): Promise<void> {
-  if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso");
-  if (!eUuid(contattoId) || !eUuid(voceId)) throw new ErroreDati("non_trovato");
-  await comeUtente(utente, async (tx) => {
-    const voce = await tx.una<{ mia: boolean }>(sql`
-      select (coalesce(autore_id = auth.uid(), false) or public.e_admin()) as mia
-      from public.contatti_storico where id = ${voceId} and contatto_id = ${contattoId}
+/** Toglie una voce (scritta per sbaglio): resta solo nel registro, senza il testo. */
+export async function togliVoceStorico(utente: Utente, voceId: string): Promise<{ contattoId: string }> {
+  const riga = await comeUtente(utente, (tx) =>
+    tx.una<{ contatto_id: string }>(sql`delete from public.contatti_storico where id = ${voceId} returning contatto_id`),
+  );
+  if (!riga) throw new ErroreDati("non_trovato", "Voce dello storico non trovata.");
+  return { contattoId: riga.contatto_id };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Collegamenti
+
+export type CollegamentoEsplicito = {
+  id: string;
+  ruolo: RuoloCollegamento;
+  note: string | null;
+  rif_tipo: TipoRiferimento;
+  rif_id: string;
+  codice: string;
+  nome: string;
+};
+
+/** Una riga che viene dai dati di un altro modulo (sola lettura: si cambia là). */
+export type CollegamentoDerivato = {
+  origine: Origine;
+  /** A che cosa porta: immobile, operazione, cantiere, un'altra persona; null = a niente. */
+  rif_tipo: TipoRiferimento | "contatto" | null;
+  rif_id: string | null;
+  codice: string | null;
+  nome: string | null;
+  /** La riga di origine (lotto, posizione, preventivo…), se è una sola. */
+  riga_id: string | null;
+  dettaglio: string | null;
+  stato: string | null;
+  /** AAAA-MM-GG, la data che conta per quella riga. */
+  data: string | null;
+  /** Più righe raggruppate (SAL e pagamenti di un cantiere). */
+  quanti: number;
+};
+
+export type FatturaContatto = {
+  id: string;
+  direzione: "attiva" | "passiva";
+  numero: string;
+  data: string;
+  totale: number;
+  stato: string;
+};
+
+export interface CollegamentiContatto {
+  espliciti: CollegamentoEsplicito[];
+  derivati: CollegamentoDerivato[];
+  /** Le fatture più recenti (al massimo 20) e quante sono in tutto. */
+  fatture: FatturaContatto[];
+  fattureTotali: number;
+}
+
+const MASSIMO_FATTURE = 20;
+
+/** Dove compare una persona: i collegamenti scritti in rubrica e quelli che vengono dai dati. */
+export async function collegamentiContatto(utente: Utente, id: string): Promise<CollegamentiContatto> {
+  return comeUtente(utente, async (tx) => {
+    // Di una persona che non si vede in rubrica non si mostra niente, nemmeno ciò che le policy
+    // delle altre tabelle lascerebbero leggere (per esempio i SAL di un cantiere a un collaboratore).
+    const visibile = await tx.una<{ uno: number }>(sql`select 1 as uno from public.contatti where id = ${id}`);
+    if (!visibile) return { espliciti: [], derivati: [], fatture: [], fattureTotali: 0 };
+    const espliciti = await tx.righe<CollegamentoEsplicito>(sql`
+      select l.id, l.ruolo, l.note,
+        case when l.bene_id is not null then 'bene' when l.operazione_id is not null then 'operazione' else 'cantiere' end as rif_tipo,
+        coalesce(l.bene_id, l.operazione_id, l.cantiere_id) as rif_id,
+        coalesce(b.codice, o.codice, k.codice) as codice,
+        coalesce(b.nome, o.nome, k.nome) as nome
+      from public.collegamenti l
+      left join public.beni b on b.id = l.bene_id
+      left join public.operazioni o on o.id = l.operazione_id
+      left join public.cantieri k on k.id = l.cantiere_id
+      where l.contatto_id = ${id}
+      order by coalesce(b.codice, o.codice, k.codice), l.creato_il, l.id
     `);
-    if (!voce) throw new ErroreDati("non_trovato");
-    if (!voce.mia) throw new ErroreDati("regola", "Una voce dello storico la elimina chi l'ha scritta, oppure l'amministratore.");
-    await tx.esegui(sql`delete from public.contatti_storico where id = ${voceId}`);
+    // Una riga per ogni dato in cui la persona compare; SAL e pagamenti raggruppati per cantiere.
+    const derivati = await tx.righe<CollegamentoDerivato>(sql`
+      select d.origine, d.rif_tipo, d.rif_id, d.codice, d.nome, d.riga_id, d.dettaglio, d.stato, d.data, d.quanti
+      from (
+        select 'annuncio'::text as origine, 'bene'::text as rif_tipo, b.id as rif_id, b.codice, b.nome,
+          a.id as riga_id, null::text as dettaglio, a.stato, a.quando::text as data, 1 as quanti
+        from public.annunci a join public.beni b on b.id = a.bene_id
+        where a.contatto_id = ${id}
+        union all
+        select 'lotto_delegato', 'bene', b.id, b.codice, b.nome, lo.id,
+          nullif(concat_ws(', ', lo.tribunale, 'RGE ' || lo.rge), ''), lo.stato,
+          (lo.data_asta at time zone 'Europe/Rome')::date::text, 1
+        from public.lotti lo join public.beni b on b.id = lo.bene_id
+        where lo.delegato_id = ${id}
+        union all
+        select 'lotto_custode', 'bene', b.id, b.codice, b.nome, lo.id,
+          nullif(concat_ws(', ', lo.tribunale, 'RGE ' || lo.rge), ''), lo.stato,
+          (lo.data_asta at time zone 'Europe/Rome')::date::text, 1
+        from public.lotti lo join public.beni b on b.id = lo.bene_id
+        where lo.custode_id = ${id}
+        union all
+        select 'posizione', 'operazione', o.id, o.codice, o.nome, p.id, p.formula, p.stato, p.data_inizio::text, 1
+        from public.posizioni p join public.operazioni o on o.id = p.operazione_id
+        where p.contatto_id = ${id}
+        union all
+        select 'cantiere_cliente', 'cantiere', k.id, k.codice, k.nome, k.id, null, k.stato, k.inizio_previsto::text, 1
+        from public.cantieri k
+        where k.cliente_id = ${id}
+        union all
+        select 'cantiere_assegnato', 'cantiere', k.id, k.codice, k.nome, ca.id, ca.ruolo, k.stato, null, 1
+        from public.cantieri_assegnazioni ca
+        join public.profili pr on pr.id = ca.utente_id
+        join public.cantieri k on k.id = ca.cantiere_id
+        where pr.contatto_id = ${id}
+        union all
+        select 'cliente_renovation', null, null, null, null, cr.id, cr.servizio, cr.stato, cr.primo_contatto::text, 1
+        from public.clienti_renovation cr
+        where cr.contatto_id = ${id}
+        union all
+        select 'partner_renovation', 'contatto', kc.id, null, kc.nome, cr.id, cr.servizio, cr.stato, cr.primo_contatto::text, 1
+        from public.clienti_renovation cr join public.contatti kc on kc.id = cr.contatto_id
+        where cr.partner_id = ${id}
+        union all
+        select 'incarico', case when k.id is null then null else 'cantiere' end, k.id, k.codice, k.nome,
+          i.id, i.servizio, i.stato, i.data_firma::text, 1
+        from public.incarichi i
+        join public.clienti_renovation cr on cr.id = i.cliente_id
+        left join public.cantieri k on k.id = i.cantiere_id
+        where cr.contatto_id = ${id}
+        union all
+        select 'preventivo', 'cantiere', k.id, k.codice, k.nome, pv.id, pv.numero, pv.stato, pv.data::text, 1
+        from public.preventivi pv join public.cantieri k on k.id = pv.cantiere_id
+        where pv.impresa_id = ${id}
+        union all
+        select 'sal', 'cantiere', k.id, k.codice, k.nome, null, null, null, max(s.data)::text, count(*)::int
+        from public.sal s join public.cantieri k on k.id = s.cantiere_id
+        where s.impresa_id = ${id}
+        group by k.id, k.codice, k.nome
+        union all
+        select 'pagamento', 'cantiere', k.id, k.codice, k.nome, null, null, null,
+          max(coalesce(pg.data_pagamento, pg.data_prevista))::text, count(*)::int
+        from public.pagamenti pg join public.cantieri k on k.id = pg.cantiere_id
+        where pg.beneficiario_id = ${id}
+        group by k.id, k.codice, k.nome
+        union all
+        select 'unita', 'operazione', o.id, o.codice, o.nome, u.id, u.nome, u.stato,
+          coalesce(u.data_rogito, u.data_preliminare, u.data_proposta)::text, 1
+        from public.unita u join public.operazioni o on o.id = u.operazione_id
+        where u.acquirente_id = ${id}
+        union all
+        select 'gate', 'operazione', o.id, o.codice, o.nome, g.id, g.gate, g.stato, null, 1
+        from public.operazioni_gate g join public.operazioni o on o.id = g.operazione_id
+        where g.responsabile_id = ${id}
+        union all
+        select 'attivita', case when k.id is not null then 'cantiere' else 'operazione' end,
+          coalesce(k.id, o.id), coalesce(k.codice, o.codice), coalesce(k.nome, o.nome),
+          t.id, t.titolo, t.stato, t.fine::text, 1
+        from public.attivita t
+        left join public.cantieri k on k.id = t.cantiere_id
+        left join public.operazioni o on o.id = t.operazione_id
+        where t.responsabile_id = ${id}
+        union all
+        select 'checklist', 'bene', b.id, b.codice, b.nome, v.id, v.voce, v.stato, v.data::text, 1
+        from public.checklist_voci v join public.beni b on b.id = v.bene_id
+        where v.fornitore_id = ${id}
+      ) d
+      order by d.codice nulls last, d.origine, d.data desc nulls last, d.riga_id
+    `);
+    const conteggio = await tx.una<{ quante: number }>(sql`select count(*)::int as quante from public.fatture where controparte_id = ${id}`);
+    const fatture = await tx.righe<FatturaContatto>(sql`
+      select f.id, f.direzione, f.numero, f.data::text as data, f.totale::float8 as totale, f.stato
+      from public.fatture f
+      where f.controparte_id = ${id}
+      order by f.data desc, f.numero desc
+      limit ${MASSIMO_FATTURE}
+    `);
+    return { espliciti, derivati, fatture, fattureTotali: conteggio?.quante ?? 0 };
   });
 }
 
-// ─── Scrittura: collegamenti ────────────────────────────────────────────────────────────────
+export type OpzioneRiferimento = { tipo: TipoRiferimento; id: string; codice: string; nome: string };
+
+/** Immobili, operazioni e cantieri da scegliere per un collegamento nuovo: i più recenti prima. */
+export async function opzioniRiferimento(utente: Utente): Promise<OpzioneRiferimento[]> {
+  return comeUtente(utente, (tx) =>
+    tx.righe<OpzioneRiferimento>(sql`
+      select r.tipo, r.id, r.codice, r.nome from (
+        select 'bene'::text as tipo, b.id, b.codice, b.nome, b.creato_il, 1 as gruppo from public.beni b
+        union all
+        select 'operazione', o.id, o.codice, o.nome, o.creato_il, 2 from public.operazioni o
+        union all
+        select 'cantiere', k.id, k.codice, k.nome, k.creato_il, 3 from public.cantieri k
+      ) r
+      order by r.gruppo, r.creato_il desc, r.codice
+      limit 1500
+    `),
+  );
+}
 
 export interface NuovoCollegamento {
-  destinazione: { tipo: Destinazione; id: string };
+  contattoId: string;
+  riferimento: Riferimento;
   ruolo: RuoloCollegamento;
-  note?: string;
+  note?: string | undefined;
 }
 
-/** Collega la persona a un immobile, un'operazione o un cantiere con un ruolo; restituisce l'id. */
-export async function aggiungiCollegamento(utente: Utente, contattoId: string, dati: NuovoCollegamento): Promise<string> {
-  if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso");
-  if (!eUuid(contattoId)) throw new ErroreDati("non_trovato");
-  if (!RUOLI_COLLEGAMENTO.includes(dati.ruolo)) throw new ErroreDati("regola", "Scegli il ruolo della persona dall'elenco.");
-  const { tipo, id } = dati.destinazione;
-  const bene = tipo === "bene" ? id : null;
-  const operazione = tipo === "operazione" ? id : null;
-  const cantiere = tipo === "cantiere" ? id : null;
+const TABELLE_RIFERIMENTO: Record<TipoRiferimento, string> = { bene: "public.beni", operazione: "public.operazioni", cantiere: "public.cantieri" };
+const COLONNE_RIFERIMENTO: Record<TipoRiferimento, string> = { bene: "bene_id", operazione: "operazione_id", cantiere: "cantiere_id" };
+const NON_TROVATO: Record<TipoRiferimento, string> = {
+  bene: "Immobile non trovato.",
+  operazione: "Operazione non trovata.",
+  cantiere: "Cantiere non trovato.",
+};
 
+/** Lega una persona a un immobile, un'operazione o un cantiere con un ruolo. Lo stesso legame due volte no. */
+export async function aggiungiCollegamento(utente: Utente, c: NuovoCollegamento): Promise<{ id: string; codice: string; nome: string }> {
+  const note = c.note?.trim() || null;
+  const { tipo, id } = c.riferimento;
   return comeUtente(utente, async (tx) => {
-    await controllaContatto(tx, contattoId, "non si collega più a niente");
-    await controllaDestinazione(tx, dati.destinazione);
-    const gia = await tx.una(sql`
-      select 1 as c from public.collegamenti
-      where contatto_id = ${contattoId} and ruolo = ${dati.ruolo}
-        and bene_id is not distinct from ${bene}::uuid
-        and operazione_id is not distinct from ${operazione}::uuid
-        and cantiere_id is not distinct from ${cantiere}::uuid
+    await contattoScrivibile(tx, c.contattoId);
+    // Tabella e colonna vengono da due elenchi fissi qui sopra, scelti con il tipo già controllato.
+    const elemento = await tx.una<{ codice: string; nome: string }>(
+      sql`select codice, nome from ${sql.grezzo(TABELLE_RIFERIMENTO[tipo])} where id = ${id}`,
+    );
+    if (!elemento) throw new ErroreDati("non_trovato", NON_TROVATO[tipo]);
+    const gia = await tx.una<{ uno: number }>(sql`
+      select 1 as uno from public.collegamenti
+      where contatto_id = ${c.contattoId} and ruolo = ${c.ruolo} and ${sql.grezzo(COLONNE_RIFERIMENTO[tipo])} = ${id}
     `);
-    if (gia) throw new ErroreDati("regola", "Questo collegamento c'è già, con lo stesso ruolo.");
+    if (gia) throw new ErroreDati("regola", `Il collegamento con ${elemento.codice} come ${NOMI_RUOLI_COLLEGAMENTO[c.ruolo].toLowerCase()} c'è già.`);
     const riga = await tx.una<{ id: string }>(sql`
       insert into public.collegamenti (contatto_id, bene_id, operazione_id, cantiere_id, ruolo, note)
-      values (${contattoId}, ${bene}::uuid, ${operazione}::uuid, ${cantiere}::uuid, ${dati.ruolo}, ${dati.note?.trim() || null})
+      values (
+        ${c.contattoId}, ${tipo === "bene" ? id : null}, ${tipo === "operazione" ? id : null}, ${tipo === "cantiere" ? id : null},
+        ${c.ruolo}, ${note}
+      )
       returning id
     `);
     if (!riga) throw new ErroreDati("sconosciuto");
-    return riga.id;
+    return { id: riga.id, codice: elemento.codice, nome: elemento.nome };
   });
 }
 
-/** Toglie un collegamento scritto a mano (quelli degli altri moduli si cambiano nei moduli). */
-export async function togliCollegamento(utente: Utente, contattoId: string, collegamentoId: string): Promise<void> {
-  if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso");
-  if (!eUuid(contattoId) || !eUuid(collegamentoId)) throw new ErroreDati("non_trovato");
-  await comeUtente(utente, async (tx) => {
-    const tolto = await tx.una(sql`
-      delete from public.collegamenti where id = ${collegamentoId} and contatto_id = ${contattoId} returning id
+/** Toglie un collegamento scritto a mano. Quelli che vengono dai dati si cambiano nel loro modulo. */
+export async function togliCollegamento(utente: Utente, collegamentoId: string): Promise<{ contattoId: string; codice: string | null }> {
+  return comeUtente(utente, async (tx) => {
+    const riga = await tx.una<{ contatto_id: string; bene_id: string | null; operazione_id: string | null; cantiere_id: string | null }>(
+      sql`delete from public.collegamenti where id = ${collegamentoId} returning contatto_id, bene_id, operazione_id, cantiere_id`,
+    );
+    if (!riga) throw new ErroreDati("non_trovato", "Collegamento non trovato.");
+    const elemento = await tx.una<{ codice: string | null }>(sql`
+      select coalesce(
+        (select codice from public.beni where id = ${riga.bene_id}),
+        (select codice from public.operazioni where id = ${riga.operazione_id}),
+        (select codice from public.cantieri where id = ${riga.cantiere_id})
+      ) as codice
     `);
-    if (!tolto) throw new ErroreDati("non_trovato");
+    return { contattoId: riga.contatto_id, codice: elemento?.codice ?? null };
   });
 }
 
-/** Un immobile, un'operazione o un cantiere da collegare, trovato con la ricerca globale. */
-export interface DestinazionePossibile {
-  tipo: Destinazione;
-  id: string;
-  codice: string | null;
-  nome: string;
-  dettaglio: string | null;
-}
+// ---------------------------------------------------------------------------------------------
+// Inserimento e modifica
 
-/** La ricerca del collegamento: la stessa della ricerca globale, solo immobili, operazioni e cantieri. */
-export async function cercaDestinazioni(utente: Utente, testo: string, limite = 15): Promise<DestinazionePossibile[]> {
-  if (!eInterno(utente.ruolo) || !testo.trim()) return [];
-  const risultati = await cercaOvunque(utente, testo, 60);
-  const scelte: DestinazionePossibile[] = [];
-  for (const r of risultati) {
-    if (r.tipo !== "bene" && r.tipo !== "operazione" && r.tipo !== "cantiere") continue;
-    scelte.push({ tipo: r.tipo, id: r.id, codice: r.codice, nome: r.titolo, dettaglio: r.dettaglio });
-    if (scelte.length >= limite) break;
-  }
-  return scelte;
-}
-
-// ─── Scrittura: la persona ──────────────────────────────────────────────────────────────────
-
-/** I dati di una persona o società come li manda il modulo (schemi.ts), già puliti. */
+/** I dati della scheda come arrivano dal modulo: vuoto = mancante (undefined). */
 export interface DatiContatto {
   tipo: TipoContatto;
   nome: string;
-  categorie: Categoria[];
-  telefono?: string;
-  email?: string;
-  pec?: string;
-  sito?: string;
-  linkedin?: string;
-  azienda?: string;
-  ruoloAziendale?: string;
-  partitaIva?: string;
-  codiceDestinatario?: string;
-  indirizzo?: string;
-  cap?: string;
-  comune?: string;
-  provincia?: string;
-  nazione: string;
-  nazionalita?: string;
-  note?: string;
+  categorie: readonly string[];
+  telefono?: string | undefined;
+  email?: string | undefined;
+  pec?: string | undefined;
+  sito?: string | undefined;
+  linkedin?: string | undefined;
+  azienda?: string | undefined;
+  ruoloAziendale?: string | undefined;
+  partitaIva?: string | undefined;
+  codiceDestinatario?: string | undefined;
+  indirizzo?: string | undefined;
+  cap?: string | undefined;
+  comune?: string | undefined;
+  provincia?: string | undefined;
+  nazione?: string | undefined;
+  nazionalita?: string | undefined;
+  note?: string | undefined;
 }
 
-/** La persona che c'è già in rubrica, secondo la regola di trovaOCreaContatto. */
-export interface DoppioneContatto {
-  id: string;
-  nome: string;
-  per: "email" | "telefono" | "nome";
-  archiviato: boolean;
+type ContattoPulito = ReturnType<typeof pulisci>;
+
+/** Spazi ai bordi via e vuoto = null; email e PEC in minuscolo (lo vuole il database), codici in maiuscolo. */
+function pulisci(d: DatiContatto) {
+  const t = (valore: string | undefined): string | null => {
+    const pulito = valore?.trim();
+    return pulito ? pulito : null;
+  };
+  // Le categorie note nell'ordine della rubrica; una sconosciuta resta e la ferma il vincolo del database.
+  const sconosciute = [...new Set(d.categorie.filter((c) => !eCategoria(c)))];
+  return {
+    tipo: d.tipo,
+    nome: d.nome.trim(),
+    categorie: [...CATEGORIE.filter((c) => d.categorie.includes(c)), ...sconosciute],
+    telefono: t(d.telefono),
+    email: t(d.email)?.toLowerCase() ?? null,
+    pec: t(d.pec)?.toLowerCase() ?? null,
+    sito: t(d.sito),
+    linkedin: t(d.linkedin),
+    azienda: t(d.azienda),
+    ruoloAziendale: t(d.ruoloAziendale),
+    partitaIva: t(d.partitaIva),
+    codiceDestinatario: t(d.codiceDestinatario)?.toUpperCase() ?? null,
+    indirizzo: t(d.indirizzo),
+    cap: t(d.cap)?.toUpperCase() ?? null,
+    comune: t(d.comune),
+    provincia: t(d.provincia),
+    nazione: t(d.nazione)?.toUpperCase() ?? "IT",
+    nazionalita: t(d.nazionalita),
+    note: t(d.note),
+  };
 }
 
-export type EsitoNuovoContatto = { creato: true; id: string } | { creato: false; doppione: DoppioneContatto };
+const COLONNE_SCRITTE = sql`tipo, nome, categorie, telefono, email, pec, sito, linkedin, azienda, ruolo_aziendale,
+  partita_iva, codice_destinatario, indirizzo, cap, comune, provincia, nazione, nazionalita, note`;
 
-/** L'esito della ricerca dentro la transazione che si annulla: viaggia come eccezione e la annulla. */
-class EsitoRicercaDoppione extends Error {
-  constructor(readonly doppione: DoppioneContatto | null) {
-    super("Ricerca dei doppioni (la transazione si annulla sempre).");
+function valoriScritti(c: ContattoPulito): Frammento {
+  return sql`${c.tipo}, ${c.nome}, ${c.categorie}::text[], ${c.telefono}, ${c.email}, ${c.pec}, ${c.sito}, ${c.linkedin},
+    ${c.azienda}, ${c.ruoloAziendale}, ${c.partitaIva}, ${c.codiceDestinatario}, ${c.indirizzo}, ${c.cap}, ${c.comune},
+    ${c.provincia}, ${c.nazione}, ${c.nazionalita}, ${c.note}`;
+}
+
+/** Interrompe la prova dei doppioni: con un errore la transazione si annulla sempre. */
+class ProvaDoppione extends Error {
+  constructor(readonly usato: ContattoUsato) {
+    super("Prova dei doppioni: la transazione si annulla.");
+    this.name = "ProvaDoppione";
   }
 }
 
 /**
- * C'è già questa persona? La stessa regola del mercato e dell'MCP (trovaOCreaContatto): la
- * stessa email, poi lo stesso telefono (contano le cifre), poi lo stesso nome se telefono ed
- * email non dicono che è un'altra persona. La funzione, se non trova, crea; se trova, completa i
- * recapiti mancanti: qui gira in una transazione che si annulla sempre, così non resta niente.
+ * La persona che c'è già in rubrica con la stessa email, lo stesso telefono (contano le sole
+ * cifre) o lo stesso nome, con la regola di trovaOCreaContatto (annunci.ts), oppure null.
  */
-export async function cercaDoppioneContatto(utente: Utente, dati: { nome: string; telefono?: string; email?: string }): Promise<DoppioneContatto | null> {
-  if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso");
+export async function cercaDoppioneContatto(
+  utente: Utente,
+  dati: { nome: string; telefono?: string | undefined; email?: string | undefined; categorie: readonly string[] },
+): Promise<DoppioneContatto | null> {
+  let usato: ContattoUsato | null = null;
   try {
     await comeUtente(utente, async (tx) => {
-      const trovato = await trovaOCreaContatto(tx, { nome: dati.nome, telefono: dati.telefono, email: dati.email, privato: false });
-      if (trovato.trovatoPer === null) throw new EsitoRicercaDoppione(null);
-      const stato = await tx.una<{ archiviato: boolean }>(sql`select archiviato from public.contatti where id = ${trovato.id}`);
-      throw new EsitoRicercaDoppione({ id: trovato.id, nome: trovato.nome, per: trovato.trovatoPer, archiviato: stato?.archiviato ?? false });
+      const esito = await trovaOCreaContatto(tx, {
+        nome: dati.nome.trim(),
+        telefono: dati.telefono,
+        email: dati.email,
+        privato: dati.categorie.includes("venditore"),
+      });
+      throw new ProvaDoppione(esito);
     });
   } catch (errore) {
-    if (errore instanceof EsitoRicercaDoppione) return errore.doppione;
-    throw errore;
+    if (!(errore instanceof ProvaDoppione)) throw errore;
+    usato = errore.usato;
   }
-  // La transazione finisce sempre con l'esito: qui non si arriva.
-  throw new ErroreDati("sconosciuto");
+  if (!usato?.trovatoPer) return null;
+  const { id, trovatoPer } = usato;
+  const riga = await comeUtente(utente, (tx) =>
+    tx.una<Omit<DoppioneContatto, "per">>(
+      sql`select id, nome, azienda, telefono, email, categorie, archiviato from public.contatti where id = ${id}`,
+    ),
+  );
+  return riga ? { ...riga, per: trovatoPer } : null;
 }
 
-/** I valori delle colonne di contatti, nell'ordine di COLONNE_CONTATTO. */
-function valoriContatto(d: DatiContatto): Frammento {
-  const testo = (v: string | undefined) => v?.trim() || null;
-  return sql`
-    ${d.tipo}, ${d.nome.trim()}, ${d.categorie}::text[], ${testo(d.telefono)}, ${testo(d.email)?.toLowerCase() ?? null},
-    ${testo(d.pec)?.toLowerCase() ?? null}, ${testo(d.sito)}, ${testo(d.linkedin)}, ${testo(d.azienda)}, ${testo(d.ruoloAziendale)},
-    ${testo(d.partitaIva)}, ${testo(d.codiceDestinatario)}, ${testo(d.indirizzo)}, ${testo(d.cap)}, ${testo(d.comune)},
-    ${testo(d.provincia)}, ${d.nazione || "IT"}, ${testo(d.nazionalita)}, ${testo(d.note)}
-  `;
-}
-
-const COLONNE_CONTATTO = sql.grezzo(
-  "tipo, nome, categorie, telefono, email, pec, sito, linkedin, azienda, ruolo_aziendale, partita_iva, " +
-    "codice_destinatario, indirizzo, cap, comune, provincia, nazione, nazionalita, note",
-);
+export type EsitoNuovoContatto = { esito: "creato"; id: string; nome: string } | { esito: "doppione"; doppione: DoppioneContatto };
 
 /**
- * Mette una persona in rubrica, dopo il controllo dei doppioni. Se c'è già, non crea niente e
- * restituisce chi è; `ancheSeDoppione` è l'id del doppione che chi scrive ha visto e vuole
- * ignorare (due persone diverse con lo stesso nome): solo quello, non un altro trovato dopo.
+ * Una persona nuova in rubrica. Se c'è già (doppione) non crea niente e la restituisce, così chi
+ * scrive va alla sua scheda; con `ancheSeDoppione` la crea lo stesso (è davvero un'altra persona).
  */
-export async function creaContatto(utente: Utente, dati: DatiContatto, opzioni: { ancheSeDoppione?: string } = {}): Promise<EsitoNuovoContatto> {
-  if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso");
-  const doppione = await cercaDoppioneContatto(utente, dati);
-  if (doppione && doppione.id !== opzioni.ancheSeDoppione) return { creato: false, doppione };
-  const id = await comeUtente(utente, async (tx) => {
-    const riga = await tx.una<{ id: string }>(sql`
-      insert into public.contatti (${COLONNE_CONTATTO}) values (${valoriContatto(dati)}) returning id
-    `);
-    if (!riga) throw new ErroreDati("sconosciuto");
-    return riga.id;
-  });
-  return { creato: true, id };
+export async function creaContatto(utente: Utente, dati: DatiContatto, opzioni: { ancheSeDoppione?: boolean } = {}): Promise<EsitoNuovoContatto> {
+  const c = pulisci(dati);
+  if (!opzioni.ancheSeDoppione) {
+    const doppione = await cercaDoppioneContatto(utente, {
+      nome: c.nome,
+      telefono: c.telefono ?? undefined,
+      email: c.email ?? undefined,
+      categorie: c.categorie,
+    });
+    if (doppione) return { esito: "doppione", doppione };
+  }
+  const riga = await comeUtente(utente, (tx) =>
+    tx.una<{ id: string; nome: string }>(sql`insert into public.contatti (${COLONNE_SCRITTE}) values (${valoriScritti(c)}) returning id, nome`),
+  );
+  if (!riga) throw new ErroreDati("sconosciuto");
+  return { esito: "creato", id: riga.id, nome: riga.nome };
 }
 
-/** Salva la scheda di una persona (tutti i campi del modulo). */
-export async function salvaContatto(utente: Utente, id: string, dati: DatiContatto): Promise<void> {
-  if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso");
-  if (!eUuid(id)) throw new ErroreDati("non_trovato");
-  await comeUtente(utente, async (tx) => {
-    await controllaContatto(tx, id, "la scheda non si modifica");
-    const salvato = await tx.una(sql`
-      update public.contatti set (${COLONNE_CONTATTO}) = (${valoriContatto(dati)})
-      where id = ${id}
-      returning id
-    `);
-    if (!salvato) throw new ErroreDati("non_trovato");
-  });
-}
-
-/** Archivia (non compare più nell'elenco, resta tutto) o rimette in rubrica. */
-export async function archiviaContatto(utente: Utente, id: string, archivia: boolean): Promise<void> {
-  if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso");
-  if (!eUuid(id)) throw new ErroreDati("non_trovato");
-  await comeUtente(utente, async (tx) => {
-    if (!archivia) await controllaContatto(tx, id, "resta archiviata");
-    const fatto = await tx.una(sql`update public.contatti set archiviato = ${archivia} where id = ${id} returning id`);
-    if (!fatto) throw new ErroreDati("non_trovato");
-  });
-}
-
-/**
- * Elimina una persona solo se nessuna riga del gestionale la cita (public.contatto_eliminabile):
- * un contatto scritto per errore. Le altre si archiviano; per la privacy c'è la cancellazione
- * dei dati (impostazioni, solo amministratore). Restituisce il nome, per il messaggio.
- */
-export async function eliminaContatto(utente: Utente, id: string): Promise<string> {
-  if (!eInterno(utente.ruolo)) throw new ErroreDati("permesso");
-  if (!eUuid(id)) throw new ErroreDati("non_trovato");
+/** Salva la scheda intera (il modulo manda tutti i campi: un campo vuoto cancella il dato). */
+export async function modificaContatto(utente: Utente, id: string, dati: DatiContatto): Promise<{ nome: string }> {
+  const c = pulisci(dati);
   return comeUtente(utente, async (tx) => {
-    const contatto = await tx.una<{ nome: string; eliminabile: boolean }>(sql`
-      select k.nome, public.contatto_eliminabile(k.id) as eliminabile from public.contatti k where k.id = ${id}
-    `);
-    if (!contatto) throw new ErroreDati("non_trovato");
-    if (!contatto.eliminabile) {
-      throw new ErroreDati("regola", "Questa persona compare altrove nel gestionale (storico, immobili, cantieri, documenti…): non si elimina, si archivia.");
-    }
-    const eliminato = await tx.una(sql`delete from public.contatti where id = ${id} returning id`);
-    if (!eliminato) throw new ErroreDati("non_trovato");
-    return contatto.nome;
+    await contattoScrivibile(tx, id);
+    const riga = await tx.una<{ nome: string }>(
+      sql`update public.contatti set (${COLONNE_SCRITTE}) = (${valoriScritti(c)}) where id = ${id} returning nome`,
+    );
+    if (!riga) throw new ErroreDati("non_trovato", "Contatto non trovato.");
+    return riga;
+  });
+}
+
+/**
+ * Archivia (fuori dalla rubrica di lavoro, ma con storico e collegamenti) o rimette in rubrica.
+ * Chi ha avuto i dati cancellati resta in archivio.
+ */
+export async function archiviaContatto(utente: Utente, id: string, archiviato: boolean): Promise<{ nome: string }> {
+  return comeUtente(utente, async (tx) => {
+    if (!archiviato) await contattoScrivibile(tx, id);
+    const riga = await tx.una<{ nome: string }>(sql`update public.contatti set archiviato = ${archiviato} where id = ${id} returning nome`);
+    if (!riga) throw new ErroreDati("non_trovato", "Contatto non trovato.");
+    return riga;
   });
 }

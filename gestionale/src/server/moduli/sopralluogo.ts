@@ -1,669 +1,459 @@
-// Il sopralluogo da telefono (pagine /sopralluogo): scegliere l'immobile, aprire il sopralluogo,
-// salvare note, check list rapida e chi c'era mentre si gira, chiuderlo con giudizio e orari.
-// Le foto sono documenti con sopralluogo_id e bene_id (src/server/documenti.ts).
-//
-// Tutto gira con i permessi di chi usa la pagina: i sopralluoghi li leggono e scrivono solo gli
-// interni (policy della 0006); le foto, senza cantiere né operazione, non le vede nessun esterno
-// (policy dei documenti). Niente controlli di ruolo qui: decide la RLS, e una scrittura che non
-// tocca righe diventa «non trovato».
+// La modalità sopralluogo da telefono: la scelta dell'immobile (sopralluoghi in corso, immobili
+// da vedere, ultimi visti, ricerca per codice o indirizzo), il sopralluogo con la check list
+// rapida, le note, chi c'era, l'ora di inizio e di fine, e le foto, che sono documenti con
+// sopralluogo_id e bene_id. Tutto con l'identità di chi chiede: i sopralluoghi sono solo degli
+// interni (policy sopralluoghi_interni) e le foto, senza cantiere né visibilità per gli esterni,
+// le vedono solo loro (documenti_interni).
 import "server-only";
-import { z } from "zod";
-import {
-  compilateDa,
-  GIUDIZI,
-  leggiVerifiche,
-  MASSIMO_NOTA_VOCE,
-  MASSIMO_NOTE,
-  MASSIMO_PRESENTI,
-  minutiTra,
-  titoloFoto,
-  unisciVerifiche,
-  VOCI,
-  type Giudizio,
-  type StatoSopralluogo,
-  type VerificheLette,
-  type VociCompilate,
-} from "@/app/(interno)/sopralluogo/valori";
-import { campo } from "@/lib/moduli";
+import { randomUUID } from "node:crypto";
+import { formatoData } from "@/lib/formato";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
-import { CON_RISERVATI } from "@/server/beni-riservati";
 import { comeUtente, type Utente } from "@/server/contesto";
-import { ErroreDati, sql, type Frammento } from "@/server/db";
+import { ErroreDati, sql, type Frammento, type Transazione } from "@/server/db";
 import type { NuovoDocumento } from "@/server/documenti";
+import {
+  eGiudizio,
+  leggiVerifiche,
+  unisciVerifiche,
+  type Giudizio,
+  type ModificheTaccuino,
+  type Verifica,
+} from "@/app/(interno)/sopralluogo/valori";
 
-// ─── Pezzi di SQL ─────────────────────────────────────────────────────────────────────────
-
-/** Un istante come testo ISO in UTC, con i millesimi: lo leggono <Data> e il browser. */
+/**
+ * Un istante come testo ISO in UTC («2026-12-10T09:32:00Z»): lo leggono uguale il server e tutti
+ * i browser (il testo di timestamptz con lo spazio non piace a tutti). Colonne scritte qui, mai
+ * dall'utente.
+ */
 function iso(colonna: string): Frammento {
-  return sql`to_char(${sql.grezzo(colonna)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+  return sql.grezzo(`to_char(${colonna} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`);
 }
 
-/** Un istante come valore del campo data e ora ('AAAA-MM-GGTHH:MM'), nell'ora di Roma. */
-function locale(colonna: string): Frammento {
-  return sql`to_char(${sql.grezzo(colonna)} at time zone 'Europe/Rome', 'YYYY-MM-DD"T"HH24:MI')`;
+/** Un valore del campo data e ora (ora di Roma, «2026-12-10T10:32») come istante. */
+function istanteRoma(valore: string): Frammento {
+  return sql`(${valore}::timestamp at time zone 'Europe/Rome')`;
 }
 
-/** Un valore del campo data e ora (ora di Roma) come timestamptz; null resta null. */
-function istanteRoma(valore: string | undefined | null): Frammento {
-  return sql`(${valore ?? null}::timestamp at time zone 'Europe/Rome')`;
-}
+// ─── Scelta dell'immobile ────────────────────────────────────────────────────────────────────
 
-function giudizioDa(valore: string | null): Giudizio | null {
-  return valore && (GIUDIZI as readonly string[]).includes(valore) ? (valore as Giudizio) : null;
-}
-
-function jsonDa(testo: string | null): unknown {
-  if (!testo) return [];
-  try {
-    return JSON.parse(testo) as unknown;
-  } catch {
-    return [];
-  }
-}
-
-// ─── Schemi dei moduli (le azioni li usano con leggiModulo) ──────────────────────────────
-
-const idSopralluogo = campo.id({ obbligatorio: "Sopralluogo mancante: ricarica la pagina." });
-
-function vuotoComeAssente(valore: unknown): unknown {
-  return typeof valore === "string" && valore.trim() === "" ? undefined : valore;
-}
-
-const DATA_ORA_SBAGLIATA = "Scrivi data e ora, per esempio 10/12/2026 alle 10:30.";
-
-export const schemaInizio = z.object({
-  bene: campo.id({ obbligatorio: "Immobile mancante: sceglilo dalla pagina Sopralluogo." }),
-});
-
-export const schemaNote = z.object({ sopralluogo: idSopralluogo, note: campo.testo({ massimo: MASSIMO_NOTE }) });
-
-export const schemaPresenti = z.object({ sopralluogo: idSopralluogo, presenti: campo.testo({ massimo: MASSIMO_PRESENTI }) });
-
-/** Per ogni voce rapida: valore_<chiave> tra i valori della voce, nota_<chiave> breve. */
-const campiVerifiche: Record<string, z.ZodType> = {};
-for (const voce of VOCI) {
-  campiVerifiche[`valore_${voce.chiave}`] = campo.scelta(voce.valori.map((v) => v.valore) as [string, ...string[]]);
-  campiVerifiche[`nota_${voce.chiave}`] = campo.testo({ massimo: MASSIMO_NOTA_VOCE });
-}
-export const schemaVerifiche = z.object({ sopralluogo: idSopralluogo, ...campiVerifiche });
-
-export const schemaConclusione = z
-  .object({
-    sopralluogo: idSopralluogo,
-    giudizio: campo.scelta(GIUDIZI),
-    inizio: z.preprocess(
-      vuotoComeAssente,
-      z.iso
-        .datetime({ local: true, error: (problema) => (problema.input === undefined ? "Scrivi l'ora di inizio." : DATA_ORA_SBAGLIATA) })
-        .transform((valore) => valore.slice(0, 16)),
-    ),
-    fine: z.preprocess(
-      vuotoComeAssente,
-      z.iso
-        .datetime({ local: true, error: DATA_ORA_SBAGLIATA })
-        .transform((valore) => valore.slice(0, 16))
-        .optional(),
-    ),
-  })
-  .superRefine((dati, contesto) => {
-    const minuti = minutiTra(dati.inizio, dati.fine);
-    if (minuti === null) return;
-    if (minuti < 0) contesto.addIssue({ code: "custom", path: ["fine"], message: "La fine viene prima dell'inizio: controlla le ore." });
-    else if (minuti > 24 * 60) contesto.addIssue({ code: "custom", path: ["fine"], message: "Più di 24 ore dall'inizio: controlla il giorno della fine." });
-  });
-
-/** Le voci compilate dai dati già controllati da schemaVerifiche. */
-export function verificheDalModulo(dati: Readonly<Record<string, unknown>>): VociCompilate {
-  return compilateDa(dati);
-}
-
-// ─── Scelta dell'immobile ─────────────────────────────────────────────────────────────────
-
-export type ImmobileScelta = {
+/** Un immobile da scegliere, con ciò che serve a capire perché è in elenco. */
+export type ImmobileDaScegliere = {
   beneId: string;
   codice: string;
   nome: string;
-  canale: string;
-  annuncio: { stato: string; prossimaMossa: string | null; quando: string | null } | null;
-  lotto: { stato: string; visita: string | null } | null;
-  /** L'ultimo sopralluogo concluso. */
-  ultimo: { quando: string; giudizio: Giudizio | null } | null;
-  /** Un sopralluogo ancora aperto su questo immobile (di chiunque). */
+  statoAnnuncio: string | null;
+  prossimaMossa: string | null;
+  /** 'AAAA-MM-GG': la data della prossima mossa in Pipeline. */
+  quandoMossa: string | null;
+  statoLotto: string | null;
+  /** La visita fissata dell'asta (ISO). */
+  visita: string | null;
+  ultimoSopralluogo: string | null;
+  ultimoGiudizio: string | null;
+  /** Il sopralluogo in corso sull'immobile, se c'è: si riprende quello invece di iniziarne un altro. */
   inCorsoId: string | null;
 };
 
-export type SopralluogoAperto = {
+export type SopralluogoInCorso = {
   id: string;
   beneId: string;
   codice: string;
   nome: string;
-  inizio: string;
+  quando: string;
   autore: string | null;
-  /** L'ha aperto chi guarda. */
-  mio: boolean;
   foto: number;
+  /** Iniziato da chi chiede. */
+  mio: boolean;
 };
 
-export interface SceltaSopralluogo {
-  aperti: SopralluogoAperto[];
-  /** Lotti d'asta con la visita fissata (o una visita in arrivo), dalla più vicina. */
-  visite: ImmobileScelta[];
-  /** Immobili «Da vedere» della Pipeline, dalla prossima mossa più vicina. */
-  daVedere: ImmobileScelta[];
-  /** Gli ultimi visti: gli immobili dei sopralluoghi conclusi più recenti. */
-  recenti: ImmobileScelta[];
+export interface PaginaScelta {
+  inCorso: SopralluogoInCorso[];
+  daVedere: ImmobileDaScegliere[];
+  ultimi: ImmobileDaScegliere[];
+  /** Null senza ricerca. */
+  risultati: ImmobileDaScegliere[] | null;
 }
 
-type RigaScelta = {
-  bene_id: string;
-  codice: string;
-  nome: string;
-  canale: string;
-  annuncio_stato: string | null;
-  prossima_mossa: string | null;
-  annuncio_quando: string | null;
-  lotto_stato: string | null;
-  visita: string | null;
-  ultimo_quando: string | null;
-  ultimo_giudizio: string | null;
-  in_corso_id: string | null;
-};
+export const LIMITE_RISULTATI = 20;
 
-type RigaAperta = { id: string; bene_id: string; codice: string; nome: string; inizio: string; autore: string | null; mio: boolean; foto: number };
+const SCELTA = sql`
+  b.id as "beneId", b.codice, b.nome,
+  a.stato as "statoAnnuncio", a.prossima_mossa as "prossimaMossa", a.quando::text as "quandoMossa",
+  l.stato as "statoLotto", ${iso("l.visita")} as visita,
+  ultimo.quando as "ultimoSopralluogo", ultimo.giudizio as "ultimoGiudizio",
+  corso.id as "inCorsoId"`;
 
-const COLONNE_SCELTA = sql`b.id as bene_id, b.codice, b.nome, b.canale,
-  a.stato as annuncio_stato, a.prossima_mossa, a.quando::text as annuncio_quando,
-  l.stato as lotto_stato, ${iso("l.visita")} as visita,
-  u.ultimo_quando, u.ultimo_giudizio,
-  (select s2.id from public.sopralluoghi s2
-    where s2.bene_id = b.id and s2.stato = 'in_corso' order by s2.quando desc limit 1) as in_corso_id`;
-
-// annunci e lotti hanno un bene_id unico: al massimo una riga ciascuno.
-const DA_SCELTA = sql`from public.beni b
+const CONTESTO = sql`
   left join public.annunci a on a.bene_id = b.id
   left join public.lotti l on l.bene_id = b.id
   left join lateral (
-    select s1.quando as ultimo, ${iso("s1.quando")} as ultimo_quando, s1.giudizio as ultimo_giudizio
-    from public.sopralluoghi s1
-    where s1.bene_id = b.id and s1.stato = 'concluso'
-    order by s1.quando desc
-    limit 1
-  ) u on true`;
+    select ${iso("s.quando")} as quando, s.giudizio
+    from public.sopralluoghi s where s.bene_id = b.id and not s.in_corso
+    order by s.quando desc limit 1
+  ) ultimo on true
+  left join lateral (
+    select s.id from public.sopralluoghi s
+    where s.bene_id = b.id and s.in_corso
+    order by s.quando desc limit 1
+  ) corso on true`;
 
-function scelta(r: RigaScelta): ImmobileScelta {
-  return {
-    beneId: r.bene_id,
-    codice: r.codice,
-    nome: r.nome,
-    canale: r.canale,
-    annuncio: r.annuncio_stato ? { stato: r.annuncio_stato, prossimaMossa: r.prossima_mossa, quando: r.annuncio_quando } : null,
-    lotto: r.lotto_stato ? { stato: r.lotto_stato, visita: r.visita } : null,
-    ultimo: r.ultimo_quando ? { quando: r.ultimo_quando, giudizio: giudizioDa(r.ultimo_giudizio) } : null,
-    inCorsoId: r.in_corso_id,
-  };
-}
+/** In testa: in Pipeline «Da vedere» e lotti d'asta con la visita fissata. */
+const DA_VEDERE = sql`(a.stato = 'da_vedere' or l.stato = 'visita_fissata')`;
 
-/** Ogni immobile una volta sola: la prima lista in cui compare vince. */
-function senzaDoppioni(liste: ImmobileScelta[][], giaVisti: Iterable<string>): ImmobileScelta[][] {
-  const visti = new Set(giaVisti);
-  return liste.map((lista) =>
-    lista.filter((i) => {
-      if (visti.has(i.beneId)) return false;
-      visti.add(i.beneId);
-      return true;
-    }),
-  );
-}
+const FOTO_DI = sql`(select count(*)::int from public.documenti d where d.sopralluogo_id = s.id and d.mime like 'image/%')`;
 
-/** Che cosa mettere in testa alla pagina Sopralluogo, per chi guarda. */
-export async function sceltaSopralluogo(utente: Utente): Promise<SceltaSopralluogo> {
-  return comeUtente(utente, async (tx) => {
-    const aperti = await tx.righe<RigaAperta>(sql`
-      select s.id, s.bene_id, b.codice, b.nome, ${iso("s.quando")} as inizio, p.nome as autore,
-        coalesce(s.autore_id = ${utente.id}, false) as mio,
-        (select count(*) from public.documenti d where d.sopralluogo_id = s.id and d.mime like 'image/%')::int as foto
-      from public.sopralluoghi s
-      join public.beni b on b.id = s.bene_id
-      left join public.profili p on p.id = s.autore_id
-      where s.stato = 'in_corso'
-      order by coalesce(s.autore_id = ${utente.id}, false) desc, s.quando desc
-      limit 10
-    `);
-    const visite = await tx.righe<RigaScelta>(sql`
-      select ${COLONNE_SCELTA} ${DA_SCELTA}
-      where l.id is not null and l.censimento not in ('scartato', 'chiuso')
-        and (l.stato = 'visita_fissata'
-          or (l.visita >= now() - interval '12 hours' and l.stato not in ('visitato', 'abbandonato', 'aggiudicato', 'non_aggiudicato')))
-      order by l.visita asc nulls last, b.codice
-      limit 20
-    `);
-    const daVedere = await tx.righe<RigaScelta>(sql`
-      select ${COLONNE_SCELTA} ${DA_SCELTA}
-      where a.stato = 'da_vedere'
-      order by a.quando asc nulls last, b.codice
-      limit 30
-    `);
-    const recenti = await tx.righe<RigaScelta>(sql`
-      select ${COLONNE_SCELTA} ${DA_SCELTA}
-      where u.ultimo is not null
-      order by u.ultimo desc
-      limit 20
-    `);
-    const [primeVisite = [], primiDaVedere = [], primiRecenti = []] = senzaDoppioni(
-      [visite.map(scelta), daVedere.map(scelta), recenti.map(scelta)],
-      aperti.map((a) => a.bene_id),
-    );
-    return {
-      aperti: aperti.map((a) => ({ id: a.id, beneId: a.bene_id, codice: a.codice, nome: a.nome, inizio: a.inizio, autore: a.autore, mio: a.mio, foto: a.foto })),
-      visite: primeVisite,
-      daVedere: primiDaVedere,
-      recenti: primiRecenti.slice(0, 8),
-    };
-  });
-}
-
-/** Ricerca per codice («ML-031», «ml31») o per indirizzo, a parole in qualsiasi ordine. */
-export async function cercaImmobili(utente: Utente, testo: string, limite = 20): Promise<ImmobileScelta[]> {
+/** Ricerca per codice («ml31» trova ML-031) o per parole dell'indirizzo, in qualsiasi ordine. */
+function condizioneRicerca(testo: string): Frammento {
   const { termini, codice } = preparaRicerca(testo);
   const perParole = termini.length > 0 ? sql.unisci(termini.map((t) => sql`b.testo_ricerca like ${modelloLike(t)}`), " and ") : null;
   const perCodice = codice ? sql`b.codice = ${codice}` : null;
   const condizione = perParole && perCodice ? sql`(${perCodice} or (${perParole}))` : (perCodice ?? perParole);
-  if (!condizione) return [];
-  const quanti = Math.min(Math.max(Math.trunc(limite), 1), 50);
-  const righe = await comeUtente(utente, (tx) =>
-    tx.righe<RigaScelta>(sql`
-      select ${COLONNE_SCELTA} ${DA_SCELTA}
-      where ${condizione}
-      order by (b.codice = ${codice ?? ""}) desc, u.ultimo desc nulls last, b.aggiornato_il desc
-      limit ${quanti}
-    `),
-  );
-  return righe.map(scelta);
+  return condizione ?? sql`false`;
 }
 
-// ─── L'immobile da visitare ───────────────────────────────────────────────────────────────
-
-export type ContattoImmobile = { id: string; nome: string; ruolo: string; telefono: string | null; azienda: string | null };
-
-export type SopralluogoPrecedente = {
-  id: string;
-  stato: StatoSopralluogo;
-  inizio: string;
-  fine: string | null;
-  giudizio: Giudizio | null;
-  autoreId: string | null;
-  autore: string | null;
-};
-
-export type ImmobileDaVisitare = {
-  beneId: string;
-  codice: string;
-  nome: string;
-  canale: string;
-  tipologia: string | null;
-  piano: string | null;
-  mq: number | null;
-  /** L'occupazione scritta nella scheda immobile. */
-  occupazione: string | null;
-  /** Le Note mie dell'amministratore: qui solo da leggere. */
-  noteMie: string | null;
-  annuncio: { stato: string; prossimaMossa: string | null; quando: string | null } | null;
-  lotto: { stato: string; visita: string | null; tribunale: string | null; rge: string | null } | null;
-  /** Chi chiamare: il contatto dell'annuncio, custode e delegato del lotto, le persone collegate. */
-  contatti: ContattoImmobile[];
-  /** I nomi di amministratore e soci, per «Chi c'era». */
-  interni: string[];
-  /** Gli ultimi sopralluoghi dell'immobile, compresi quelli in corso. */
-  sopralluoghi: SopralluogoPrecedente[];
-};
-
-type RigaBene = {
-  id: string;
-  codice: string;
-  nome: string;
-  canale: string;
-  tipologia: string | null;
-  piano: string | null;
-  mq: number | null;
-  occupazione: string | null;
-  note_mie: string | null;
-  annuncio_stato: string | null;
-  prossima_mossa: string | null;
-  annuncio_quando: string | null;
-  lotto_stato: string | null;
-  visita: string | null;
-  tribunale: string | null;
-  rge: string | null;
-};
-
-/** Tutto quello che serve davanti alla porta. null se l'immobile non c'è o non si vede. */
-export async function immobileDaVisitare(utente: Utente, beneId: string): Promise<ImmobileDaVisitare | null> {
+/** Tutto ciò che serve alla pagina di scelta, in una transazione. Con un testo, la ricerca al posto degli elenchi. */
+export async function paginaScelta(utente: Utente, testo?: string): Promise<PaginaScelta> {
+  const cercato = testo?.trim();
   return comeUtente(utente, async (tx) => {
-    const b = await tx.una<RigaBene>(sql`
-      select b.id, b.codice, b.nome, b.canale, b.tipologia, b.piano, b.mq_commerciali::float8 as mq, b.occupazione, br.note_mie,
-        a.stato as annuncio_stato, a.prossima_mossa, a.quando::text as annuncio_quando,
-        l.stato as lotto_stato, ${iso("l.visita")} as visita, l.tribunale, l.rge
-      from public.beni b
-      ${CON_RISERVATI}
-      left join public.annunci a on a.bene_id = b.id
-      left join public.lotti l on l.bene_id = b.id
-      where b.id = ${beneId}
-    `);
-    if (!b) return null;
-    // Una persona sola volta, col ruolo più preciso (quello dei collegamenti prima degli altri).
-    const contatti = await tx.righe<ContattoImmobile & { ordine: number }>(sql`
-      select distinct on (k.id) k.id, k.nome, k.telefono, k.azienda, x.ruolo, x.ordine
-      from (
-        select c.contatto_id as contatto, c.ruolo, 1 as ordine from public.collegamenti c where c.bene_id = ${beneId}
-        union all
-        select l.custode_id, 'custode', 2 from public.lotti l where l.bene_id = ${beneId} and l.custode_id is not null
-        union all
-        select l.delegato_id, 'delegato', 3 from public.lotti l where l.bene_id = ${beneId} and l.delegato_id is not null
-        union all
-        select a.contatto_id, 'annuncio', 4 from public.annunci a where a.bene_id = ${beneId} and a.contatto_id is not null
-      ) x
-      join public.contatti k on k.id = x.contatto
-      where k.anonimizzato_il is null
-      order by k.id, x.ordine
-    `);
-    const interni = await tx.righe<{ nome: string }>(sql`
-      select p.nome from public.profili p
-      where p.attivo and p.ruolo in ('amministratore', 'socio')
-      order by p.nome
+    const inCorso = await tx.righe<SopralluogoInCorso>(sql`
+      select s.id, s.bene_id as "beneId", b.codice, b.nome, ${iso("s.quando")} as quando, p.nome as autore,
+        ${FOTO_DI} as foto, coalesce(s.autore_id = auth.uid(), false) as mio
+      from public.sopralluoghi s
+      join public.beni b on b.id = s.bene_id
+      left join public.profili p on p.id = s.autore_id
+      where s.in_corso
+      order by s.quando desc
       limit 20
     `);
-    const sopralluoghi = await tx.righe<{
-      id: string;
-      stato: StatoSopralluogo;
-      inizio: string;
-      fine: string | null;
-      giudizio: string | null;
-      autore_id: string | null;
-      autore: string | null;
-    }>(sql`
-      select s.id, s.stato, ${iso("s.quando")} as inizio, ${iso("s.fine")} as fine, s.giudizio, s.autore_id, p.nome as autore
-      from public.sopralluoghi s
-      left join public.profili p on p.id = s.autore_id
-      where s.bene_id = ${beneId}
-      order by s.quando desc
+    if (cercato) {
+      const risultati = await tx.righe<ImmobileDaScegliere>(sql`
+        select ${SCELTA} from public.beni b ${CONTESTO}
+        where ${condizioneRicerca(cercato)}
+        order by ${DA_VEDERE} desc nulls last, b.aggiornato_il desc, b.codice
+        limit ${LIMITE_RISULTATI}
+      `);
+      return { inCorso, daVedere: [], ultimi: [], risultati };
+    }
+    const daVedere = await tx.righe<ImmobileDaScegliere>(sql`
+      select ${SCELTA} from public.beni b ${CONTESTO}
+      where ${DA_VEDERE}
+      order by coalesce(l.visita, a.quando::timestamptz) asc nulls last, b.codice
+      limit 30
+    `);
+    const ultimi = await tx.righe<ImmobileDaScegliere>(sql`
+      select ${SCELTA}
+      from (
+        select distinct on (s.bene_id) s.bene_id, s.quando
+        from public.sopralluoghi s
+        where not s.in_corso
+        order by s.bene_id, s.quando desc
+      ) recenti
+      join public.beni b on b.id = recenti.bene_id
+      ${CONTESTO}
+      where corso.id is null
+      order by recenti.quando desc
       limit 10
     `);
-    return {
-      beneId: b.id,
-      codice: b.codice,
-      nome: b.nome,
-      canale: b.canale,
-      tipologia: b.tipologia,
-      piano: b.piano,
-      mq: b.mq,
-      occupazione: b.occupazione,
-      noteMie: b.note_mie,
-      annuncio: b.annuncio_stato ? { stato: b.annuncio_stato, prossimaMossa: b.prossima_mossa, quando: b.annuncio_quando } : null,
-      lotto: b.lotto_stato ? { stato: b.lotto_stato, visita: b.visita, tribunale: b.tribunale, rge: b.rge } : null,
-      contatti: contatti
-        .sort((x, y) => x.ordine - y.ordine || x.nome.localeCompare(y.nome, "it"))
-        .slice(0, 8)
-        .map(({ ordine: _ordine, ...c }) => c),
-      interni: interni.map((i) => i.nome),
-      sopralluoghi: sopralluoghi.map((s) => ({
-        id: s.id,
-        stato: s.stato,
-        inizio: s.inizio,
-        fine: s.fine,
-        giudizio: giudizioDa(s.giudizio),
-        autoreId: s.autore_id,
-        autore: s.autore,
-      })),
-    };
+    return { inCorso, daVedere, ultimi, risultati: null };
   });
 }
 
-// ─── Il sopralluogo ───────────────────────────────────────────────────────────────────────
+// ─── L'immobile e il suo contesto ────────────────────────────────────────────────────────────
 
-/**
- * Apre un sopralluogo in corso sull'immobile, con chi lo apre già tra i presenti. Se chi lo apre
- * ne ha già uno aperto lì nelle ultime 12 ore (doppio tocco, pagina ricaricata) riprende quello.
- */
-export async function iniziaSopralluogo(utente: Utente, beneId: string): Promise<{ id: string; codice: string; nome: string; ripreso: boolean }> {
+export type BeneSopralluogo = {
+  id: string;
+  codice: string;
+  nome: string;
+  tipologia: string | null;
+  piano: string | null;
+  mq: number | null;
+  occupazione: string | null;
+};
+
+export type AnnuncioSopralluogo = { stato: string; prossimaMossa: string | null; quando: string | null; agente: string | null; telefono: string | null };
+export type LottoSopralluogo = { stato: string; visita: string | null; custode: string | null; telefono: string | null };
+
+export interface ContestoBene {
+  bene: BeneSopralluogo;
+  /** In Pipeline, con l'agente da chiamare se alla porta non apre nessuno. */
+  annuncio: AnnuncioSopralluogo | null;
+  /** All'asta, con il custode. */
+  lotto: LottoSopralluogo | null;
+  /** La check list documentale (scheda immobile): quante voci, chiuse e con problemi. */
+  checklist: { totale: number; chiuse: number; problemi: number };
+  /** Nomi da toccare per «Chi c'era»: noi, l'agente, il custode. */
+  persone: string[];
+}
+
+async function contestoBene(tx: Transazione, beneId: string): Promise<ContestoBene | null> {
+  const bene = await tx.una<BeneSopralluogo>(sql`
+    select b.id, b.codice, b.nome, b.tipologia, b.piano, b.mq_commerciali::float8 as mq, b.occupazione
+    from public.beni b where b.id = ${beneId}
+  `);
+  if (!bene) return null;
+  const annuncio = await tx.una<AnnuncioSopralluogo>(sql`
+    select a.stato, a.prossima_mossa as "prossimaMossa", a.quando::text as quando, c.nome as agente, c.telefono
+    from public.annunci a left join public.contatti c on c.id = a.contatto_id
+    where a.bene_id = ${beneId}
+  `);
+  const lotto = await tx.una<LottoSopralluogo>(sql`
+    select l.stato, ${iso("l.visita")} as visita, c.nome as custode, c.telefono
+    from public.lotti l left join public.contatti c on c.id = l.custode_id
+    where l.bene_id = ${beneId}
+  `);
+  const checklist = await tx.una<{ totale: number; chiuse: number; problemi: number }>(sql`
+    select count(*)::int as totale,
+      count(*) filter (where stato in ('verificato', 'non_serve'))::int as chiuse,
+      count(*) filter (where stato = 'problema')::int as problemi
+    from public.checklist_voci where bene_id = ${beneId}
+  `);
+  const squadra = await tx.righe<{ nome: string }>(sql`
+    select nome from public.profili where attivo and ruolo in ('amministratore', 'socio') order by nome limit 12
+  `);
+  const persone = [
+    ...squadra.map((p) => p.nome),
+    annuncio?.agente ? `${annuncio.agente} (agente)` : null,
+    lotto?.custode ? `${lotto.custode} (custode)` : null,
+  ].filter((nome): nome is string => Boolean(nome));
+  return { bene, annuncio, lotto, checklist: checklist ?? { totale: 0, chiuse: 0, problemi: 0 }, persone: [...new Set(persone)] };
+}
+
+export type SopralluogoBreve = {
+  id: string;
+  quando: string;
+  fine: string | null;
+  inCorso: boolean;
+  giudizio: string | null;
+  autore: string | null;
+  foto: number;
+};
+
+export interface ImmobilePerSopralluogo extends ContestoBene {
+  /** Il sopralluogo già in corso sull'immobile (il più recente), da riprendere. */
+  inCorso: SopralluogoBreve | null;
+  precedenti: SopralluogoBreve[];
+}
+
+/** L'immobile da visitare, con quello che serve alla porta; null se non c'è o non si vede. */
+export async function immobilePerSopralluogo(utente: Utente, beneId: string): Promise<ImmobilePerSopralluogo | null> {
   return comeUtente(utente, async (tx) => {
-    const bene = await tx.una<{ codice: string; nome: string }>(sql`select codice, nome from public.beni where id = ${beneId}`);
-    if (!bene) throw new ErroreDati("non_trovato", "Immobile non trovato.");
-    const aperto = await tx.una<{ id: string }>(sql`
-      select id from public.sopralluoghi
-      where bene_id = ${beneId} and stato = 'in_corso' and autore_id = ${utente.id} and quando > now() - interval '12 hours'
-      order by quando desc
-      limit 1
+    const contesto = await contestoBene(tx, beneId);
+    if (!contesto) return null;
+    const sopralluoghi = await tx.righe<SopralluogoBreve>(sql`
+      select s.id, ${iso("s.quando")} as quando, ${iso("s.fine")} as fine, s.in_corso as "inCorso", s.giudizio,
+        p.nome as autore, ${FOTO_DI} as foto
+      from public.sopralluoghi s left join public.profili p on p.id = s.autore_id
+      where s.bene_id = ${beneId}
+      order by s.quando desc
+      limit 20
     `);
-    if (aperto) return { id: aperto.id, codice: bene.codice, nome: bene.nome, ripreso: true };
-    const presenti = utente.nome.trim().slice(0, MASSIMO_PRESENTI) || null;
-    const nuovo = await tx.una<{ id: string }>(sql`
-      insert into public.sopralluoghi (bene_id, stato, presenti) values (${beneId}, 'in_corso', ${presenti}) returning id
-    `);
-    if (!nuovo) throw new ErroreDati("permesso");
-    return { id: nuovo.id, codice: bene.codice, nome: bene.nome, ripreso: false };
+    const inCorso = sopralluoghi.find((s) => s.inCorso) ?? null;
+    return { ...contesto, inCorso, precedenti: sopralluoghi.filter((s) => s.id !== inCorso?.id) };
   });
 }
+
+/** La chiave del sopralluogo nuovo, scritta nel modulo: se lo stesso modulo parte due volte, il sopralluogo resta uno. */
+export function nuovaChiaveSopralluogo(): string {
+  return randomUUID();
+}
+
+// ─── Il sopralluogo ──────────────────────────────────────────────────────────────────────────
 
 export type Sopralluogo = {
   id: string;
   beneId: string;
-  codice: string;
-  nome: string;
-  /** L'occupazione scritta nella scheda immobile, accanto alla voce della check list. */
-  occupazioneBene: string | null;
-  stato: StatoSopralluogo;
-  /** Istanti ISO (UTC). */
-  inizio: string;
+  quando: string;
+  /** Iniziato dal telefono e non ancora concluso. */
+  inCorso: boolean;
+  /** Null mentre è in corso, e nei sopralluoghi scritti senza ora di fine. */
   fine: string | null;
-  /** Gli stessi, come valori del campo data e ora nell'ora di Roma; e l'ora di adesso. */
-  inizioLocale: string;
-  fineLocale: string | null;
-  adessoLocale: string;
-  minutiTrascorsi: number;
-  /** È cominciato oggi (a Roma). */
-  oggi: boolean;
-  note: string | null;
   presenti: string | null;
+  note: string | null;
   giudizio: Giudizio | null;
-  verifiche: VerificheLette;
-  autoreId: string | null;
+  verifiche: Verifica[];
   autore: string | null;
-  foto: number;
   aggiornatoIl: string;
 };
 
-type RigaSopralluogo = {
-  id: string;
-  bene_id: string;
-  codice: string;
-  nome: string;
-  occupazione_bene: string | null;
-  stato: StatoSopralluogo;
-  inizio: string;
-  fine: string | null;
-  inizio_locale: string;
-  fine_locale: string | null;
-  adesso_locale: string;
-  minuti_trascorsi: number;
-  oggi: boolean;
-  note: string | null;
-  presenti: string | null;
-  giudizio: string | null;
-  verifiche: string | null;
-  autore_id: string | null;
-  autore: string | null;
-  foto: number;
-  aggiornato_il: string;
-};
+export type FotoSopralluogo = { id: string; titolo: string; percorso: string; nome_file: string; mime: string; creatoIl: string };
 
-/** Il sopralluogo, o null se non esiste o non si vede (per chi guarda è lo stesso). */
-export async function leggiSopralluogo(utente: Utente, id: string): Promise<Sopralluogo | null> {
-  const r = await comeUtente(utente, (tx) =>
-    tx.una<RigaSopralluogo>(sql`
-      select s.id, s.bene_id, b.codice, b.nome, b.occupazione as occupazione_bene, s.stato,
-        ${iso("s.quando")} as inizio, ${iso("s.fine")} as fine,
-        ${locale("s.quando")} as inizio_locale, ${locale("s.fine")} as fine_locale, ${locale("now()")} as adesso_locale,
-        floor(extract(epoch from now() - s.quando) / 60)::int as minuti_trascorsi,
-        (s.quando at time zone 'Europe/Rome')::date = (now() at time zone 'Europe/Rome')::date as oggi,
-        s.note, s.presenti, s.giudizio, s.verifiche::text as verifiche, s.autore_id, p.nome as autore,
-        (select count(*) from public.documenti d where d.sopralluogo_id = s.id and d.mime like 'image/%')::int as foto,
-        ${iso("s.aggiornato_il")} as aggiornato_il
-      from public.sopralluoghi s
-      join public.beni b on b.id = s.bene_id
-      left join public.profili p on p.id = s.autore_id
-      where s.id = ${id}
-    `),
-  );
-  if (!r) return null;
-  return {
-    id: r.id,
-    beneId: r.bene_id,
-    codice: r.codice,
-    nome: r.nome,
-    occupazioneBene: r.occupazione_bene,
-    stato: r.stato,
-    inizio: r.inizio,
-    fine: r.fine,
-    inizioLocale: r.inizio_locale,
-    fineLocale: r.fine_locale,
-    adessoLocale: r.adesso_locale,
-    minutiTrascorsi: r.minuti_trascorsi,
-    oggi: r.oggi,
-    note: r.note,
-    presenti: r.presenti,
-    giudizio: giudizioDa(r.giudizio),
-    verifiche: leggiVerifiche(jsonDa(r.verifiche)),
-    autoreId: r.autore_id,
-    autore: r.autore,
-    foto: r.foto,
-    aggiornatoIl: r.aggiornato_il,
-  };
+export interface SchedaSopralluogo extends ContestoBene {
+  sopralluogo: Sopralluogo;
+  /** I documenti legati al sopralluogo (di norma foto), dal primo caricato. */
+  foto: FotoSopralluogo[];
 }
 
-/** Una foto del sopralluogo, per la galleria (il percorso serve solo a firmare il link). */
-export type FotoSopralluogo = { id: string; titolo: string; percorso: string; nome_file: string; creato_il: string };
+type RigaSopralluogo = Omit<Sopralluogo, "giudizio" | "verifiche"> & { giudizio: string | null; verifiche: unknown };
 
-/** Le foto del sopralluogo, dalla prima: le policy dei documenti le mostrano solo agli interni. */
-export async function fotoSopralluogo(utente: Utente, sopralluogoId: string): Promise<FotoSopralluogo[]> {
-  return comeUtente(utente, (tx) =>
-    tx.righe<FotoSopralluogo>(sql`
-      select d.id, d.titolo, d.percorso, d.nome_file, ${iso("d.creato_il")} as creato_il
-      from public.documenti d
-      where d.sopralluogo_id = ${sopralluogoId} and d.mime like 'image/%'
-      order by d.creato_il, d.id
-      limit 300
-    `),
-  );
-}
-
-async function aggiorna(utente: Utente, id: string, modifica: Frammento): Promise<{ aggiornatoIl: string }> {
-  const riga = await comeUtente(utente, (tx) =>
-    tx.una<{ aggiornato_il: string }>(sql`update public.sopralluoghi set ${modifica} where id = ${id} returning ${iso("aggiornato_il")} as aggiornato_il`),
-  );
-  if (!riga) throw new ErroreDati("non_trovato", "Sopralluogo non trovato: forse è stato eliminato.");
-  return { aggiornatoIl: riga.aggiornato_il };
-}
-
-export async function salvaNote(utente: Utente, id: string, note: string | undefined): Promise<{ aggiornatoIl: string }> {
-  return aggiorna(utente, id, sql`note = ${note?.slice(0, MASSIMO_NOTE) ?? null}`);
-}
-
-export async function salvaPresenti(utente: Utente, id: string, presenti: string | undefined): Promise<{ aggiornatoIl: string }> {
-  return aggiorna(utente, id, sql`presenti = ${presenti?.slice(0, MASSIMO_PRESENTI) ?? null}`);
-}
-
-/**
- * Salva la check list rapida. Le altre verifiche già scritte (da Claude o da un sopralluogo di
- * prima) restano: la riga si blocca, si legge, si unisce e si riscrive nella stessa transazione.
- */
-export async function salvaVerifiche(utente: Utente, id: string, compilate: Readonly<VociCompilate>): Promise<{ aggiornatoIl: string }> {
+/** Il sopralluogo con il suo immobile e le foto; null se non c'è o se chi chiede non lo vede. */
+export async function leggiSopralluogo(utente: Utente, id: string): Promise<SchedaSopralluogo | null> {
   return comeUtente(utente, async (tx) => {
-    const riga = await tx.una<{ verifiche: string }>(sql`select verifiche::text as verifiche from public.sopralluoghi where id = ${id} for update`);
-    if (!riga) throw new ErroreDati("non_trovato", "Sopralluogo non trovato: forse è stato eliminato.");
-    const unite = unisciVerifiche(jsonDa(riga.verifiche), compilate);
-    const fatto = await tx.una<{ aggiornato_il: string }>(sql`
-      update public.sopralluoghi set verifiche = ${JSON.stringify(unite)}::jsonb where id = ${id} returning ${iso("aggiornato_il")} as aggiornato_il
+    const riga = await tx.una<RigaSopralluogo>(sql`
+      select s.id, s.bene_id as "beneId", ${iso("s.quando")} as quando, s.in_corso as "inCorso", ${iso("s.fine")} as fine,
+        s.presenti, s.note,
+        s.giudizio, s.verifiche, p.nome as autore, ${iso("s.aggiornato_il")} as "aggiornatoIl"
+      from public.sopralluoghi s left join public.profili p on p.id = s.autore_id
+      where s.id = ${id}
     `);
-    if (!fatto) throw new ErroreDati("non_trovato", "Sopralluogo non trovato: forse è stato eliminato.");
-    return { aggiornatoIl: fatto.aggiornato_il };
+    if (!riga) return null;
+    const contesto = await contestoBene(tx, riga.beneId);
+    if (!contesto) return null;
+    const foto = await tx.righe<FotoSopralluogo>(sql`
+      select d.id, d.titolo, d.percorso, d.nome_file, d.mime, ${iso("d.creato_il")} as "creatoIl"
+      from public.documenti d
+      where d.sopralluogo_id = ${id}
+      order by d.creato_il, d.id
+    `);
+    const sopralluogo: Sopralluogo = {
+      ...riga,
+      giudizio: eGiudizio(riga.giudizio) ? riga.giudizio : null,
+      verifiche: leggiVerifiche(riga.verifiche),
+    };
+    return { ...contesto, sopralluogo, foto };
   });
 }
 
-export interface Conclusione {
-  giudizio?: Giudizio;
-  /** 'AAAA-MM-GGTHH:MM', ora di Roma. */
-  inizio: string;
+export type RiferimentoSopralluogo = { id: string; beneId: string; codice: string; nome: string };
+
+/**
+ * Inizia un sopralluogo sull'immobile, adesso. La chiave viene dal modulo: un secondo invio dello
+ * stesso modulo (doppio tocco, connessione lenta) ritrova lo stesso sopralluogo invece di farne due.
+ */
+export async function creaSopralluogo(utente: Utente, dati: { id: string; beneId: string; presenti?: string }): Promise<RiferimentoSopralluogo> {
+  return comeUtente(utente, async (tx) => {
+    const bene = await tx.una<{ codice: string; nome: string }>(sql`select codice, nome from public.beni where id = ${dati.beneId}`);
+    if (!bene) throw new ErroreDati("non_trovato", "Immobile non trovato.");
+    const nuovo = await tx.una<{ id: string }>(sql`
+      insert into public.sopralluoghi (id, bene_id, presenti, in_corso)
+      values (${dati.id}, ${dati.beneId}, ${dati.presenti ?? null}, true)
+      on conflict (id) do nothing
+      returning id
+    `);
+    if (nuovo) return { id: nuovo.id, beneId: dati.beneId, ...bene };
+    const esistente = await tx.una<{ id: string }>(sql`select id from public.sopralluoghi where id = ${dati.id} and bene_id = ${dati.beneId}`);
+    if (!esistente) throw new ErroreDati("doppione", "Questo modulo è già stato usato: torna alla scelta dell'immobile.");
+    return { id: esistente.id, beneId: dati.beneId, ...bene };
+  });
+}
+
+/**
+ * Salva i pezzi del taccuino che sono cambiati (note, chi c'era, voci della check list). La riga
+ * si blocca mentre si uniscono le verifiche: due salvataggi insieme non si perdono le voci.
+ */
+export async function salvaTaccuino(utente: Utente, id: string, modifiche: ModificheTaccuino): Promise<{ aggiornatoIl: string }> {
+  return comeUtente(utente, async (tx) => {
+    const attuale = await tx.una<{ verifiche: unknown; aggiornatoIl: string }>(sql`
+      select verifiche, ${iso("aggiornato_il")} as "aggiornatoIl" from public.sopralluoghi where id = ${id} for update
+    `);
+    if (!attuale) throw new ErroreDati("non_trovato", "Sopralluogo non trovato.");
+    const cambi: Frammento[] = [];
+    if (modifiche.note !== undefined) cambi.push(sql`note = ${modifiche.note}`);
+    if (modifiche.presenti !== undefined) cambi.push(sql`presenti = ${modifiche.presenti}`);
+    if (modifiche.voci && modifiche.voci.length > 0) {
+      cambi.push(sql`verifiche = ${JSON.stringify(unisciVerifiche(attuale.verifiche, modifiche.voci))}::jsonb`);
+    }
+    if (cambi.length === 0) return { aggiornatoIl: attuale.aggiornatoIl };
+    const riga = await tx.una<{ aggiornatoIl: string }>(sql`
+      update public.sopralluoghi set ${sql.unisci(cambi, ", ")} where id = ${id}
+      returning ${iso("aggiornato_il")} as "aggiornatoIl"
+    `);
+    if (!riga) throw new ErroreDati("non_trovato", "Sopralluogo non trovato.");
+    return riga;
+  });
+}
+
+/** I problemi delle ore, uguali nell'azione (che li mette sotto il campo giusto) e nelle prove. */
+export const ERRORI_ORE = {
+  inizioFuturo: "L'ora di inizio è nel futuro: correggila.",
+  fineAvanti: "L'ora di fine viene prima dell'inizio: correggi le ore.",
+  fineFutura: "L'ora di fine è nel futuro: correggila.",
+} as const;
+
+export interface Chiusura {
+  /** «concludi» chiude adesso (o all'ora data); «correggi» cambia ore e giudizio di uno concluso. */
+  modo: "concludi" | "correggi";
+  /** Null = «decido dopo». */
+  giudizio: Giudizio | null;
+  /** Campo data e ora, ora di Roma; senza, l'inizio resta quello che era. */
+  inizio?: string;
+  /** Campo data e ora, ora di Roma; senza, adesso (concludi) o quella che era (correggi). */
   fine?: string;
 }
 
-/**
- * Chiude il sopralluogo (o ne corregge giudizio e orari, se è già chiuso). Le ore non possono
- * stare nel futuro (dieci minuti di tolleranza per gli orologi); fine e inizio li controllano lo
- * schema del modulo e il vincolo sopralluoghi_orari.
- */
-export async function concludiSopralluogo(
-  utente: Utente,
-  id: string,
-  dati: Conclusione,
-): Promise<{ beneId: string; codice: string; nome: string; eraInCorso: boolean }> {
+/** Conclude il sopralluogo (o ne corregge ore e giudizio): la fine non prima dell'inizio né nel futuro. */
+export async function chiudiSopralluogo(utente: Utente, id: string, chiusura: Chiusura): Promise<RiferimentoSopralluogo> {
+  const inizio = chiusura.inizio ? istanteRoma(chiusura.inizio) : sql`s.quando`;
+  const fine = chiusura.fine ? istanteRoma(chiusura.fine) : chiusura.modo === "correggi" ? sql`s.fine` : sql`now()`;
   return comeUtente(utente, async (tx) => {
-    const prima = await tx.una<{ stato: StatoSopralluogo; futuro: boolean }>(sql`
-      select s.stato,
-        (${istanteRoma(dati.inizio)} > now() + interval '10 minutes'
-          or coalesce(${istanteRoma(dati.fine)} > now() + interval '10 minutes', false)) as futuro
-      from public.sopralluoghi s
-      where s.id = ${id}
-      for update
+    const controllo = await tx.una<{ ordinate: boolean; futura: boolean; inizioFuturo: boolean }>(sql`
+      select coalesce(${fine} >= ${inizio}, true) as ordinate,
+        coalesce(${fine} > now() + interval '10 minutes', false) as futura,
+        ${inizio} > now() + interval '10 minutes' as "inizioFuturo"
+      from public.sopralluoghi s where s.id = ${id}
     `);
-    if (!prima) throw new ErroreDati("non_trovato", "Sopralluogo non trovato: forse è stato eliminato.");
-    if (prima.futuro) throw new ErroreDati("regola", "Le ore non possono essere nel futuro: controlla inizio e fine.");
-    const riga = await tx.una<{ bene_id: string; codice: string; nome: string }>(sql`
-      update public.sopralluoghi s
-      set stato = 'concluso', giudizio = ${dati.giudizio ?? null}, quando = ${istanteRoma(dati.inizio)}, fine = ${istanteRoma(dati.fine)}
+    if (!controllo) throw new ErroreDati("non_trovato", "Sopralluogo non trovato.");
+    if (controllo.inizioFuturo) throw new ErroreDati("regola", ERRORI_ORE.inizioFuturo);
+    if (!controllo.ordinate) throw new ErroreDati("regola", ERRORI_ORE.fineAvanti);
+    if (controllo.futura) throw new ErroreDati("regola", ERRORI_ORE.fineFutura);
+    const riga = await tx.una<RiferimentoSopralluogo>(sql`
+      update public.sopralluoghi s set quando = ${inizio}, fine = ${fine}, giudizio = ${chiusura.giudizio}, in_corso = false
       from public.beni b
       where s.id = ${id} and b.id = s.bene_id
-      returning s.bene_id, b.codice, b.nome
+      returning s.id, s.bene_id as "beneId", b.codice, b.nome
     `);
-    if (!riga) throw new ErroreDati("non_trovato", "Sopralluogo non trovato: forse è stato eliminato.");
-    return { beneId: riga.bene_id, codice: riga.codice, nome: riga.nome, eraInCorso: prima.stato === "in_corso" };
+    if (!riga) throw new ErroreDati("non_trovato", "Sopralluogo non trovato.");
+    return riga;
   });
 }
 
-/** Elimina il sopralluogo. Le foto restano tra i documenti dell'immobile (sopralluogo_id si svuota). */
-export async function eliminaSopralluogo(utente: Utente, id: string): Promise<{ beneId: string; codice: string; nome: string; foto: number }> {
+/** Rimette in corso un sopralluogo concluso (per aggiungere foto o voci dal posto). */
+export async function riapriSopralluogo(utente: Utente, id: string): Promise<RiferimentoSopralluogo> {
   const riga = await comeUtente(utente, (tx) =>
-    tx.una<{ bene_id: string; codice: string; nome: string; foto: number }>(sql`
-      delete from public.sopralluoghi s
-      using public.beni b, (select count(*)::int as n from public.documenti d where d.sopralluogo_id = ${id}) f
+    tx.una<RiferimentoSopralluogo>(sql`
+      update public.sopralluoghi s set in_corso = true, fine = null
+      from public.beni b
       where s.id = ${id} and b.id = s.bene_id
-      returning s.bene_id, b.codice, b.nome, f.n as foto
+      returning s.id, s.bene_id as "beneId", b.codice, b.nome
     `),
   );
-  if (!riga) throw new ErroreDati("non_trovato", "Sopralluogo non trovato: forse è già stato eliminato.");
-  return { beneId: riga.bene_id, codice: riga.codice, nome: riga.nome, foto: riga.foto };
+  if (!riga) throw new ErroreDati("non_trovato", "Sopralluogo non trovato.");
+  return riga;
 }
 
-// ─── Foto ─────────────────────────────────────────────────────────────────────────────────
+/** Cancella il sopralluogo. Le foto restano tra i documenti dell'immobile (sopralluogo_id torna vuoto). */
+export async function eliminaSopralluogo(utente: Utente, id: string): Promise<RiferimentoSopralluogo & { foto: number }> {
+  return comeUtente(utente, async (tx) => {
+    const foto = await tx.una<{ foto: number }>(sql`select count(*)::int as foto from public.documenti where sopralluogo_id = ${id}`);
+    const riga = await tx.una<RiferimentoSopralluogo>(sql`
+      delete from public.sopralluoghi s
+      using public.beni b
+      where s.id = ${id} and b.id = s.bene_id
+      returning s.id, s.bene_id as "beneId", b.codice, b.nome
+    `);
+    if (!riga) throw new ErroreDati("non_trovato", "Sopralluogo non trovato.");
+    return { ...riga, foto: foto?.foto ?? 0 };
+  });
+}
 
 /**
- * La scheda di una nuova foto del sopralluogo: titolo numerato, data della visita, legata al
- * sopralluogo e all'immobile, invisibile a collaboratori, investitori e clienti.
+ * La scheda del documento per una foto del sopralluogo: legata al sopralluogo e al suo immobile,
+ * senza cantiere né operazione e invisibile a clienti, investitori e collaboratori. Se chi carica
+ * non vede il sopralluogo, non trovato: la foto non parte nemmeno.
  */
 export async function documentoFoto(utente: Utente, sopralluogoId: string): Promise<NuovoDocumento> {
   const riga = await comeUtente(utente, (tx) =>
-    tx.una<{ bene_id: string; giorno: string; foto: number }>(sql`
-      select s.bene_id, ((s.quando at time zone 'Europe/Rome')::date)::text as giorno,
-        (select count(*) from public.documenti d where d.sopralluogo_id = s.id)::int as foto
-      from public.sopralluoghi s
-      where s.id = ${sopralluogoId}
+    tx.una<{ beneId: string; giorno: string; documenti: number }>(sql`
+      select s.bene_id as "beneId", (s.quando at time zone 'Europe/Rome')::date::text as giorno,
+        (select count(*)::int from public.documenti d where d.sopralluogo_id = s.id) as documenti
+      from public.sopralluoghi s where s.id = ${sopralluogoId}
     `),
   );
-  if (!riga) throw new ErroreDati("non_trovato", "Sopralluogo non trovato: forse è stato eliminato.");
+  if (!riga) throw new ErroreDati("non_trovato", "Sopralluogo non trovato: ricarica la pagina.");
   return {
-    titolo: titoloFoto(riga.giorno, riga.foto + 1),
+    titolo: `Sopralluogo del ${formatoData(riga.giorno)}, foto ${riga.documenti + 1}`,
     tipo: "foto",
     dataDocumento: riga.giorno,
-    beneId: riga.bene_id,
+    beneId: riga.beneId,
     sopralluogoId,
     visibileCliente: false,
     visibileInvestitori: false,
@@ -671,27 +461,39 @@ export async function documentoFoto(utente: Utente, sopralluogoId: string): Prom
   };
 }
 
-/**
- * L'id del documento scritto nella ricevuta di un caricamento diretto (src/server/documenti.ts:
- * corpo in base64url, punto, firma), se si legge. Serve a non confermare due volte la stessa
- * foto quando la risposta della prima conferma si è persa per strada.
- */
-export function documentoDellaRicevuta(ricevuta: string): string | null {
-  const [corpo] = ricevuta.split(".");
-  if (!corpo) return null;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Il corpo della ricevuta di caricamento (src/server/documenti.ts); la firma la controlla confermaCaricamento. */
+function corpoRicevuta(ricevuta: string): { id?: unknown; scade?: unknown } | null {
   try {
-    const dati: unknown = JSON.parse(Buffer.from(corpo, "base64url").toString("utf8"));
-    const id = typeof dati === "object" && dati !== null && "id" in dati ? (dati as { id: unknown }).id : null;
-    return typeof id === "string" && z.uuid().safeParse(id).success ? id : null;
+    const dati: unknown = JSON.parse(Buffer.from(ricevuta.split(".")[0] ?? "", "base64url").toString("utf8"));
+    return dati && typeof dati === "object" && !Array.isArray(dati) ? (dati as { id?: unknown; scade?: unknown }) : null;
   } catch {
     return null;
   }
 }
 
-/** Il documento c'è già (e chi chiede lo vede)? */
-export async function documentoEsiste(utente: Utente, documentoId: string): Promise<boolean> {
-  const riga = await comeUtente(utente, (tx) =>
-    tx.una<{ esiste: boolean }>(sql`select exists (select 1 from public.documenti where id = ${documentoId}) as esiste`),
-  );
-  return riga?.esiste ?? false;
+/**
+ * La ricevuta è scaduta, o lo sta per essere: confermarla sarebbe rifiutato (confermaCaricamento
+ * concede dieci minuti dopo la scadenza del link; qui mezzo minuto in meno, per non arrivarci a
+ * ridosso). Non è un rifiuto: la foto riparte da capo con un link nuovo. Una ricevuta che non si
+ * legge non è «scaduta»: ci pensa la conferma a rifiutarla.
+ */
+export function ricevutaScaduta(ricevuta: string, adesso: number = Date.now()): boolean {
+  const scade = corpoRicevuta(ricevuta)?.scade;
+  return typeof scade === "number" && scade + 600_000 - 30_000 < adesso;
+}
+
+/**
+ * La foto di questa ricevuta di caricamento è già tra i documenti? Serve prima di ripetere una
+ * conferma la cui risposta si è persa per strada (connessione che cade): ripetuta su un
+ * documento già salvato, la conferma fallirebbe e toglierebbe il file dall'archivio. Della
+ * ricevuta conta solo l'id del documento, cercato con i permessi di chi chiede; la firma la
+ * controlla confermaCaricamento quando serve davvero.
+ */
+export async function fotoGiaSalvata(utente: Utente, ricevuta: string): Promise<boolean> {
+  const id = corpoRicevuta(ricevuta)?.id;
+  if (typeof id !== "string" || !UUID.test(id)) return false;
+  const riga = await comeUtente(utente, (tx) => tx.una<{ id: string }>(sql`select id from public.documenti where id = ${id}`));
+  return riga !== null;
 }

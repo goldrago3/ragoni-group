@@ -1,35 +1,9 @@
-// Stati dei moduli e nomi dei campi della rubrica. Stanno qui perché un file "use server" può
-// esportare solo funzioni asincrone: tipi e costanti condivisi tra azioni e moduli vanno a parte.
+// I nomi dei campi (per il riepilogo degli errori), gli stati dei moduli e i tipi che passano dal
+// server al browser nella rubrica. Qui e non in azioni.ts: un file "use server" esporta solo
+// funzioni async. Niente dati: solo forme.
 import type { StatoAzione } from "@/lib/moduli";
 
-/** Dopo «Salva» del nuovo contatto: oltre agli errori, la persona che c'è già (stessa regola del mercato e dell'MCP). */
-export interface StatoNuovoContatto extends StatoAzione {
-  doppione?: {
-    id: string;
-    nome: string;
-    /** Trovata per email, per telefono (contano le cifre) o per nome senza recapiti diversi. */
-    per: "email" | "telefono" | "nome";
-    archiviato: boolean;
-  };
-}
-
-export const STATO_NUOVO_CONTATTO: StatoNuovoContatto = {};
-
-/** I dati riservati in chiaro, dopo «Mostra»: restano nella pagina, mai nell'indirizzo né in una cache. */
-export interface DatiInChiaro {
-  codiceFiscale: string | null;
-  iban: string | null;
-  documento: string | null;
-}
-
-export interface StatoRiservati extends StatoAzione {
-  dati?: DatiInChiaro;
-}
-
-export const STATO_RISERVATI: StatoRiservati = {};
-
-/** Il nome di ogni campo come lo legge chi corregge (riepilogo degli errori). */
-export const NOMI_CAMPI_CONTATTO: Readonly<Record<string, string>> = {
+export const NOMI_CAMPI_CONTATTO = {
   tipo: "Persona o società",
   nome: "Nome",
   categorie: "Categorie",
@@ -38,8 +12,8 @@ export const NOMI_CAMPI_CONTATTO: Readonly<Record<string, string>> = {
   pec: "PEC",
   sito: "Sito",
   linkedin: "LinkedIn",
-  azienda: "Azienda",
-  ruoloAziendale: "Ruolo in azienda",
+  azienda: "Azienda o studio",
+  ruoloAziendale: "Ruolo",
   partitaIva: "Partita IVA",
   codiceDestinatario: "Codice destinatario",
   indirizzo: "Indirizzo",
@@ -49,32 +23,16 @@ export const NOMI_CAMPI_CONTATTO: Readonly<Record<string, string>> = {
   nazione: "Nazione",
   nazionalita: "Nazionalità",
   note: "Note",
-};
+} as const;
 
-/** I campi della scheda che stanno nella parte «Indirizzo e dati fiscali», chiusa nel modulo nuovo. */
-export const CAMPI_ALTRI: readonly string[] = ["indirizzo", "cap", "comune", "provincia", "nazione", "nazionalita", "partitaIva", "codiceDestinatario"];
+export const NOMI_CAMPI_STORICO = { tipo: "Che cosa", testo: "Nota", quando: "Quando", riferimento: "Riguarda" } as const;
 
-export const NOMI_CAMPI_STORICO: Readonly<Record<string, string>> = {
-  tipo: "Com'è andato",
-  testo: "Che cosa vi siete detti",
-  quando: "Quando",
-  riguarda: "Riguarda",
-};
+export const NOMI_CAMPI_COLLEGAMENTO = { riferimento: "Immobile, operazione o cantiere", ruolo: "Ruolo", note: "Nota" } as const;
 
-export const NOMI_CAMPI_COLLEGA: Readonly<Record<string, string>> = {
-  destinazione: "Immobile, operazione o cantiere",
-  ruolo: "Ruolo della persona",
-  note: "Note",
-};
+export const NOMI_CAMPI_RISERVATI = { codiceFiscale: "Codice fiscale", iban: "IBAN", documento: "Documento d'identità" } as const;
 
-export const NOMI_CAMPI_RISERVATI: Readonly<Record<string, string>> = {
-  codiceFiscale: "Codice fiscale",
-  iban: "IBAN",
-  documento: "Documento d'identità",
-};
-
-/** Le colonne di contatti come le legge chi guarda lo storico delle modifiche (registro). */
-export const NOMI_COLONNE_CONTATTI: Readonly<Record<string, string>> = {
+/** Le colonne di contatti come le legge chi guarda il registro della scheda. */
+export const NOMI_STORICO_CONTATTO: Readonly<Record<string, string>> = {
   tipo: "Persona o società",
   nome: "Nome",
   categorie: "Categorie",
@@ -84,7 +42,7 @@ export const NOMI_COLONNE_CONTATTI: Readonly<Record<string, string>> = {
   sito: "Sito",
   linkedin: "LinkedIn",
   azienda: "Azienda",
-  ruolo_aziendale: "Ruolo in azienda",
+  ruolo_aziendale: "Ruolo",
   partita_iva: "Partita IVA",
   codice_destinatario: "Codice destinatario",
   indirizzo: "Indirizzo",
@@ -97,3 +55,61 @@ export const NOMI_COLONNE_CONTATTI: Readonly<Record<string, string>> = {
   archiviato: "Archiviato",
   anonimizzato_il: "Dati cancellati il",
 };
+
+/** La persona che c'è già in rubrica (doppione), per mandare chi scrive alla sua scheda. */
+export interface DoppioneContatto {
+  id: string;
+  nome: string;
+  /** Con che cosa coincide: la regola di src/server/annunci.ts (email, poi telefono, poi nome). */
+  per: "email" | "telefono" | "nome";
+  azienda: string | null;
+  telefono: string | null;
+  email: string | null;
+  categorie: string[];
+  archiviato: boolean;
+}
+
+/** Lo stato del modulo del contatto: in più il doppione trovato, se c'è. */
+export type StatoContatto = StatoAzione & { doppione?: DoppioneContatto };
+export const STATO_CONTATTO: StatoContatto = {};
+
+/** I dati riservati decifrati: vivono solo nel componente che li ha chiesti. */
+export interface RiservatiInChiaro {
+  codiceFiscale: string | null;
+  iban: string | null;
+  documento: string | null;
+}
+export type StatoRiservati = StatoAzione & { rivelati?: RiservatiInChiaro };
+export const STATO_RISERVATI: StatoRiservati = {};
+
+/** Quali dati riservati ci sono, senza il dato (e le ultime cifre dell'IBAN): solo per l'amministratore. */
+export interface PresenzaRiservati {
+  codiceFiscale: boolean;
+  iban: boolean;
+  documento: boolean;
+  ibanFinale: string | null;
+  aggiornatoIl: string | null;
+}
+
+/** I valori di partenza del modulo del contatto: testo come nei campi, le categorie in elenco. */
+export interface ValoriContatto {
+  tipo: string;
+  nome: string;
+  categorie: string[];
+  telefono: string;
+  email: string;
+  pec: string;
+  sito: string;
+  linkedin: string;
+  azienda: string;
+  ruoloAziendale: string;
+  partitaIva: string;
+  codiceDestinatario: string;
+  indirizzo: string;
+  cap: string;
+  comune: string;
+  provincia: string;
+  nazione: string;
+  nazionalita: string;
+  note: string;
+}

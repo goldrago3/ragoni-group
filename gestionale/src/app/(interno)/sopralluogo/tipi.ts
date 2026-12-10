@@ -1,33 +1,34 @@
-// Tipi e nomi condivisi tra le azioni (azioni.ts è "use server" ed esporta solo funzioni) e i
-// componenti del sopralluogo.
+// Tipi e nomi condivisi tra le azioni (azioni.ts è un file "use server": esporta solo funzioni)
+// e i componenti della modalità sopralluogo.
 import type { StatoAzione } from "@/lib/moduli";
 
+/** Il primo passo del caricamento di una foto: il link firmato per l'archivio e la ricevuta da confermare. */
+export type PrenotazioneFoto = { ok: true; indirizzo: string; ricevuta: string } | { ok: false; messaggio: string };
+
 /**
- * Lo stato dopo un salvataggio automatico (note, check list, chi c'era): uno StatoAzione con
- * l'ora del server, che il browser confronta con quella della pagina, e se riprovare ha senso.
+ * La conferma di una foto. `riparti`: non è un rifiuto, la foto va rifatta da capo (link nuovo,
+ * nuovo invio) e il telefono ci riprova da solo: ricevuta scaduta, file non arrivato all'archivio.
  */
-export type StatoSalvataggioAzione = StatoAzione & {
-  aggiornatoIl?: string;
-  /** L'errore non passa riprovando (dati non validi, sopralluogo eliminato, permesso). */
-  definitivo?: boolean;
-};
+export type EsitoConferma = StatoAzione & { riparti?: boolean };
 
-/** Il primo passo del caricamento diretto di una foto: il link firmato e la ricevuta. */
-export type PrenotazioneFoto = { ok: true; indirizzo: string; ricevuta: string } | { ok: false; messaggio: string; definitivo: boolean };
+/** Il salvataggio del taccuino: com'è andata e l'ora dell'ultima modifica nel database. */
+export type EsitoTaccuino = StatoAzione & { aggiornatoIl?: string };
 
-/** Una foto arrivata: caricata dal server o confermata dopo l'invio diretto. */
-export type EsitoFoto = { ok: true } | { ok: false; messaggio: string; definitivo: boolean };
+/** I nomi dei campi del modulo di chiusura, per il riepilogo degli errori. */
+export const NOMI_CAMPI_CHIUSURA = { inizio: "Inizio", fine: "Fine", giudizio: "Giudizio" } as const;
 
-/** I nomi dei campi di «Concludi», per il riepilogo degli errori. */
-export const NOMI_CAMPI_CONCLUSIONE = { giudizio: "Giudizio", inizio: "Inizio", fine: "Fine" } as const;
-
-/** I nomi delle colonne nello storico delle modifiche. */
-export const NOMI_STORICO: Readonly<Record<string, string>> = {
+/** I nomi dei campi per lo storico delle modifiche del sopralluogo. */
+export const NOMI_CAMPI_STORICO: Readonly<Record<string, string>> = {
+  bene_id: "Immobile",
   quando: "Inizio",
+  in_corso: "In corso",
   fine: "Fine",
-  stato: "Stato",
-  note: "Note",
-  verifiche: "Check list rapida",
-  giudizio: "Giudizio",
   presenti: "Chi c'era",
+  note: "Note",
+  giudizio: "Giudizio",
+  verifiche: "Check list rapida",
+  autore_id: "Fatto da",
 };
+
+/** Le foto che si caricano in una volta: oltre, meglio dividere (il telefono tiene tutto in memoria). */
+export const MASSIMO_FOTO_PER_VOLTA = 40;

@@ -1,31 +1,38 @@
--- Gestionale Ragoni Group: sopralluogo da telefono (pagine /sopralluogo).
+-- 0034 · Sopralluogo da telefono: in corso, ora di fine e chi c'era.
 --
--- Il sopralluogo nasce «in corso» quando si apre dal telefono davanti all'immobile (l'ora di
--- inizio è la colonna quando, già esistente) e si chiude con il giudizio e l'ora di fine. In più
--- si scrive chi c'era. Le righe già scritte prima di questo modulo (dati dimostrativi, Claude
--- dal canale MCP) raccontano visite già fatte: valgono «concluso», con l'ora di fine mancante.
+-- La modalità sopralluogo (/sopralluogo) inizia un sopralluogo sul posto e lo lascia «in corso»
+-- finché non lo si conclude: concluderlo scrive l'ora di fine (non prima dell'inizio, che è
+-- quando, già nella 0006). In corso è una colonna a sé, falsa di default: i sopralluoghi scritti
+-- a cose fatte (quelli che ci sono già, i dati dimostrativi, un domani Claude) restano conclusi,
+-- con la fine che manca, invece di comparire tutti come in corso. Un sopralluogo in corso non ha
+-- ancora la fine.
 --
--- Permessi invariati: la tabella resta solo per gli interni (policy sopralluoghi_interni della
--- 0006). Le foto sono documenti con sopralluogo_id e bene_id, senza cantiere né operazione: le
--- policy dei documenti non le mostrano a collaboratori, investitori e clienti.
--- Registro invariato (sopralluoghi_registro, senza colonne mascherate, come il diario di
--- cantiere con le sue presenze).
+-- «Chi c'era» è testo libero con i nomi delle persone presenti (noi, l'agente, il proprietario,
+-- il custode): dati personali, quindi nel registro si scrive «***» come per gli altri campi che
+-- parlano di una persona (D-045). Per questo il trigger del registro della 0006 si ricrea con la
+-- colonna da nascondere.
+--
+-- Le verifiche (jsonb) restano com'erano: [{voce, esito, nota}]. La check list rapida aggiunge
+-- a ogni voce la sua chiave («impianto_elettrico») e il valore breve scelto («Da rifare»);
+-- esito manca se della voce c'è solo la nota. Nessuna tabella nuova, nessun permesso cambiato:
+-- i sopralluoghi restano solo degli interni (sopralluoghi_interni) e le foto sono documenti con
+-- sopralluogo_id e bene_id, senza cantiere né visibilità per gli esterni.
 
 alter table public.sopralluoghi
-  add column stato text not null default 'concluso'
-    constraint sopralluoghi_stato check (stato in ('in_corso', 'concluso')),
+  add column in_corso boolean not null default false,
   add column fine timestamptz,
-  add column presenti text
-    constraint sopralluoghi_presenti check (char_length(presenti) <= 500);
+  add column presenti text check (char_length(presenti) <= 500),
+  add constraint sopralluoghi_fine check (fine is null or fine >= quando),
+  add constraint sopralluoghi_in_corso check (not in_corso or fine is null);
 
--- Un sopralluogo in corso non ha ancora una fine; la fine non viene prima dell'inizio e una
--- visita non dura più di un giorno (uno dimenticato aperto si chiude scrivendo l'ora vera, o
--- lasciandola mancante).
-alter table public.sopralluoghi
-  add constraint sopralluoghi_orari check (
-    (stato = 'concluso' or fine is null)
-    and (fine is null or (fine >= quando and fine <= quando + interval '24 hours'))
-  );
+comment on column public.sopralluoghi.in_corso is 'Iniziato dal telefono e non ancora concluso.';
+comment on column public.sopralluoghi.fine is 'Ora di fine: vuota mentre è in corso (e nei sopralluoghi scritti senza).';
+comment on column public.sopralluoghi.presenti is 'Chi c''era, a parole (dato personale: nel registro «***»).';
 
--- La pagina Sopralluogo mette in testa quelli ancora aperti.
-create index sopralluoghi_in_corso_idx on public.sopralluoghi (quando desc) where stato = 'in_corso';
+-- La pagina di scelta mostra i sopralluoghi in corso e gli immobili visti di recente.
+create index sopralluoghi_quando_idx on public.sopralluoghi (quando desc);
+create index sopralluoghi_in_corso_idx on public.sopralluoghi (quando desc) where in_corso;
+
+drop trigger sopralluoghi_registro on public.sopralluoghi;
+create trigger sopralluoghi_registro after insert or update or delete on public.sopralluoghi
+  for each row execute function public.registra_modifica('presenti');

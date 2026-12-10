@@ -1,63 +1,88 @@
--- Ragoni Group · Gestionale, rubrica (pagine /rubrica): due funzioni, nessuna tabella nuova.
+-- Ragoni Group · Gestionale, rubrica: le note dei collegamenti sono dati della persona. Non
+-- restano nel registro e se ne vanno con la cancellazione dei suoi dati.
 --
--- 1. riservati_presenti(p_contatto): la scheda di una persona dice ai soci SE ci sono dati
---    riservati (codice fiscale, IBAN, documento d'identità), senza farli leggere. La tabella
---    contatti_riservati resta del solo amministratore (policy contatti_riservati_admin, 0005): da
---    questa funzione il socio riceve tre sì o no, mai il testo cifrato, le ultime cifre dell'IBAN
---    o la data dell'ultima modifica. Collaboratori, investitori e clienti non ricevono niente.
+-- Le note dei collegamenti («cugino del venditore, richiamare dopo le 18») parlano della persona:
+-- 1. come il testo dello storico (0005) e le note della scheda (0024), nel registro entrano come
+--    «***»: il trigger collegamenti_registro passa la colonna note a registra_modifica();
+-- 2. la cancellazione dei dati di una persona le svuota: cancella_dati_contatto() riparte dalla sua
+--    ultima versione (0024) e in più toglie le note dei collegamenti della persona, sia nella
+--    cancellazione completa sia in quella parziale. Il collegamento e il suo ruolo (agente,
+--    impresa…) restano: dicono quale parte ha avuto la persona in un immobile, un'operazione o un
+--    cantiere, non chi è. Il resto della funzione, controlli e grant compresi, è identico alla 0024.
 --
--- 2. contatto_eliminabile(p_contatto): vero se nessuna riga di nessuna tabella punta alla persona.
---    Un contatto creato per errore (per esempio un doppione appena scritto) si può eliminare; uno
---    con uno storico, un annuncio, un lotto, una posizione, un cantiere, una fattura, un
---    documento, un accesso o dati riservati no: si archivia, e per la privacy si anonimizza
---    (cancella_dati_contatto, 0024). Le chiavi esterne verso contatti si leggono dal catalogo, così
---    la tabella di un modulo futuro conta da sola. È security definer perché deve contare anche le
---    righe che chi chiama non vede (i dati riservati e gli inviti per un socio); restituisce solo
---    vero o falso, e solo agli interni.
---
--- Le tabelle della rubrica non cambiano: contatti, contatti_storico e collegamenti li leggono e li
--- scrivono solo gli interni (dalla 0020 gli esterni hanno contatti_cantiere(), con i soli campi
--- che servono), contatti_riservati il solo amministratore. Nessuna colonna interna da spostare.
---
--- Prove: gestionale/test/db/moduli/rubrica.test.ts.
+-- Nessuna tabella, colonna, policy o funzione nuova. I dati riservati (contatti_riservati) restano
+-- come sono (0005, D-007): li legge e li scrive solo l'amministratore, e la rubrica non apre ai soci
+-- nemmeno il sapere quali ci sono.
 
-create function public.riservati_presenti(p_contatto uuid)
-  returns table (codice_fiscale boolean, iban boolean, documento boolean)
-  language sql stable security definer set search_path = ''
-  as $$
-    select r.codice_fiscale_cifrato is not null, r.iban_cifrato is not null, r.documento_cifrato is not null
-    from public.contatti_riservati r
-    where r.contatto_id = p_contatto and public.e_interno()
-  $$;
-revoke execute on function public.riservati_presenti(uuid) from public, anon;
-grant execute on function public.riservati_presenti(uuid) to authenticated;
+-- ---------------------------------------------------------------------------------------
+-- Registro: la nota di un collegamento è un dato personale
+-- ---------------------------------------------------------------------------------------
 
-create function public.contatto_eliminabile(p_contatto uuid) returns boolean
-  language plpgsql stable security definer set search_path = ''
+drop trigger collegamenti_registro on public.collegamenti;
+create trigger collegamenti_registro after insert or update or delete on public.collegamenti
+  for each row execute function public.registra_modifica('note');
+
+-- ---------------------------------------------------------------------------------------
+-- Privacy: la cancellazione toglie anche le note dei collegamenti (ultima versione: 0024)
+-- ---------------------------------------------------------------------------------------
+
+create or replace function public.cancella_dati_contatto(p_contatto uuid) returns text
+  language plpgsql security definer set search_path = ''
   as $$
     declare
-      v_riferimento record;
-      v_trovato boolean;
+      v_obblighi boolean;
+      v_anni integer := coalesce((public.parametro('conservazione') ->> 'fattureAnni')::integer, 10);
     begin
-      if not coalesce(public.e_interno(), false) then
-        return false;
+      if not public.e_admin() then
+        raise exception 'Solo l''amministratore cancella i dati di una persona.' using errcode = '42501';
       end if;
-      -- Ogni colonna di ogni tabella con una chiave esterna verso contatti (profili, annunci,
-      -- lotti, posizioni, cantieri, fatture, documenti, storico, collegamenti, riservati…).
-      for v_riferimento in
-        select c.conrelid::regclass as tabella, a.attname as colonna
-        from pg_catalog.pg_constraint c
-        join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
-        where c.contype = 'f' and c.confrelid = 'public.contatti'::regclass
-      loop
-        execute format('select exists (select 1 from %s where %I = $1)', v_riferimento.tabella, v_riferimento.colonna)
-          into v_trovato using p_contatto;
-        if v_trovato then
-          return false;
-        end if;
-      end loop;
-      return true;
+      if not exists (select 1 from public.contatti where id = p_contatto) then
+        raise exception 'Persona non trovata.' using errcode = 'P0002';
+      end if;
+      v_obblighi := exists (
+          select 1 from public.fatture f
+          where f.controparte_id = p_contatto and f.data > current_date - make_interval(years => v_anni))
+        or exists (
+          select 1 from public.posizioni p
+          where p.contatto_id = p_contatto and p.stato in ('bozza', 'attiva'));
+
+      delete from public.contatti_storico where contatto_id = p_contatto;
+      -- 0033: le note dei collegamenti parlano della persona; il ruolo (agente, impresa…) resta.
+      update public.collegamenti set note = null where contatto_id = p_contatto and note is not null;
+      update public.clienti_renovation
+        set profilo = null, cosa_cerca = null, note = null, come_ci_ha_conosciuti = null,
+            zona = null, budget = null, prossimo_passo = null
+        where contatto_id = p_contatto;
+      update public.profili set attivo = false where contatto_id = p_contatto;
+
+      if v_obblighi then
+        update public.contatti
+          set telefono = null, email = null, pec = null, linkedin = null, sito = null,
+              nazionalita = null, note = null
+          where id = p_contatto;
+        update public.contatti_riservati set iban_cifrato = null, documento_cifrato = null, iban_finale = null
+          where contatto_id = p_contatto;
+        perform public.registra_evento('cancellazione_dati', jsonb_build_object('contatto_id', p_contatto, 'esito', 'parziale'));
+        return 'parziale';
+      end if;
+
+      delete from public.flussi_note
+        where id in (
+          select f.id from public.flussi f
+          join public.posizioni p on p.id = f.posizione_id
+          where p.contatto_id = p_contatto);
+      delete from public.posizioni_note
+        where id in (select p.id from public.posizioni p where p.contatto_id = p_contatto);
+      delete from public.contatti_riservati where contatto_id = p_contatto;
+      update public.contatti
+        set nome = 'Persona cancellata ' || left(p_contatto::text, 8), telefono = null, email = null,
+            pec = null, linkedin = null, sito = null, azienda = null, ruolo_aziendale = null,
+            indirizzo = null, cap = null, comune = null, provincia = null, nazionalita = null,
+            note = null, archiviato = true, anonimizzato_il = now()
+        where id = p_contatto;
+      perform public.registra_evento('cancellazione_dati', jsonb_build_object('contatto_id', p_contatto, 'esito', 'completa'));
+      return 'completa';
     end
   $$;
-revoke execute on function public.contatto_eliminabile(uuid) from public, anon;
-grant execute on function public.contatto_eliminabile(uuid) to authenticated;
+revoke execute on function public.cancella_dati_contatto(uuid) from public, anon;
+grant execute on function public.cancella_dati_contatto(uuid) to authenticated;

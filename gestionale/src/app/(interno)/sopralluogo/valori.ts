@@ -1,488 +1,391 @@
-// Le regole pure del sopralluogo da telefono: le voci della check list rapida con i loro valori
-// brevi, i giudizi, la lettura e l'unione delle verifiche salvate (colonna jsonb), la durata,
-// chi c'era e i conti della coda delle foto. Niente server né browser: le usano le pagine, le
-// azioni, il file del server (src/server/moduli/sopralluogo.ts) e le prove (valori.test.ts).
-import { ASSENTE, formatoData } from "@/lib/formato";
-import type { Tono } from "@/ui";
+// I valori della modalità sopralluogo e le regole pure che li usano: le voci della check list
+// rapida con i loro valori brevi, esiti e giudizi, come si leggono e si uniscono le verifiche
+// salvate (colonna sopralluoghi.verifiche), i campi che il taccuino salva da solo, le ore dei
+// campi del modulo e l'elenco «Chi c'era». Niente dipendenze dal server né dal browser: valgono
+// uguali nelle pagine, nelle azioni, nel file server e nelle prove (valori.test.ts).
+import { FUSO } from "@/lib/formato";
+import { normalizza } from "@/lib/ricerca";
+import type { Tono } from "@/ui/tono";
 
-// ─── Check list rapida ────────────────────────────────────────────────────────────────────
+// ─── Esiti e giudizi ─────────────────────────────────────────────────────────────────────────
 
-/**
- * L'esito di una verifica, nel formato che leggono anche la scheda immobile e Claude: «ko» e
- * «da_verificare» sono le voci «da guardare». Ogni valore breve della check list ha il suo.
- */
+/** Com'è una voce: a posto, da guardare meglio, un problema (gli esiti delle verifiche della 0006). */
 export const ESITI = ["ok", "da_verificare", "ko"] as const;
 export type Esito = (typeof ESITI)[number];
 
-export const NOMI_ESITI: Record<Esito, { nome: string; tono: Tono }> = {
-  ok: { nome: "In ordine", tono: "positivo" },
-  da_verificare: { nome: "Da guardare", tono: "attenzione" },
-  ko: { nome: "Da sistemare", tono: "negativo" },
+export const TONI_ESITI: Record<Esito, Tono> = { ok: "positivo", da_verificare: "attenzione", ko: "negativo" };
+
+/** Il nome generico di un esito: per le verifiche scritte fuori dalla check list rapida (prima, o da Claude). */
+export const NOMI_ESITI: Record<Esito, string> = { ok: "A posto", da_verificare: "Da verificare", ko: "Problema" };
+
+/** Il giudizio finale del sopralluogo (vincolo check della 0006). */
+export const GIUDIZI = ["promosso", "dubbio", "bocciato"] as const;
+export type Giudizio = (typeof GIUDIZI)[number];
+
+export const INFO_GIUDIZI: Record<Giudizio, { nome: string; descrizione: string; tono: Tono }> = {
+  promosso: { nome: "Promosso", descrizione: "Vale un'offerta o un approfondimento.", tono: "positivo" },
+  dubbio: { nome: "Dubbio", descrizione: "Serve un altro passaggio prima di decidere.", tono: "attenzione" },
+  bocciato: { nome: "Bocciato", descrizione: "Non fa per noi.", tono: "negativo" },
 };
-
-export interface ValoreVoce {
-  readonly valore: string;
-  readonly nome: string;
-  readonly esito: Esito;
-}
-
-export interface VoceRapida {
-  readonly chiave: string;
-  readonly nome: string;
-  /** Che cosa guardare: una riga, si legge in piedi. */
-  readonly aiuto: string;
-  readonly valori: readonly ValoreVoce[];
-}
-
-/** Al massimo tanti caratteri nella nota di una voce: due righe dettate. */
-export const MASSIMO_NOTA_VOCE = 300;
-export const MASSIMO_NOTE = 8000;
-export const MASSIMO_PRESENTI = 500;
-
-/**
- * Le voci della check list rapida, nell'ordine in cui si gira un appartamento. I valori sono
- * brevi (si toccano col pollice) e dicono già quanto pesano: la parola, non il colore. Le voci
- * documentali (visure, conformità, condominio) stanno nella check list della scheda immobile.
- */
-export const VOCI: readonly VoceRapida[] = [
-  {
-    chiave: "stato_generale",
-    nome: "Stato generale",
-    aiuto: "Pavimenti, pareti, bagni, cucina.",
-    valori: [
-      { valore: "buono", nome: "Buono", esito: "ok" },
-      { valore: "da_rinfrescare", nome: "Da rinfrescare", esito: "da_verificare" },
-      { valore: "da_ristrutturare", nome: "Da ristrutturare", esito: "ko" },
-    ],
-  },
-  {
-    chiave: "impianto_elettrico",
-    nome: "Impianto elettrico",
-    aiuto: "Quadro, salvavita, prese, certificazione.",
-    valori: [
-      { valore: "a_norma", nome: "A norma", esito: "ok" },
-      { valore: "da_verificare", nome: "Da verificare", esito: "da_verificare" },
-      { valore: "da_rifare", nome: "Da rifare", esito: "ko" },
-    ],
-  },
-  {
-    chiave: "impianto_idraulico",
-    nome: "Impianto idraulico",
-    aiuto: "Tubi, scarichi, caldaia, pressione dell'acqua.",
-    valori: [
-      { valore: "in_ordine", nome: "In ordine", esito: "ok" },
-      { valore: "da_verificare", nome: "Da verificare", esito: "da_verificare" },
-      { valore: "da_rifare", nome: "Da rifare", esito: "ko" },
-    ],
-  },
-  {
-    chiave: "infissi",
-    nome: "Infissi",
-    aiuto: "Finestre, porte, tapparelle, doppi vetri.",
-    valori: [
-      { valore: "buoni", nome: "Buoni", esito: "ok" },
-      { valore: "da_sistemare", nome: "Da sistemare", esito: "da_verificare" },
-      { valore: "da_cambiare", nome: "Da cambiare", esito: "ko" },
-    ],
-  },
-  {
-    chiave: "umidita",
-    nome: "Umidità e muffe",
-    aiuto: "Angoli, soffitti, sotto le finestre, bagno.",
-    valori: [
-      { valore: "nessuna", nome: "Nessuna", esito: "ok" },
-      { valore: "qualche_traccia", nome: "Qualche traccia", esito: "da_verificare" },
-      { valore: "evidenti", nome: "Evidenti", esito: "ko" },
-    ],
-  },
-  {
-    chiave: "tetto_facciata",
-    nome: "Tetto e facciata",
-    aiuto: "Se si vedono: crepe, intonaco, gronde.",
-    valori: [
-      { valore: "buoni", nome: "Buoni", esito: "ok" },
-      { valore: "da_sistemare", nome: "Da sistemare", esito: "ko" },
-      { valore: "non_visibili", nome: "Non visibili", esito: "da_verificare" },
-    ],
-  },
-  {
-    chiave: "luce",
-    nome: "Luce ed esposizione",
-    aiuto: "Affacci, piano, ore di sole.",
-    valori: [
-      { valore: "ottima", nome: "Ottima", esito: "ok" },
-      { valore: "media", nome: "Media", esito: "da_verificare" },
-      { valore: "scarsa", nome: "Scarsa", esito: "ko" },
-    ],
-  },
-  {
-    chiave: "rumori",
-    nome: "Rumori",
-    aiuto: "Strada, vicini, locali, ascensore.",
-    valori: [
-      { valore: "silenzioso", nome: "Silenzioso", esito: "ok" },
-      { valore: "qualche_rumore", nome: "Qualche rumore", esito: "da_verificare" },
-      { valore: "rumoroso", nome: "Rumoroso", esito: "ko" },
-    ],
-  },
-  {
-    chiave: "parti_comuni",
-    nome: "Parti comuni",
-    aiuto: "Scale, androne, ascensore, cortile.",
-    valori: [
-      { valore: "curate", nome: "Curate", esito: "ok" },
-      { valore: "da_sistemare", nome: "Da sistemare", esito: "ko" },
-      { valore: "non_ci_sono", nome: "Non ci sono", esito: "ok" },
-    ],
-  },
-  {
-    chiave: "occupazione",
-    nome: "Occupazione",
-    aiuto: "Chi ci vive oggi: nessuno, il proprietario, un inquilino o qualcuno senza titolo.",
-    valori: [
-      { valore: "libero", nome: "Libero", esito: "ok" },
-      { valore: "proprietario", nome: "Proprietario", esito: "da_verificare" },
-      { valore: "inquilino", nome: "Inquilino", esito: "da_verificare" },
-      { valore: "senza_titolo", nome: "Senza titolo", esito: "ko" },
-    ],
-  },
-];
-
-/** Quello che si compila per ogni voce: un valore breve e una nota, tutti e due facoltativi. */
-export interface VoceCompilata {
-  valore: string | null;
-  nota: string;
-}
-export type VociCompilate = Record<string, VoceCompilata>;
-
-/** Una verifica salvata che non è tra le voci rapide (scritta da Claude o prima di questo modulo). */
-export interface AltraVerifica {
-  voce: string;
-  esito: Esito | null;
-  nota: string | null;
-}
-
-export interface VerificheLette {
-  voci: VociCompilate;
-  altre: AltraVerifica[];
-}
-
-export function voceDa(chiave: string): VoceRapida | undefined {
-  return VOCI.find((v) => v.chiave === chiave);
-}
-
-export function valoreDi(voce: VoceRapida, valore: string | null | undefined): ValoreVoce | undefined {
-  return valore ? voce.valori.find((v) => v.valore === valore) : undefined;
-}
 
 export function eEsito(valore: unknown): valore is Esito {
   return typeof valore === "string" && (ESITI as readonly string[]).includes(valore);
 }
 
-function testoPulito(valore: unknown, massimo: number): string | null {
-  if (typeof valore !== "string") return null;
-  const pulito = valore.trim();
-  return pulito ? pulito.slice(0, massimo) : null;
-}
-
-function oggetto(valore: unknown): valore is Record<string, unknown> {
-  return typeof valore === "object" && valore !== null && !Array.isArray(valore);
-}
-
-/** Una voce della check list rapida salvata da questo modulo (si riconosce dalla chiave). */
-function eVoceRapida(elemento: unknown): boolean {
-  return oggetto(elemento) && typeof elemento.chiave === "string" && voceDa(elemento.chiave) !== undefined;
-}
-
-/** Tutte le voci vuote: lo stato di partenza del modulo. */
-export function vociVuote(): VociCompilate {
-  return Object.fromEntries(VOCI.map((v) => [v.chiave, { valore: null, nota: "" }]));
-}
-
-/**
- * Le verifiche salvate (jsonb, [{chiave, voce, valore, esito, nota}]): le voci rapide per chiave,
- * le altre così come sono. Un valore che non è più tra quelli della voce si legge come mancante.
- */
-export function leggiVerifiche(salvate: unknown): VerificheLette {
-  const voci = vociVuote();
-  const altre: AltraVerifica[] = [];
-  if (!Array.isArray(salvate)) return { voci, altre };
-  for (const elemento of salvate) {
-    if (!oggetto(elemento)) continue;
-    const voce = typeof elemento.chiave === "string" ? voceDa(elemento.chiave) : undefined;
-    if (voce) {
-      const valore = typeof elemento.valore === "string" ? (valoreDi(voce, elemento.valore)?.valore ?? null) : null;
-      voci[voce.chiave] = { valore, nota: testoPulito(elemento.nota, MASSIMO_NOTA_VOCE) ?? "" };
-      continue;
-    }
-    const nome = testoPulito(elemento.voce, 200);
-    if (nome) altre.push({ voce: nome, esito: eEsito(elemento.esito) ? elemento.esito : null, nota: testoPulito(elemento.nota, 2000) });
-  }
-  return { voci, altre };
-}
-
-/** Le voci compilate lette dai campi del modulo (valore_<chiave>, nota_<chiave>). */
-export function compilateDa(campi: Readonly<Record<string, unknown>>): VociCompilate {
-  const voci = vociVuote();
-  for (const voce of VOCI) {
-    const valore = campi[`valore_${voce.chiave}`];
-    const nota = campi[`nota_${voce.chiave}`];
-    voci[voce.chiave] = {
-      valore: typeof valore === "string" ? (valoreDi(voce, valore)?.valore ?? null) : null,
-      nota: testoPulito(nota, MASSIMO_NOTA_VOCE) ?? "",
-    };
-  }
-  return voci;
-}
-
-/**
- * Le verifiche da salvare: prima le voci rapide compilate, nell'ordine della check list, con
- * l'esito che viene dal valore; poi le altre già salvate, intatte, così non si perde ciò che ha
- * scritto qualcun altro (Claude, o un sopralluogo di prima).
- */
-export function unisciVerifiche(salvate: unknown, compilate: Readonly<VociCompilate>): Record<string, unknown>[] {
-  const rapide: Record<string, unknown>[] = [];
-  for (const voce of VOCI) {
-    const compilata = compilate[voce.chiave];
-    if (!compilata) continue;
-    const valore = valoreDi(voce, compilata.valore);
-    const nota = testoPulito(compilata.nota, MASSIMO_NOTA_VOCE);
-    if (!valore && !nota) continue;
-    rapide.push({
-      chiave: voce.chiave,
-      voce: voce.nome,
-      ...(valore ? { valore: valore.valore, esito: valore.esito } : {}),
-      ...(nota ? { nota } : {}),
-    });
-  }
-  const altre = Array.isArray(salvate) ? salvate.filter((e): e is Record<string, unknown> => oggetto(e) && !eVoceRapida(e)) : [];
-  return [...rapide, ...altre];
-}
-
-export interface ContoVerifiche {
-  /** Voci rapide con un valore. */
-  compilate: number;
-  totale: number;
-  /** Voci con esito «ko» o «da_verificare», comprese le altre (come le conta la scheda immobile). */
-  daGuardare: number;
-  /** Di quelle, le «ko». */
-  daSistemare: number;
-}
-
-export function contaVerifiche(lette: VerificheLette): ContoVerifiche {
-  let compilate = 0;
-  let daGuardare = 0;
-  let daSistemare = 0;
-  const conta = (esito: Esito | null) => {
-    if (esito === "ko" || esito === "da_verificare") daGuardare += 1;
-    if (esito === "ko") daSistemare += 1;
-  };
-  for (const voce of VOCI) {
-    const valore = valoreDi(voce, lette.voci[voce.chiave]?.valore);
-    if (!valore) continue;
-    compilate += 1;
-    conta(valore.esito);
-  }
-  for (const altra of lette.altre) conta(altra.esito);
-  return { compilate, totale: VOCI.length, daGuardare, daSistemare };
-}
-
-// ─── Giudizio e stato ─────────────────────────────────────────────────────────────────────
-
-export const GIUDIZI = ["promosso", "dubbio", "bocciato"] as const;
-export type Giudizio = (typeof GIUDIZI)[number];
-
-export const NOMI_GIUDIZI: Record<Giudizio, { nome: string; descrizione: string; tono: Tono }> = {
-  promosso: { nome: "Promosso", descrizione: "Vale la pena andare avanti.", tono: "positivo" },
-  dubbio: { nome: "Dubbio", descrizione: "Serve un altro sguardo o un tecnico.", tono: "attenzione" },
-  bocciato: { nome: "Bocciato", descrizione: "Non fa per noi.", tono: "negativo" },
-};
-
 export function eGiudizio(valore: unknown): valore is Giudizio {
   return typeof valore === "string" && (GIUDIZI as readonly string[]).includes(valore);
 }
 
-export const STATI = ["in_corso", "concluso"] as const;
-export type StatoSopralluogo = (typeof STATI)[number];
+// ─── Check list rapida ───────────────────────────────────────────────────────────────────────
 
-// ─── Orari ────────────────────────────────────────────────────────────────────────────────
+/** Lunghezze massime: uguali nei campi, nelle azioni e nei vincoli del database. */
+export const MASSIMO_NOTE = 8000;
+export const MASSIMO_PRESENTI = 500;
+export const MASSIMO_NOTA_VOCE = 300;
 
-const DATA_ORA_LOCALE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/;
+export const CHIAVI_VOCI = [
+  "stato_generale",
+  "impianto_elettrico",
+  "impianto_idraulico",
+  "infissi",
+  "umidita",
+  "tetto_facciata",
+  "luce",
+  "rumori",
+  "parti_comuni",
+  "occupazione",
+] as const;
+export type ChiaveVoce = (typeof CHIAVI_VOCI)[number];
 
-function istante(valore: string): number | null {
-  // Il valore del campo data e ora non ha fuso: si legge come UTC, tanto conta la differenza.
-  const ms = Date.parse(DATA_ORA_LOCALE.test(valore) ? `${valore}Z` : valore);
-  return Number.isNaN(ms) ? null : ms;
+export interface VoceRapida {
+  chiave: ChiaveVoce;
+  nome: string;
+  /** Una parola in più sotto il nome, se serve. */
+  aiuto?: string;
+  /** Il valore breve di ogni esito: si mostrano in quest'ordine, dal buono al cattivo. */
+  valori: Readonly<Record<Esito, string>>;
 }
 
 /**
- * Minuti tra inizio e fine: due istanti ISO, o due valori del campo data e ora
- * ('AAAA-MM-GGTHH:MM'). null se ne manca uno: la durata è mancante, non zero.
+ * Le voci che si guardano in ogni appartamento. Tre valori brevi per voce, uno per esito: così
+ * il riepilogo conta i problemi allo stesso modo per tutte, e la scheda immobile («da guardare»)
+ * legge le verifiche senza conoscere le voci. La check list documentale (visure, titoli,
+ * condominio…) è un'altra cosa e resta nella scheda dell'immobile.
  */
-export function minutiTra(inizio: string | null | undefined, fine: string | null | undefined): number | null {
-  if (!inizio || !fine) return null;
-  const da = istante(inizio);
-  const a = istante(fine);
-  if (da === null || a === null) return null;
-  return Math.round((a - da) / 60_000);
+export const VOCI_RAPIDE: readonly VoceRapida[] = [
+  { chiave: "stato_generale", nome: "Stato generale", valori: { ok: "Buono", da_verificare: "Da rinfrescare", ko: "Da ristrutturare" } },
+  { chiave: "impianto_elettrico", nome: "Impianto elettrico", valori: { ok: "A posto", da_verificare: "Da verificare", ko: "Da rifare" } },
+  { chiave: "impianto_idraulico", nome: "Impianto idraulico", valori: { ok: "A posto", da_verificare: "Da verificare", ko: "Da rifare" } },
+  { chiave: "infissi", nome: "Infissi", valori: { ok: "Buoni", da_verificare: "Da sistemare", ko: "Da cambiare" } },
+  { chiave: "umidita", nome: "Umidità e muffe", valori: { ok: "Assenti", da_verificare: "Qualche traccia", ko: "Presenti" } },
+  { chiave: "tetto_facciata", nome: "Tetto e facciata", aiuto: "Se si vedono.", valori: { ok: "In ordine", da_verificare: "Non visibili", ko: "Da sistemare" } },
+  { chiave: "luce", nome: "Luce ed esposizione", valori: { ok: "Buona", da_verificare: "Discreta", ko: "Scarsa" } },
+  { chiave: "rumori", nome: "Rumori", valori: { ok: "Silenzioso", da_verificare: "Qualche rumore", ko: "Rumoroso" } },
+  { chiave: "parti_comuni", nome: "Parti comuni", valori: { ok: "In ordine", da_verificare: "Trascurate", ko: "Da rifare" } },
+  { chiave: "occupazione", nome: "Occupazione", valori: { ok: "Libero", da_verificare: "Da chiarire", ko: "Occupato" } },
+];
+
+/** Una verifica salvata nel sopralluogo: un elemento della colonna verifiche (jsonb). */
+export interface Verifica {
+  /** Il nome leggibile della voce: c'è sempre, anche nelle verifiche scritte prima o da Claude. */
+  voce: string;
+  /** La voce della check list rapida («impianto_elettrico»). */
+  chiave?: string;
+  /** Manca se della voce c'è solo la nota. */
+  esito?: Esito;
+  /** Il valore breve scelto («Da rifare»), per chi legge il dato senza il gestionale. */
+  valore?: string;
+  nota?: string;
 }
 
-/** «45 min», «1 h 05 min», «2 h»; «—» se la durata manca. */
-export function testoDurata(minuti: number | null): string {
-  if (minuti === null || minuti < 0) return ASSENTE;
+function testoPulito(valore: unknown, massimo: number): string | undefined {
+  if (typeof valore !== "string") return undefined;
+  const pulito = valore.trim().slice(0, massimo);
+  return pulito || undefined;
+}
+
+/** Le verifiche lette dal database, ripulite: solo oggetti con una voce; un esito sconosciuto diventa assente. */
+export function leggiVerifiche(valore: unknown): Verifica[] {
+  if (!Array.isArray(valore)) return [];
+  const verifiche: Verifica[] = [];
+  for (const elemento of valore) {
+    if (!elemento || typeof elemento !== "object" || Array.isArray(elemento)) continue;
+    const dati = elemento as Record<string, unknown>;
+    const voce = testoPulito(dati.voce, 200);
+    if (!voce) continue;
+    const chiave = testoPulito(dati.chiave, 60);
+    const valoreBreve = testoPulito(dati.valore, 80);
+    const nota = testoPulito(dati.nota, 2000);
+    verifiche.push({
+      voce,
+      ...(chiave ? { chiave } : {}),
+      ...(eEsito(dati.esito) ? { esito: dati.esito } : {}),
+      ...(valoreBreve ? { valore: valoreBreve } : {}),
+      ...(nota ? { nota } : {}),
+    });
+  }
+  return verifiche;
+}
+
+const PER_NOME = new Map(VOCI_RAPIDE.map((v) => [normalizza(v.nome), v]));
+
+/**
+ * La voce della check list rapida a cui appartiene una verifica: per chiave, oppure per nome (le
+ * verifiche scritte prima della check list rapida, o da Claude, hanno solo il nome).
+ */
+export function voceDi(verifica: Verifica): VoceRapida | undefined {
+  if (verifica.chiave) return VOCI_RAPIDE.find((v) => v.chiave === verifica.chiave);
+  return PER_NOME.get(normalizza(verifica.voce));
+}
+
+export interface StatoVoce {
+  esito: Esito | null;
+  nota: string;
+}
+export type StatiVoci = Record<ChiaveVoce, StatoVoce>;
+
+export function statiVuoti(): StatiVoci {
+  return Object.fromEntries(CHIAVI_VOCI.map((chiave) => [chiave, { esito: null, nota: "" }])) as StatiVoci;
+}
+
+/** Lo stato di ogni voce della check list rapida, e le altre verifiche (fuori elenco) da mostrare e conservare. */
+export function statoCheckList(verifiche: readonly Verifica[]): { voci: StatiVoci; altre: Verifica[] } {
+  const voci = statiVuoti();
+  const viste = new Set<ChiaveVoce>();
+  const altre: Verifica[] = [];
+  for (const verifica of verifiche) {
+    const voce = voceDi(verifica);
+    if (!voce || viste.has(voce.chiave)) {
+      altre.push(verifica);
+      continue;
+    }
+    viste.add(voce.chiave);
+    voci[voce.chiave] = { esito: verifica.esito ?? null, nota: verifica.nota ?? "" };
+  }
+  return { voci, altre };
+}
+
+export interface ModificaVoce {
+  chiave: ChiaveVoce;
+  esito: Esito | null;
+  nota: string | null;
+}
+
+function verificaDa(voce: VoceRapida, modifica: ModificaVoce): Verifica | null {
+  const nota = modifica.nota?.trim().slice(0, MASSIMO_NOTA_VOCE) ?? "";
+  if (!modifica.esito && !nota) return null;
+  return {
+    voce: voce.nome,
+    chiave: voce.chiave,
+    ...(modifica.esito ? { esito: modifica.esito, valore: voce.valori[modifica.esito] } : {}),
+    ...(nota ? { nota } : {}),
+  };
+}
+
+/**
+ * Le verifiche dopo una modifica: le voci toccate si riscrivono al loro posto (o si tolgono, se
+ * non hanno più né valore né nota), tutto il resto resta com'era e nello stesso ordine; le voci
+ * nuove vanno in fondo, nell'ordine della check list. Così due persone che segnano voci diverse
+ * nello stesso momento non si cancellano a vicenda.
+ */
+export function unisciVerifiche(esistenti: unknown, modifiche: readonly ModificaVoce[]): Verifica[] {
+  const perChiave = new Map(modifiche.map((m) => [m.chiave, m]));
+  const fatte = new Set<ChiaveVoce>();
+  const risultato: Verifica[] = [];
+  for (const verifica of leggiVerifiche(esistenti)) {
+    const voce = voceDi(verifica);
+    const modifica = voce ? perChiave.get(voce.chiave) : undefined;
+    if (!voce || !modifica) {
+      risultato.push(verifica);
+      continue;
+    }
+    // Un doppione della stessa voce: resta solo la versione nuova.
+    if (fatte.has(voce.chiave)) continue;
+    fatte.add(voce.chiave);
+    const nuova = verificaDa(voce, modifica);
+    if (nuova) risultato.push(nuova);
+  }
+  for (const voce of VOCI_RAPIDE) {
+    const modifica = perChiave.get(voce.chiave);
+    if (!modifica || fatte.has(voce.chiave)) continue;
+    const nuova = verificaDa(voce, modifica);
+    if (nuova) risultato.push(nuova);
+  }
+  return risultato;
+}
+
+/** Il valore breve da mostrare: quello della voce per l'esito, il valore salvato o il nome generico dell'esito. */
+export function valoreDi(verifica: Verifica): string | null {
+  if (!verifica.esito) return null;
+  const voce = voceDi(verifica);
+  return voce ? voce.valori[verifica.esito] : (verifica.valore ?? NOMI_ESITI[verifica.esito]);
+}
+
+/** Quante verifiche ci sono e com'è andata, per il riepilogo («2 problemi, 1 da verificare»). */
+export function riassuntoVerifiche(verifiche: readonly Verifica[]): { totale: number; ok: number; daVerificare: number; ko: number } {
+  return {
+    totale: verifiche.length,
+    ok: verifiche.filter((v) => v.esito === "ok").length,
+    daVerificare: verifiche.filter((v) => v.esito === "da_verificare").length,
+    ko: verifiche.filter((v) => v.esito === "ko").length,
+  };
+}
+
+/** Le voci della check list rapida senza valore né nota: nel riepilogo si dice che non sono state viste. */
+export function vociNonViste(voci: StatiVoci): VoceRapida[] {
+  return VOCI_RAPIDE.filter((v) => voci[v.chiave].esito === null && voci[v.chiave].nota.trim() === "");
+}
+
+// ─── I campi del taccuino (check list, note, chi c'era) ──────────────────────────────────────
+
+/** Ogni pezzo che il taccuino salva da solo: le note, chi c'era, ogni voce della check list. */
+export type CampoTaccuino = "note" | "presenti" | `voce:${ChiaveVoce}`;
+export const TUTTI_I_CAMPI: readonly CampoTaccuino[] = ["note", "presenti", ...CHIAVI_VOCI.map((c) => `voce:${c}` as const)];
+
+export function eCampoTaccuino(valore: string): valore is CampoTaccuino {
+  return (TUTTI_I_CAMPI as readonly string[]).includes(valore);
+}
+
+export interface ValoriTaccuino {
+  note: string;
+  presenti: string;
+  voci: StatiVoci;
+}
+
+/** I campi del modulo da mandare all'azione per salvare solo i pezzi indicati: gli altri non si toccano. */
+export function campiDaSalvare(valori: ValoriTaccuino, campi: readonly CampoTaccuino[]): [string, string][] {
+  const coppie: [string, string][] = [["campi", campi.join(",")]];
+  for (const campo of campi) {
+    if (campo === "note") coppie.push(["note", valori.note]);
+    else if (campo === "presenti") coppie.push(["presenti", valori.presenti]);
+    else {
+      const chiave = campo.slice("voce:".length) as ChiaveVoce;
+      const stato = valori.voci[chiave];
+      coppie.push([`esito_${chiave}`, stato.esito ?? ""], [`nota_${chiave}`, stato.nota]);
+    }
+  }
+  return coppie;
+}
+
+export interface ModificheTaccuino {
+  note?: string | null;
+  presenti?: string | null;
+  voci?: ModificaVoce[];
+}
+
+/**
+ * Dall'azione: i campi indicati, già controllati, diventano le modifiche da scrivere. Senza
+ * elenco («tutti», il modulo mandato senza JavaScript) si salva tutto; un nome sconosciuto si
+ * ignora. Un campo vuoto vale «cancellato».
+ */
+export function modificheDa(campi: string | undefined, letti: Readonly<Record<string, string | undefined>>): ModificheTaccuino {
+  const elenco = !campi || campi === "tutti" ? TUTTI_I_CAMPI : campi.split(",").map((c) => c.trim()).filter(eCampoTaccuino);
+  const modifiche: ModificheTaccuino = {};
+  const voci: ModificaVoce[] = [];
+  for (const campo of new Set(elenco)) {
+    if (campo === "note") modifiche.note = letti.note ?? null;
+    else if (campo === "presenti") modifiche.presenti = letti.presenti ?? null;
+    else {
+      const chiave = campo.slice("voce:".length) as ChiaveVoce;
+      const esito = letti[`esito_${chiave}`];
+      voci.push({ chiave, esito: eEsito(esito) ? esito : null, nota: letti[`nota_${chiave}`] ?? null });
+    }
+  }
+  if (voci.length > 0) modifiche.voci = voci;
+  return modifiche;
+}
+
+// ─── Ore ─────────────────────────────────────────────────────────────────────────────────────
+
+const ORE_ROMA = new Intl.DateTimeFormat("en-CA", {
+  timeZone: FUSO,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Il valore di un campo data e ora (datetime-local) che scrive l'ora di Roma: «2026-12-10T10:32». */
+export const FORMATO_CAMPO_ORA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/;
+
+/** Un istante (ISO) come valore del campo data e ora, nell'ora di Roma; vuoto se manca. */
+export function perCampoOra(istante: string | null | undefined): string {
+  if (!istante) return "";
+  const data = new Date(istante);
+  if (Number.isNaN(data.getTime())) return "";
+  const parti = Object.fromEntries(ORE_ROMA.formatToParts(data).map((p) => [p.type, p.value]));
+  return `${parti.year}-${parti.month}-${parti.day}T${parti.hour}:${parti.minute}`;
+}
+
+/** Quanto è durato, a parole: «45 min», «1 h 20 min». Null se manca la fine o se viene prima dell'inizio. */
+export function durata(inizio: string, fine: string | null): string | null {
+  if (!fine) return null;
+  const minuti = Math.round((Date.parse(fine) - Date.parse(inizio)) / 60_000);
+  if (!Number.isFinite(minuti) || minuti < 0) return null;
   if (minuti < 60) return `${minuti} min`;
   const ore = Math.floor(minuti / 60);
   const resto = minuti % 60;
-  return resto === 0 ? `${ore} h` : `${ore} h ${String(resto).padStart(2, "0")} min`;
+  return resto === 0 ? `${ore} h` : `${ore} h ${resto} min`;
 }
 
-// ─── Chi c'era ────────────────────────────────────────────────────────────────────────────
+// ─── Chi c'era ───────────────────────────────────────────────────────────────────────────────
 
-/** I nomi scritti in «Chi c'era», separati da virgole, punti e virgola o a capo. */
-export function separaPresenti(testo: string | null | undefined): string[] {
-  if (!testo) return [];
+/** I nomi scritti in «Chi c'era», separati da virgole o a capo. */
+export function nomiPresenti(testo: string): string[] {
   return testo
-    .split(/[,;\n]+/)
-    .map((nome) => nome.trim())
+    .split(/[,;\n]/)
+    .map((n) => n.trim())
     .filter(Boolean);
 }
 
-function chiaveNome(nome: string): string {
-  return nome.toLocaleLowerCase("it").replace(/\s+/g, " ").trim();
+export function cePresente(testo: string, nome: string): boolean {
+  const cercato = normalizza(nome);
+  return cercato !== "" && nomiPresenti(testo).some((n) => normalizza(n) === cercato);
 }
 
-export function contienePresente(testo: string, nome: string): boolean {
-  const chiave = chiaveNome(nome);
-  return separaPresenti(testo).some((p) => chiaveNome(p) === chiave);
-}
-
-/** Aggiunge il nome a «Chi c'era», o lo toglie se c'è già (un tocco sul suggerimento). */
+/** Tocco su un nome suggerito: se c'è lo toglie, se non c'è lo aggiunge in fondo. */
 export function alternaPresente(testo: string, nome: string): string {
   const pulito = nome.trim();
   if (!pulito) return testo;
-  const presenti = separaPresenti(testo);
-  const chiave = chiaveNome(pulito);
-  const altri = presenti.filter((p) => chiaveNome(p) !== chiave);
-  const nuovi = altri.length === presenti.length ? [...presenti, pulito] : altri;
-  return nuovi.join(", ").slice(0, MASSIMO_PRESENTI);
+  const nomi = nomiPresenti(testo);
+  const cercato = normalizza(pulito);
+  const senza = nomi.filter((n) => normalizza(n) !== cercato);
+  const risultato = senza.length === nomi.length ? [...nomi, pulito] : senza;
+  return risultato.join(", ").slice(0, MASSIMO_PRESENTI);
 }
 
-/** I nomi da proporre con un tocco: chi fa il sopralluogo, i soci, le persone dell'immobile. */
-export function suggerimentiPresenti(nomi: readonly (string | null | undefined)[], massimo = 10): string[] {
-  const visti = new Set<string>();
-  const scelti: string[] = [];
-  for (const nome of nomi) {
-    const pulito = nome?.trim();
-    if (!pulito || pulito.length > 80) continue;
-    const chiave = chiaveNome(pulito);
-    if (visti.has(chiave)) continue;
-    visti.add(chiave);
-    scelti.push(pulito);
-    if (scelti.length >= massimo) break;
+/** Quante foto, a parole: «Nessuna foto», «1 foto», «12 foto». */
+export function quanteFoto(numero: number): string {
+  if (numero <= 0) return "Nessuna foto";
+  return `${numero} foto`;
+}
+
+// ─── Dopo il sopralluogo ─────────────────────────────────────────────────────────────────────
+
+/** Dove porta il prossimo passo: dare il giudizio, la check list documentale, la scheda dell'immobile. */
+export type DovePasso = "giudizio" | "checklist" | "scheda";
+
+/** Gli stati di un lotto in cui l'asta è finita: non c'è più un'offerta da preparare. */
+const LOTTO_CHIUSO = ["aggiudicato", "non_aggiudicato", "abbandonato"];
+
+/**
+ * Che cosa fare dopo, in una riga, dal giudizio e da dove sta l'immobile (stato dell'annuncio in
+ * Pipeline, stato del lotto all'asta). Si suggerisce soltanto: gli stati degli altri moduli li
+ * cambia chi decide, dalla scheda.
+ */
+export function prossimoPasso(giudizio: Giudizio | null, dove: { annuncio: string | null; lotto: string | null }): { testo: string; dove: DovePasso } {
+  if (!giudizio) return { testo: "Manca il giudizio: dallo quando hai deciso.", dove: "giudizio" };
+  if (giudizio === "dubbio") return { testo: "Prima di decidere, segna nella check list documentale che cosa va verificato.", dove: "checklist" };
+  const asta = dove.lotto !== null && !LOTTO_CHIUSO.includes(dove.lotto);
+  const pipeline = dove.annuncio !== null && dove.annuncio !== "archiviato";
+  if (giudizio === "promosso") {
+    if (asta) return { testo: "Promosso: aggiorna il lotto all'asta e prepara l'offerta.", dove: "scheda" };
+    if (pipeline) return { testo: "Promosso: aggiorna la Pipeline e prepara il calcolo.", dove: "scheda" };
+    return { testo: "Promosso: prepara il calcolo dalla scheda dell'immobile.", dove: "scheda" };
   }
-  return scelti;
+  if (asta) return { testo: "Bocciato: scarta il lotto, con il motivo.", dove: "scheda" };
+  if (pipeline) return { testo: "Bocciato: archivia l'annuncio in Pipeline, con il motivo.", dove: "scheda" };
+  return { testo: "Bocciato: il riepilogo resta nella scheda dell'immobile.", dove: "scheda" };
 }
-
-// ─── Foto ─────────────────────────────────────────────────────────────────────────────────
-
-/** Il titolo di una foto nei documenti dell'immobile: «Sopralluogo del 10/12/2026 · foto 3». */
-export function titoloFoto(giorno: string, numero: number): string {
-  return `Sopralluogo del ${formatoData(giorno)} · foto ${Math.max(1, Math.trunc(numero))}`;
-}
-
-/** Tentativi automatici per ogni foto prima di chiedere «Riprova». */
-export const TENTATIVI_AUTOMATICI = 4;
-
-/** L'attesa prima del tentativo n (1, 2, 3…): 3, 6, 12 secondi… al massimo un minuto. */
-export function attesaTentativo(n: number): number {
-  return Math.min(60_000, 3000 * 2 ** Math.max(0, Math.trunc(n) - 1));
-}
-
-export const STATI_FOTO = ["preparazione", "attesa", "invio", "conferma", "fatta", "errore"] as const;
-export type StatoFoto = (typeof STATI_FOTO)[number];
-
-export interface ContoCoda {
-  totale: number;
-  fatte: number;
-  /** Ancora da caricare: in preparazione, in attesa, in invio o in conferma. */
-  daFare: number;
-  errori: number;
-}
-
-export function contaCoda(stati: readonly StatoFoto[]): ContoCoda {
-  const fatte = stati.filter((s) => s === "fatta").length;
-  const errori = stati.filter((s) => s === "errore").length;
-  return { totale: stati.length, fatte, errori, daFare: stati.length - fatte - errori };
-}
-
-// ─── Nomi dei valori del database ─────────────────────────────────────────────────────────
-
-export const NOMI_CANALI: Record<string, string> = {
-  mercato: "Mercato libero",
-  asta: "Asta",
-  cliente: "Cliente Renovation",
-  altro: "Altro",
-};
-
-export const NOMI_TIPOLOGIE: Record<string, string> = {
-  appartamento: "Appartamento",
-  casa: "Casa",
-  villa: "Villa",
-  locale_commerciale: "Locale commerciale",
-  ufficio: "Ufficio",
-  magazzino: "Magazzino",
-  terreno: "Terreno",
-  box: "Box",
-  edificio: "Edificio",
-  altro: "Altro",
-};
-
-export const NOMI_OCCUPAZIONE: Record<string, string> = {
-  libero: "Libero",
-  libero_al_rogito: "Libero al rogito",
-  occupato: "Occupato",
-  locato: "Locato",
-  da_chiedere: "Da chiedere",
-};
-
-export const NOMI_STATI_ANNUNCIO: Record<string, string> = {
-  da_chiamare: "Da chiamare",
-  da_vedere: "Da vedere",
-  da_offrire: "Da offrire",
-  offerta_fatta: "Offerta fatta",
-  trattativa: "Trattativa",
-  archiviato: "Archiviato",
-};
-
-export const NOMI_STATI_LOTTO: Record<string, string> = {
-  da_studiare: "Da studiare",
-  visita_da_chiedere: "Visita da chiedere",
-  visita_fissata: "Visita fissata",
-  visitato: "Visitato",
-  offerta_in_preparazione: "Offerta in preparazione",
-  offerta_depositata: "Offerta depositata",
-  aggiudicato: "Aggiudicato",
-  non_aggiudicato: "Non aggiudicato",
-  rinviata: "Rinviata",
-  abbandonato: "Abbandonato",
-};
-
-/** Il ruolo di una persona sull'immobile; «annuncio» è chi chiamare scritto nell'annuncio. */
-export const NOMI_RUOLI_CONTATTO: Record<string, string> = {
-  annuncio: "Contatto dell'annuncio",
-  agente: "Agente",
-  venditore: "Venditore",
-  proprietario: "Proprietario",
-  custode: "Custode",
-  delegato: "Delegato",
-  notaio: "Notaio",
-  impresa: "Impresa",
-  impiantista: "Impiantista",
-  tecnico: "Tecnico",
-  direttore_lavori: "Direttore dei lavori",
-  investitore: "Investitore",
-  acquirente: "Acquirente",
-  cliente: "Cliente",
-  partner: "Partner",
-  altro: "Altro",
-};

@@ -1,0 +1,253 @@
+/* La rubrica: elenco, scheda e moduli. Telefono prima: tutto si tocca col pollice (--tocco),
+   una colonna sotto i 700 px; le variabili sono quelle di src/ui/base.css. */
+
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-5);
+}
+
+/* Le scorciatoie per categoria sopra l'elenco: un tocco per «Agenti», «Imprese»… */
+.categorie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spazio-2);
+  min-height: var(--tocco);
+  padding: 0 var(--spazio-3);
+  border: var(--filo);
+  color: var(--testi);
+  font-size: var(--t-piccolo);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.chip:hover {
+  border: var(--filo-nero);
+}
+
+.chip[aria-current="page"] {
+  border: var(--filo-nero);
+  font-weight: 650;
+}
+
+.chipNumero {
+  color: var(--grigio);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Il nome nella riga dell'elenco: nome, azienda e ruolo sotto, in grigio. */
+.nome {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 12rem;
+}
+
+.nomeTesta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spazio-2);
+  font-weight: 600;
+}
+
+.sotto {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.etichette {
+  color: var(--testi);
+  font-size: var(--t-piccolo);
+}
+
+/* Recapiti della scheda: ogni recapito è un collegamento grande abbastanza per il pollice. */
+.recapiti {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+}
+
+.recapito {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-2) var(--spazio-4);
+  min-height: var(--tocco);
+}
+
+.collegamento {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  overflow-wrap: anywhere;
+}
+
+.comandi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+}
+
+.testo {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Storico dei contatti: la voce più recente in alto. */
+.voci {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voce {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--spazio-1) var(--spazio-3);
+  padding: var(--spazio-3) 0;
+  border-top: var(--filo);
+}
+
+.voce:last-child {
+  border-bottom: var(--filo);
+}
+
+.voceTesta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spazio-1) var(--spazio-2);
+  margin: 0;
+  font-size: var(--t-piccolo);
+}
+
+.voceTipo {
+  font-weight: 650;
+}
+
+.voceTesto {
+  grid-column: 1 / -1;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.voceComandi {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.altri {
+  margin: var(--spazio-3) 0 0;
+}
+
+/* I moduli: larghezza da leggere sul computer, una colonna sul telefono (GrigliaCampi). */
+.modulo {
+  max-width: 60rem;
+}
+
+.moduloBreve {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+  max-width: 44rem;
+}
+
+.conferma {
+  margin: 0;
+}
+
+/* «Aggiungi un collegamento», «Altro: data e riferimento»: chiusi finché non servono. */
+.aggiungi {
+  border-top: var(--filo);
+  border-bottom: var(--filo);
+}
+
+.aggiungiTitolo {
+  display: flex;
+  align-items: center;
+  min-height: var(--tocco);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.aggiungiCorpo {
+  padding: var(--spazio-3) 0 var(--spazio-5);
+}
+
+.dettagli {
+  margin-top: var(--spazio-2);
+}
+
+.dettagliTitolo {
+  display: flex;
+  align-items: center;
+  min-height: var(--tocco);
+  color: var(--testi);
+  font-size: var(--t-piccolo);
+  cursor: pointer;
+}
+
+.dettagliCorpo {
+  padding-top: var(--spazio-2);
+}
+
+/* Le caselle delle categorie: due colonne sul computer, una sul telefono. */
+.caselle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spazio-1) var(--spazio-4);
+}
+
+.erroreGruppo {
+  margin: var(--spazio-2) 0 0;
+  color: var(--rosso);
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+}
+
+/* Dati riservati: il valore in chiaro a cifre allineate, la maschera in grigio. */
+.riservato {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+
+.maschera {
+  color: var(--grigio);
+  letter-spacing: 0.12em;
+}
+
+.nota {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+@media (max-width: 699px) {
+  .caselle {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .voce {
+    grid-template-columns: 1fr;
+  }
+
+  .voceComandi {
+    grid-row: auto;
+    grid-column: 1;
+  }
+}

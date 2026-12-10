@@ -1,260 +1,362 @@
 "use server";
-// Le azioni della rubrica: nuova persona (con il controllo dei doppioni), modifica, archivio ed
-// eliminazione; storico dei contatti; collegamenti; dati riservati (solo l'amministratore).
-// Ognuna ricomincia da capo: chi è (richiediInterno o richiediAdmin), che cosa ha scritto
-// (schemi.ts) e scrive con i suoi permessi (comeUtente, dentro src/server/moduli/rubrica.ts e
-// src/server/riservati.ts): le policy del database valgono sempre.
+// Le azioni della rubrica: scheda nuova (con il controllo dei doppioni), modifica, archivio,
+// storico dei contatti (aggiungi, togli), collegamenti scritti a mano (aggiungi, togli) e i dati
+// riservati (mostra, salva: solo l'amministratore). Ognuna ricomincia da capo: chi è, che cosa ha
+// scritto (schema Zod), e scrive con i suoi permessi (comeUtente: le policy valgono sempre).
+// Un file "use server" esporta solo funzioni async: forme e stati sono in tipi.ts.
 import { revalidatePath } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
-import type { StatoAzione } from "@/lib/moduli";
+import { z } from "zod";
+import { campo, type StatoAzione } from "@/lib/moduli";
 import { richiediAdmin, richiediInterno } from "@/server/contesto";
+import { ErroreDati } from "@/server/db";
 import { leggiModulo, messaggioDa } from "@/server/moduli/azioni";
 import {
   aggiungiCollegamento,
-  aggiungiStorico,
+  aggiungiVoceStorico,
   archiviaContatto,
   creaContatto,
-  eliminaContatto,
-  eliminaStorico,
-  salvaContatto,
-  schedaContatto,
-  statoRiservati,
+  modificaContatto,
+  statoContatto,
   togliCollegamento,
+  togliVoceStorico,
 } from "@/server/moduli/rubrica";
-import { leggiRiservati, salvaRiservati } from "@/server/riservati";
+import { leggiRiservati, salvaRiservati, schemaRiservati } from "@/server/riservati";
 import { scriviFlash } from "@/ui/server";
+import type { StatoContatto, StatoRiservati } from "./tipi";
 import {
-  schemaArchivia,
-  schemaCollega,
-  schemaContatto,
-  schemaContattoId,
-  schemaModificaContatto,
-  schemaRiservatiModulo,
-  schemaStorico,
-  schemaTogliCollegamento,
-  schemaVoceStorico,
-} from "./schemi";
-import type { StatoNuovoContatto, StatoRiservati } from "./tipi";
-import { AGGIUNTO_STORICO, eUuid, leggiDestinazione } from "./valori";
+  CATEGORIE,
+  confermaVoce,
+  DATA_ORA,
+  eId,
+  leggiRiferimento,
+  NOMI_RUOLI_COLLEGAMENTO,
+  normalizzaSito,
+  partitaIvaValida,
+  pulisciPartitaIva,
+  RUOLI_COLLEGAMENTO,
+  TIPI_CONTATTO,
+  TIPI_STORICO,
+} from "./valori";
 
-/** Nome e recapiti di una persona compaiono in tutti i moduli (mercato, aste, cantieri…): si ridisegna tutto. */
-function aggiornaTutto() {
-  revalidatePath("/", "layout");
+/** Dopo un cambio: l'elenco e tutte le schede della rubrica. */
+function aggiornaPagine() {
+  revalidatePath("/rubrica", "layout");
 }
 
-/** La scheda e l'elenco (ultimo contatto). */
-function aggiornaScheda(contattoId: string) {
-  revalidatePath(`/rubrica/${contattoId}`);
-  revalidatePath("/rubrica");
+/** La scheda di una persona (solo con un id valido: mai un indirizzo che arriva dal modulo). */
+function scheda(id: string, ancora?: string): string {
+  if (!eId(id)) return "/rubrica";
+  return ancora ? `/rubrica/${id}#${ancora}` : `/rubrica/${id}`;
 }
 
-/** Il ritorno dopo un comando dato con un modulo senza stato (Dialogo, menu): sempre una pagina della rubrica. */
-function schedaDi(contattoId: string | undefined, ancora = ""): string {
-  return contattoId && eUuid(contattoId) ? `/rubrica/${contattoId}${ancora}` : "/rubrica";
+// ---------------------------------------------------------------------------------------------
+// Scheda: nuova e modifica
+
+/** Un testo facoltativo trasformato prima del controllo (vuoto resta vuoto). */
+function trasformato(trasforma: (testo: string) => string, schema: z.ZodType) {
+  return z.preprocess((v) => (typeof v === "string" && v.trim() !== "" ? trasforma(v.trim()) : v), schema);
 }
 
-// ─── La persona ─────────────────────────────────────────────────────────────────────────────
+/** Sito e LinkedIn: «www.esempio.it» va bene come «https://www.esempio.it». */
+const indirizzoWeb = trasformato(normalizzaSito, campo.link()).refine(
+  (v) => typeof v !== "string" || v.length <= 300,
+  "Al massimo 300 caratteri.",
+) as z.ZodType<string | undefined>;
 
-export async function creaContattoAzione(_prima: StatoNuovoContatto, dati: FormData): Promise<StatoNuovoContatto> {
+/** Le caselle con lo stesso nome arrivano come elenco; una sola come testo; nessuna come assente. */
+const categorie = z.preprocess(
+  (v) => (v === undefined ? [] : Array.isArray(v) ? v : [v]),
+  z.array(z.enum(CATEGORIE, { error: "Categoria non valida: scegli tra quelle dell'elenco." })),
+);
+
+const campiContatto = {
+  tipo: campo.scelta(TIPI_CONTATTO, { obbligatorio: "Scegli se è una persona o una società." }),
+  nome: campo.testo({ obbligatorio: "Scrivi il nome: nome e cognome, o la ragione sociale.", massimo: 160 }),
+  categorie,
+  telefono: campo
+    .testo({ massimo: 40 })
+    .refine((v) => v === undefined || /\d/.test(v), "Scrivi un numero di telefono, per esempio +39 000 000 0000."),
+  email: campo.email(),
+  pec: campo.email(),
+  sito: indirizzoWeb,
+  linkedin: indirizzoWeb,
+  azienda: campo.testo({ massimo: 160 }),
+  ruoloAziendale: campo.testo({ massimo: 80 }),
+  partitaIva: trasformato(pulisciPartitaIva, campo.testo({ massimo: 20 })).refine(
+    (v) => typeof v !== "string" || partitaIvaValida(v),
+    "Partita IVA non valida: 11 cifre, controlla di averle scritte tutte giuste.",
+  ) as z.ZodType<string | undefined>,
+  codiceDestinatario: trasformato((v) => v.toUpperCase(), campo.testo({ massimo: 7 })).refine(
+    (v) => typeof v !== "string" || /^[A-Z0-9]{7}$/.test(v),
+    "Il codice destinatario ha 7 caratteri, lettere e cifre (per esempio 0000000).",
+  ) as z.ZodType<string | undefined>,
+  indirizzo: campo.testo({ massimo: 200 }),
+  cap: trasformato((v) => v.toUpperCase(), campo.testo({ massimo: 10 })).refine(
+    (v) => typeof v !== "string" || /^[0-9A-Z -]{3,10}$/.test(v),
+    "CAP non valido: per l'Italia 5 cifre, per esempio 09100.",
+  ) as z.ZodType<string | undefined>,
+  comune: campo.testo({ massimo: 80 }),
+  provincia: campo.testo({ massimo: 40 }),
+  nazione: trasformato((v) => v.toUpperCase(), campo.testo({ massimo: 2 })).refine(
+    (v) => typeof v !== "string" || /^[A-Z]{2}$/.test(v),
+    "La nazione si scrive con le due lettere del codice: IT, FR, DE…",
+  ) as z.ZodType<string | undefined>,
+  nazionalita: campo.testo({ massimo: 60 }),
+  note: campo.testo({ massimo: 8000 }),
+};
+
+const schemaNuovo = z.object({ ...campiContatto, ancheSeDoppione: campo.casella() });
+const schemaModifica = z.object({ contatto: campo.id({ obbligatorio: "Contatto mancante: riapri la scheda e riprova." }), ...campiContatto });
+
+const PER_DOPPIONE = { email: "la stessa email", telefono: "lo stesso telefono", nome: "lo stesso nome" } as const;
+
+export async function creaContattoAzione(_prima: StatoContatto, dati: FormData): Promise<StatoContatto> {
   const utente = await richiediInterno();
-  const letto = leggiModulo(dati, schemaContatto);
+  const letto = leggiModulo(dati, schemaNuovo);
   if (!letto.ok) return letto.stato;
-  // «Crea comunque»: l'id del doppione che chi scrive ha visto e vuole ignorare.
-  const ancheSe = dati.get("ancheSeDoppione");
-  let id: string;
+  const { ancheSeDoppione, ...d } = letto.dati;
+  let esito;
   try {
-    const esito = await creaContatto(utente, letto.dati, { ancheSeDoppione: typeof ancheSe === "string" && eUuid(ancheSe) ? ancheSe : undefined });
-    if (!esito.creato) {
-      return {
-        valori: letto.valori,
-        doppione: esito.doppione,
-        messaggio: `${esito.doppione.nome} è già in rubrica: apri la sua scheda, oppure crea comunque un contatto nuovo se è un'altra persona.`,
-      };
-    }
-    id = esito.id;
+    esito = await creaContatto(utente, d, { ancheSeDoppione });
   } catch (errore) {
     return { messaggio: messaggioDa(errore), valori: letto.valori };
   }
-  aggiornaTutto();
-  await scriviFlash({ tipo: "successo", testo: `${letto.dati.nome} è in rubrica`, dettaglio: "Da qui puoi registrare chiamate e incontri e collegare la persona a immobili, operazioni e cantieri." });
-  redirect(`/rubrica/${id}`, RedirectType.replace);
+  if (esito.esito === "doppione") {
+    const { doppione } = esito;
+    return {
+      messaggio: `«${doppione.nome}» è già in rubrica, con ${PER_DOPPIONE[doppione.per]}${doppione.archiviato ? " (è tra gli archiviati)" : ""}.`,
+      valori: letto.valori,
+      doppione,
+    };
+  }
+  aggiornaPagine();
+  await scriviFlash({ tipo: "successo", testo: `${esito.nome} aggiunto alla rubrica.` });
+  redirect(scheda(esito.id));
 }
 
-export async function salvaContattoAzione(_prima: StatoNuovoContatto, dati: FormData): Promise<StatoNuovoContatto> {
+export async function modificaContattoAzione(_prima: StatoContatto, dati: FormData): Promise<StatoContatto> {
   const utente = await richiediInterno();
-  const letto = leggiModulo(dati, schemaModificaContatto);
+  const letto = leggiModulo(dati, schemaModifica);
   if (!letto.ok) return letto.stato;
-  const { contatto, ...campi } = letto.dati;
+  const { contatto, ...d } = letto.dati;
+  let esito;
   try {
-    await salvaContatto(utente, contatto, campi);
+    esito = await modificaContatto(utente, contatto, d);
   } catch (errore) {
     return { messaggio: messaggioDa(errore), valori: letto.valori };
   }
-  aggiornaTutto();
-  await scriviFlash({ tipo: "successo", testo: "Scheda salvata" });
-  redirect(`/rubrica/${contatto}`, RedirectType.replace);
+  aggiornaPagine();
+  await scriviFlash({ tipo: "successo", testo: `Scheda di ${esito.nome} salvata.` });
+  redirect(scheda(contatto));
 }
 
+const schemaArchivio = z.object({
+  contatto: campo.id({ obbligatorio: "Contatto mancante." }),
+  archiviato: campo.casella(),
+});
+
+/** Archivia o rimette in rubrica (comando della scheda, con conferma). */
 export async function archiviaContattoAzione(dati: FormData): Promise<void> {
   const utente = await richiediInterno();
-  const letto = leggiModulo(dati, schemaArchivia);
-  const contatto = typeof dati.get("contatto") === "string" ? String(dati.get("contatto")) : undefined;
+  const letto = leggiModulo(dati, schemaArchivio);
   if (!letto.ok) {
-    await scriviFlash({ tipo: "errore", testo: letto.stato.messaggio ?? "Comando non valido: riapri la scheda e riprova." });
-    redirect(schedaDi(contatto), RedirectType.replace);
-  }
-  const archivia = letto.dati.archivia === "si";
-  try {
-    await archiviaContatto(utente, letto.dati.contatto, archivia);
-    await scriviFlash(
-      archivia
-        ? { tipo: "successo", testo: "Contatto archiviato", dettaglio: "Non compare più nell'elenco della rubrica: storico, collegamenti e documenti restano." }
-        : { tipo: "successo", testo: "Contatto rimesso in rubrica" },
-    );
-    aggiornaTutto();
-  } catch (errore) {
-    await scriviFlash({ tipo: "errore", testo: messaggioDa(errore) });
-  }
-  redirect(schedaDi(letto.dati.contatto), RedirectType.replace);
-}
-
-export async function eliminaContattoAzione(dati: FormData): Promise<void> {
-  const utente = await richiediInterno();
-  const letto = leggiModulo(dati, schemaContattoId);
-  if (!letto.ok) {
-    await scriviFlash({ tipo: "errore", testo: letto.stato.messaggio ?? "Comando non valido: riapri la scheda e riprova." });
+    await scriviFlash({ tipo: "errore", testo: letto.stato.messaggio ?? "Comando non valido." });
     redirect("/rubrica", RedirectType.replace);
   }
-  let nome: string;
+  const { contatto, archiviato } = letto.dati;
   try {
-    nome = await eliminaContatto(utente, letto.dati.contatto);
+    const esito = await archiviaContatto(utente, contatto, archiviato);
+    await scriviFlash(
+      archiviato
+        ? {
+            tipo: "successo",
+            testo: `${esito.nome} archiviato.`,
+            dettaglio: "Non compare più nella rubrica di lavoro; storico e collegamenti restano. Si rimette in rubrica da qui.",
+          }
+        : { tipo: "successo", testo: `${esito.nome} è di nuovo in rubrica.` },
+    );
   } catch (errore) {
     await scriviFlash({ tipo: "errore", testo: messaggioDa(errore) });
-    redirect(schedaDi(letto.dati.contatto), RedirectType.replace);
   }
-  aggiornaTutto();
-  await scriviFlash({ tipo: "successo", testo: `${nome} eliminato dalla rubrica` });
-  redirect("/rubrica", RedirectType.replace);
+  aggiornaPagine();
+  redirect(scheda(contatto), RedirectType.replace);
 }
 
-// ─── Storico ────────────────────────────────────────────────────────────────────────────────
+// ---------------------------------------------------------------------------------------------
+// Storico dei contatti
 
-/** Una voce dello storico: resta nella scheda (il modulo si svuota per la prossima). */
-export async function aggiungiStoricoAzione(_prima: StatoAzione, dati: FormData): Promise<StatoAzione> {
+const schemaVoce = z.object({
+  contatto: campo.id({ obbligatorio: "Contatto mancante: riapri la scheda e riprova." }),
+  tipo: campo.scelta(TIPI_STORICO, { obbligatorio: "Scegli com'è andata: chiamata, messaggio, email, incontro…" }),
+  testo: campo.testo({ obbligatorio: "Scrivi che cosa vi siete detti, anche in due parole.", massimo: 4000 }),
+  quando: campo
+    .testo({ massimo: 19 })
+    .refine((v) => v === undefined || DATA_ORA.test(v), "Scrivi data e ora valide, oppure lascia vuoto per «adesso»."),
+  riferimento: campo
+    .testo({ massimo: 60 })
+    .refine((v) => v === undefined || leggiRiferimento(v) !== null, "Scegli un immobile, un'operazione o un cantiere dell'elenco."),
+});
+
+/** Una voce nello storico, dalla scheda (anche dal telefono, subito dopo la chiamata). */
+export async function aggiungiVoceAzione(_prima: StatoAzione, dati: FormData): Promise<StatoAzione> {
   const utente = await richiediInterno();
-  const letto = leggiModulo(dati, schemaStorico);
+  const letto = leggiModulo(dati, schemaVoce);
   if (!letto.ok) return letto.stato;
-  const { contatto, tipo, testo, quando, riguarda } = letto.dati;
+  const d = letto.dati;
   try {
-    await aggiungiStorico(utente, contatto, { tipo, testo, quando, riguarda: riguarda ? leggiDestinazione(riguarda) : null });
+    await aggiungiVoceStorico(utente, {
+      contattoId: d.contatto,
+      tipo: d.tipo,
+      testo: d.testo,
+      quando: d.quando,
+      riferimento: leggiRiferimento(d.riferimento),
+    });
   } catch (errore) {
     return { messaggio: messaggioDa(errore), valori: letto.valori };
   }
-  aggiornaScheda(contatto);
-  return { ok: true, conferma: AGGIUNTO_STORICO[tipo] };
+  aggiornaPagine();
+  return { ok: true, conferma: confermaVoce(d.tipo) };
 }
 
-export async function eliminaStoricoAzione(dati: FormData): Promise<void> {
+const schemaTogliVoce = z.object({
+  voce: campo.id({ obbligatorio: "Voce mancante." }),
+  contatto: campo.id({ obbligatorio: "Contatto mancante." }),
+});
+
+/** Toglie una voce scritta per sbaglio (con conferma). */
+export async function togliVoceAzione(dati: FormData): Promise<void> {
   const utente = await richiediInterno();
-  const letto = leggiModulo(dati, schemaVoceStorico);
-  const contatto = typeof dati.get("contatto") === "string" ? String(dati.get("contatto")) : undefined;
+  const letto = leggiModulo(dati, schemaTogliVoce);
   if (!letto.ok) {
-    await scriviFlash({ tipo: "errore", testo: letto.stato.messaggio ?? "Comando non valido: riapri la scheda e riprova." });
-    redirect(schedaDi(contatto, "#storico"), RedirectType.replace);
+    await scriviFlash({ tipo: "errore", testo: letto.stato.messaggio ?? "Comando non valido." });
+    redirect("/rubrica", RedirectType.replace);
   }
   try {
-    await eliminaStorico(utente, letto.dati.contatto, letto.dati.voce);
-    aggiornaScheda(letto.dati.contatto);
-    await scriviFlash({ tipo: "successo", testo: "Voce eliminata dallo storico" });
+    await togliVoceStorico(utente, letto.dati.voce);
+    await scriviFlash({ tipo: "successo", testo: "Voce tolta dallo storico." });
   } catch (errore) {
     await scriviFlash({ tipo: "errore", testo: messaggioDa(errore) });
   }
-  redirect(schedaDi(letto.dati.contatto, "#storico"), RedirectType.replace);
+  aggiornaPagine();
+  redirect(scheda(letto.dati.contatto, "storico"), RedirectType.replace);
 }
 
-// ─── Collegamenti ───────────────────────────────────────────────────────────────────────────
+// ---------------------------------------------------------------------------------------------
+// Collegamenti scritti a mano
 
-export async function collegaAzione(_prima: StatoAzione, dati: FormData): Promise<StatoAzione> {
+const schemaCollegamento = z.object({
+  contatto: campo.id({ obbligatorio: "Contatto mancante: riapri la scheda e riprova." }),
+  riferimento: campo
+    .testo({ obbligatorio: "Scegli l'immobile, l'operazione o il cantiere.", massimo: 60 })
+    .refine((v) => leggiRiferimento(v) !== null, "Scegli un immobile, un'operazione o un cantiere dell'elenco."),
+  ruolo: campo.scelta(RUOLI_COLLEGAMENTO, { obbligatorio: "Scegli il ruolo della persona." }),
+  note: campo.testo({ massimo: 1000 }),
+});
+
+export async function aggiungiCollegamentoAzione(_prima: StatoAzione, dati: FormData): Promise<StatoAzione> {
   const utente = await richiediInterno();
-  const letto = leggiModulo(dati, schemaCollega);
+  const letto = leggiModulo(dati, schemaCollegamento);
   if (!letto.ok) return letto.stato;
-  const { contatto, destinazione, ruolo, note } = letto.dati;
-  const scelta = leggiDestinazione(destinazione);
-  if (!scelta) return { errori: { destinazione: "Scegli dall'elenco." }, valori: letto.valori, messaggio: "Controlla i campi segnati." };
+  const d = letto.dati;
+  const riferimento = leggiRiferimento(d.riferimento);
+  if (!riferimento) return { errori: { riferimento: "Scegli un immobile, un'operazione o un cantiere dell'elenco." }, valori: letto.valori };
+  let esito;
   try {
-    await aggiungiCollegamento(utente, contatto, { destinazione: scelta, ruolo, note });
+    esito = await aggiungiCollegamento(utente, { contattoId: d.contatto, riferimento, ruolo: d.ruolo, note: d.note });
   } catch (errore) {
     return { messaggio: messaggioDa(errore), valori: letto.valori };
   }
-  aggiornaTutto();
-  await scriviFlash({ tipo: "successo", testo: "Collegamento aggiunto" });
-  redirect(`/rubrica/${contatto}#collegamenti`, RedirectType.replace);
+  aggiornaPagine();
+  return { ok: true, conferma: `Collegato a ${esito.codice} come ${NOMI_RUOLI_COLLEGAMENTO[d.ruolo].toLowerCase()}.` };
 }
+
+const schemaTogliCollegamento = z.object({
+  collegamento: campo.id({ obbligatorio: "Collegamento mancante." }),
+  contatto: campo.id({ obbligatorio: "Contatto mancante." }),
+});
 
 export async function togliCollegamentoAzione(dati: FormData): Promise<void> {
   const utente = await richiediInterno();
   const letto = leggiModulo(dati, schemaTogliCollegamento);
-  const contatto = typeof dati.get("contatto") === "string" ? String(dati.get("contatto")) : undefined;
   if (!letto.ok) {
-    await scriviFlash({ tipo: "errore", testo: letto.stato.messaggio ?? "Comando non valido: riapri la scheda e riprova." });
-    redirect(schedaDi(contatto, "#collegamenti"), RedirectType.replace);
+    await scriviFlash({ tipo: "errore", testo: letto.stato.messaggio ?? "Comando non valido." });
+    redirect("/rubrica", RedirectType.replace);
   }
   try {
-    await togliCollegamento(utente, letto.dati.contatto, letto.dati.collegamento);
-    aggiornaTutto();
-    await scriviFlash({ tipo: "successo", testo: "Collegamento tolto" });
+    const esito = await togliCollegamento(utente, letto.dati.collegamento);
+    await scriviFlash({ tipo: "successo", testo: esito.codice ? `Collegamento con ${esito.codice} tolto.` : "Collegamento tolto." });
   } catch (errore) {
     await scriviFlash({ tipo: "errore", testo: messaggioDa(errore) });
   }
-  redirect(schedaDi(letto.dati.contatto, "#collegamenti"), RedirectType.replace);
+  aggiornaPagine();
+  redirect(scheda(letto.dati.contatto, "collegamenti"), RedirectType.replace);
 }
 
-// ─── Dati riservati (solo l'amministratore) ─────────────────────────────────────────────────
+// ---------------------------------------------------------------------------------------------
+// Dati riservati: solo l'amministratore (lo impongono anche riservati.ts e la policy del database)
+
+/** Senza la chiave di cifratura i dati riservati non si leggono né si scrivono: lo si dice chiaro. */
+function messaggioRiservati(errore: unknown): string {
+  if (errore instanceof Error && errore.message.startsWith("Manca GESTIONALE_CHIAVI_CIFRATURA")) {
+    return "La chiave di cifratura non è configurata: i dati riservati non si possono leggere né salvare finché non c'è.";
+  }
+  return messaggioDa(errore);
+}
+
+const schemaMostra = z.object({ contatto: campo.id({ obbligatorio: "Contatto mancante." }) });
 
 /**
- * «Mostra»: decifra codice fiscale, IBAN e documento e li manda solo in questa risposta (mai
- * nell'indirizzo, mai in una pagina che resta in cache). La lettura finisce nel registro
- * attività (leggiRiservati). Un comando, non un collegamento: niente letture per un'anteprima.
+ * Decifra i dati riservati per mostrarli (o per modificarli): la lettura finisce nel registro
+ * attività (leggiRiservati). Il valore torna solo al componente che l'ha chiesto, non alla pagina.
  */
-export async function mostraRiservatiAzione(_prima: StatoRiservati, dati: FormData): Promise<StatoRiservati> {
+export async function rivelaRiservatiAzione(_prima: StatoRiservati, dati: FormData): Promise<StatoRiservati> {
   const utente = await richiediAdmin();
-  const letto = leggiModulo(dati, schemaContattoId);
+  const letto = leggiModulo(dati, schemaMostra);
   if (!letto.ok) return letto.stato;
   try {
-    const chiaro = await leggiRiservati(utente, letto.dati.contatto);
-    if (!chiaro) return { messaggio: "Per questa persona non ci sono dati riservati." };
-    return { ok: true, dati: chiaro };
+    const riservati = await leggiRiservati(utente, letto.dati.contatto);
+    return { ok: true, rivelati: riservati ?? { codiceFiscale: null, iban: null, documento: null } };
   } catch (errore) {
-    return { messaggio: messaggioDa(errore) };
+    return { messaggio: messaggioRiservati(errore) };
   }
 }
 
-/**
- * Salva codice fiscale, IBAN e documento, cifrati. Il modulo li manda tutti e tre (riempiti con
- * quelli in chiaro dopo «Mostra»): un campo lasciato vuoto cancella quel dato.
- */
+/** Vuoto = da cancellare (null); il resto lo controlla lo schema di riservati.ts. */
+function vuotoComeNull(trasforma: (testo: string) => string = (t) => t) {
+  return (v: unknown) => {
+    if (v === undefined || v === null) return null;
+    if (typeof v !== "string") return v;
+    const pulito = trasforma(v.trim());
+    return pulito === "" ? null : pulito;
+  };
+}
+
+const schemaSalvaRiservati = z.object({
+  contatto: campo.id({ obbligatorio: "Contatto mancante: riapri la scheda e riprova." }),
+  codiceFiscale: z.preprocess(
+    vuotoComeNull((t) => t.replace(/\s+/g, "")),
+    schemaRiservati.shape.codiceFiscale,
+  ),
+  iban: z.preprocess(vuotoComeNull(), schemaRiservati.shape.iban),
+  documento: z.preprocess(vuotoComeNull(), z.string().max(500, "Al massimo 500 caratteri.").nullable()),
+});
+
+/** Cifra e salva i dati riservati; un campo vuoto cancella quel dato. Resta sulla scheda. */
 export async function salvaRiservatiAzione(_prima: StatoRiservati, dati: FormData): Promise<StatoRiservati> {
   const utente = await richiediAdmin();
-  const letto = leggiModulo(dati, schemaRiservatiModulo);
+  const letto = leggiModulo(dati, schemaSalvaRiservati);
   if (!letto.ok) return letto.stato;
-  const { contatto, codiceFiscale, iban, documento } = letto.dati;
-  const nessuno = !codiceFiscale && !iban && !documento;
+  const { contatto, ...riservati } = letto.dati;
   try {
-    const scheda = await schedaContatto(utente, contatto);
-    if (!scheda) return { messaggio: "Persona non trovata: riapri la scheda e riprova.", valori: letto.valori };
-    if (scheda.anonimizzatoIl) return { messaggio: "I dati di questa persona sono stati cancellati per la privacy.", valori: letto.valori };
-    if (nessuno && !(await statoRiservati(utente, contatto))) {
-      return { messaggio: "Scrivi almeno un dato: codice fiscale, IBAN o documento.", valori: letto.valori };
-    }
-    await salvaRiservati(utente, contatto, { codiceFiscale, iban, documento });
+    const persona = await statoContatto(utente, contatto);
+    if (!persona) throw new ErroreDati("non_trovato", "Contatto non trovato.");
+    if (persona.anonimizzato) throw new ErroreDati("regola", "I dati di questa persona sono stati cancellati: i dati riservati non si salvano più.");
+    await salvaRiservati(utente, contatto, riservati);
   } catch (errore) {
-    return { messaggio: messaggioDa(errore), valori: letto.valori };
+    return { messaggio: messaggioRiservati(errore), valori: letto.valori };
   }
-  revalidatePath(`/rubrica/${contatto}`);
-  await scriviFlash(
-    nessuno
-      ? { tipo: "successo", testo: "Dati riservati cancellati" }
-      : { tipo: "successo", testo: "Dati riservati salvati", dettaglio: "Sono cifrati: per rileggerli usa «Mostra», e la lettura resta nel registro." },
-  );
-  redirect(`/rubrica/${contatto}#riservati`, RedirectType.replace);
+  aggiornaPagine();
+  const vuoti = !riservati.codiceFiscale && !riservati.iban && !riservati.documento;
+  return { ok: true, conferma: vuoti ? "Dati riservati cancellati." : "Dati riservati salvati, cifrati." };
 }
