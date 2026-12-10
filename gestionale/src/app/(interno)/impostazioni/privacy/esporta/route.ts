@@ -4,25 +4,26 @@
 // potrebbe aprire da un'altra pagina (il controllo dell'origine lo fa src/proxy.ts su ogni richiesta
 // che scrive). Il file non resta in nessuna cache. Se qualcosa non va si torna alla pagina Privacy
 // con il messaggio.
-import { NextResponse } from "next/server";
 import { richiediAdmin } from "@/server/contesto";
 import { messaggioDa } from "@/server/moduli/azioni";
 import { esportaDatiContatto } from "@/server/moduli/privacy";
+import { rimandoInterno } from "@/server/rimando";
 import { scriviFlash } from "@/ui/server";
 import { PAGINA_PRIVACY, paginaPrivacy } from "../valori";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function torna(richiesta: Request, percorso: string, testo: string): Promise<Response> {
+/** Indietro con il messaggio; solo il percorso nella Location (src/server/rimando.ts). */
+async function torna(percorso: string, testo: string): Promise<Response> {
   await scriviFlash({ tipo: "errore", testo });
-  return NextResponse.redirect(new URL(percorso, richiesta.url), 303);
+  return rimandoInterno(percorso);
 }
 
 export async function POST(richiesta: Request): Promise<Response> {
   const utente = await richiediAdmin();
   const dati = await richiesta.formData().catch(() => null);
   const id = String(dati?.get("contatto") ?? "");
-  if (!UUID.test(id)) return torna(richiesta, PAGINA_PRIVACY, "Persona non valida: sceglila di nuovo dalla Privacy.");
+  if (!UUID.test(id)) return torna(PAGINA_PRIVACY, "Persona non valida: sceglila di nuovo dalla Privacy.");
 
   try {
     const file = await esportaDatiContatto(utente, id);
@@ -36,11 +37,11 @@ export async function POST(richiesta: Request): Promise<Response> {
       },
     });
   } catch (errore) {
-    return torna(richiesta, paginaPrivacy(id), messaggioDa(errore));
+    return torna(paginaPrivacy(id), messaggioDa(errore));
   }
 }
 
 /** Aperto come collegamento: niente esportazione, si torna alla pagina. */
-export function GET(richiesta: Request): Response {
-  return NextResponse.redirect(new URL(PAGINA_PRIVACY, richiesta.url), 303);
+export function GET(): Response {
+  return rimandoInterno(PAGINA_PRIVACY);
 }

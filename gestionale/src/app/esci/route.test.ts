@@ -34,7 +34,7 @@ describe("uscita", () => {
     const risposta = await POST(new Request("http://localhost:3000/esci", { method: "POST" }));
     expect(uscite).toEqual({ qui: 1, ovunque: 0 });
     expect(risposta.status).toBe(303);
-    expect(risposta.headers.get("location")).toBe("http://localhost:3000/accesso?esito=uscito");
+    expect(risposta.headers.get("location")).toBe("/accesso?esito=uscito");
     expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
   });
 
@@ -42,7 +42,7 @@ describe("uscita", () => {
     const risposta = await POST(modulo({ ovunque: "1" }));
     expect(uscite).toEqual({ qui: 0, ovunque: 1 });
     expect(risposta.status).toBe(303);
-    expect(risposta.headers.get("location")).toBe("http://localhost:3000/accesso?esito=uscito-ovunque");
+    expect(risposta.headers.get("location")).toBe("/accesso?esito=uscito-ovunque");
     expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
   });
 
@@ -52,14 +52,14 @@ describe("uscita", () => {
       uscite.qui = 0;
       const risposta = await POST(modulo(campi));
       expect(uscite, JSON.stringify(campi)).toEqual({ qui: 1, ovunque: 0 });
-      expect(risposta.headers.get("location")).toBe("http://localhost:3000/accesso?esito=uscito");
+      expect(risposta.headers.get("location")).toBe("/accesso?esito=uscito");
     }
   });
 
   it("GET (un collegamento aperto da un'altra pagina): nessuna uscita", () => {
-    const risposta = GET(new Request("http://localhost:3000/esci"));
+    const risposta = GET();
     expect(uscite).toEqual({ qui: 0, ovunque: 0 });
-    expect(risposta.headers.get("location")).toBe("http://localhost:3000/");
+    expect(risposta.headers.get("location")).toBe("/");
     expect(risposta.headers.get("clear-site-data")).toBeNull();
   });
 });

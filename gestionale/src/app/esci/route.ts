@@ -3,8 +3,8 @@
 // potrebbe aprire). Il controllo dell'origine lo fa src/proxy.ts su ogni richiesta che scrive.
 // Tutte e due passano da qui e non da una Server Action, perché solo così la risposta porta
 // Clear-Site-Data anche al dispositivo da cui si esce.
-import { NextResponse } from "next/server";
 import { esci, esciOvunque } from "@/server/auth/accesso";
+import { rimandoInterno } from "@/server/rimando";
 
 /**
  * Dopo l'uscita il browser butta quello che resta del sito: pagine nella cache, cookie, memoria
@@ -26,11 +26,12 @@ export async function POST(richiesta: Request): Promise<Response> {
   const ovunque = await daTuttiIDispositivi(richiesta);
   if (ovunque) await esciOvunque();
   else await esci();
-  const risposta = NextResponse.redirect(new URL(`/accesso?esito=${ovunque ? "uscito-ovunque" : "uscito"}`, richiesta.url), 303);
+  // Solo il percorso nella Location: vedi src/server/rimando.ts.
+  const risposta = rimandoInterno(`/accesso?esito=${ovunque ? "uscito-ovunque" : "uscito"}`);
   risposta.headers.set("Clear-Site-Data", DATI_DEL_SITO);
   return risposta;
 }
 
-export function GET(richiesta: Request): Response {
-  return NextResponse.redirect(new URL("/", richiesta.url), 303);
+export function GET(): Response {
+  return rimandoInterno("/");
 }
