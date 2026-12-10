@@ -26,15 +26,22 @@ import { ParametriMancanti } from "../parametri";
 
 const NASCOSTI = /^\$ACTION_/;
 const MASSIMO_CAMPO = 20_000;
+/**
+ * Nomi di campo che su un oggetto JavaScript toccano il prototipo (ASVS V15.3.6): «__proto__»
+ * con due valori renderebbe un elenco il prototipo dei campi. Nessun modulo li usa: si scartano.
+ */
+const NOMI_VIETATI = new Set(["__proto__", "constructor", "prototype"]);
 
 /**
  * I campi di testo di un modulo: un valore per nome, più valori (caselle con lo stesso nome)
  * come elenco. I file restano fuori: si leggono a parte con dati.get().
  */
 export function campiDa(dati: FormData): Record<string, string | string[]> {
-  const campi: Record<string, string | string[]> = {};
+  // Senza prototipo: un campo che si chiama come un metodo degli oggetti («toString»,
+  // «hasOwnProperty») resta un campo qualunque e i campi non ereditano niente.
+  const campi: Record<string, string | string[]> = Object.create(null);
   for (const nome of new Set(dati.keys())) {
-    if (NASCOSTI.test(nome)) continue;
+    if (NASCOSTI.test(nome) || NOMI_VIETATI.has(nome)) continue;
     const valori = dati
       .getAll(nome)
       .filter((v): v is string => typeof v === "string")
