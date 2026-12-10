@@ -74,6 +74,8 @@ const NOMI_STORICO: Readonly<Record<string, string>> = {
   stato: "Stato",
   contratto_id: "Contratto",
   note: "Note",
+  // Le note interne stanno in posizioni_note (migrazione 0019): il loro campo è «testo».
+  testo: "Note",
 };
 
 type RigaPiano = NonNullable<PianoPosizione["piano"]>["righe"][number];
@@ -567,7 +569,7 @@ export default async function PaginaPosizione({ params, searchParams }: { params
           />
         </Sezione>
 
-        <Storico utente={utente} tabella="posizioni" rigaId={p.id} nomi={NOMI_STORICO} />
+        <Storico utente={utente} tabella={["posizioni", "posizioni_note"]} rigaId={p.id} nomi={NOMI_STORICO} />
       </div>
     </>
   );

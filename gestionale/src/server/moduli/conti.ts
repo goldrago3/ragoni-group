@@ -24,6 +24,7 @@ import {
 } from "@/conti";
 import { limita, prezzoColonna, separaDati } from "@/app/(interno)/conti/risultato";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
+import { CON_RISERVATI, scriviMax } from "../beni-riservati";
 import { comeUtente, type Utente } from "../contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "../db";
 import { parametriInVigore } from "../parametri";
@@ -395,12 +396,12 @@ export async function beneDaId(utente: Utente, id: string): Promise<BeneCalcolo 
       fonte_max: BeneCalcolo["fonteMax"];
       max_aggiornato_il: string | null;
     }>(sql`
-      select id::text as id, codice, nome, canale, zona, link, tipologia,
-        mq_commerciali::float8 as mq_commerciali, mq_netti::float8 as mq_netti, mq_balconi::float8 as mq_balconi,
-        mq_lordi::float8 as mq_lordi, mq_giardino::float8 as mq_giardino, unita_iniziali,
-        rendita::float8 as rendita, offerta_max::float8 as offerta_max, prezzo_limite::float8 as prezzo_limite, fonte_max,
-        to_char(max_aggiornato_il at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as max_aggiornato_il
-      from public.beni where id = ${id}
+      select b.id::text as id, b.codice, b.nome, b.canale, b.zona, b.link, b.tipologia,
+        b.mq_commerciali::float8 as mq_commerciali, b.mq_netti::float8 as mq_netti, b.mq_balconi::float8 as mq_balconi,
+        b.mq_lordi::float8 as mq_lordi, b.mq_giardino::float8 as mq_giardino, b.unita_iniziali,
+        b.rendita::float8 as rendita, br.offerta_max::float8 as offerta_max, br.prezzo_limite::float8 as prezzo_limite, br.fonte_max,
+        to_char(br.max_aggiornato_il at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as max_aggiornato_il
+      from public.beni b ${CON_RISERVATI} where b.id = ${id}
     `);
     if (!r) return null;
     return {
@@ -471,10 +472,10 @@ const IMMOBILE_NON_TROVATO = "Immobile non trovato: forse è stato cancellato, o
  * sullo stesso immobile non prendono lo stesso numero di versione. Chi non può modificarlo non lo
  * trova (le policy valgono anche qui).
  */
-async function bloccaBene(tx: Transazione, beneId: string): Promise<{ id: string; codice: string; fonte_max: string | null }> {
+async function bloccaBene(tx: Transazione, beneId: string): Promise<{ id: string; codice: string }> {
   const bene = eUuid(beneId)
-    ? await tx.una<{ id: string; codice: string; fonte_max: string | null }>(sql`
-        select id::text as id, codice, fonte_max from public.beni where id = ${beneId} for no key update
+    ? await tx.una<{ id: string; codice: string }>(sql`
+        select id::text as id, codice from public.beni where id = ${beneId} for no key update
       `)
     : null;
   if (!bene) throw new ErroreDati("non_trovato", IMMOBILE_NON_TROVATO);
@@ -534,12 +535,8 @@ async function salvaRoi(tx: Transazione, richiesta: RichiestaCalcoloRoi): Promis
 
   let esitoBene: EsitoBene = "senza_offerta";
   if (offertaMax !== null) {
-    const toccate = await tx.esegui(sql`
-      update public.beni
-      set offerta_max = ${offertaMax}, prezzo_limite = ${prezzoLimite}, fonte_max = 'calcolo', max_aggiornato_il = now()
-      where id = ${bene.id} and fonte_max is distinct from 'manuale'
-    `);
-    esitoBene = toccate > 0 ? "aggiornato" : "manuale";
+    const scritto = await scriviMax(tx, bene.id, { offertaMax, prezzoLimite, fonte: "calcolo" });
+    esitoBene = scritto ? "aggiornato" : "manuale";
   }
   return {
     id: riga.id,
@@ -615,12 +612,8 @@ export async function salvaMaxVeloce(utente: Utente, richiesta: RichiestaMaxVelo
 
     let esitoBene: EsitoBene = "senza_offerta";
     if (offertaMax !== null) {
-      const toccate = await tx.esegui(sql`
-        update public.beni
-        set offerta_max = ${offertaMax}, prezzo_limite = ${prezzoLimite}, fonte_max = 'veloce', max_aggiornato_il = now()
-        where id = ${bene.id} and (fonte_max is null or fonte_max = 'veloce')
-      `);
-      esitoBene = toccate > 0 ? "aggiornato" : "fonte_diversa";
+      const scritto = await scriviMax(tx, bene.id, { offertaMax, prezzoLimite, fonte: "veloce" });
+      esitoBene = scritto ? "aggiornato" : "fonte_diversa";
     }
     return {
       id: riga.id,
@@ -654,8 +647,9 @@ async function riallineaBene(tx: Transazione, beneId: string): Promise<boolean> 
   const offerta = ultimo?.offerta_max ?? null;
   const limite = ultimo?.prezzo_limite ?? null;
   const fonte = ultimo?.fonte ?? null;
+  // Offerta max e prezzo limite stanno nei dati riservati del bene (migrazione 0030).
   const toccate = await tx.esegui(sql`
-    update public.beni
+    update public.beni_riservati
     set offerta_max = ${offerta}::numeric, prezzo_limite = ${limite}::numeric, fonte_max = ${fonte}::text, max_aggiornato_il = now()
     where id = ${beneId} and fonte_max in ('calcolo', 'veloce')
       and (offerta_max is distinct from ${offerta}::numeric or prezzo_limite is distinct from ${limite}::numeric

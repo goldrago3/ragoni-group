@@ -1,6 +1,8 @@
 // Lo storico di una riga, dal registro attività: chi ha cambiato che cosa e quando, con il
 // valore prima e dopo di ogni campo. Lo leggono solo amministratore e soci (policy del
-// registro); per gli altri l'elenco è vuoto.
+// registro); per gli altri l'elenco è vuoto. Una scheda può avere accanto tabelle con la stessa
+// chiave (le note interne di una posizione, i dati riservati di un immobile): il loro storico
+// entra in quello della scheda.
 import "server-only";
 import { comeUtente, type Utente } from "../contesto";
 import { sql } from "../db";
@@ -21,8 +23,8 @@ export interface VoceStorico {
   cambi: Cambio[];
 }
 
-/** Campi tecnici che cambiano da soli: nello storico non dicono niente. */
-const IGNORATI = new Set(["aggiornato_il", "testo_ricerca", "creato_il", "creato_da", "aggiornato_da"]);
+/** Campi tecnici che cambiano da soli (o non cambiano mai): nello storico non dicono niente. */
+const IGNORATI = new Set(["id", "aggiornato_il", "testo_ricerca", "creato_il", "creato_da", "aggiornato_da"]);
 
 /** I campi cambiati tra prima e dopo (nell'ordine del dopo). */
 export function cambiTra(prima: Record<string, unknown> | null, dopo: Record<string, unknown> | null): Cambio[] {
@@ -37,11 +39,19 @@ export function cambiTra(prima: Record<string, unknown> | null, dopo: Record<str
   return cambi;
 }
 
-export async function storicoDi(utente: Utente, tabella: string, rigaId: string, limite = 50): Promise<VoceStorico[]> {
-  if (!/^[a-z_]{1,63}$/.test(tabella)) return [];
+/**
+ * Lo storico di una riga. Con più tabelle, la prima è quella della scheda e le altre le stanno
+ * accanto con la stessa chiave (per esempio ["posizioni", "posizioni_note"]): creare o togliere
+ * una loro riga è una modifica della scheda, e si mostra come tale.
+ */
+export async function storicoDi(utente: Utente, tabella: string | readonly string[], rigaId: string, limite = 50): Promise<VoceStorico[]> {
+  const tabelle = typeof tabella === "string" ? [tabella] : [...tabella];
+  const [principale] = tabelle;
+  if (principale === undefined || tabelle.some((t) => !/^[a-z_]{1,63}$/.test(t))) return [];
   const righe = await comeUtente(utente, (tx) =>
     tx.righe<{
       id: string;
+      tabella: string;
       quando: string;
       chi: string | null;
       canale: VoceStorico["canale"];
@@ -50,23 +60,26 @@ export async function storicoDi(utente: Utente, tabella: string, rigaId: string,
       prima: Record<string, unknown> | null;
       dopo: Record<string, unknown> | null;
     }>(sql`
-      select r.id::text as id, r.quando::text as quando, p.nome as chi, r.canale, r.azione, r.evento, r.prima, r.dopo
+      select r.id::text as id, r.tabella, r.quando::text as quando, p.nome as chi, r.canale, r.azione, r.evento, r.prima, r.dopo
       from public.registro r
       left join public.profili p on p.id = r.utente_id
-      where r.tabella = ${tabella} and r.riga_id = ${rigaId}
+      where r.tabella = any(${tabelle}::text[]) and r.riga_id = ${rigaId}
       order by r.id desc
       limit ${Math.min(Math.max(limite, 1), 200)}
     `),
   );
-  return righe.map((r) => ({
-    id: r.id,
-    quando: r.quando,
-    chi: r.chi,
-    canale: r.canale,
-    azione: r.azione,
-    evento: r.evento,
-    cambi: r.azione === "modifica" ? cambiTra(r.prima, r.dopo) : [],
-  }));
+  return righe.map((r) => {
+    const accanto = r.tabella !== principale && r.azione !== "evento";
+    return {
+      id: r.id,
+      quando: r.quando,
+      chi: r.chi,
+      canale: r.canale,
+      azione: accanto ? "modifica" : r.azione,
+      evento: r.evento,
+      cambi: r.azione === "modifica" || accanto ? cambiTra(r.prima, r.dopo) : [],
+    };
+  });
 }
 
 export interface NotaAi {

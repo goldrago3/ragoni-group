@@ -39,9 +39,9 @@ export default async function PaginaAnnuncio({ params }: { params: Promise<{ id:
                   Apri l&apos;operazione
                 </Pulsante>
               ) : null}
-              {dati.esclusione === "lotto" ? (
-                <Pulsante href="/aste" variante="secondario">
-                  Vai alle Aste
+              {dati.esclusione === "lotto" && dati.lottoId ? (
+                <Pulsante href={`/aste/${dati.lottoId}`} variante="secondario">
+                  Apri il lotto
                 </Pulsante>
               ) : null}
               <Pulsante href={scheda} variante="secondario" icona="sinistra">

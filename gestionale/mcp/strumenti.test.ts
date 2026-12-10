@@ -150,8 +150,15 @@ describe("cerca e scheda", () => {
 
   it("la scheda non contiene le Note mie", async () => {
     // L'amministratore dal gestionale (canale web, seconda verifica) le può scrivere.
-    await comeEConferma(pg, "admin", `update public.beni set note_mie = 'Riservata a Luca' where id = $1`, [BENI.mercato]);
-    expect((await riga<{ note_mie: string }>(`select note_mie from public.beni where id = $1`, [BENI.mercato]))?.note_mie).toBe("Riservata a Luca");
+    await comeEConferma(
+      pg,
+      "admin",
+      `insert into public.beni_riservati (id, note_mie) values ($1, 'Riservata a Luca') on conflict (id) do update set note_mie = excluded.note_mie`,
+      [BENI.mercato],
+    );
+    expect((await riga<{ note_mie: string }>(`select note_mie from public.beni_riservati where id = $1`, [BENI.mercato]))?.note_mie).toBe(
+      "Riservata a Luca",
+    );
     const codice = (await riga<{ codice: string }>(`select codice from public.beni where id = $1`, [BENI.mercato]))?.codice as string;
     const scheda = await usa(token.admin, "scheda_immobile", { codice });
     expect(testo(scheda)).not.toMatch(/note_mie|Riservata a Luca/);
@@ -378,14 +385,24 @@ describe("le Note mie restano dell'amministratore", () => {
   it("il database rifiuta le Note mie dal canale mcp, anche all'amministratore", async () => {
     const contesto = await contestoDi(token.admin);
     await expect(
-      database.come(contesto.identita, (tx) => tx.esegui(sql`update public.beni set note_mie = 'da una routine' where id = ${BENI.operazione}`)),
+      database.come(contesto.identita, (tx) =>
+        tx.esegui(sql`
+          insert into public.beni_riservati (id, note_mie) values (${BENI.operazione}, 'da una routine')
+          on conflict (id) do update set note_mie = excluded.note_mie
+        `),
+      ),
     ).rejects.toMatchObject({ codice: "permesso" });
     await expect(
       database.come(contesto.identita, (tx) =>
-        tx.esegui(sql`insert into public.beni (canale, comune, via, note_mie) values ('mercato', 'Cagliari', 'Via Esempio', 'nota')`),
+        tx.esegui(sql`
+          with b as (insert into public.beni (canale, comune, via) values ('mercato', 'Città Esempio', 'Via Esempio') returning id)
+          insert into public.beni_riservati (id, note_mie) select id, 'nota' from b
+        `),
       ),
     ).rejects.toMatchObject({ codice: "permesso" });
-    expect((await riga<{ note_mie: string }>(`select note_mie from public.beni where id = $1`, [BENI.mercato]))?.note_mie).toBe("Riservata a Luca");
+    expect((await riga<{ note_mie: string }>(`select note_mie from public.beni_riservati where id = $1`, [BENI.mercato]))?.note_mie).toBe(
+      "Riservata a Luca",
+    );
   });
 });
 
@@ -470,7 +487,9 @@ describe("calcoli", () => {
     );
     expect(calcolo).toMatchObject({ tipo: "preventivo", versione: 1, parametri_esempio: true });
     expect(Number(calcolo?.offerta_max)).toBeCloseTo(esito.offertaMax, 2);
-    const bene = await riga<{ fonte_max: string; offerta_max: string }>(`select fonte_max, offerta_max from public.beni where id = $1`, [BENI.operazione]);
+    const bene = await riga<{ fonte_max: string; offerta_max: string }>(`select fonte_max, offerta_max from public.beni_riservati where id = $1`, [
+      BENI.operazione,
+    ]);
     expect(bene?.fonte_max).toBe("calcolo");
   });
 

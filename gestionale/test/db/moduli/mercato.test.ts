@@ -487,7 +487,7 @@ describe("Nuovo annuncio: doppioni per link e per indirizzo", () => {
       noteMie: "Nota finta dell'amministratore",
     });
     if (!esito.creato) throw new Error("doppione inatteso");
-    const { righe } = await come<{ note_mie: string | null }>(pg, "admin", "select note_mie from public.beni where id = $1", [esito.beneId]);
+    const { righe } = await come<{ note_mie: string | null }>(pg, "admin", "select note_mie from public.beni_riservati where id = $1", [esito.beneId]);
     expect(righe[0]?.note_mie).toBe("Nota finta dell'amministratore");
   });
 
@@ -598,11 +598,13 @@ describe("Annuncio dalla scheda", () => {
   it("un immobile fuori Pipeline ci entra; un lotto d'asta no", async () => {
     const creato = await comeEConferma(pg, "admin", "insert into public.beni (canale, comune, via, civico) values ('altro', 'Paese Fuori', 'Via Sola', '1') returning id");
     const id = (creato.rows[0] as { id: string }).id;
-    expect(await annuncioDaModificare(socio(), id)).toMatchObject({ annuncio: null, esclusione: null, operazioneId: null });
+    expect(await annuncioDaModificare(socio(), id)).toMatchObject({ annuncio: null, esclusione: null, operazioneId: null, lottoId: null });
     expect(await salvaAnnuncio(socio(), id, { struttura: "da_decidere", prezzoRichiesto: 120_000 })).toMatchObject({ creato: true });
     expect(await annuncioNelDb(id)).toMatchObject({ stato: "da_chiamare", prezzo: 120_000 });
 
-    expect(await annuncioDaModificare(socio(), BENI.asta)).toMatchObject({ annuncio: null, esclusione: "lotto" });
+    // La pagina manda al lotto chi voleva mettere l'immobile in Pipeline.
+    const { righe: lotti } = await come<{ id: string }>(pg, "admin", "select id from public.lotti where bene_id = $1", [BENI.asta]);
+    expect(await annuncioDaModificare(socio(), BENI.asta)).toMatchObject({ annuncio: null, esclusione: "lotto", lottoId: lotti[0]?.id });
     await expect(salvaAnnuncio(socio(), BENI.asta, { struttura: "da_decidere" })).rejects.toMatchObject({ codice: "regola" });
   });
 

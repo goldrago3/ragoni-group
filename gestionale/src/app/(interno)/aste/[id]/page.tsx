@@ -91,7 +91,7 @@ function SpiegaTriage({ lotto, ribasso }: { lotto: LottoConConti; ribasso: numbe
         </p>
       );
     case "grigio": {
-      const rientro = rientroDi(lotto, ribasso);
+      const rientro = rientroDi(lotto);
       if (!rientro || triage.oltreIlMassimo) {
         return (
           <p className={stili.testo}>

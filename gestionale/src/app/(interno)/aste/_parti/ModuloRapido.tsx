@@ -5,7 +5,7 @@
 // d'acquisto, come li salva il server) e il triage. Nessun numero è scritto qui: frazioni e
 // parametri arrivano dalla pagina, il server rifà tutto al salvataggio.
 import { startTransition, useActionState, useMemo, useState, type FormEvent } from "react";
-import { calcolaMaxVeloce, euroMqAllaMinima, triageAsta, type ParametriMaxVeloce } from "@/conti";
+import { calcolaMaxVeloce, euroMqAllaMinima, offertaMinimaDaBase, triageAsta, type ParametriMaxVeloce } from "@/conti";
 import { leggiNumero } from "@/lib/formato";
 import { STATO_VUOTO } from "@/lib/moduli";
 import {
@@ -28,7 +28,7 @@ import { RiepilogoErrori } from "../../_parti/RiepilogoErrori";
 import { idCampo } from "../../_parti/valori";
 import { inserisciRapidoAzione } from "../azioni";
 import { NOMI_CAMPI_RAPIDO } from "../tipi";
-import { descriviTriage, NOMI_TRIAGE, offertaMinimaDaBase, ordinale, rientroDi } from "./regole";
+import { descriviTriage, NOMI_TRIAGE, ordinale, rientroDi } from "./regole";
 import stili from "../aste.module.css";
 
 export interface ModuloRapidoProps {
@@ -77,7 +77,7 @@ export function ModuloRapido({ frazioneMinima, ribasso, maxVeloce, diEsempio }: 
     const numeroEsperimento = numero(esperimento);
     const rientro =
       numeroEsperimento !== null && Number.isInteger(numeroEsperimento) && numeroEsperimento > 0
-        ? rientroDi({ esperimento: numeroEsperimento, offertaMinima: minima, triage }, ribasso)
+        ? rientroDi({ esperimento: numeroEsperimento, triage })
         : null;
     return {
       minima,

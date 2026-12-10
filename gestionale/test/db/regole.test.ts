@@ -132,7 +132,9 @@ describe("MFA: amministratore e soci contano solo con la seconda verifica", () =
 });
 
 describe("Note mie: solo l'amministratore, dal gestionale", () => {
-  const scrivi = `update public.beni set note_mie = 'Nota di prova' where id = '${BENI.mercato}'`;
+  // Stanno nei dati riservati del bene (migrazione 0030): la riga c'è o nasce con la nota.
+  const scrivi = `insert into public.beni_riservati (id, note_mie) values ('${BENI.mercato}', 'Nota di prova')
+    on conflict (id) do update set note_mie = excluded.note_mie`;
 
   it("l'amministratore dal web scrive", async () => {
     const r = await come(pg, "admin", scrivi);
@@ -153,6 +155,13 @@ describe("Note mie: solo l'amministratore, dal gestionale", () => {
   it("il ruolo di servizio (automazioni) no", async () => {
     const r = await come(pg, "servizio", scrivi);
     expect(r.codice).toBe("42501");
+  });
+
+  it("nessuno toglie le Note mie cancellando la riga dei dati riservati", async () => {
+    for (const chi of ["admin", "socio"] as const) {
+      const r = await come(pg, chi, `delete from public.beni_riservati where id = '${BENI.mercato}'`);
+      expect(r.codice, chi).toBe("42501");
+    }
   });
 
   it("le altre colonne del bene si aggiornano anche via MCP", async () => {
@@ -502,6 +511,10 @@ describe("privacy", () => {
       "select public.esporta_dati_contatto($1) as d", [CONTATTI.investitore]);
     expect(ok.righe[0]?.d.contatto.nome).toBe("Investitore Uno Esempio");
     expect(ok.righe[0]?.d.posizioni).toHaveLength(2);
+    // Le note interne (tabelle a parte dalla 0019) escono accanto alle loro posizioni.
+    const posizioni = ok.righe[0]?.d.posizioni as { id: string; note: string | null }[] | undefined;
+    expect(posizioni?.find((p) => p.id === POSIZIONI.investitoreO1)?.note).toBe("Nota interna finta sulla posizione");
+    expect(posizioni?.find((p) => p.id === POSIZIONI.investitoreBozzaO2)?.note).toBeNull();
     const socio = await come(pg, "socio", "select public.esporta_dati_contatto($1)", [CONTATTI.investitore]);
     expect(socio.codice).toBe("42501");
   });

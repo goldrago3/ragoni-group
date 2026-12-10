@@ -2,6 +2,10 @@
 // aggiunta). Si mette in fondo alle schede, chiuso: si apre quando serve.
 //
 //   <Storico utente={utente} tabella="beni" rigaId={bene.id} nomi={{ prezzo_richiesto: "Prezzo richiesto" }} />
+//
+// Con le tabelle accanto della scheda (stessa chiave), il loro storico entra in quello della scheda:
+//
+//   <Storico utente={utente} tabella={["posizioni", "posizioni_note"]} rigaId={p.id} nomi={{ testo: "Note" }} />
 import { formatoDataOra } from "@/lib/formato";
 import type { Utente } from "@/server/contesto";
 import { storicoDi } from "@/server/moduli/storico";
@@ -26,7 +30,8 @@ export async function Storico({
   nomi = {},
 }: {
   utente: Utente;
-  tabella: string;
+  /** La tabella della scheda, o lei e le tabelle accanto con la stessa chiave. */
+  tabella: string | readonly string[];
   rigaId: string;
   /** Il nome leggibile dei campi: { prezzo_richiesto: "Prezzo richiesto" }. */
   nomi?: Readonly<Record<string, string>>;

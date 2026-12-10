@@ -108,10 +108,22 @@ export type {
 } from "./cessione-preliminare";
 
 // Aste
-export { analizzaEsitoAsta, euroMqAllaMinima, mediana, RIBASSI_MASSIMI, statisticheEsitiAste, triageAsta } from "./aste";
+export {
+  analizzaEsitoAsta,
+  baseDopoRibasso,
+  euroMqAllaMinima,
+  mediana,
+  offertaMinimaDaBase,
+  offertaMinimaDopoRibassi,
+  prossimoEsperimento,
+  RIBASSI_MASSIMI,
+  statisticheEsitiAste,
+  triageAsta,
+} from "./aste";
 export type {
   AnalisiEsitoAsta,
   ColoreTriage,
+  DatiProssimoEsperimento,
   EsitoAsta,
   InputTriageAsta,
   RisultatoTriageAsta,

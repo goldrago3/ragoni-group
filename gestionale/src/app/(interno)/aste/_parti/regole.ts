@@ -1,12 +1,10 @@
 // Le regole del modulo Aste che servono a tutti: pagine, moduli nel browser e server
 // (src/server/moduli/aste.ts). I valori ammessi sono gli stessi dei check del database
 // (migrazione 0006); ognuno ha il suo nome in italiano e il suo tono. Qui stanno anche il triage
-// in parole, i conti di legge che il motore non ha ancora (offerta minima dalla base, base dopo
-// un ribasso, offerta minima al rientro, base e minima dell'esperimento dopo la gara: le frazioni
-// vengono sempre dai parametri; server e moduli nel browser usano le stesse funzioni, così non
-// divergono), filtri e ordinamenti degli elenchi, i mesi del calendario. Niente database e
-// niente React.
-import { arrotonda, RIBASSI_MASSIMI, type ColoreTriage, type RisultatoTriageAsta } from "@/conti";
+// in parole e il rientro di un lotto, filtri e ordinamenti degli elenchi, i mesi del calendario.
+// I conti di legge di un esperimento (offerta minima dalla base, ribassi, base e minima dopo la
+// gara) sono del motore: si importano da @/conti. Niente database e niente React.
+import { RIBASSI_MASSIMI, type ColoreTriage, type RisultatoTriageAsta } from "@/conti";
 import { FUSO } from "@/lib/formato";
 import type { Tono, Verso } from "@/ui";
 
@@ -208,85 +206,9 @@ export function contaPerColore(lotti: readonly { triage: { colore: ColoreTriage 
   return conti;
 }
 
-// ── Conti di legge ─────────────────────────────────────────────────────────────────────────────
-// Il motore (@/conti) ha il triage ma non questi prodotti: stanno qui finché non ci arrivano.
-
-function frazioneValida(valore: number | null | undefined, { inclusoUno }: { inclusoUno: boolean }): valore is number {
-  return typeof valore === "number" && Number.isFinite(valore) && valore > 0 && (inclusoUno ? valore <= 1 : valore < 1);
-}
-
-function importoValido(valore: number | null | undefined): valore is number {
-  return typeof valore === "number" && Number.isFinite(valore) && valore > 0;
-}
-
-/**
- * L'offerta minima di un esperimento: il prezzo base per la frazione dei parametri (per legge
- * tre quarti, art. 571 c.p.c.), al centesimo. Null se manca la base o il parametro.
- */
-export function offertaMinimaDaBase(base: number | null | undefined, frazione: number | null | undefined): number | null {
-  if (!importoValido(base)) return null;
-  if (!frazioneValida(frazione, { inclusoUno: true })) return null;
-  return arrotonda(base * frazione, 2);
-}
-
-/**
- * Il prezzo base dell'esperimento dopo un'asta deserta: ribassato della frazione dei parametri
- * (fino a un quarto, art. 591 c.p.c.), al centesimo. Null se manca la base o il parametro.
- */
-export function baseDopoRibasso(base: number | null | undefined, ribasso: number | null | undefined): number | null {
-  if (!importoValido(base)) return null;
-  if (!frazioneValida(ribasso, { inclusoUno: false })) return null;
-  return arrotonda(base * (1 - ribasso), 2);
-}
-
-/**
- * L'offerta minima dopo `ribassi` aste deserte di fila: a ogni ribasso la base scende della
- * frazione dei parametri e la minima con lei (la stessa regola del triage del motore). Con 0
- * ribassi è la minima di oggi. Null se manca un dato.
- */
-export function offertaMinimaDopoRibassi(
-  minima: number | null | undefined,
-  ribasso: number | null | undefined,
-  ribassi: number | null | undefined,
-): number | null {
-  if (!importoValido(minima)) return null;
-  if (typeof ribassi !== "number" || !Number.isInteger(ribassi) || ribassi < 0) return null;
-  if (ribassi === 0) return arrotonda(minima, 2);
-  if (!frazioneValida(ribasso, { inclusoUno: false })) return null;
-  return arrotonda(minima * (1 - ribasso) ** ribassi, 2);
-}
-
-export interface DatiProssimoEsperimento {
-  /** Rinviata o sospesa: si resta allo stesso esperimento, con le stesse condizioni. */
-  rinvio: boolean;
-  /** Base e offerta minima di oggi. */
-  base: number | null;
-  minima: number | null;
-  /** Quelle scritte da chi registra l'esito: vincono sempre. */
-  nuovaBase?: number | null | undefined;
-  nuovaMinima?: number | null | undefined;
-  /** Dai parametri in vigore: offerta minima come frazione della base e ribasso. */
-  frazioneMinima: number | null | undefined;
-  ribasso: number | null | undefined;
-}
-
-/**
- * Base e offerta minima dopo la gara, quando chi registra l'esito non le scrive. Dopo un rinvio
- * restano quelle di oggi. Dopo un'asta deserta la base scende del ribasso e la minima si rifà
- * dalla base con la frazione; senza base scende del ribasso la minima di oggi (è la stessa regola:
- * la minima è una frazione fissa della base), così la cifra nota non si perde. Una base scritta a
- * mano rifà la minima con la frazione. Senza parametri resta mancante: mai un numero inventato.
- */
-export function prossimoEsperimento(dati: DatiProssimoEsperimento): { base: number | null; minima: number | null } {
-  const baseScritta = dati.nuovaBase ?? null;
-  const base = baseScritta ?? (dati.rinvio ? dati.base : baseDopoRibasso(dati.base, dati.ribasso));
-  const minimaScritta = dati.nuovaMinima ?? null;
-  if (minimaScritta !== null) return { base, minima: minimaScritta };
-  if (baseScritta !== null) return { base, minima: offertaMinimaDaBase(baseScritta, dati.frazioneMinima) };
-  if (dati.rinvio) return { base, minima: dati.minima };
-  if (dati.base === null) return { base, minima: offertaMinimaDopoRibassi(dati.minima, dati.ribasso, 1) };
-  return { base, minima: offertaMinimaDaBase(base, dati.frazioneMinima) };
-}
+// ── Rientro ─────────────────────────────────────────────────────────────────────────────────────
+// I conti di legge (offerta minima dalla base, ribassi, base e minima dopo la gara) li fa il motore
+// (@/conti, src/conti/aste.ts): qui solo come si presentano.
 
 /** Il rientro di un lotto che oggi non regge: dopo quanti ribassi, a quale esperimento, con quale offerta minima. */
 export interface Rientro {
@@ -297,16 +219,14 @@ export interface Rientro {
   soglia: number | null;
 }
 
-export function rientroDi(
-  lotto: { esperimento: number; offertaMinima: number | null; triage: RisultatoTriageAsta },
-  ribasso: number | null | undefined,
-): Rientro | null {
-  const { ribassiNecessari, cifraRientro } = lotto.triage;
+/** Dal triage del motore, che conta ribassi e offerta minima al rientro con lo stesso ribasso. */
+export function rientroDi(lotto: { esperimento: number; triage: RisultatoTriageAsta }): Rientro | null {
+  const { ribassiNecessari, cifraRientro, offertaMinimaAlRientro } = lotto.triage;
   if (ribassiNecessari === null) return null;
   return {
     ribassi: ribassiNecessari,
     esperimento: lotto.esperimento + ribassiNecessari,
-    offertaMinima: offertaMinimaDopoRibassi(lotto.offertaMinima, ribasso, ribassiNecessari),
+    offertaMinima: offertaMinimaAlRientro,
     soglia: cifraRientro,
   };
 }

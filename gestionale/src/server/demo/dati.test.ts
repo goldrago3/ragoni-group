@@ -31,7 +31,7 @@ describe("dati dimostrativi", () => {
       "operazioni", "operazioni_gate", "unita", "salvadanai", "movimenti", "quadrature",
       "posizioni", "flussi", "cantieri", "computo_voci", "preventivi", "prezziario", "sal",
       "pagamenti", "diario", "attivita", "clienti_renovation", "offerte_renovation", "incarichi",
-      "fatture", "documenti",
+      "fatture", "documenti", "beni_riservati", "posizioni_note", "flussi_note",
     ];
     for (const tabella of tabelle) {
       expect(await conta(tabella), tabella).toBeGreaterThan(0);

@@ -113,13 +113,22 @@ async function nuovoBene(
   const esito = await comeEConferma(
     pg,
     "admin",
-    `insert into public.beni (canale, comune, via, civico, zona, mq_commerciali, offerta_max, prezzo_limite, fonte_max)
-     values ($1, 'Comune Prova', 'Via Finta', $2, $3, $4, $5, $6, $7)
+    `insert into public.beni (canale, comune, via, civico, zona, mq_commerciali)
+     values ($1, 'Comune Prova', 'Via Finta', $2, $3, $4)
      returning id::text as id, codice`,
-    [campi.canale ?? "mercato", String(civico), campi.zona ?? "Centro", campi.mq ?? 100, campi.offerta ?? null, campi.limite ?? null, campi.fonte ?? null],
+    [campi.canale ?? "mercato", String(civico), campi.zona ?? "Centro", campi.mq ?? 100],
   );
   const riga = esito.rows[0] as { id: string; codice: string } | undefined;
   if (!riga) throw new Error("Immobile di prova non creato");
+  // Offerta max, prezzo limite e fonte stanno nei dati riservati del bene (migrazione 0030).
+  if (campi.offerta !== undefined || campi.limite !== undefined || campi.fonte !== undefined) {
+    await comeEConferma(pg, "admin", "insert into public.beni_riservati (id, offerta_max, prezzo_limite, fonte_max) values ($1, $2, $3, $4)", [
+      riga.id,
+      campi.offerta ?? null,
+      campi.limite ?? null,
+      campi.fonte ?? null,
+    ]);
+  }
   return riga;
 }
 

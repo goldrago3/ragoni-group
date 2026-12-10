@@ -17,7 +17,13 @@ beforeAll(async () => {
      values ('Computo di prova', 'computo', 'cantieri/x/computo.pdf', 'computo.pdf', 'application/pdf', 1000, repeat('d', 64), $1)`,
     [CANTIERI.a],
   );
-  await comeEConferma(pg, "admin", "update public.beni set note_mie = 'Da rivedere' where id = $1", [BENI.mercato]);
+  // Le Note mie stanno nei dati riservati del bene (migrazione 0030), accanto alla sua scheda.
+  await comeEConferma(
+    pg,
+    "admin",
+    "insert into public.beni_riservati (id, note_mie) values ($1, 'Da rivedere') on conflict (id) do update set note_mie = excluded.note_mie",
+    [BENI.mercato],
+  );
   // Due transazioni: le note di una stessa transazione hanno la stessa ora.
   for (const testo of ["Prima nota", "Seconda nota"]) {
     await comeEConferma(pg, "admin", "insert into public.note_ai (bene_id, testo, autore) values ($1, $2, 'Routine di prova')", [BENI.mercato, testo], {
@@ -41,14 +47,18 @@ describe("documenti di una scheda", () => {
 });
 
 describe("storico e note AI", () => {
-  it("lo storico mostra la modifica delle Note mie con prima e dopo", async () => {
-    const voci = await storicoDi(utenteDiProva("socio"), "beni", BENI.mercato);
+  it("lo storico della scheda comprende i dati riservati accanto: le Note mie con prima e dopo", async () => {
+    // Da sola, la tabella dei beni non le ha più.
+    const soloBeni = await storicoDi(utenteDiProva("socio"), "beni", BENI.mercato);
+    expect(soloBeni.flatMap((v) => v.cambi).some((c) => c.campo === "note_mie")).toBe(false);
+    const voci = await storicoDi(utenteDiProva("socio"), ["beni", "beni_riservati"], BENI.mercato);
+    // La riga dei dati riservati è nata con la nota: per la scheda è una modifica.
     const modifica = voci.find((v) => v.azione === "modifica");
-    expect(modifica?.cambi.find((c) => c.campo === "note_mie")?.dopo).toBe("Da rivedere");
+    expect(modifica?.cambi).toEqual([{ campo: "note_mie", prima: null, dopo: "Da rivedere" }]);
   });
 
   it("chi non è interno non legge il registro", async () => {
-    expect(await storicoDi(utenteDiProva("investitore"), "beni", BENI.mercato)).toEqual([]);
+    expect(await storicoDi(utenteDiProva("investitore"), ["beni", "beni_riservati"], BENI.mercato)).toEqual([]);
   });
 
   it("le note AI sono in coda, dalla più vecchia", async () => {

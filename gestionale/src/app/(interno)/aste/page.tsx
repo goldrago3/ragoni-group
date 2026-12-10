@@ -177,7 +177,7 @@ function colonneVivi(oggi: string, torna: string): Colonna<LottoConConti>[] {
   ];
 }
 
-function colonneWatchlist(oggi: string, torna: string, ribasso: number | null): Colonna<LottoConConti>[] {
+function colonneWatchlist(oggi: string, torna: string): Colonna<LottoConConti>[] {
   return [
     {
       chiave: "immobile",
@@ -193,7 +193,7 @@ function colonneWatchlist(oggi: string, torna: string, ribasso: number | null): 
       tipo: "numero",
       cella: (l) => <Importo valore={l.triage.cifraRientro} decimali={0} />,
     },
-    { chiave: "rientro", titolo: "Rientro", cella: (l) => <CellaRientro rientro={rientroDi(l, ribasso)} /> },
+    { chiave: "rientro", titolo: "Rientro", cella: (l) => <CellaRientro rientro={rientroDi(l)} /> },
     {
       chiave: "asta",
       titolo: "Data asta",
@@ -421,7 +421,7 @@ export default async function PaginaLottiVivi({ searchParams }: { searchParams: 
         >
           <Tabella
             didascalia={`Watchlist: ${watchlistFiltrata.length} lotti`}
-            colonne={colonneWatchlist(oggi, torna, ribasso)}
+            colonne={colonneWatchlist(oggi, torna)}
             righe={watchlistFiltrata}
             chiave={(l) => l.id}
             collegamento={(l) => `/aste/${l.id}`}

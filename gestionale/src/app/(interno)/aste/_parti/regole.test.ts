@@ -1,11 +1,11 @@
-// Le regole pure delle Aste: conti di legge (offerta minima, ribasso, rientro), triage in parole,
-// filtri e ordini degli elenchi, pagine, mesi del calendario e indirizzi sicuri. Senza database.
+// Le regole pure delle Aste: rientro e triage in parole, filtri e ordini degli elenchi, pagine,
+// mesi del calendario e indirizzi sicuri. Senza database. I conti di legge (offerta minima dalla
+// base, ribassi, esperimento dopo la gara) sono del motore: le loro prove in src/conti/aste.test.ts.
 import { describe, expect, it } from "vitest";
 import { RIBASSI_MASSIMI, triageAsta } from "@/conti";
 import {
   aggiungiGiorni,
   anniDegliEsiti,
-  baseDopoRibasso,
   contaPerColore,
   descriviTriage,
   filtraEsiti,
@@ -15,15 +15,12 @@ import {
   meseValido,
   mesiTra,
   nomeSeguito,
-  offertaMinimaDaBase,
-  offertaMinimaDopoRibassi,
   ordinale,
   ordinaEsiti,
   ordinaLotti,
   paginaValida,
   passaggiDa,
   perCampoDataOra,
-  prossimoEsperimento,
   rientroDi,
   righeDellaPagina,
   ritornoSicuro,
@@ -40,59 +37,6 @@ const RIBASSO = 0.25;
 function triage(offertaMinima: number | null, prezzoLimite: number | null, ribasso: number | null = RIBASSO) {
   return triageAsta({ offertaMinima, prezzoLimite, ribasso });
 }
-
-describe("conti di legge", () => {
-  it("l'offerta minima è la base per la frazione dei parametri; senza un dato valido resta mancante", () => {
-    expect(offertaMinimaDaBase(100_000, 0.75)).toBe(75_000);
-    expect(offertaMinimaDaBase(123_456, 0.75)).toBe(92_592);
-    expect(offertaMinimaDaBase(100_000, 1)).toBe(100_000);
-    expect(offertaMinimaDaBase(null, 0.75)).toBeNull();
-    expect(offertaMinimaDaBase(0, 0.75)).toBeNull();
-    expect(offertaMinimaDaBase(-5, 0.75)).toBeNull();
-    expect(offertaMinimaDaBase(100_000, null)).toBeNull();
-    expect(offertaMinimaDaBase(100_000, 0)).toBeNull();
-    expect(offertaMinimaDaBase(100_000, 1.2)).toBeNull();
-  });
-
-  it("dopo un'asta deserta la base scende del ribasso; un ribasso di tutto o di niente non vale", () => {
-    expect(baseDopoRibasso(100_000, RIBASSO)).toBe(75_000);
-    expect(baseDopoRibasso(200_000, 0.2)).toBe(160_000);
-    expect(baseDopoRibasso(100_000, 1)).toBeNull();
-    expect(baseDopoRibasso(100_000, 0)).toBeNull();
-    expect(baseDopoRibasso(null, RIBASSO)).toBeNull();
-  });
-
-  it("l'offerta minima dopo n ribassi: zero ribassi è quella di oggi, anche senza parametro", () => {
-    expect(offertaMinimaDopoRibassi(75_000, RIBASSO, 0)).toBe(75_000);
-    expect(offertaMinimaDopoRibassi(75_000, null, 0)).toBe(75_000);
-    expect(offertaMinimaDopoRibassi(75_000, RIBASSO, 1)).toBe(56_250);
-    expect(offertaMinimaDopoRibassi(75_000, RIBASSO, 2)).toBe(42_187.5);
-    expect(offertaMinimaDopoRibassi(75_000, null, 1)).toBeNull();
-    expect(offertaMinimaDopoRibassi(75_000, RIBASSO, -1)).toBeNull();
-    expect(offertaMinimaDopoRibassi(75_000, RIBASSO, 1.5)).toBeNull();
-    expect(offertaMinimaDopoRibassi(null, RIBASSO, 1)).toBeNull();
-  });
-
-  const PARAMETRI = { frazioneMinima: 0.75, ribasso: RIBASSO };
-
-  it("dopo una deserta base e minima scendono del ribasso; senza base scende la minima di oggi", () => {
-    expect(prossimoEsperimento({ rinvio: false, base: 140_000, minima: 105_000, ...PARAMETRI })).toEqual({ base: 105_000, minima: 78_750 });
-    // Senza base la cifra nota non si perde: 60.000 meno un quarto.
-    expect(prossimoEsperimento({ rinvio: false, base: null, minima: 60_000, ...PARAMETRI })).toEqual({ base: null, minima: 45_000 });
-    expect(prossimoEsperimento({ rinvio: false, base: null, minima: null, ...PARAMETRI })).toEqual({ base: null, minima: null });
-    // Senza parametri niente di inventato: restano mancanti.
-    expect(prossimoEsperimento({ rinvio: false, base: 140_000, minima: 105_000, frazioneMinima: null, ribasso: null })).toEqual({ base: null, minima: null });
-    expect(prossimoEsperimento({ rinvio: false, base: null, minima: 60_000, frazioneMinima: null, ribasso: null })).toEqual({ base: null, minima: null });
-  });
-
-  it("dopo un rinvio restano base e minima di oggi; quello che si scrive vince sempre", () => {
-    expect(prossimoEsperimento({ rinvio: true, base: 260_000, minima: 200_000, ...PARAMETRI })).toEqual({ base: 260_000, minima: 200_000 });
-    expect(prossimoEsperimento({ rinvio: true, base: 260_000, minima: 200_000, nuovaBase: 240_000, ...PARAMETRI })).toEqual({ base: 240_000, minima: 180_000 });
-    expect(prossimoEsperimento({ rinvio: false, base: 140_000, minima: 105_000, nuovaBase: 100_000, ...PARAMETRI })).toEqual({ base: 100_000, minima: 75_000 });
-    expect(prossimoEsperimento({ rinvio: false, base: 140_000, minima: 105_000, nuovaMinima: 70_000, ...PARAMETRI })).toEqual({ base: 105_000, minima: 70_000 });
-    expect(prossimoEsperimento({ rinvio: false, base: null, minima: 60_000, nuovaBase: null, nuovaMinima: null, ...PARAMETRI })).toEqual({ base: null, minima: 45_000 });
-  });
-});
 
 describe("triage e rientro", () => {
   it("verde entro il limite, giallo con un ribasso, grigio con più ribassi: la frase dice quanti", () => {
@@ -112,26 +56,28 @@ describe("triage e rientro", () => {
   });
 
   it("il rientro dice a quale esperimento e con quale offerta minima il lotto regge", () => {
-    expect(rientroDi({ esperimento: 2, offertaMinima: 75_000, triage: triage(75_000, 60_000) }, RIBASSO)).toEqual({
+    expect(rientroDi({ esperimento: 2, triage: triage(75_000, 60_000) })).toEqual({
       ribassi: 1,
       esperimento: 3,
       offertaMinima: 56_250,
       soglia: 60_000,
     });
-    expect(rientroDi({ esperimento: 1, offertaMinima: 100_000, triage: triage(100_000, 50_000) }, RIBASSO)).toEqual({
+    expect(rientroDi({ esperimento: 1, triage: triage(100_000, 50_000) })).toEqual({
       ribassi: 3,
       esperimento: 4,
       offertaMinima: 42_187.5,
       soglia: 50_000,
     });
-    expect(rientroDi({ esperimento: 1, offertaMinima: 50_000, triage: triage(50_000, 60_000) }, RIBASSO)).toEqual({
+    expect(rientroDi({ esperimento: 1, triage: triage(50_000, 60_000) })).toEqual({
       ribassi: 0,
       esperimento: 1,
       offertaMinima: 50_000,
       soglia: 60_000,
     });
-    expect(rientroDi({ esperimento: 1, offertaMinima: null, triage: triage(null, 60_000) }, RIBASSO)).toBeNull();
-    expect(rientroDi({ esperimento: 1, offertaMinima: 1_000_000, triage: triage(1_000_000, 1_000) }, RIBASSO)).toBeNull();
+    expect(rientroDi({ esperimento: 1, triage: triage(null, 60_000) })).toBeNull();
+    expect(rientroDi({ esperimento: 1, triage: triage(1_000_000, 1_000) })).toBeNull();
+    // Il ribasso è quello del triage: con un quinto, 100.000 → 80.000 → 64.000.
+    expect(rientroDi({ esperimento: 1, triage: triage(100_000, 64_000, 0.2) })).toMatchObject({ ribassi: 2, esperimento: 3, offertaMinima: 64_000 });
   });
 
   it("i conti per colore contano tutti i lotti", () => {

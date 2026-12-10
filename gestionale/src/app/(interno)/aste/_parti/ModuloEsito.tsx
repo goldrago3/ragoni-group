@@ -6,7 +6,7 @@
 // offerta minima e triage, con le frazioni dei parametri in vigore. Le proposte vengono da
 // prossimoEsperimento, la stessa funzione che usa il server, che poi rifà tutto.
 import { startTransition, useActionState, useMemo, useState, type FormEvent } from "react";
-import { analizzaEsitoAsta, triageAsta } from "@/conti";
+import { analizzaEsitoAsta, prossimoEsperimento, triageAsta } from "@/conti";
 import { leggiNumero } from "@/lib/formato";
 import { STATO_VUOTO } from "@/lib/moduli";
 import {
@@ -42,7 +42,6 @@ import {
   NOMI_TRIAGE,
   nomeSeguito,
   ordinale,
-  prossimoEsperimento,
   SEGUITI,
   type EsitoGara,
   type Seguito,

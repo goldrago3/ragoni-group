@@ -3,7 +3,10 @@
 Il database del gestionale di Ragoni Group, tabella per tabella. Fonte: le migrazioni
 `supabase/migrations/0001`–`0012`, che sono la verità: se questo documento e il SQL non
 coincidono, vale il SQL (e va corretto il documento). Le migrazioni dalla `0013` in su sono
-dei moduli in costruzione: sono solo elencate nella sezione 9.
+dei moduli in costruzione: sono solo elencate nella sezione 9. Eccezione: le colonne interne che
+la `0019` e la `0030` tolgono da tabelle lette da un esterno e spostano in tabelle solo per gli
+interni (`posizioni_note`, `flussi_note`, `beni_riservati`) sono descritte già nel loro posto
+nuovo, nelle sezioni 2–6, perché il codice non cerchi colonne che non ci sono più.
 
 Come leggerlo a pezzi:
 
@@ -90,6 +93,13 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 - **Cancellare.** Molte chiavi esterne sono `on delete restrict` (una persona con movimenti,
   fatture o posizioni; un bene con operazione o cantiere). Per la privacy si anonimizza con
   `cancella_dati_contatto()`, non si cancella la riga.
+- **Colonne interne in tabelle che legge un esterno.** La RLS sceglie le righe, non le colonne:
+  chi legge una riga ne legge tutte le colonne, e con il suo token può interrogare il database
+  anche senza passare dalle pagine. Una colonna solo nostra (valutazioni, note, accordi) in una
+  tabella che legge un collaboratore, un investitore o un cliente va in una tabella sorella con la
+  stessa chiave (`id` → padre, `on delete cascade`) e la sola policy `<tabella>_interni`:
+  `beni_riservati` (0030), `posizioni_note` e `flussi_note` (0019). Il registro trova le sue righe
+  con l'id del padre.
 - **Una tabella nuova** (migrazione di un modulo) segue lo stesso schema delle altre:
   `alter table … enable row level security`; `revoke all on … from anon, authenticated`;
   `grant` solo dei comandi che servono ad `authenticated`; policy `<tabella>_interni` `for all`
@@ -150,7 +160,8 @@ in `test/db/permessi.test.ts`.
 | `contatti_storico` | L S | L S | — | — | — | |
 | `collegamenti` | L S | L S | L | — | L | solo i collegamenti a un cantiere che vedono |
 | `note_ai` | L S | L S | — | — | — | S = solo insert |
-| `beni` | L S | L S | L | — | L | collab. e cliente: i beni dei cantieri che vedono; `note_mie` solo l'amministratore dal web |
+| `beni` | L S | L S | L | — | L | collab. e cliente: i beni dei cantieri che vedono (offerta max, prezzo limite e Note mie non sono qui: `beni_riservati`) |
+| `beni_riservati` | L S | L S | — | — | — | 0030; S = insert e update, niente delete; `note_mie` solo l'amministratore dal web; collab. e cliente non leggono nemmeno le righe dei beni che vedono |
 | `annunci`, `checklist_voci`, `sopralluoghi` | L S | L S | — | — | — | |
 | `lotti`, `esiti_asta` | L S | L S | — | — | — | |
 | `calcoli` | L S | L S | — | — | — | S = insert e delete, niente update |
@@ -162,6 +173,7 @@ in `test/db/permessi.test.ts`.
 | `quadrature` | L S | L S | — | — | — | S = insert e delete, niente update |
 | `posizioni` | L S | L S | — | L | — | invest.: le sue, non in bozza |
 | `flussi` | L S | L S | — | L | — | invest.: delle sue posizioni non in bozza |
+| `posizioni_note`, `flussi_note` | L S | L S | — | — | — | 0019: le note interne; l'investitore non le legge, nemmeno delle sue posizioni |
 | `cantieri` | L S | L S | L | — | L | collab.: assegnati; cliente: i suoi |
 | `cantieri_assegnazioni` | L S | L S | L | — | — | collab.: solo le proprie righe |
 | `clienti_renovation` | L S | L S | — | — | L | cliente: la sua riga |
@@ -216,12 +228,12 @@ e SAL o il `beneficiario_id` dei pagamenti.
 |---|---|---|
 | Fondamenta e impostazioni | `profili`, `amministratori`, `inviti`, `tentativi_accesso`, `contatori_frequenza`, `registro`, `parametri`, `contatori_codici`, `token_mcp` (+ `_migrazioni`, solo PGlite) | `ruolo_attivo`, `e_admin`, `e_interno`, `e_collaboratore`, `e_investitore`, `e_cliente`, `mio_contatto`, `allinea_amministratori`, `imposta_mia_lingua`, `consuma_frequenza`, `contenuto_registro`, `scrivi_registro`, `registra_modifica`, `registra_evento`, `registro_immutabile`, `verifica_registro`, `parametro`, `nuovo_codice`, `normalizza`, `tocca_aggiornato_il`, `applica_conservazione` |
 | Anagrafiche e rubrica | `contatti`, `contatti_riservati`, `contatti_storico`, `collegamenti`, `note_ai` | `prepara_contatto`, `vede_contatto`, `esporta_dati_contatto`, `cancella_dati_contatto`; vista `ricerca_globale` |
-| Mercato libero e immobili | `beni`, `annunci`, `checklist_voci`, `sopralluoghi` | `nome_bene`, `prepara_bene`, `proteggi_note_mie`, `propaga_nome_bene`, `prepara_annuncio`, `nuovo_codice`; vista `scadenzario` (prossime mosse) |
+| Mercato libero e immobili | `beni`, `beni_riservati`, `annunci`, `checklist_voci`, `sopralluoghi` | `nome_bene`, `prepara_bene`, `proteggi_note_mie`, `propaga_nome_bene`, `prepara_annuncio`, `nuovo_codice`; vista `scadenzario` (prossime mosse) |
 | Aste | `lotti`, `esiti_asta` (+ `beni`) | parametri `aste`; vista `scadenzario` (termini, gare, visite) |
-| Calcoli | `calcoli` (+ `beni.offerta_max`, `prezzo_limite`, `fonte_max`, `max_aggiornato_il`) | parametri `calcolo`, `vendite`, `imposte`, `max_veloce`; i conti li fa `src/conti` |
+| Calcoli | `calcoli` (+ `beni_riservati.offerta_max`, `prezzo_limite`, `fonte_max`, `max_aggiornato_il`) | parametri `calcolo`, `vendite`, `imposte`, `max_veloce`; i conti li fa `src/conti` |
 | Operazioni | `operazioni`, `operazioni_gate`, `unita`, `ripartizioni`, `attivita` | `prepara_operazione`, `crea_gate_operazione`, `prepara_gate`, `aggiorna_attivita_cantiere` |
 | Cassa | `salvadanai`, `movimenti`, `quadrature`, `estratti_conto`, `righe_estratto` | `controlla_movimento`, `effetto_salvadanaio`, `saldi_salvadanai`, `prepara_quadratura` |
-| Investitori | `posizioni`, `flussi` (+ `documenti.visibile_investitori`) | `mia_posizione`, `mia_operazione`, `area_mie_operazioni`; vista `scadenzario` (flussi) |
+| Investitori | `posizioni`, `posizioni_note`, `flussi`, `flussi_note` (+ `documenti.visibile_investitori`) | `mia_posizione`, `mia_operazione`, `area_mie_operazioni`; vista `scadenzario` (flussi) |
 | Renovation e cantieri | `cantieri`, `cantieri_assegnazioni`, `clienti_renovation`, `offerte_renovation`, `offerte_righe`, `incarichi`, `incarichi_tranche`, `computo_voci`, `preventivi`, `preventivi_voci`, `prezziario`, `sal`, `sal_voci`, `varianti`, `pagamenti`, `diario` (+ `attivita` di cantiere) | `prepara_cantiere`, `vede_cantiere`, `assegnato_cantiere`, `cliente_cantiere`, `presenta_sal`, `approva_sal`, `riapri_sal`, `controlla_pagatore`, `prepara_prezzo`; parametri `renovation` |
 | Documenti e fatture | `documenti`, `fatture`, `fatture_righe`, `scadenze`, `importazioni` | `prepara_documento`, `prepara_fattura`; viste `scadenzario`, `ricerca_globale`; bucket `archivio`; parametri `societa` |
 | Sito pubblico | `richieste`, `iscritti`, `immobili`, `immobili_foto`, `progetti`, `progetti_foto` | `cancella_dati_sito`, `applica_conservazione`; bucket `foto`; parametri `conservazione` |
@@ -609,7 +621,7 @@ o cliente, solo righe con `cantiere_id` di un cantiere che `vede_cantiere()`.
 ### `note_ai`
 
 Le note che scrive Claude (server MCP) o una routine: solo in coda, con data; non si modificano e
-non si cancellano. Sono un'altra cosa rispetto alle «Note mie» (`beni.note_mie`). Migrazione 0005.
+non si cancellano. Sono un'altra cosa rispetto alle «Note mie» (`beni_riservati.note_mie`). Migrazione 0005.
 
 | colonna | tipo | obbl. / pred. | note |
 |---|---|---|---|
@@ -637,7 +649,9 @@ Check: esattamente uno dei quattro riferimenti. Indice `note_ai_bene_idx` (bene_
 Ogni immobile che seguiamo, da qualsiasi canale: mercato libero, asta, cliente di Ragoni
 Renovation, altro. È il centro del modello: annunci, lotti, calcoli, operazione e cantieri
 partono da qui. Gli annunci del sito sono un'altra tabella (`immobili`, decisione D-004).
-Migrazione 0005.
+Migrazione 0005. Offerta max, prezzo limite, la loro fonte e data e le «Note mie» stavano qui:
+dalla 0030 sono in `beni_riservati`, perché collaboratori e clienti leggono le righe dei beni dei
+loro cantieri.
 
 | colonna | tipo | obbl. / pred. | note |
 |---|---|---|---|
@@ -667,21 +681,15 @@ Migrazione 0005.
 | `rendita` | numeric(10,2) | | ≥ 0 |
 | `occupazione` | text | | `libero`, `libero_al_rogito`, `occupato`, `locato`, `da_chiedere` |
 | `link` | text | | ≤ 600: annuncio o scheda della procedura, normalizzato dal gestionale (senza parametri di tracciamento); unico se presente: due beni con lo stesso link sono un doppione |
-| `offerta_max` | numeric(14,2) | | ≥ 0: dell'ultimo calcolo o del max veloce |
-| `prezzo_limite` | numeric(14,2) | | ≥ 0 |
-| `fonte_max` | text | | `veloce`, `calcolo`, `manuale` |
-| `max_aggiornato_il` | timestamptz | | |
-| `note_mie` | text | | ≤ 8000: le «Note mie», solo l'amministratore dal web (trigger `beni_note_mie`) |
 | `testo_ricerca` | text | sì, pred. `''` | trigger |
 | `creato_da` | uuid | pred. `auth.uid()` | → `auth.users` (set null) |
 | `creato_il` | timestamptz | sì, pred. now() | |
 | `aggiornato_il` | timestamptz | sì, pred. now() | |
 
 Indici `beni_link_idx` unico (link) dove `link` non è null; `beni_comune_idx` (comune, via).
-Nessun trigger copia sul bene i numeri dei calcoli: `offerta_max`, `prezzo_limite`, `fonte_max`,
-`max_aggiornato_il` li scrive il codice. Cancellare un bene: bloccato da operazione e cantieri
-(`restrict`); a cascata se ne vanno annunci, lotti, calcoli, check list, sopralluoghi,
-collegamenti, note AI, scadenze; documenti e storico dei contatti restano senza bene.
+Cancellare un bene: bloccato da operazione e cantieri (`restrict`); a cascata se ne vanno i dati
+riservati (`beni_riservati`), annunci, lotti, calcoli, check list, sopralluoghi, collegamenti,
+note AI, scadenze; documenti e storico dei contatti restano senza bene.
 
 **Permessi.** Grant standard. `beni_interni` (all). `beni_lettura_cantiere` (select): collaboratore
 o cliente, se il bene ha un cantiere che `vede_cantiere()`.
@@ -689,15 +697,48 @@ o cliente, se il bene ha un cantiere che `vede_cantiere()`.
 **Trigger.** `beni_prepara` (before insert/update → `prepara_bene`): all'insert, se `codice` è
 null, `nuovo_codice(prefisso del canale)`; vieta di cambiare il codice (22023); ricalcola `nome` e
 `testo_ricerca` (codice, codice senza trattino, nome, provincia, cap, link, foglio, particella).
-`beni_note_mie` (before insert/update → `proteggi_note_mie`): se `note_mie` cambia e chi scrive non
-è `e_admin()` con claim `canale = 'web'`, errore 42501 (vale anche per MCP, soci e `service_role`).
 Aggiornato. `beni_propaga_nome` (after update di `comune`, `via`, `civico`, `interno`, `zona` →
 `propaga_nome_bene`: il nuovo nome passa a operazione e cantieri). Registro (niente personali).
+
+### `beni_riservati`
+
+Le colonne del bene che sono solo nostre: offerta max e prezzo limite (quanto siamo disposti a
+pagare, cioè la nostra posizione in una trattativa), da dove vengono e quando sono cambiati, e le
+«Note mie» dell'amministratore. Una riga per bene, con la chiave del bene; nasce alla prima
+scrittura (il server fa `insert … on conflict (id) do update`). Migrazione 0030.
+
+| colonna | tipo | obbl. / pred. | note |
+|---|---|---|---|
+| `id` | uuid | pk, senza default | → `beni` (cascade): è l'id del bene |
+| `offerta_max` | numeric(14,2) | | ≥ 0: dell'ultimo calcolo, del max veloce o scritta a mano |
+| `prezzo_limite` | numeric(14,2) | | ≥ 0 |
+| `fonte_max` | text | | `veloce`, `calcolo`, `manuale` |
+| `max_aggiornato_il` | timestamptz | | |
+| `note_mie` | text | | ≤ 8000: le «Note mie», solo l'amministratore dal web (trigger `beni_riservati_note_mie`) |
+| `creato_il` | timestamptz | sì, pred. now() | |
+| `aggiornato_il` | timestamptz | sì, pred. now() | |
+
+Nessun trigger copia qui i numeri dei calcoli: li scrive il codice, con le funzioni di
+`src/server/beni-riservati.ts` (`scriviMax` con le precedenze di `fonte_max`: il Calcolo ROI non
+copre un valore `manuale`, il max veloce scrive solo dove non c'è un'altra fonte;
+`scriviNoteMie`, `aggiungiNoteMie`; per leggere, `CON_RISERVATI` = `left join` sul bene). La riga
+se ne va con il suo bene.
+
+**Permessi.** Grant: authenticated `select`, `insert`, `update` (niente `delete`: le Note mie si
+svuotano, e solo l'amministratore può farlo; non si tolgono cancellando la riga). Interni (all).
+Nessuna policy per collaboratori, investitori e clienti: per loro la tabella è vuota, anche per i
+beni che leggono.
+
+**Trigger.** `beni_riservati_note_mie` (before insert/update → `proteggi_note_mie`): se `note_mie`
+cambia (all'insert: se non è null) e chi scrive non è `e_admin()` con claim `canale = 'web'`,
+errore 42501 (vale anche per MCP, soci e `service_role`). Aggiornato. Registro (niente personali,
+come le colonne di prima su `beni`).
 
 ### `annunci`
 
 Mercato libero: una riga di Pipeline per ogni bene trovato sul mercato (Pipeline, Chiamate,
-Archivio). Link, mq, occupazione, offerta max e prezzo limite stanno sul bene. Migrazione 0006.
+Archivio). Link, mq e occupazione stanno sul bene; offerta max e prezzo limite in
+`beni_riservati`. Migrazione 0006.
 
 | colonna | tipo | obbl. / pred. | note |
 |---|---|---|---|
@@ -1175,7 +1216,7 @@ dove non è null.
 ### `posizioni`
 
 Il capitale di una persona (socio o investitore) in una sola operazione, con una di tre formule.
-Nessun paniere. Migrazione 0007.
+Nessun paniere. Migrazione 0007. La nota interna non è qui: `posizioni_note` (0019).
 
 | colonna | tipo | obbl. / pred. | note |
 |---|---|---|---|
@@ -1192,23 +1233,23 @@ Nessun paniere. Migrazione 0007.
 | `scadenza` | date | | non prima di `data_inizio` |
 | `stato` | text | sì, pred. `'bozza'` | `bozza`, `attiva`, `rimborsata`, `chiusa`; l'investitore non vede le bozze |
 | `contratto_id` | uuid | | → `documenti` (set null) |
-| `note` | text | | ≤ 2000 |
 | `creato_il` | timestamptz | sì, pred. now() | |
 | `aggiornato_il` | timestamptz | sì, pred. now() | |
 
 Unico (operazione_id, contatto_id, formula). Indici `posizioni_contatto_idx`,
 `posizioni_operazione_idx`. La migrazione 0019 (in costruzione, sezione 9) aggiunge
-`periodicita_interessi` e vieta il ritorno in bozza.
+`periodicita_interessi`, vieta il ritorno in bozza e sposta la colonna `note` in `posizioni_note`.
 
 **Permessi.** Grant standard. Interni (all). `posizioni_investitore` (select): `e_investitore()`,
-`contatto_id = mio_contatto()`, stato diverso da `bozza`.
+`contatto_id = mio_contatto()`, stato diverso da `bozza`. L'investitore legge tutta la riga: per
+questo qui non c'è niente di solo nostro.
 
 **Trigger.** Aggiornato. Registro.
 
 ### `flussi`
 
 Il calendario di versamenti, rimborsi e distribuzioni di ogni posizione: previsto ed effettivo.
-Migrazione 0007.
+Migrazione 0007. La nota interna non è qui: `flussi_note` (0019).
 
 | colonna | tipo | obbl. / pred. | note |
 |---|---|---|---|
@@ -1220,16 +1261,38 @@ Migrazione 0007.
 | `data_effettiva` | date | | piena se e solo se è pieno `importo_effettivo` |
 | `importo_effettivo` | numeric(14,2) | | > 0 |
 | `movimento_id` | uuid | | → `movimenti` (set null) |
-| `note` | text | | ≤ 500 |
 | `aggiornato_il` | timestamptz | sì, pred. now() | |
 
 Indici `flussi_posizione_idx` (posizione_id, data_prevista), `flussi_data_idx` (data_prevista) dove
 `data_effettiva` è null. Niente `creato_il`.
 
 **Permessi.** Grant standard. Interni (all). `flussi_investitore` (select):
-`mia_posizione(posizione_id)`.
+`mia_posizione(posizione_id)`. Come per le posizioni, l'investitore legge tutta la riga.
 
 **Trigger.** Aggiornato. Registro.
+
+### `posizioni_note` e `flussi_note`
+
+Le note interne (accordi, preferenze, solleciti): una per posizione in `posizioni_note`, una per
+flusso in `flussi_note`, con la chiave della posizione o del flusso. Stanno qui perché
+l'investitore legge le righe delle sue posizioni e dei loro flussi. Una nota vuota non è una
+nota: il server cancella la riga. Migrazione 0019, che ci ha copiato le colonne `note` di prima.
+
+| colonna | tipo | obbl. / pred. | note |
+|---|---|---|---|
+| `id` | uuid | pk, senza default | `posizioni_note` → `posizioni` (cascade); `flussi_note` → `flussi` (cascade): è l'id della posizione o del flusso |
+| `testo` | text | sì | non di soli spazi; ≤ 2000 in `posizioni_note`, ≤ 500 in `flussi_note` |
+| `creato_il` | timestamptz | sì, pred. now() | |
+| `aggiornato_il` | timestamptz | sì, pred. now() | |
+
+**Permessi.** Grant standard. Interni (all): `posizioni_note_interni`, `flussi_note_interni`.
+Nessuna policy per gli esterni: per l'investitore le tabelle sono vuote, anche per le sue posizioni
+(prova in `test/db/permessi.test.ts`). `esporta_dati_contatto()` rimette le note
+nell'esportazione, alla chiave `note` di posizioni e flussi.
+
+**Trigger.** Aggiornato. Registro (niente personali, come la colonna di prima). Lo storico della
+scheda le mostra come modifiche della posizione: `storicoDi(utente, ["posizioni",
+"posizioni_note"], id)`.
 
 ## 4.9 Tabelle · Renovation e cantieri
 
@@ -2196,7 +2259,7 @@ seconda verifica di una persona; l'unico aggiunto dalla 0012). Nel registro: `ta
 
 | funzione | dà | tipo | esegue | cosa fa |
 |---|---|---|---|---|
-| `esporta_dati_contatto(p_contatto uuid)` | jsonb | definer | authenticated (dentro: solo `e_admin()`, se no 42501) | tutti i dati di una persona: `contatto` (senza `testo_ricerca`), `riservati` (restano cifrati: li apre il server), `profilo`, `storico`, `collegamenti`, `posizioni` con i loro `flussi`, `cliente_renovation`, `fatture`, `movimenti`, `documenti` (id, titolo, tipo, nome del file, data), `esportato_il`; P0002 se la persona non c'è; evento `esportazione_dati` |
+| `esporta_dati_contatto(p_contatto uuid)` | jsonb | definer | authenticated (dentro: solo `e_admin()`, se no 42501) | tutti i dati di una persona: `contatto` (senza `testo_ricerca`), `riservati` (restano cifrati: li apre il server), `profilo`, `storico`, `collegamenti`, `posizioni` con i loro `flussi` (alla chiave `note` le note interne di `posizioni_note` e `flussi_note`: ridefinita nella 0019), `cliente_renovation`, `fatture`, `movimenti`, `documenti` (id, titolo, tipo, nome del file, data), `esportato_il`; P0002 se la persona non c'è; evento `esportazione_dati` |
 | `cancella_dati_contatto(p_contatto uuid)` | text: `completa` o `parziale` | definer | authenticated (solo `e_admin()`) | sempre: cancella `contatti_storico`, svuota `profilo`, `cosa_cerca`, `note`, `come_ci_ha_conosciuti` di `clienti_renovation`, disattiva i profili collegati. Se ci sono fatture degli ultimi `fattureAnni` (10 se il parametro manca) o posizioni in `bozza`/`attiva` → **parziale**: svuota telefono, email, pec, linkedin, sito, nazionalità, note e IBAN e documento cifrati (restano nome, indirizzo, dati fiscali e codice fiscale). Se no → **completa**: cancella `contatti_riservati`, nome «Persona cancellata <primi 8 caratteri dell'id>», svuota gli altri dati, `archiviato = true`, `anonimizzato_il = now()`. Evento `cancellazione_dati` con l'esito. I file li cancella il server. P0002 se la persona non c'è |
 | `cancella_dati_sito(p_email text)` | integer (righe cancellate) | definer | authenticated (solo `e_admin()`) | cancella le `richieste` con quell'email (senza badare a maiuscole) e l'`iscritto`; evento `cancellazione_dati` con `fonte = 'sito'` e i conteggi |
 | `applica_conservazione()` | jsonb {`richieste`, `iscritti`, `tentativi`, `contatori`} | definer | authenticated e service_role (dentro: `e_admin()` o claim `role = 'service_role'`, se no 42501) | secondo il parametro `conservazione`: richieste `chiusa`/`spam` non aggiornate da `richiesteMesi` (24), iscritti disiscritti da più di `iscrittiDisiscrittiMesi` (1), tentativi più vecchi di `tentativiGiorni` (90), contatori con finestra di più di un giorno. Tra parentesi i valori usati se il parametro manca. La lancia il server una volta al giorno |
@@ -2226,7 +2289,7 @@ di ogni tabella.
 | `registro_immutabile()` | `registro` (`registro_niente_modifiche`; `registro_niente_svuotamento`) | before update, delete; before truncate | errore 42501 | invoker | tutti |
 | `allinea_amministratori()` | `profili` (`profili_amministratori`) | after insert, update, delete | ruolo `amministratore` e `attivo` ⇒ riga in `amministratori`, se no la toglie | definer | `service_role` |
 | `prepara_bene()` | `beni` (`beni_prepara`) | before insert, update | codice all'insert e poi fisso, `nome`, `testo_ricerca` | definer | `service_role` |
-| `proteggi_note_mie()` | `beni` (`beni_note_mie`) | before insert, update | `note_mie` solo da `e_admin()` sul canale `web` (42501) | definer | `service_role` |
+| `proteggi_note_mie()` | `beni_riservati` (`beni_riservati_note_mie`; fino alla 0030 era `beni_note_mie` su `beni`) | before insert, update | `note_mie` solo da `e_admin()` sul canale `web` (42501) | definer | `service_role` |
 | `propaga_nome_bene()` | `beni` (`beni_propaga_nome`) | after update of `comune`, `via`, `civico`, `interno`, `zona` | il nuovo nome passa a operazione e cantieri | definer | `service_role` |
 | `prepara_operazione()` | `operazioni` (`operazioni_prepara`) | before insert, update | codice e nome dal bene, `testo_ricerca`, `data_chiusura` | definer | `service_role` |
 | `crea_gate_operazione()` | `operazioni` (`operazioni_crea_gate`) | after insert | i cinque gate, aperti | definer | `service_role` |
@@ -2314,9 +2377,10 @@ Percorsi:
 ## 9. Migrazioni dei moduli (in costruzione)
 
 Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il SQL. Situazione
-al 2026-12-09 (i numeri da 0013 a 0018 non sono ancora nel repository):
+al 2026-12-10 (i numeri da 0013 a 0018 e da 0021 a 0029 non sono ancora nel repository):
 
 | file | cosa aggiunge |
 |---|---|
-| `0019_gestionale_investitori.sql` | colonna `posizioni.periodicita_interessi` (`scadenza`, `trimestrale`, `semestrale`, `annuale`; solo per `prestito`); trigger `posizioni_firma` (`proteggi_firma_posizione`: una posizione firmata non torna in `bozza`); tabella `stime_posizioni` (stime peggiore e target per voce, in sola aggiunta, che l'investitore legge per le sue posizioni) con le funzioni `stima_coerente` e `proteggi_stima_posizione`; `stime_posizioni` è già nella matrice delle prove |
+| `0019_gestionale_investitori.sql` | colonna `posizioni.periodicita_interessi` (`scadenza`, `trimestrale`, `semestrale`, `annuale`; solo per `prestito`); trigger `posizioni_firma` (`proteggi_firma_posizione`: una posizione firmata non torna in `bozza`); tabella `stime_posizioni` (stime peggiore e target per voce, in sola aggiunta, che l'investitore legge per le sue posizioni) con le funzioni `stima_coerente` e `proteggi_stima_posizione`; `stime_posizioni` è già nella matrice delle prove; le note interne di posizioni e flussi passano dalle colonne `note` (tolte) alle tabelle `posizioni_note` e `flussi_note`, solo per gli interni (descritte in 4.8), ed `esporta_dati_contatto` le rimette nell'esportazione |
 | `0020_gestionale_cantieri.sql` | funzione `persone_cantiere(p_cantiere uuid)`: nome, ruolo e contatto delle persone assegnate a un cantiere, di chi ha scritto nel suo diario e di chi ha approvato un suo SAL; solo per interni e collaboratori assegnati (i collaboratori leggono solo il proprio profilo) |
+| `0030_gestionale_colonne_riservate.sql` | tabella `beni_riservati` (descritta in 4.3): offerta max, prezzo limite, fonte, data e Note mie escono da `beni`, che collaboratori e clienti leggono per i loro cantieri, e passano in una tabella solo per gli interni; il trigger `proteggi_note_mie` passa sulla tabella nuova |

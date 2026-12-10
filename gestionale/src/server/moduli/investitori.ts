@@ -105,8 +105,37 @@ type RigaStimaDb = {
 const COLONNE_POSIZIONE = sql.grezzo(`p.id, p.operazione_id, p.contatto_id, p.formula, p.capitale::float8 as capitale,
   p.tasso_annuo::float8 as tasso_annuo, p.quota_utile::float8 as quota_utile,
   p.compenso_percentuale::float8 as compenso_percentuale, p.compenso_fisso::float8 as compenso_fisso,
-  p.periodicita_interessi, p.data_inizio::text as data_inizio, p.scadenza::text as scadenza, p.stato, p.note,
+  p.periodicita_interessi, p.data_inizio::text as data_inizio, p.scadenza::text as scadenza, p.stato,
   p.contratto_id, p.aggiornato_il::text as aggiornato_il`);
+
+// Le note interne di posizioni e flussi stanno in tabelle loro (migrazione 0019), che leggono e
+// scrivono solo gli interni: a tutti gli altri la nota arriva null, e la RLS gliela negherebbe
+// comunque. Una riga per posizione o flusso, con la stessa chiave.
+const NOTA_POSIZIONE = sql.grezzo(`(select n.testo from public.posizioni_note n where n.id = p.id)`);
+const NOTA_FLUSSO = sql.grezzo(`(select n.testo from public.flussi_note n where n.id = f.id)`);
+const NOTA_ASSENTE = sql.grezzo(`null::text`);
+
+/** La nota interna di un flusso per chi chiede: solo gli interni la leggono. */
+function notaFlussoPer(utente: Utente): Frammento {
+  return eInterno(utente.ruolo) ? NOTA_FLUSSO : NOTA_ASSENTE;
+}
+
+/**
+ * Scrive la nota interna di una posizione o di un flusso: vuota la toglie, uguale non tocca
+ * niente (così il registro non segna cambi che non ci sono).
+ */
+async function scriviNota(tx: Transazione, tabella: "posizioni_note" | "flussi_note", id: string, nota: string | null | undefined): Promise<void> {
+  const testo = nota?.trim() ?? "";
+  const nome = sql.grezzo(`public.${tabella}`);
+  if (testo === "") {
+    await tx.esegui(sql`delete from ${nome} where id = ${id}`);
+    return;
+  }
+  await tx.esegui(sql`
+    insert into ${nome} as n (id, testo) values (${id}, ${testo})
+    on conflict (id) do update set testo = excluded.testo where n.testo is distinct from excluded.testo
+  `);
+}
 
 function numeroONull(valore: unknown): number | null {
   if (valore === null || valore === undefined) return null;
@@ -177,7 +206,7 @@ function stimaDa(r: RigaStimaDb): Stima {
 async function leggiPosizioni(tx: Transazione, utente: Utente, dove: Frammento): Promise<Posizione[]> {
   if (eInterno(utente.ruolo)) {
     const righe = await tx.righe<RigaPosizioneDb>(sql`
-      select ${COLONNE_POSIZIONE}, o.codice as operazione_codice, o.nome as operazione_nome,
+      select ${COLONNE_POSIZIONE}, ${NOTA_POSIZIONE} as note, o.codice as operazione_codice, o.nome as operazione_nome,
         o.stato as operazione_stato, k.nome as contatto_nome
       from public.posizioni p
       join public.operazioni o on o.id = p.operazione_id
@@ -188,7 +217,7 @@ async function leggiPosizioni(tx: Transazione, utente: Utente, dove: Frammento):
     return righe.map((r) => posizioneDa(r, "—"));
   }
   const righe = await tx.righe<RigaPosizioneDb>(sql`
-    select ${COLONNE_POSIZIONE}, a.codice as operazione_codice, a.nome as operazione_nome,
+    select ${COLONNE_POSIZIONE}, ${NOTA_ASSENTE} as note, a.codice as operazione_codice, a.nome as operazione_nome,
       a.stato as operazione_stato, null::text as contatto_nome
     from public.posizioni p
     join public.area_mie_operazioni() a on a.operazione_id = p.operazione_id
@@ -196,15 +225,15 @@ async function leggiPosizioni(tx: Transazione, utente: Utente, dove: Frammento):
     order by a.codice, p.creato_il, p.id
   `);
   // Le note della posizione sono di chi lavora nel gestionale: verso l'area non escono.
-  return righe.map((r) => ({ ...posizioneDa(r, utente.nome), note: null }));
+  return righe.map((r) => posizioneDa(r, utente.nome));
 }
 
-async function leggiFlussi(tx: Transazione, posizioni: readonly string[]): Promise<Flusso[]> {
+async function leggiFlussi(tx: Transazione, utente: Utente, posizioni: readonly string[]): Promise<Flusso[]> {
   if (posizioni.length === 0) return [];
   const righe = await tx.righe<RigaFlussoDb>(sql`
     select f.id, f.posizione_id, f.tipo, f.data_prevista::text as data_prevista,
       f.importo_previsto::float8 as importo_previsto, f.data_effettiva::text as data_effettiva,
-      f.importo_effettivo::float8 as importo_effettivo, f.note
+      f.importo_effettivo::float8 as importo_effettivo, ${notaFlussoPer(utente)} as note
     from public.flussi f
     where f.posizione_id = any(${[...posizioni]}::uuid[])
     order by coalesce(f.data_effettiva, f.data_prevista), f.data_prevista,
@@ -256,10 +285,10 @@ function componi(posizioni: readonly Posizione[], flussi: readonly Flusso[], sti
 async function posizioniConConti(tx: Transazione, utente: Utente, dove: Frammento): Promise<PosizioneConConti[]> {
   const posizioni = await leggiPosizioni(tx, utente, dove);
   const ids = posizioni.map((p) => p.id);
-  const flussi = await leggiFlussi(tx, ids);
-  const stime = await leggiStime(tx, utente, ids);
   // Anche le note dei flussi sono interne (solleciti, accordi): all'investitore bastano date e importi.
-  return componi(posizioni, eInterno(utente.ruolo) ? flussi : flussi.map((f) => ({ ...f, note: null })), stime);
+  const flussi = await leggiFlussi(tx, utente, ids);
+  const stime = await leggiStime(tx, utente, ids);
+  return componi(posizioni, flussi, stime);
 }
 
 // ─── Elenco di soci e investitori ─────────────────────────────────────────────────────────────
@@ -643,7 +672,7 @@ export async function calendario(
     >(sql`
       select f.id, f.posizione_id, f.tipo, f.data_prevista::text as data_prevista,
         f.importo_previsto::float8 as importo_previsto, f.data_effettiva::text as data_effettiva,
-        f.importo_effettivo::float8 as importo_effettivo, f.note,
+        f.importo_effettivo::float8 as importo_effettivo, ${NOTA_FLUSSO} as note,
         coalesce(f.data_effettiva, f.data_prevista)::text as data,
         p.formula, p.contatto_id, k.nome as contatto_nome, p.operazione_id,
         o.codice as operazione_codice, o.nome as operazione_nome,
@@ -911,14 +940,16 @@ export async function creaPosizione(utente: Utente, dati: DatiPosizione): Promis
   try {
     const riga = await comeUtente(utente, async (tx) => {
       await controllaContratto(tx, dati.contrattoId, dati.contattoId, dati.operazioneId);
-      return tx.una<{ id: string }>(sql`
+      const nuova = await tx.una<{ id: string }>(sql`
         insert into public.posizioni (operazione_id, contatto_id, formula, capitale, tasso_annuo, periodicita_interessi,
-          quota_utile, compenso_percentuale, compenso_fisso, data_inizio, scadenza, note, contratto_id, stato)
+          quota_utile, compenso_percentuale, compenso_fisso, data_inizio, scadenza, contratto_id, stato)
         values (${dati.operazioneId}, ${dati.contattoId}, ${dati.formula}, ${dati.capitale}, ${campi.tasso_annuo},
           ${campi.periodicita_interessi}, ${campi.quota_utile}, ${campi.compenso_percentuale}, ${campi.compenso_fisso},
-          ${dati.dataInizio}, ${campi.scadenza}, ${dati.note}, ${dati.contrattoId}, 'bozza')
+          ${dati.dataInizio}, ${campi.scadenza}, ${dati.contrattoId}, 'bozza')
         returning id
       `);
+      if (nuova) await scriviNota(tx, "posizioni_note", nuova.id, dati.note);
+      return nuova;
     });
     if (!riga) throw new ErroreDati("permesso");
     return riga.id;
@@ -952,13 +983,15 @@ export async function modificaPosizione(utente: Utente, posizioneId: string, dat
       if (dati.contrattoId !== attuale.contratto_id) {
         await controllaContratto(tx, dati.contrattoId, attuale.contatto_id, attuale.operazione_id);
       }
-      return tx.esegui(sql`
+      const toccata = await tx.esegui(sql`
         update public.posizioni set formula = ${dati.formula}, capitale = ${dati.capitale}, tasso_annuo = ${campi.tasso_annuo},
           periodicita_interessi = ${campi.periodicita_interessi}, quota_utile = ${campi.quota_utile},
           compenso_percentuale = ${campi.compenso_percentuale}, compenso_fisso = ${campi.compenso_fisso},
-          data_inizio = ${dati.dataInizio}, scadenza = ${campi.scadenza}, note = ${dati.note}, contratto_id = ${dati.contrattoId}
+          data_inizio = ${dati.dataInizio}, scadenza = ${campi.scadenza}, contratto_id = ${dati.contrattoId}
         where id = ${posizioneId}
       `);
+      if (toccata > 0) await scriviNota(tx, "posizioni_note", posizioneId, dati.note);
+      return toccata;
     });
     if (toccate === 0) throw new ErroreDati("non_trovato", "Posizione non trovata.");
   } catch (errore) {
@@ -1110,12 +1143,13 @@ export async function aggiungiFlusso(
     if (problema) throw new ErroreDati("regola", problema);
     if (fatto && riga.stato === "bozza") throw new ErroreDati("regola", BOZZA_SENZA_PAGAMENTI);
     const nuovo = await tx.una<{ id: string }>(sql`
-      insert into public.flussi (posizione_id, tipo, data_prevista, importo_previsto, data_effettiva, importo_effettivo, note)
+      insert into public.flussi (posizione_id, tipo, data_prevista, importo_previsto, data_effettiva, importo_effettivo)
       values (${posizioneId}, ${flusso.tipo}, ${flusso.dataPrevista}, ${flusso.importoPrevisto}, ${fatto?.data ?? null},
-        ${fatto?.importo ?? null}, ${flusso.note ?? null})
+        ${fatto?.importo ?? null})
       returning id
     `);
     if (!nuovo) throw new ErroreDati("permesso");
+    await scriviNota(tx, "flussi_note", nuovo.id, flusso.note);
     return nuovo.id;
   });
 }
@@ -1141,11 +1175,11 @@ export async function modificaFlusso(utente: Utente, flussoId: string, dati: Nuo
     const problema = controllaTipoFlusso(riga.formula, dati.tipo);
     if (problema) throw new ErroreDati("regola", problema);
     const toccate = await tx.esegui(sql`
-      update public.flussi set tipo = ${dati.tipo}, data_prevista = ${dati.dataPrevista}, importo_previsto = ${dati.importoPrevisto},
-        note = ${dati.note ?? null}
+      update public.flussi set tipo = ${dati.tipo}, data_prevista = ${dati.dataPrevista}, importo_previsto = ${dati.importoPrevisto}
       where id = ${flussoId} and data_effettiva is null
     `);
     if (toccate === 0) throw new ErroreDati("non_trovato", FLUSSO_NON_TROVATO);
+    await scriviNota(tx, "flussi_note", flussoId, dati.note);
     return riga.posizione_id;
   });
 }
@@ -1226,16 +1260,19 @@ export async function generaFlussiDalPiano(utente: Utente, posizioneId: string):
     if (posizione.formula !== "prestito") throw new ErroreDati("regola", "Il piano c'è solo per i prestiti.");
     const { piano, motivo } = pianoDellaPosizione(posizione);
     if (!piano) throw new ErroreDati("regola", motivo ?? "Il piano non si può calcolare.");
-    const esistenti = await leggiFlussi(tx, [posizione.id]);
+    const esistenti = await leggiFlussi(tx, utente, [posizione.id]);
     if (esistenti.some((f) => f.tipo === "interessi" || f.tipo === "rimborso_capitale")) {
       throw new ErroreDati("regola", "Nel calendario ci sono già interessi o rimborsi: modifica quelli.");
     }
     const nuovi = flussiDalPiano(posizione, piano, !esistenti.some((f) => f.tipo === "versamento"));
     for (const flusso of nuovi) {
-      await tx.esegui(sql`
-        insert into public.flussi (posizione_id, tipo, data_prevista, importo_previsto, note)
-        values (${posizione.id}, ${flusso.tipo}, ${flusso.dataPrevista}, ${flusso.importoPrevisto}, ${flusso.note ?? null})
+      const nuovo = await tx.una<{ id: string }>(sql`
+        insert into public.flussi (posizione_id, tipo, data_prevista, importo_previsto)
+        values (${posizione.id}, ${flusso.tipo}, ${flusso.dataPrevista}, ${flusso.importoPrevisto})
+        returning id
       `);
+      if (!nuovo) throw new ErroreDati("permesso");
+      await scriviNota(tx, "flussi_note", nuovo.id, flusso.note);
     }
     return nuovi.length;
   });
@@ -1262,7 +1299,7 @@ export async function schedaFlusso(utente: Utente, flussoId: string): Promise<Sc
     const riga = await tx.una<RigaFlussoDb>(sql`
       select f.id, f.posizione_id, f.tipo, f.data_prevista::text as data_prevista,
         f.importo_previsto::float8 as importo_previsto, f.data_effettiva::text as data_effettiva,
-        f.importo_effettivo::float8 as importo_effettivo, f.note
+        f.importo_effettivo::float8 as importo_effettivo, ${notaFlussoPer(utente)} as note
       from public.flussi f where f.id = ${flussoId}
     `);
     if (!riga) return null;

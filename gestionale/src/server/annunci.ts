@@ -14,6 +14,7 @@ import "server-only";
 import type { Tipologia } from "@/app/(interno)/immobili/valori";
 import type { Categoria, EsitoContatto, Occupazione, Recapito, StatoAnnuncio, StatoVivo, Struttura } from "@/app/(interno)/mercato/valori";
 import { normalizzaLink } from "@/lib/link";
+import { scriviNoteMie } from "./beni-riservati";
 import { ErroreDati } from "./db/errori";
 import { sql } from "./db/sql";
 import type { Transazione } from "./db/tipi";
@@ -212,12 +213,15 @@ export async function inserisciAnnuncio(tx: Transazione, d: NuovoAnnuncio): Prom
   const doppione = await cercaDoppione(tx, { ...d, link });
   if (doppione) return { creato: false, doppione };
   const bene = await tx.una<{ id: string; codice: string; nome: string }>(sql`
-    insert into public.beni (canale, comune, via, civico, interno, zona, tipologia, mq_commerciali, occupazione, link, note_mie)
+    insert into public.beni (canale, comune, via, civico, interno, zona, tipologia, mq_commerciali, occupazione, link)
     values ('mercato', ${d.comune}, ${d.via ?? null}, ${d.civico ?? null}, ${d.interno ?? null}, ${d.zona ?? null},
-      ${d.tipologia ?? null}, ${d.mq ?? null}, ${d.occupazione ?? null}, ${link}, ${d.noteMie ?? null})
+      ${d.tipologia ?? null}, ${d.mq ?? null}, ${d.occupazione ?? null}, ${link})
     returning id, codice, nome
   `);
   if (!bene) throw new ErroreDati("sconosciuto");
+  // Le Note mie stanno nei dati riservati del bene (migrazione 0030); il database le accetta solo
+  // dall'amministratore, dal gestionale.
+  if (d.noteMie !== undefined && d.noteMie !== null) await scriviNoteMie(tx, bene.id, d.noteMie);
   const contatto = d.nuovoContatto ? await trovaOCreaContatto(tx, d.nuovoContatto) : null;
   const contattoId = d.contattoId ?? contatto?.id ?? null;
   await tx.esegui(sql`

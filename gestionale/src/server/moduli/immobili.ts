@@ -7,6 +7,7 @@ import "server-only";
 import type { Categoria, Motivo, Occupazione, StatoAnnuncio, StatoVivo, Struttura } from "@/app/(interno)/mercato/valori";
 import { VOCI_TIPICHE, SEZIONI, type Sezione, type StatoVoce, type Tipologia } from "@/app/(interno)/immobili/valori";
 import { normalizzaLink } from "@/lib/link";
+import { CON_RISERVATI, scriviMax, scriviNoteMie } from "../beni-riservati";
 import { comeUtente, type Utente } from "../contesto";
 import { ErroreDati, sql, type Transazione } from "../db";
 import { eInterno } from "../ruoli";
@@ -193,13 +194,14 @@ type BeneDb = {
 
 async function beneDi(tx: Transazione, id: string): Promise<Bene | null> {
   const b = await tx.una<BeneDb>(sql`
-    select id, codice, nome, canale, comune, via, civico, interno, zona, provincia, cap, tipologia, piano,
-      mq_commerciali::float8 as mq_commerciali, mq_netti::float8 as mq_netti, mq_balconi::float8 as mq_balconi,
-      mq_lordi::float8 as mq_lordi, mq_giardino::float8 as mq_giardino, unita_iniziali::int as unita_iniziali,
-      foglio, particella, subalterno, categoria_catastale, rendita::float8 as rendita, occupazione, link,
-      offerta_max::float8 as offerta_max, prezzo_limite::float8 as prezzo_limite, fonte_max,
-      max_aggiornato_il::text as max_aggiornato_il, note_mie, creato_il::text as creato_il, aggiornato_il::text as aggiornato_il
-    from public.beni where id = ${id}
+    select b.id, b.codice, b.nome, b.canale, b.comune, b.via, b.civico, b.interno, b.zona, b.provincia, b.cap, b.tipologia, b.piano,
+      b.mq_commerciali::float8 as mq_commerciali, b.mq_netti::float8 as mq_netti, b.mq_balconi::float8 as mq_balconi,
+      b.mq_lordi::float8 as mq_lordi, b.mq_giardino::float8 as mq_giardino, b.unita_iniziali::int as unita_iniziali,
+      b.foglio, b.particella, b.subalterno, b.categoria_catastale, b.rendita::float8 as rendita, b.occupazione, b.link,
+      br.offerta_max::float8 as offerta_max, br.prezzo_limite::float8 as prezzo_limite, br.fonte_max,
+      br.max_aggiornato_il::text as max_aggiornato_il, br.note_mie, b.creato_il::text as creato_il,
+      greatest(b.aggiornato_il, br.aggiornato_il)::text as aggiornato_il
+    from public.beni b ${CON_RISERVATI} where b.id = ${id}
   `);
   if (!b) return null;
   return {
@@ -549,7 +551,8 @@ export async function modificaImmobile(utente: Utente, id: string, d: DatiImmobi
   if (d.link && !link) throw new ErroreDati("vincolo", "Il link non è un indirizzo web valido.");
   return comeUtente(utente, async (tx) => {
     const attuale = await tx.una<{ offerta_max: number | null; prezzo_limite: number | null }>(sql`
-      select offerta_max::float8 as offerta_max, prezzo_limite::float8 as prezzo_limite from public.beni where id = ${id}
+      select br.offerta_max::float8 as offerta_max, br.prezzo_limite::float8 as prezzo_limite
+      from public.beni b ${CON_RISERVATI} where b.id = ${id}
     `);
     if (!attuale) throw new ErroreDati("non_trovato", "Immobile non trovato: forse è stato tolto o non hai il permesso di vederlo.");
     const altro = await tx.una<{ codice: string; per: string }>(sql`
@@ -567,11 +570,6 @@ export async function modificaImmobile(utente: Utente, id: string, d: DatiImmobi
     }
     const offertaMax = d.offertaMax ?? null;
     const prezzoLimite = d.prezzoLimite ?? null;
-    const maxCambiato = offertaMax !== attuale.offerta_max || prezzoLimite !== attuale.prezzo_limite;
-    const max = maxCambiato
-      ? sql`, offerta_max = ${offertaMax}, prezzo_limite = ${prezzoLimite},
-          fonte_max = ${offertaMax === null && prezzoLimite === null ? null : "manuale"}, max_aggiornato_il = now()`
-      : sql.vuoto;
     const riga = await tx.una<{ codice: string; nome: string }>(sql`
       update public.beni set comune = ${d.comune}, via = ${d.via ?? null}, civico = ${d.civico ?? null},
         interno = ${d.interno ?? null}, zona = ${d.zona ?? null}, provincia = ${d.provincia ?? null}, cap = ${d.cap ?? null},
@@ -580,11 +578,17 @@ export async function modificaImmobile(utente: Utente, id: string, d: DatiImmobi
         mq_giardino = ${d.mqGiardino ?? null}, unita_iniziali = ${d.unitaIniziali ?? null}, foglio = ${d.foglio ?? null},
         particella = ${d.particella ?? null}, subalterno = ${d.subalterno ?? null},
         categoria_catastale = ${d.categoriaCatastale ?? null}, rendita = ${d.rendita ?? null},
-        occupazione = ${d.occupazione ?? null}, link = ${link}${max}
+        occupazione = ${d.occupazione ?? null}, link = ${link}
       where id = ${id}
       returning codice, nome
     `);
     if (!riga) throw new ErroreDati("non_trovato", "Immobile non trovato.");
+    // Offerta max e prezzo limite stanno nei dati riservati (migrazione 0030): cambiati qui, sono
+    // «scritti a mano»; svuotati tutti e due, non hanno più fonte.
+    if (offertaMax !== attuale.offerta_max || prezzoLimite !== attuale.prezzo_limite) {
+      const fonte = offertaMax === null && prezzoLimite === null ? null : "manuale";
+      await scriviMax(tx, id, { offertaMax, prezzoLimite, fonte });
+    }
     return riga;
   });
 }
@@ -596,10 +600,10 @@ export async function modificaImmobile(utente: Utente, id: string, d: DatiImmobi
 export async function salvaNoteMie(utente: Utente, id: string, testo: string | undefined): Promise<{ codice: string }> {
   if (!utente.eAdmin) throw new ErroreDati("permesso", "Le Note mie le scrive solo l'amministratore.");
   return comeUtente(utente, async (tx) => {
-    const riga = await tx.una<{ codice: string }>(sql`
-      update public.beni set note_mie = ${testo?.trim() || null} where id = ${id} returning codice
-    `);
+    const riga = await tx.una<{ codice: string }>(sql`select codice from public.beni where id = ${id}`);
     if (!riga) throw new ErroreDati("non_trovato", "Immobile non trovato.");
+    // Le Note mie stanno nei dati riservati del bene (migrazione 0030).
+    await scriviNoteMie(tx, id, testo?.trim() || null);
     return riga;
   });
 }

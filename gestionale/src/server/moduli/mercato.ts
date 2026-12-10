@@ -32,6 +32,7 @@ import {
   type NuovoAnnuncio,
   type NuovoContatto,
 } from "../annunci";
+import { CON_RISERVATI } from "../beni-riservati";
 import { comeUtente, type Utente } from "../contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "../db";
 import { eInterno } from "../ruoli";
@@ -187,6 +188,8 @@ export interface AnnuncioDaModificare {
   esclusione: Esclusione | null;
   /** L'operazione dell'immobile, se c'è: la pagina ci manda chi voleva metterlo in Pipeline. */
   operazioneId: string | null;
+  /** Il lotto d'asta dell'immobile, se c'è: anche lì la pagina ci manda chi voleva metterlo in Pipeline. */
+  lottoId: string | null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -306,9 +309,11 @@ function rigaPipelineDa(r: RigaPipelineDb): RigaPipeline {
   };
 }
 
+// Offerta max, prezzo limite e Note mie stanno nei dati riservati del bene (br, migrazione 0030).
 const DA_ANNUNCI = sql`
   from public.annunci a
   join public.beni b on b.id = a.bene_id
+  ${CON_RISERVATI}
   left join public.contatti k on k.id = a.contatto_id
 `;
 
@@ -323,12 +328,12 @@ export async function elencoPipeline(utente: Utente, richiesta: RichiestaPipelin
     const righe = await tx.righe<RigaPipelineDb>(sql`
       select a.id as annuncio_id, b.id as bene_id, b.codice, b.nome, b.comune, b.zona, b.link,
         b.mq_commerciali::float8 as mq, a.prezzo_richiesto::float8 as prezzo,
-        b.offerta_max::float8 as offerta_max, b.prezzo_limite::float8 as prezzo_limite, b.fonte_max,
+        br.offerta_max::float8 as offerta_max, br.prezzo_limite::float8 as prezzo_limite, br.fonte_max,
         a.struttura, a.stato, a.motivo, a.prossima_mossa, a.quando::text as quando,
-        b.note_mie, b.occupazione, a.categoria,
+        br.note_mie, b.occupazione, a.categoria,
         k.id as contatto_id, k.nome as contatto_nome, k.azienda as contatto_azienda, k.telefono as contatto_telefono,
         n.testo as nota_ai, n.creato_il::text as nota_ai_il, coalesce(n.quante, 0)::int as note_ai,
-        greatest(a.aggiornato_il, b.aggiornato_il)::text as aggiornato_il,
+        greatest(a.aggiornato_il, b.aggiornato_il, br.aggiornato_il)::text as aggiornato_il,
         a.archiviato_il::text as archiviato_il, a.stato_prima
       ${DA_ANNUNCI}
       left join lateral (
@@ -421,7 +426,7 @@ export async function chiamate(utente: Utente): Promise<GruppoChiamate[]> {
       contatto_email: string | null;
     }>(sql`
       select a.id as annuncio_id, b.id as bene_id, b.codice, b.nome, b.link, b.mq_commerciali::float8 as mq,
-        a.prezzo_richiesto::float8 as prezzo, b.offerta_max::float8 as offerta_max, b.prezzo_limite::float8 as prezzo_limite,
+        a.prezzo_richiesto::float8 as prezzo, br.offerta_max::float8 as offerta_max, br.prezzo_limite::float8 as prezzo_limite,
         a.prossima_mossa, a.quando::text as quando, a.categoria,
         k.id as contatto_id, k.nome as contatto_nome, k.azienda as contatto_azienda,
         k.telefono as contatto_telefono, k.email as contatto_email
@@ -555,7 +560,7 @@ type BeneDellAnnuncio = {
   nome: string;
   link: string | null;
   canale: string;
-  e_lotto: boolean;
+  lotto_id: string | null;
   operazione_id: string | null;
 };
 
@@ -563,14 +568,14 @@ type BeneDellAnnuncio = {
 function beneDellAnnuncio(tx: Transazione, beneId: string): Promise<BeneDellAnnuncio | null> {
   return tx.una<BeneDellAnnuncio>(sql`
     select b.id, b.codice, b.nome, b.link, b.canale,
-      exists (select 1 from public.lotti l where l.bene_id = b.id) as e_lotto,
+      (select l.id from public.lotti l where l.bene_id = b.id) as lotto_id,
       (select o.id from public.operazioni o where o.bene_id = b.id) as operazione_id
     from public.beni b where b.id = ${beneId}
   `);
 }
 
 function esclusioneDi(bene: BeneDellAnnuncio): Esclusione | null {
-  return esclusioneDallaPipeline({ lotto: bene.e_lotto, operazione: bene.operazione_id !== null, canale: bene.canale });
+  return esclusioneDallaPipeline({ lotto: bene.lotto_id !== null, operazione: bene.operazione_id !== null, canale: bene.canale });
 }
 
 /** L'annuncio di un immobile come serve al modulo di modifica; null se l'immobile non si vede. */
@@ -602,6 +607,7 @@ export async function annuncioDaModificare(utente: Utente, beneId: string): Prom
       link: bene.link,
       esclusione: esclusioneDi(bene),
       operazioneId: bene.operazione_id,
+      lottoId: bene.lotto_id,
       annuncio: a
         ? {
             contattoId: a.contatto_id,

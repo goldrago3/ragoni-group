@@ -1067,13 +1067,28 @@ async function seminaScouting(pg: PGlite, c: Calendario, conti: Conti): Promise<
       creato_da: U.sara, creato_il: c.t(-150),
     },
   ];
-  await inserisci(pg, "beni", beni);
+  // Offerta max e prezzo limite (con fonte e data) stanno nei dati riservati del bene, che leggono
+  // solo gli interni (migrazione 0030): si tolgono dalle righe dei beni e vanno in beni_riservati.
+  const riservate = ["offerta_max", "prezzo_limite", "fonte_max", "max_aggiornato_il"];
+  await inserisci(pg, "beni", beni.map((b) => Object.fromEntries(Object.entries(b).filter(([k]) => !riservate.includes(k)))));
+  await inserisci(
+    pg,
+    "beni_riservati",
+    beni
+      .filter((b) => riservate.some((k) => b[k] !== undefined && b[k] !== null))
+      .map((b) => ({ id: b.id, ...Object.fromEntries(riservate.map((k) => [k, b[k] ?? null])) })),
+  );
 
   // Le Note mie le scrive solo l'amministratore, dal gestionale: si entra come lui.
+  const noteMie = (bene: string, testo: string) =>
+    pg.query(
+      "insert into public.beni_riservati (id, note_mie) values ($1, $2) on conflict (id) do update set note_mie = excluded.note_mie",
+      [bene, testo],
+    );
   await come(pg, U.aldo, async () => {
-    await aggiorna(pg, "beni", B.asta, { note_mie: "Vinta al secondo esperimento sopra il max ma sotto il limite: margine buono solo se le opere restano entro 66.000 €." });
-    await aggiorna(pg, "beni", B.frazionamento, { note_mie: "Unità D: se entro fine mese non arriva una proposta, scendere a 92.500 €." });
-    await aggiorna(pg, "beni", B.trattativa, { note_mie: "Il proprietario vuole chiudere entro l'anno: insistere sulla cessione del preliminare." });
+    await noteMie(B.asta, "Vinta al secondo esperimento sopra il max ma sotto il limite: margine buono solo se le opere restano entro 66.000 €.");
+    await noteMie(B.frazionamento, "Unità D: se entro fine mese non arriva una proposta, scendere a 92.500 €.");
+    await noteMie(B.trattativa, "Il proprietario vuole chiudere entro l'anno: insistere sulla cessione del preliminare.");
   });
 
   // Pipeline: un annuncio per bene. Gli archiviati nascono vivi e poi si archiviano, così il
@@ -1655,9 +1670,15 @@ async function seminaInvestitori(pg: PGlite, c: Calendario, conti: Conti, movime
   await inserisci(pg, "posizioni", [
     { id: P.aldoAsta, operazione_id: O.asta, contatto_id: K.aldo, formula: "quota_utile", capitale: 60000, quota_utile: 0.35, data_inizio: c.g(-175), scadenza: fineAsta, stato: "attiva" },
     { id: P.saraAsta, operazione_id: O.asta, contatto_id: K.sara, formula: "quota_utile", capitale: 40000, quota_utile: 0.25, data_inizio: c.g(-175), scadenza: fineAsta, stato: "attiva" },
-    { id: P.ingridAsta, operazione_id: O.asta, contatto_id: K.ingrid, formula: "quota_utile", capitale: 60000, quota_utile: 0.4, data_inizio: c.g(-175), scadenza: fineAsta, stato: "attiva", contratto_id: DOC(13), note: "Rendiconti in inglese." },
-    { id: P.ivoPrestitoAsta, operazione_id: O.asta, contatto_id: K.ivo, formula: "prestito", capitale: 50000, tasso_annuo: 0.08, data_inizio: c.g(-172), scadenza: prestito.dataScadenza, stato: "attiva", contratto_id: DOC(12), note: "Interessi semestrali, capitale alla scadenza." },
-    { id: P.ivoContoFrazionamento, operazione_id: O.frazionamento, contatto_id: K.ivo, formula: "conto_investitore", capitale: capitaleIvo, compenso_percentuale: 0.25, data_inizio: c.g(-430), scadenza: fineFraz, stato: "attiva", contratto_id: DOC(16), note: `Compenso di gestione del 25% dell'utile a ${SOCIETA_GESTIONE}.` },
+    { id: P.ingridAsta, operazione_id: O.asta, contatto_id: K.ingrid, formula: "quota_utile", capitale: 60000, quota_utile: 0.4, data_inizio: c.g(-175), scadenza: fineAsta, stato: "attiva", contratto_id: DOC(13) },
+    { id: P.ivoPrestitoAsta, operazione_id: O.asta, contatto_id: K.ivo, formula: "prestito", capitale: 50000, tasso_annuo: 0.08, data_inizio: c.g(-172), scadenza: prestito.dataScadenza, stato: "attiva", contratto_id: DOC(12) },
+    { id: P.ivoContoFrazionamento, operazione_id: O.frazionamento, contatto_id: K.ivo, formula: "conto_investitore", capitale: capitaleIvo, compenso_percentuale: 0.25, data_inizio: c.g(-430), scadenza: fineFraz, stato: "attiva", contratto_id: DOC(16) },
+  ]);
+  // Le note interne delle posizioni stanno in posizioni_note, che leggono solo gli interni (0019).
+  await inserisci(pg, "posizioni_note", [
+    { id: P.ingridAsta, testo: "Rendiconti in inglese." },
+    { id: P.ivoPrestitoAsta, testo: "Interessi semestrali, capitale alla scadenza." },
+    { id: P.ivoContoFrazionamento, testo: `Compenso di gestione del 25% dell'utile a ${SOCIETA_GESTIONE}.` },
   ]);
 
   let numero = 1;
@@ -1679,8 +1700,12 @@ async function seminaInvestitori(pg: PGlite, c: Calendario, conti: Conti, movime
     );
   }
   flussi.push(flusso(P.ivoPrestitoAsta, "versamento", c.g(-172), 50000, { movimento: 34 }));
+  // Le rate del prestito con la nota che scrive anche «Genera dal piano» (flussi_note, solo interni).
+  const noteFlussi: Riga[] = [];
   for (const r of prestito.righe) {
-    flussi.push(flusso(P.ivoPrestitoAsta, "interessi", r.data, r.quotaInteressi));
+    const interessi = flusso(P.ivoPrestitoAsta, "interessi", r.data, r.quotaInteressi);
+    flussi.push(interessi);
+    noteFlussi.push({ id: interessi.id, testo: `Rata ${r.numero} del piano` });
     if (r.quotaCapitale > 0) flussi.push(flusso(P.ivoPrestitoAsta, "rimborso_capitale", r.data, r.quotaCapitale));
   }
   flussi.push(
@@ -1691,6 +1716,7 @@ async function seminaInvestitori(pg: PGlite, c: Calendario, conti: Conti, movime
     flusso(P.ivoContoFrazionamento, "compenso_gestione", fineFraz, rigaIvo?.compensoPagato ?? 0),
   );
   await inserisci(pg, "flussi", flussi);
+  await inserisci(pg, "flussi_note", noteFlussi);
 
   await inserisci(pg, "ripartizioni", [
     {

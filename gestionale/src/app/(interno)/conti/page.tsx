@@ -69,7 +69,9 @@ const COLONNE: Colonna<RigaCalcolo>[] = [
     titolo: "Immobile",
     ordinabile: true,
     larghezza: "larga",
-    cella: (r) => <NomeImmobile beneId={r.beneId} codice={r.codice} nome={r.nome} />,
+    // La riga porta alla scheda del calcolo, che ha il link all'immobile: qui il codice non è un
+    // secondo link (docs/SVILUPPO.md, «Nomi e codici»).
+    cella: (r) => <NomeImmobile beneId={r.beneId} codice={r.codice} nome={r.nome} collegamento={false} />,
   },
   { chiave: "esito", titolo: "Esito", telefono: "testa", cella: (r) => <EsitoCalcolo riga={r} /> },
   { chiave: "offerta", titolo: "Offerta max", tipo: "numero", ordinabile: true, cella: (r) => <Importo valore={r.offertaMax} decimali={0} /> },

@@ -7,7 +7,7 @@
 // tabella nuova senza la sua riga qui fa fallire le prove.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { come, creaDatabaseDiProva, type Chi } from "./aiuto";
+import { BENI, POSIZIONI, come, creaDatabaseDiProva, type Chi } from "./aiuto";
 
 type Ruolo =
   | "anon"
@@ -123,6 +123,9 @@ const MATRICE: Record<string, RigaMatrice> = {
     modifica: interniEPoi(),
     inserimento: "solo_interni",
   },
+  // 0030: offerta max, prezzo limite e Note mie solo per gli interni, anche dei beni che
+  // collaboratori e clienti leggono (prova a parte qui sotto). Nessuno cancella a mano.
+  beni_riservati: SOLO_INTERNI,
   operazioni: SOLO_INTERNI,
   cantieri: {
     lettura: interniEPoi({ tecnico: 1, direttore: 1, impresa: 1, tecnico_b: 1, cliente: 1, cliente2: 1 }),
@@ -174,6 +177,10 @@ const MATRICE: Record<string, RigaMatrice> = {
   flussi: { lettura: interniEPoi({ investitore: 2, investitore2: 2 }), modifica: interniEPoi(), inserimento: "solo_interni" },
   // 0019: le stime si aggiungono e basta (nessun update né delete per nessuno).
   stime_posizioni: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_interni" },
+  // 0019: le note interne di posizioni e flussi, solo per gli interni. L'investitore legge le sue
+  // posizioni e i loro flussi, non le loro note (prova a parte qui sotto).
+  posizioni_note: SOLO_INTERNI,
+  flussi_note: SOLO_INTERNI,
 
   // --- 0008 Renovation e cantieri ---
   clienti_renovation: { lettura: interniEPoi({ cliente: 1, cliente2: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
@@ -342,5 +349,45 @@ describe("matrice dei permessi", () => {
     for (const vista of r.rows) {
       expect(vista.opzioni ?? [], `vista ${vista.nome}`).toContain("security_invoker=true");
     }
+  });
+});
+
+// La RLS sceglie le righe, non le colonne: quello che un esterno non deve leggere sta in una
+// tabella accanto, solo per gli interni. Qui la prova che con le sue righe non arriva anche il resto.
+describe("colonne riservate: le righe sì, le note e le valutazioni no", () => {
+  it("l'investitore legge le sue posizioni e i loro flussi, non le loro note interne", async () => {
+    const posizioni = await come<{ id: string }>(pg, "investitore2", "select id from public.posizioni");
+    expect(posizioni.righe.map((r) => r.id)).toEqual([POSIZIONI.investitore2O2]);
+    const flussi = await come<{ id: string }>(pg, "investitore2", "select id from public.flussi");
+    expect(flussi.righe).toHaveLength(2);
+    const notaPosizione = "select testo from public.posizioni_note where id = $1";
+    const noteFlussi = "select n.testo from public.flussi_note n join public.flussi f on f.id = n.id where f.posizione_id = $1";
+    // Le note di quella posizione e dei suoi flussi ci sono: l'amministratore le legge…
+    expect((await come(pg, "admin", notaPosizione, [POSIZIONI.investitore2O2])).righe).toHaveLength(1);
+    expect((await come(pg, "admin", noteFlussi, [POSIZIONI.investitore2O2])).righe).toHaveLength(2);
+    // …per l'investitore della posizione non esistono, e non c'è errore che lo tradisca.
+    for (const testo of [notaPosizione, noteFlussi]) {
+      const r = await come(pg, "investitore2", testo, [POSIZIONI.investitore2O2]);
+      expect(r.errore).toBeNull();
+      expect(r.righe).toEqual([]);
+    }
+    // Nelle righe che legge, la colonna delle note non c'è più.
+    for (const tabella of ["posizioni", "flussi"]) {
+      expect((await come(pg, "investitore2", `select note from public.${tabella}`)).codice, tabella).toBe("42703");
+    }
+  });
+
+  it("collaboratori e cliente leggono il bene del loro cantiere, non offerta max, prezzo limite e Note mie", async () => {
+    for (const chi of ["tecnico", "direttore", "impresa", "cliente"] as const) {
+      const bene = await come(pg, chi, "select id from public.beni where id = $1", [BENI.clienteA]);
+      expect(bene.righe, chi).toHaveLength(1);
+      const riservati = await come(pg, chi, "select * from public.beni_riservati where id = $1", [BENI.clienteA]);
+      expect(riservati.errore, chi).toBeNull();
+      expect(riservati.righe, chi).toEqual([]);
+      for (const colonna of ["offerta_max", "prezzo_limite", "note_mie"]) {
+        expect((await come(pg, chi, `select ${colonna} from public.beni where id = $1`, [BENI.clienteA])).codice, `${chi}: ${colonna}`).toBe("42703");
+      }
+    }
+    expect((await come(pg, "admin", "select offerta_max from public.beni_riservati where id = $1", [BENI.clienteA])).righe).toHaveLength(1);
   });
 });

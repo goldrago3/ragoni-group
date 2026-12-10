@@ -52,6 +52,7 @@ import {
   pdfRiepilogoAnnuale,
   registraScaricamentoRiepilogo,
 } from "@/server/moduli/riepilogo-annuale";
+import { storicoDi } from "@/server/moduli/storico";
 import { CONTATTI, OPERAZIONI, POSIZIONI, come, comeEConferma } from "../aiuto";
 import { chiudiModuli, preparaModuli, utenteDiProva, valoriAmmessi } from "./aiuto-moduli";
 
@@ -223,10 +224,21 @@ describe("elenco di soci e investitori e capitale per operazione", () => {
 
 describe("vista di gruppo: le operazioni di una persona, una per una", () => {
   beforeAll(async () => {
-    await comeEConferma(pg, "admin", "update public.posizioni set note = 'Nota interna finta' where id = $1", [POSIZIONI.investitoreO1]);
-    await comeEConferma(pg, "admin", "update public.flussi set note = 'Sollecito finto' where posizione_id = $1 and tipo = 'versamento'", [
-      POSIZIONI.investitoreO1,
-    ]);
+    // Le note interne stanno in tabelle loro, solo per gli interni (migrazione 0019).
+    await comeEConferma(
+      pg,
+      "admin",
+      "insert into public.posizioni_note (id, testo) values ($1, 'Nota interna finta') on conflict (id) do update set testo = excluded.testo",
+      [POSIZIONI.investitoreO1],
+    );
+    await comeEConferma(
+      pg,
+      "admin",
+      `insert into public.flussi_note (id, testo)
+       select f.id, 'Sollecito finto' from public.flussi f where f.posizione_id = $1 and f.tipo = 'versamento'
+       on conflict (id) do update set testo = excluded.testo`,
+      [POSIZIONI.investitoreO1],
+    );
   });
 
   it("il socio vede firmate e bozze; i totali sono la somma delle posizioni firmate", async () => {
@@ -241,7 +253,9 @@ describe("vista di gruppo: le operazioni di una persona, una per una", () => {
     expect(vista?.totali.versato).toBe(somma("versato"));
     expect(vista?.totali.ricevuto).toBe(somma("ricevuto"));
     expect(vista?.totali.capitaleInCorso).toBe(somma("capitaleInCorso"));
-    expect(vista?.firmate.find((p) => p.posizione.id === POSIZIONI.investitoreO1)?.posizione.note).toBe("Nota interna finta");
+    const o1 = vista?.firmate.find((p) => p.posizione.id === POSIZIONI.investitoreO1);
+    expect(o1?.posizione.note).toBe("Nota interna finta");
+    expect(o1?.flussi.find((f) => f.tipo === "versamento")?.note).toBe("Sollecito finto");
   });
 
   it("l'investitore vede solo sé stesso, senza bozze e senza note interne", async () => {
@@ -256,6 +270,13 @@ describe("vista di gruppo: le operazioni di una persona, una per una", () => {
     expect(o1?.posizione.note).toBeNull();
     expect(o1?.flussi.every((f) => f.note === null)).toBe(true);
     expect(o1?.posizione.operazioneCodice).toBe(await codiceOperazione(OPERAZIONI.o1));
+  });
+
+  it("lo storico della posizione comprende la sua nota interna, solo per gli interni", async () => {
+    const voci = await storicoDi(socio, ["posizioni", "posizioni_note"], POSIZIONI.investitoreO1);
+    const cambio = voci.flatMap((v) => v.cambi).find((c) => c.campo === "testo");
+    expect(cambio).toEqual({ campo: "testo", prima: "Nota interna finta sulla posizione", dopo: "Nota interna finta" });
+    expect(await storicoDi(investitore, ["posizioni", "posizioni_note"], POSIZIONI.investitoreO1)).toEqual([]);
   });
 
   it("un investitore che chiede l'id di un altro non riceve niente", async () => {

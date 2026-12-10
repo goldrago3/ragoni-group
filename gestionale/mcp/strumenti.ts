@@ -19,6 +19,7 @@ import {
 import { normalizzaLink } from "@/lib/link";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
 import { inserisciAnnuncio, trovaOCreaContatto, type ContattoUsato } from "@/server/annunci";
+import { CON_RISERVATI, scriviMax } from "@/server/beni-riservati";
 import { ErroreDati } from "@/server/db/errori";
 import { sql, type Frammento } from "@/server/db/sql";
 import type { Database, Transazione } from "@/server/db/tipi";
@@ -145,11 +146,12 @@ const cercaImmobile = strumento({
     const righe = await db.come(contesto.identita, (tx) =>
       tx.righe(sql`
         select b.codice, b.nome, b.canale, b.link, b.mq_commerciali, b.occupazione,
-          b.offerta_max, b.prezzo_limite, b.fonte_max,
+          br.offerta_max, br.prezzo_limite, br.fonte_max,
           a.stato as stato_pipeline, a.prezzo_richiesto, a.motivo, a.prossima_mossa, a.quando, a.categoria,
           l.stato as stato_asta, l.censimento, l.offerta_minima, l.termine_offerte, l.data_asta,
           o.stato as stato_operazione
         from public.beni b
+        ${CON_RISERVATI}
         left join public.annunci a on a.bene_id = b.id
         left join public.lotti l on l.bene_id = b.id
         left join public.operazioni o on o.bene_id = b.id
@@ -172,11 +174,11 @@ const schedaImmobile = strumento({
   async esegui({ codice: valore }, { db, contesto }) {
     return db.come(contesto.identita, async (tx) => {
       const bene = await tx.una(sql`
-        select id, codice, nome, canale, comune, via, civico, interno, zona, tipologia, piano,
-          mq_commerciali, mq_netti, mq_balconi, mq_lordi, mq_giardino, unita_iniziali,
-          foglio, particella, subalterno, categoria_catastale, rendita, occupazione, link,
-          offerta_max, prezzo_limite, fonte_max, max_aggiornato_il
-        from public.beni where codice = ${valore}
+        select b.id, b.codice, b.nome, b.canale, b.comune, b.via, b.civico, b.interno, b.zona, b.tipologia, b.piano,
+          b.mq_commerciali, b.mq_netti, b.mq_balconi, b.mq_lordi, b.mq_giardino, b.unita_iniziali,
+          b.foglio, b.particella, b.subalterno, b.categoria_catastale, b.rendita, b.occupazione, b.link,
+          br.offerta_max, br.prezzo_limite, br.fonte_max, br.max_aggiornato_il
+        from public.beni b ${CON_RISERVATI} where b.codice = ${valore}
       `);
       if (!bene) throw new ErroreDati("non_trovato", `Nessun immobile con codice ${valore}.`);
       const id = bene.id as string;
@@ -481,11 +483,8 @@ const calcolaMaxVeloceStrumento = strumento({
       // Si salva l'estremo prudente: lavori al massimo di riferimento.
       const prudente = risultato.conLavoriMassimi;
       if (bene && prudente?.prezzoMax != null) {
-        const toccate = await tx.esegui(sql`
-          update public.beni set offerta_max = ${prudente.prezzoMax}, prezzo_limite = ${prudente.prezzoLimite},
-            fonte_max = 'veloce', max_aggiornato_il = now()
-          where id = ${bene.id} and (fonte_max is null or fonte_max = 'veloce')
-        `);
+        // Il max veloce non scavalca un Calcolo ROI né un max scritto a mano (dati riservati, 0030).
+        const scritto = await scriviMax(tx, bene.id, { offertaMax: prudente.prezzoMax, prezzoLimite: prudente.prezzoLimite, fonte: "veloce" });
         await tx.esegui(sql`
           insert into public.calcoli (bene_id, tipo, versione, dati, parametri, risultato, parametri_esempio, offerta_max, prezzo_limite)
           values (${bene.id}, 'veloce',
@@ -494,7 +493,7 @@ const calcolaMaxVeloceStrumento = strumento({
             ${JSON.stringify(parametri.conti.maxVeloce)}::jsonb, ${JSON.stringify(risultato)}::jsonb,
             ${parametri.diEsempio.includes("max_veloce")}, ${prudente.prezzoMax}, ${prudente.prezzoLimite})
         `);
-        salvato = toccate > 0;
+        salvato = scritto;
       }
       return {
         ...risultato,
@@ -578,11 +577,7 @@ const calcolaRoiStrumento = strumento({
             ${risultato.esito === "incompleto" ? null : risultato.esito})
         `);
         if (risultato.offertaMax !== null) {
-          await tx.esegui(sql`
-            update public.beni set offerta_max = ${risultato.offertaMax}, prezzo_limite = ${risultato.prezzoLimite},
-              fonte_max = 'calcolo', max_aggiornato_il = now()
-            where id = ${bene.id} and (fonte_max is distinct from 'manuale')
-          `);
+          await scriviMax(tx, bene.id, { offertaMax: risultato.offertaMax, prezzoLimite: risultato.prezzoLimite, fonte: "calcolo" });
         }
         salvatoSu = bene.codice;
       }

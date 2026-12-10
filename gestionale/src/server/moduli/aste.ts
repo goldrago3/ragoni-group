@@ -11,6 +11,8 @@ import {
   euroMqAllaMinima,
   statisticheEsitiAste,
   analizzaEsitoAsta,
+  offertaMinimaDaBase,
+  prossimoEsperimento,
   triageAsta,
   type AnalisiEsitoAsta,
   type ParametriMaxVeloce,
@@ -30,9 +32,7 @@ import {
   MODALITA,
   NOMI_ESITO,
   OCCUPAZIONI,
-  offertaMinimaDaBase,
   ordinale,
-  prossimoEsperimento,
   SEGUITI,
   STATI_APERTI,
   STATI_CHIUSI,
@@ -51,6 +51,7 @@ import { dataIso, formatoData } from "@/lib/formato";
 import { normalizzaLink } from "@/lib/link";
 import { campo } from "@/lib/moduli";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
+import { aggiungiNoteMie, CON_RISERVATI, scriviMax, scriviNoteMie } from "../beni-riservati";
 import { comeUtente, type Utente } from "../contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "../db";
 import { ParametriMancanti, parametriInVigore, type ParametriAste } from "../parametri";
@@ -255,10 +256,10 @@ type RigaLotto = {
 // senza dipendere da come il driver converte timestamptz e date.
 const SELEZIONE_LOTTO = sql`
   select l.id, l.bene_id, b.codice, b.nome, b.comune, b.via, b.civico, b.interno, b.zona, b.link,
-    b.mq_commerciali::text as mq, b.occupazione, b.offerta_max::text as offerta_max,
-    b.prezzo_limite::text as prezzo_limite, b.fonte_max,
-    to_char(b.max_aggiornato_il at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as max_aggiornato_il,
-    b.note_mie, l.tribunale, l.rge, l.numero_lotto,
+    b.mq_commerciali::text as mq, b.occupazione, br.offerta_max::text as offerta_max,
+    br.prezzo_limite::text as prezzo_limite, br.fonte_max,
+    to_char(br.max_aggiornato_il at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as max_aggiornato_il,
+    br.note_mie, l.tribunale, l.rge, l.numero_lotto,
     l.delegato_id, d.nome as delegato_nome, d.telefono as delegato_telefono,
     l.custode_id, c.nome as custode_nome, c.telefono as custode_telefono,
     l.esperimento, l.prezzo_base::text as prezzo_base, l.offerta_minima::text as offerta_minima,
@@ -272,6 +273,7 @@ const SELEZIONE_LOTTO = sql`
     to_char(l.aggiornato_il at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as aggiornato_il
   from public.lotti l
   join public.beni b on b.id = l.bene_id
+  ${CON_RISERVATI}
   left join public.contatti d on d.id = l.delegato_id
   left join public.contatti c on c.id = l.custode_id
 `;
@@ -1005,12 +1007,8 @@ async function salvaMaxVeloce(
   if (!prudente || prudente.prezzoMax === null) {
     return { salvato: false, prezzoMax: null, prezzoLimite: null, messaggi: messaggi.length > 0 ? messaggi : ["Con questi dati il max veloce non regge."] };
   }
-  const toccate = await tx.esegui(sql`
-    update public.beni set offerta_max = ${prudente.prezzoMax}, prezzo_limite = ${prudente.prezzoLimite},
-      fonte_max = 'veloce', max_aggiornato_il = now()
-    where id = ${beneId} and (fonte_max is null or fonte_max = 'veloce')
-  `);
-  if (toccate === 0) {
+  const scritto = await scriviMax(tx, beneId, { offertaMax: prudente.prezzoMax, prezzoLimite: prudente.prezzoLimite, fonte: "veloce" });
+  if (!scritto) {
     return {
       salvato: false,
       prezzoMax: null,
@@ -1116,32 +1114,26 @@ export async function creaLotto(
     );
     let bene: { id: string; codice: string; nome: string } | null;
     if (beneId === undefined) {
-      const noteMie = opzioni.noteMie === undefined ? sql`null` : sql`${opzioni.noteMie}`;
       bene = await tx.una<{ id: string; codice: string; nome: string }>(sql`
-        insert into public.beni (canale, comune, via, civico, interno, zona, mq_commerciali, occupazione, link, note_mie)
+        insert into public.beni (canale, comune, via, civico, interno, zona, mq_commerciali, occupazione, link)
         values ('asta', ${dati.comune}, ${dati.via ?? null}, ${dati.civico ?? null}, ${dati.interno ?? null}, ${dati.zona ?? null},
-          ${dati.mq ?? null}, ${dati.occupazione ?? null}, ${link}, ${noteMie})
+          ${dati.mq ?? null}, ${dati.occupazione ?? null}, ${link})
         returning id, codice, nome
       `);
+      // Le Note mie stanno nei dati riservati del bene (migrazione 0030).
+      if (bene && opzioni.noteMie !== undefined && opzioni.noteMie !== null) await scriviNoteMie(tx, bene.id, opzioni.noteMie);
     } else {
-      // Le Note mie di chi aggiunge il lotto non cancellano quelle dell'immobile: si aggiungono in fondo.
-      const nota = opzioni.noteMie?.trim() ? opzioni.noteMie.trim() : null;
-      const noteMie =
-        nota === null
-          ? sql.vuoto
-          : sql`, note_mie = case
-              when coalesce(note_mie, '') = '' then ${nota}::text
-              when position(${nota}::text in note_mie) > 0 then note_mie
-              else left(note_mie || E'\n\n' || ${nota}::text, 8000)
-            end`;
       bene = await tx.una<{ id: string; codice: string; nome: string }>(sql`
         update public.beni set comune = ${dati.comune}, via = ${dati.via ?? null},
           civico = coalesce(${dati.civico ?? null}::text, civico), interno = coalesce(${dati.interno ?? null}::text, interno),
           zona = coalesce(${dati.zona ?? null}::text, zona), mq_commerciali = coalesce(${dati.mq ?? null}::numeric, mq_commerciali),
-          occupazione = coalesce(${dati.occupazione ?? null}::text, occupazione), link = coalesce(${link}::text, link) ${noteMie}
+          occupazione = coalesce(${dati.occupazione ?? null}::text, occupazione), link = coalesce(${link}::text, link)
         where id = ${beneId}
         returning id, codice, nome
       `);
+      // Le Note mie di chi aggiunge il lotto non cancellano quelle dell'immobile: si aggiungono in fondo.
+      const nota = opzioni.noteMie?.trim() ? opzioni.noteMie.trim() : null;
+      if (bene && nota !== null) await aggiungiNoteMie(tx, bene.id, nota);
     }
     if (!bene) throw beneId === undefined ? new ErroreDati("sconosciuto") : new ErroreDati("non_trovato", "Immobile non trovato.");
     const delegatoId = dati.delegatoId ?? (dati.nuovoDelegato ? await contattoPerNome(tx, dati.nuovoDelegato, "delegato") : null);
@@ -1194,7 +1186,8 @@ export async function aggiornaLotto(
       fonte_max: string | null;
       pratiche: string | null;
     }>(sql`
-      select l.bene_id, l.censimento, b.mq_commerciali::text as mq, b.zona, b.fonte_max,
+      select l.bene_id, l.censimento, b.mq_commerciali::text as mq, b.zona,
+        (select r.fonte_max from public.beni_riservati r where r.id = b.id) as fonte_max,
         (select c.dati ->> 'pratiche' from public.calcoli c
           where c.bene_id = b.id and c.tipo = 'veloce' order by c.versione desc limit 1) as pratiche
       from public.lotti l join public.beni b on b.id = l.bene_id
@@ -1219,15 +1212,15 @@ export async function aggiornaLotto(
       { beneId: prima.bene_id, lottoId: id },
       { abbinabile: false },
     );
-    const noteMie = opzioni.noteMie === undefined ? sql.vuoto : sql`, note_mie = ${opzioni.noteMie}`;
     const bene = await tx.una<{ codice: string; nome: string }>(sql`
       update public.beni set comune = ${dati.comune}, via = ${dati.via ?? null}, civico = ${dati.civico ?? null},
         interno = ${dati.interno ?? null}, zona = ${dati.zona ?? null}, mq_commerciali = ${dati.mq ?? null},
-        occupazione = ${dati.occupazione ?? null}, link = ${link} ${noteMie}
+        occupazione = ${dati.occupazione ?? null}, link = ${link}
       where id = ${prima.bene_id}
       returning codice, nome
     `);
     if (!bene) throw new ErroreDati("non_trovato", "Lotto non trovato.");
+    if (opzioni.noteMie !== undefined) await scriviNoteMie(tx, prima.bene_id, opzioni.noteMie);
     const delegatoId = dati.delegatoId ?? (dati.nuovoDelegato ? await contattoPerNome(tx, dati.nuovoDelegato, "delegato") : null);
     const custodeId = dati.custodeId ?? (dati.nuovoCustode ? await contattoPerNome(tx, dati.nuovoCustode, "custode") : null);
     const offertaMinima = dati.offertaMinima ?? offertaMinimaDaBase(dati.prezzoBase, parametri.aste?.offertaMinima);
@@ -1338,9 +1331,9 @@ export async function registraEsito(utente: Utente, id: string, dati: DatiEsito)
       mq: string | null;
     }>(sql`
       select b.codice, b.nome, l.censimento, l.esperimento, l.prezzo_base::text as prezzo_base,
-        l.offerta_minima::text as offerta_minima, b.offerta_max::text as offerta_max,
-        b.prezzo_limite::text as prezzo_limite, b.mq_commerciali::text as mq
-      from public.lotti l join public.beni b on b.id = l.bene_id
+        l.offerta_minima::text as offerta_minima, br.offerta_max::text as offerta_max,
+        br.prezzo_limite::text as prezzo_limite, b.mq_commerciali::text as mq
+      from public.lotti l join public.beni b on b.id = l.bene_id ${CON_RISERVATI}
       where l.id = ${id}
       for update of l
     `);
@@ -1465,8 +1458,8 @@ export async function ricalcolaMaxVeloce(
   if (!ID.safeParse(id).success) throw new ErroreDati("non_trovato", "Lotto non trovato.");
   return comeUtente(utente, async (tx) => {
     const bene = await tx.una<{ id: string; codice: string; nome: string; mq: string | null; zona: string | null; fonte_max: string | null }>(sql`
-      select b.id, b.codice, b.nome, b.mq_commerciali::text as mq, b.zona, b.fonte_max
-      from public.lotti l join public.beni b on b.id = l.bene_id
+      select b.id, b.codice, b.nome, b.mq_commerciali::text as mq, b.zona, br.fonte_max
+      from public.lotti l join public.beni b on b.id = l.bene_id ${CON_RISERVATI}
       where l.id = ${id}
     `);
     if (!bene) throw new ErroreDati("non_trovato", "Lotto non trovato.");

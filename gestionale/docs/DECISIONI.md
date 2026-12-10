@@ -56,7 +56,8 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
 
 ## D-006 · Le «Note mie» le scrive solo l'amministratore, e lo impone il database
 
-- **Scelta:** `beni.note_mie` si aggiorna solo dall'amministratore dal web: lo controlla il trigger
+- **Scelta:** le Note mie (`beni_riservati.note_mie`; fino alla migrazione 0030 `beni.note_mie`)
+  si aggiornano solo dall'amministratore dal web: lo controlla il trigger
   `proteggi_note_mie`, che rifiuta anche le scritture fatte con un token MCP o da un socio. Le note di
   Claude stanno in `note_ai`, una riga per nota, solo in aggiunta e con la data.
 - **Alternative:** un controllo solo nelle pagine; una colonna di testo unica per le note AI.

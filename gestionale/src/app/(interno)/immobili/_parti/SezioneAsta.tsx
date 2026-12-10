@@ -22,8 +22,8 @@ export function SezioneAsta({ lotto, oggi }: { lotto: LottoScheda; oggi: string 
       titolo="Asta"
       descrizione="In sola lettura: il lotto si segue dalle Aste."
       azioni={
-        <Pulsante href="/aste" variante="filo" icona="aste">
-          Apri le Aste
+        <Pulsante href={`/aste/${lotto.id}`} variante="filo" icona="aste">
+          Apri il lotto
         </Pulsante>
       }
     >

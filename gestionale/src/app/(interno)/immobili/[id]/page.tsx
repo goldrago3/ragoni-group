@@ -157,6 +157,12 @@ export default async function PaginaImmobile({ params, searchParams }: { params:
                   Metti in Pipeline
                 </VoceAzione>
               ) : null}
+              {/* Un lotto per immobile: se c'è già, la scheda porta al suo (sezione Asta). */}
+              {eInterno(utente.ruolo) && !lotto ? (
+                <VoceAzione href={`/aste/nuovo?bene=${bene.id}`} icona="aste">
+                  Metti all&apos;asta
+                </VoceAzione>
+              ) : null}
               <VoceAzione href={`/sopralluogo/nuovo?bene=${bene.id}`} icona="sopralluogo">
                 Nuovo sopralluogo
               </VoceAzione>
@@ -266,7 +272,7 @@ export default async function PaginaImmobile({ params, searchParams }: { params:
         <Checklist beneId={bene.id} voci={scheda.checklist} />
         <Sopralluoghi beneId={bene.id} sopralluoghi={scheda.sopralluoghi} />
         <SezioneDocumenti utente={utente} legame={{ beneId: bene.id }} percorso={`/immobili/${bene.id}`} tipoPredefinito="visura" />
-        <Storico utente={utente} tabella="beni" rigaId={bene.id} nomi={NOMI_CAMPI_BENE} />
+        <Storico utente={utente} tabella={["beni", "beni_riservati"]} rigaId={bene.id} nomi={NOMI_CAMPI_BENE} />
       </Pila>
     </>
   );

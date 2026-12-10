@@ -67,7 +67,8 @@ async function beneNelDb(id: string) {
   const { righe } = await come<{ nome: string; note_mie: string | null; zona: string | null; fonte_max: string | null; max_il: string | null }>(
     pg,
     "admin",
-    "select nome, note_mie, zona, fonte_max, max_aggiornato_il::text as max_il from public.beni where id = $1",
+    `select b.nome, r.note_mie, b.zona, r.fonte_max, r.max_aggiornato_il::text as max_il
+     from public.beni b left join public.beni_riservati r on r.id = b.id where b.id = $1`,
     [id],
   );
   return righe[0];
@@ -244,7 +245,13 @@ describe("Dati dell'immobile", () => {
   it("max e limite scritti a mano solo se cambiano: altrimenti restano quelli del calcolo", async () => {
     const bene = await nuovoBene(COMUNE, "Via Modifica", "2");
     await modificaImmobile(socio(), bene.id, tutti({ civico: "2", link: undefined }));
-    await comeEConferma(pg, "socio", "update public.beni set fonte_max = 'calcolo', max_aggiornato_il = now() - interval '30 days' where id = $1", [bene.id]);
+    await comeEConferma(
+      pg,
+      "socio",
+      `insert into public.beni_riservati (id, fonte_max, max_aggiornato_il) values ($1, 'calcolo', now() - interval '30 days')
+       on conflict (id) do update set fonte_max = excluded.fonte_max, max_aggiornato_il = excluded.max_aggiornato_il`,
+      [bene.id],
+    );
     const prima = await beneNelDb(bene.id);
     await modificaImmobile(socio(), bene.id, tutti({ civico: "2", link: undefined, piano: "3", zona: "Altra" }));
     expect(await beneNelDb(bene.id)).toMatchObject({ zona: "Altra", fonte_max: "calcolo", max_il: prima?.max_il });
@@ -331,8 +338,11 @@ describe("Note mie: solo l'amministratore, dal gestionale", () => {
     await expect(salvaNoteMie(utenteDiProva("admin", { canale: "mcp" }), bene.id, "Nota da Claude.")).rejects.toMatchObject({ codice: "permesso" });
     await expect(salvaNoteMie(utenteDiProva("admin", { aal: "aal1" }), bene.id, "Nota senza MFA.")).rejects.toMatchObject({ codice: "non_trovato" });
     // Anche scrivendo direttamente nel database il socio è respinto dal trigger.
-    const diretto = await come(pg, "socio", "update public.beni set note_mie = 'Nota del socio.' where id = $1", [bene.id]);
+    const diretto = await come(pg, "socio", "update public.beni_riservati set note_mie = 'Nota del socio.' where id = $1", [bene.id]);
     expect(diretto.codice).toBe("42501");
+    // Né cancellando la riga dei dati riservati: nessuno la cancella a mano.
+    const cancellata = await come(pg, "socio", "delete from public.beni_riservati where id = $1", [bene.id]);
+    expect(cancellata.codice).toBe("42501");
     expect((await beneNelDb(bene.id))?.note_mie).toBe("Nota dell'amministratore.");
   });
 });
@@ -470,7 +480,7 @@ describe("I valori del codice sono quelli dei vincoli del database", () => {
   it("beni: tipologia e fonte di max e limite; check list: sezione e stato", async () => {
     const coppie: [string, string, readonly string[]][] = [
       ["beni", "tipologia", TIPOLOGIE],
-      ["beni", "fonte_max", FONTI_MAX],
+      ["beni_riservati", "fonte_max", FONTI_MAX],
       ["checklist_voci", "sezione", SEZIONI],
       ["checklist_voci", "stato", STATI_VOCE],
     ];

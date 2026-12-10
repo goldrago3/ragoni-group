@@ -52,7 +52,7 @@ dello schema public è nella matrice e ha la RLS attiva».
 
 ### Migrazione nuova
 
-Il numero lo assegna chi coordina (oggi ci sono 0001–0012, 0019, 0020). Le prove caricano da sole
+Il numero lo assegna chi coordina (oggi ci sono 0001–0012, 0019, 0020, 0030). Le prove caricano da sole
 tutte le migrazioni di `../supabase/migrations`.
 
 ```sql
@@ -157,8 +157,9 @@ codice ha il suo messaggio in italiano; `regola` mostra il testo dell'eccezione,
 tecnico.
 
 Convenzioni: nomi in italiano, `snake_case` (`creato_il`, `aggiornato_il`, `creato_da`);
-immobili = `public.beni` (alias `b`); ricerca a parole con la colonna `testo_ricerca`,
-`preparaRicerca` e `modelloLike` (`@/lib/ricerca`).
+immobili = `public.beni` (alias `b`; offerta max, prezzo limite e Note mie sono in
+`public.beni_riservati`, alias `br`, con `CON_RISERVATI`); ricerca a parole con la colonna
+`testo_ricerca`, `preparaRicerca` e `modelloLike` (`@/lib/ricerca`).
 
 ### Esempio completo: il file server
 
@@ -166,6 +167,7 @@ immobili = `public.beni` (alias `b`); ricerca a parole con la colonna `testo_ric
 // src/server/moduli/esempio.ts
 import "server-only";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
+import { CON_RISERVATI } from "@/server/beni-riservati";
 import { comeUtente, type Utente } from "@/server/contesto";
 import { ErroreDati, sql, type Frammento } from "@/server/db";
 
@@ -176,7 +178,8 @@ export interface FiltriBeni { testo?: string; ordina: Ordine; verso: "asc" | "de
 /** Un type, non un'interface: tx.righe<T> vuole T assegnabile a Riga. */
 export type RigaBene = { id: string; codice: string; nome: string; zona: string | null; mq: number | null; offerta_max: number | null; aggiornato_il: string };
 
-const COLONNE = sql`b.id, b.codice, b.nome, b.zona, b.mq_commerciali::float8 as mq, b.offerta_max::float8 as offerta_max, b.aggiornato_il::text as aggiornato_il`;
+// offerta_max sta in beni_riservati (br, con CON_RISERVATI): per chi non è interno è null.
+const COLONNE = sql`b.id, b.codice, b.nome, b.zona, b.mq_commerciali::float8 as mq, br.offerta_max::float8 as offerta_max, b.aggiornato_il::text as aggiornato_il`;
 
 function dove(testo: string | undefined): Frammento {
   if (!testo) return sql.vuoto;
@@ -195,7 +198,7 @@ export async function elencoBeni(utente: Utente, f: FiltriBeni): Promise<{ righe
   const ordine = sql.colonna(ORDINI[f.ordina], Object.values(ORDINI));
   return comeUtente(utente, async (tx) => {
     const conteggio = await tx.una<{ totale: number }>(sql`select count(*)::int as totale from public.beni b ${filtro}`);
-    const righe = await tx.righe<RigaBene>(sql`select ${COLONNE} from public.beni b ${filtro}
+    const righe = await tx.righe<RigaBene>(sql`select ${COLONNE} from public.beni b ${CON_RISERVATI} ${filtro}
       order by ${ordine} ${sql.direzione(f.verso)} nulls last, b.codice limit ${perPagina} offset ${(pagina - 1) * perPagina}`);
     return { righe, totale: conteggio?.totale ?? 0 };
   });
@@ -203,7 +206,7 @@ export async function elencoBeni(utente: Utente, f: FiltriBeni): Promise<{ righe
 
 /** Una riga, o null se non esiste o se la RLS non la fa vedere. */
 export async function schedaBene(utente: Utente, id: string): Promise<RigaBene | null> {
-  return comeUtente(utente, (tx) => tx.una<RigaBene>(sql`select ${COLONNE} from public.beni b where b.id = ${id}`));
+  return comeUtente(utente, (tx) => tx.una<RigaBene>(sql`select ${COLONNE} from public.beni b ${CON_RISERVATI} where b.id = ${id}`));
 }
 
 /** Se la RLS non lo permette, l'update tocca 0 righe senza errore: lo diciamo noi. */
@@ -629,7 +632,8 @@ Tipi: `Importo` (`number | null`), `DataIso`, `Scenario` (`"peggiore" | "target"
 | `calcolaVendite(unita, vendite)`, `prezzoPeggiore(prezzo, vendite)`, `prezzoListino(prezzo, vendite)` | `RisultatoVendite`; `number` |
 | `calcolaMaxVeloce(input, maxVeloce)`, `formulaMaxVeloce(dati)` | `RisultatoMaxVeloce`; `number` |
 | `calcolaCessionePreliminare(input)` | `{ conto, prezzoMaxPreliminare, controlli }` |
-| `triageAsta({ offertaMinima, prezzoLimite, ribasso? })` | `colore` (`verde`, `giallo`, `grigio`, `nd`), `ribassiNecessari`… |
+| `triageAsta({ offertaMinima, prezzoLimite, ribasso? })` | `colore` (`verde`, `giallo`, `grigio`, `nd`), `ribassiNecessari`, `offertaMinimaAlRientro`… |
+| `offertaMinimaDaBase(base, frazione)`, `baseDopoRibasso(base, ribasso)`, `offertaMinimaDopoRibassi(minima, ribasso, n)`, `prossimoEsperimento(dati)` | conti di legge di un esperimento d'asta, frazioni dai parametri (`number \| null`; `{ base, minima }`) |
 | `analizzaEsitoAsta(esito)`, `statisticheEsitiAste(esiti)`, `euroMqAllaMinima(offertaMinima, mq)`, `mediana(valori)` | esiti delle aste |
 | `vociListino(renovation)`, `feeProjectManagement(budgetLavori, renovation)`, `feeNetta(fee, pagati)`, `tranche(importo, percentuali)`, `totaliConIva(imponibile, aliquotaIva)` | Renovation |
 | `feeProgrammaInvestitori(prezzoVenditaFinale, renovation)`, `compensoPartner(dati, renovation)`, `rientraNeiMesi(dataSegnalazione, dataFee, mesi)` | fee e partner |
@@ -659,14 +663,34 @@ Costanti: `CANALI`, `REGIMI_ACQUISTO`, `NOMI_REGIMI`, `VOCI_SPESA`, `NOMI_VOCI_S
 - Un immobile si mostra con codice e nome insieme, il codice è il link alla scheda:
   `<NomeImmobile beneId={…} codice={…} nome={…} />` (`_parti/NomeImmobile.tsx`). La scheda
   `/immobili/<id>` accetta anche il codice (`/immobili/ML-031`).
+- **Un link per riga.** Quando la riga di una tabella porta già a una scheda (`<Tabella
+  collegamento={…}>`: la cella principale copre la riga), il codice dell'immobile non è un
+  secondo link dentro la riga: si mostra senza, con `<NomeImmobile … collegamento={false} />`. Il
+  link all'immobile lo dà la scheda di arrivo: `<NomeImmobile>` col link nel sopratitolo (e, se
+  serve, una voce del menu «Apri l'immobile»). Se la riga non porta da nessuna parte, il codice
+  resta il link. Lo stesso negli elenchi fatti a mano: se tutta la voce è un link (il calendario
+  delle aste), il codice dentro è testo. Oggi: Pipeline e Archivio (riga → immobile), Lotti vivi,
+  Censimento ed Esiti delle aste (riga → lotto o esito), Calcoli ROI (riga → calcolo) mostrano il
+  codice senza link; Da chiamare e la scelta dell'immobile in Nuovo calcolo (righe senza link) lo
+  tengono come link.
 - Indirizzi delle schede: `indirizzoDi(tipo, id)` da `@/server/ricerca` (`/immobili/<id>`,
   `/operazioni/<id>`, `/cantieri/<id>`, `/rubrica/<id>`, `/documenti/<id>`, `/fatture/<id>`).
 - Doppioni: confronta il nome calcolato (`nome = public.nome_bene(${comune}, …)`), non i pezzi.
   Per gli annunci del mercato la regola c'è già, comune al gestionale e allo strumento MCP:
   `cercaDoppione` e `trovaOCreaContatto` in `src/server/annunci.ts` (con la transazione di chi chiama).
-- **Note mie** (D-006): colonna `beni.note_mie` (fino a 8.000 caratteri). Dal web le scrive solo
-  l'amministratore (il trigger `proteggi_note_mie` ferma gli altri, Claude e automazioni
-  comprese); i soci le leggono.
+- **Note mie** (D-006): colonna `beni_riservati.note_mie` (fino a 8.000 caratteri; migrazione
+  0030, una riga per bene con la stessa chiave). Dal web le scrive solo l'amministratore (il
+  trigger `proteggi_note_mie` ferma gli altri, Claude e automazioni comprese); i soci le leggono.
+  Nella stessa tabella offerta max, prezzo limite, la loro fonte e la data: dati che solo gli
+  interni leggono (collaboratori e clienti leggono i beni dei loro cantieri, non questi). Si
+  leggono con `CON_RISERVATI` e si scrivono con `scriviMax`, `scriviNoteMie`, `aggiungiNoteMie`
+  di `src/server/beni-riservati.ts`, che tengono le precedenze tra max veloce, Calcolo ROI e max
+  scritto a mano.
+- **Colonne interne in tabelle che legge un esterno**: la RLS sceglie le righe, non le colonne.
+  Una nota, una valutazione o un dato di altre persone che un collaboratore, un investitore o un
+  cliente non deve leggere non sta nella riga che legge: sta in una tabella accanto, con la
+  stessa chiave e solo per gli interni (`posizioni_note`, `flussi_note`, `beni_riservati`). Lo
+  storico della scheda le comprende: `<Storico tabella={["posizioni", "posizioni_note"]} …/>`.
 - **Note AI**: tabella `public.note_ai`, legata a uno solo tra `bene_id`, `operazione_id`,
   `cantiere_id`, `contatto_id`; `testo` (1–4.000), `autore`, `creato_il`. Le scrive Claude dal
   canale MCP; sul web si leggono con `<NoteAi>`.

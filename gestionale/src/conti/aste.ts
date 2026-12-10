@@ -1,6 +1,7 @@
-// Aste: triage dei lotti vivi e statistiche degli esiti.
+// Aste: triage dei lotti vivi, statistiche degli esiti e conti di legge di un esperimento
+// (offerta minima dalla base, ribassi, base e minima dopo la gara).
 import { eOggetto, errore } from "./controlli";
-import { dividi, numeroValido, statoNumero } from "./numeri";
+import { arrotonda, dividi, numeroValido, statoNumero } from "./numeri";
 import type { Controllo } from "./tipi";
 
 // ── Triage ──────────────────────────────────────────────────────────────────────────────────────
@@ -42,6 +43,12 @@ export interface RisultatoTriageAsta {
   cifraRientro: number | null;
   /** L'offerta minima dopo un ribasso. */
   offertaMinimaDopoUnRibasso: number | null;
+  /**
+   * L'offerta minima all'esperimento in cui il lotto rientra, al centesimo: dopo
+   * `ribassiNecessari` ribassi, con lo stesso ribasso del triage (quella di oggi se è già verde).
+   * Null se manca un dato o se non rientra nemmeno con RIBASSI_MASSIMI ribassi.
+   */
+  offertaMinimaAlRientro: number | null;
   controlli: Controllo<CodiceControlloAste>[];
 }
 
@@ -76,6 +83,7 @@ export function triageAsta({ offertaMinima, prezzoLimite, ribasso }: InputTriage
       oltreIlMassimo: false,
       cifraRientro: limiteBuono,
       offertaMinimaDopoUnRibasso: null,
+      offertaMinimaAlRientro: null,
       controlli,
     };
   }
@@ -97,6 +105,7 @@ export function triageAsta({ offertaMinima, prezzoLimite, ribasso }: InputTriage
     oltreIlMassimo: ribassiNecessari === null,
     cifraRientro: limiteBuono,
     offertaMinimaDopoUnRibasso: minima * fattore,
+    offertaMinimaAlRientro: ribassiNecessari === null ? null : minimaDopo(minima, fattore, ribassiNecessari),
     controlli,
   };
 }
@@ -213,4 +222,97 @@ export function statisticheEsitiAste(esiti: readonly EsitoAsta[]): StatisticheEs
     medianaAggiudicazioneSuBase: mediana(rapporti),
     vinteColNostroMax: analisi.filter((voce) => voce.nostroMaxAvrebbeVinto === true).length,
   };
+}
+
+// ── Conti di legge di un esperimento ────────────────────────────────────────────────────────────
+// Offerta minima dalla base, base dopo un ribasso, minima dopo più ribassi, base e minima dopo la
+// gara. Le frazioni (offerta minima sulla base, ribasso a ogni asta deserta) le dà sempre chi
+// chiama, dai parametri in vigore: qui non c'è nessun valore scritto. Un dato che manca o non è
+// valido dà null, mai un numero inventato. Server e moduli nel browser usano queste funzioni,
+// così i conti non divergono.
+
+/** Una frazione maggiore di zero, fino a uno compreso o escluso; null se non lo è. */
+function frazione(valore: unknown, { inclusoUno }: { inclusoUno: boolean }): number | null {
+  const numero = numeroValido(valore);
+  if (numero === null || numero <= 0) return null;
+  if (inclusoUno ? numero > 1 : numero >= 1) return null;
+  return numero;
+}
+
+/** L'offerta minima dopo `ribassi` ribassi del fattore dato, al centesimo: la regola del triage. */
+function minimaDopo(minima: number, fattore: number, ribassi: number): number {
+  return arrotonda(minima * fattore ** ribassi, 2);
+}
+
+/**
+ * L'offerta minima di un esperimento: il prezzo base per la frazione dei parametri (per legge
+ * tre quarti, art. 571 c.p.c.), al centesimo. Null se manca la base o il parametro.
+ */
+export function offertaMinimaDaBase(base: number | null | undefined, frazioneMinima: number | null | undefined): number | null {
+  const importo = importoAsta(base);
+  const quota = frazione(frazioneMinima, { inclusoUno: true });
+  if (importo === null || quota === null) return null;
+  return arrotonda(importo * quota, 2);
+}
+
+/**
+ * Il prezzo base dell'esperimento dopo un'asta deserta: ribassato della frazione dei parametri
+ * (fino a un quarto, art. 591 c.p.c.), al centesimo. Null se manca la base o il parametro.
+ */
+export function baseDopoRibasso(base: number | null | undefined, ribasso: number | null | undefined): number | null {
+  const importo = importoAsta(base);
+  const quota = frazione(ribasso, { inclusoUno: false });
+  if (importo === null || quota === null) return null;
+  return arrotonda(importo * (1 - quota), 2);
+}
+
+/**
+ * L'offerta minima dopo `ribassi` aste deserte di fila: a ogni ribasso la base scende della
+ * frazione dei parametri e la minima con lei (la stessa regola del triage). Con 0 ribassi è la
+ * minima di oggi, anche senza parametro. Null se manca un dato.
+ */
+export function offertaMinimaDopoRibassi(
+  minima: number | null | undefined,
+  ribasso: number | null | undefined,
+  ribassi: number | null | undefined,
+): number | null {
+  const importo = importoAsta(minima);
+  if (importo === null) return null;
+  if (typeof ribassi !== "number" || !Number.isInteger(ribassi) || ribassi < 0) return null;
+  if (ribassi === 0) return arrotonda(importo, 2);
+  const quota = frazione(ribasso, { inclusoUno: false });
+  if (quota === null) return null;
+  return minimaDopo(importo, 1 - quota, ribassi);
+}
+
+export interface DatiProssimoEsperimento {
+  /** Rinviata o sospesa: si resta allo stesso esperimento, con le stesse condizioni. */
+  rinvio: boolean;
+  /** Base e offerta minima di oggi. */
+  base: number | null;
+  minima: number | null;
+  /** Quelle scritte da chi registra l'esito: vincono sempre. */
+  nuovaBase?: number | null | undefined;
+  nuovaMinima?: number | null | undefined;
+  /** Dai parametri in vigore: offerta minima come frazione della base e ribasso. */
+  frazioneMinima: number | null | undefined;
+  ribasso: number | null | undefined;
+}
+
+/**
+ * Base e offerta minima dopo la gara, quando chi registra l'esito non le scrive. Dopo un rinvio
+ * restano quelle di oggi. Dopo un'asta deserta la base scende del ribasso e la minima si rifà
+ * dalla base con la frazione; senza base scende del ribasso la minima di oggi (è la stessa regola:
+ * la minima è una frazione fissa della base), così la cifra nota non si perde. Una base scritta a
+ * mano rifà la minima con la frazione. Senza parametri resta mancante: mai un numero inventato.
+ */
+export function prossimoEsperimento(dati: DatiProssimoEsperimento): { base: number | null; minima: number | null } {
+  const baseScritta = dati.nuovaBase ?? null;
+  const base = baseScritta ?? (dati.rinvio ? dati.base : baseDopoRibasso(dati.base, dati.ribasso));
+  const minimaScritta = dati.nuovaMinima ?? null;
+  if (minimaScritta !== null) return { base, minima: minimaScritta };
+  if (baseScritta !== null) return { base, minima: offertaMinimaDaBase(baseScritta, dati.frazioneMinima) };
+  if (dati.rinvio) return { base, minima: dati.minima };
+  if (dati.base === null) return { base, minima: offertaMinimaDopoRibassi(dati.minima, dati.ribasso, 1) };
+  return { base, minima: offertaMinimaDaBase(base, dati.frazioneMinima) };
 }

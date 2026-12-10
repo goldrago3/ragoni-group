@@ -326,7 +326,7 @@ Le voci facoltative vuote contano zero, con un avviso; un dato negativo o non nu
 fuori da 0–100% o un tasso del costo del denaro oltre il 100% l'anno sono errori: allora conto e prezzo
 massimo sono `null`.
 
-## Aste (`triageAsta`, `analizzaEsitoAsta`, `statisticheEsitiAste`)
+## Aste (`triageAsta`, `analizzaEsitoAsta`, `statisticheEsitiAste`, conti di legge)
 
 **Triage** di un lotto, dall'offerta minima e dal nostro prezzo limite (a ogni asta deserta l'offerta
 minima scende del ribasso, predefinito 25%):
@@ -337,7 +337,31 @@ minima scende del ribasso, predefinito 25%):
 - **nd**: manca un dato o non è valido (offerta minima negativa, prezzo limite zero o negativo, ribasso
   fuori da 0–100%), con l'errore che lo dice nei `controlli`.
 
-La **cifra di rientro** è il prezzo limite: l'offerta minima a cui il lotto regge.
+La **cifra di rientro** è il prezzo limite: l'offerta minima a cui il lotto regge. L'**offerta minima
+al rientro** (`offertaMinimaAlRientro`) è quella dell'esperimento in cui il lotto rientra: l'offerta
+minima di oggi dopo `ribassiNecessari` ribassi, con lo stesso ribasso del triage, al centesimo (quella
+di oggi se è già verde; `null` se manca un dato o se non rientra nemmeno con 10 ribassi). Così la
+pagina del lotto, la watchlist e l'inserimento rapido non rifanno il conto per conto loro.
+
+**Conti di legge di un esperimento**, con le frazioni che dà chi chiama (dai parametri in vigore: nel
+motore non c'è nessun valore di legge scritto, salvo il ribasso predefinito del triage):
+
+- `offertaMinimaDaBase(base, frazione)`: base × frazione (per legge tre quarti, art. 571 c.p.c.), al
+  centesimo; frazione tra 0 escluso e 1 compreso;
+- `baseDopoRibasso(base, ribasso)`: base × (1 − ribasso) dopo un'asta deserta (fino a un quarto,
+  art. 591 c.p.c.), al centesimo; ribasso tra 0 e 1 esclusi;
+- `offertaMinimaDopoRibassi(minima, ribasso, n)`: minima × (1 − ribasso)ⁿ, al centesimo, la stessa
+  regola del triage; con n = 0 è la minima di oggi, anche senza ribasso;
+- `prossimoEsperimento({ rinvio, base, minima, nuovaBase?, nuovaMinima?, frazioneMinima, ribasso })`:
+  base e minima dopo la gara. Quello che scrive chi registra l'esito vince sempre; dopo un rinvio
+  restano quelle di oggi; dopo una deserta la base scende del ribasso e la minima si rifà dalla
+  base con la frazione (senza base scende del ribasso la minima di oggi). Una base scritta a mano
+  rifà la minima con la frazione.
+
+Un importo zero, negativo o non numerico, una frazione fuori misura o un numero di ribassi non intero
+danno `null`: mai un numero inventato. Le prove sono in `aste.test.ts` («conti di legge di un
+esperimento» e «l'offerta minima al rientro»); le usano il server (`src/server/moduli/aste.ts`) e i
+moduli nel browser delle Aste.
 
 **Esiti**: per ogni asta conclusa, aggiudicazione sulla base d'asta, € al mq (anche all'offerta minima),
 quanto mancava al nostro max (aggiudicazione − nostro max) e se il nostro max avrebbe vinto (solo se

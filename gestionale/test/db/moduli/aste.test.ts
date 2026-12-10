@@ -8,13 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { calcolaMaxVeloce } from "@/conti";
-import {
-  baseDopoRibasso,
-  descriviTriage,
-  offertaMinimaDaBase,
-  perCampoDataOra,
-  type Censimento,
-} from "@/app/(interno)/aste/_parti/regole";
+import { descriviTriage, perCampoDataOra, type Censimento } from "@/app/(interno)/aste/_parti/regole";
 import type { Utente } from "@/server/contesto";
 import { ErroreDati } from "@/server/db/errori";
 import {
@@ -95,14 +89,24 @@ async function lottoDiProva(
 ): Promise<{ lottoId: string; beneId: string }> {
   progressivo += 1;
   const max = d.max === undefined ? 70000 : d.max;
+  const limite = d.limite === undefined ? 80000 : d.limite;
   const bene = await comeEConferma(
     pg,
     "admin",
-    `insert into public.beni (canale, comune, via, civico, zona, mq_commerciali, offerta_max, prezzo_limite, fonte_max)
-     values ('asta', 'Paese di Collaudo', 'Via del Collaudo', $1, 'Periferia', 100, $2, $3, $4) returning id`,
-    [String(progressivo), max, d.limite === undefined ? 80000 : d.limite, max === null ? null : "calcolo"],
+    `insert into public.beni (canale, comune, via, civico, zona, mq_commerciali)
+     values ('asta', 'Paese di Collaudo', 'Via del Collaudo', $1, 'Periferia', 100) returning id`,
+    [String(progressivo)],
   );
   const beneId = (bene.rows[0] as { id: string }).id;
+  // Max e limite stanno nei dati riservati del bene (migrazione 0030).
+  if (max !== null || limite !== null) {
+    await comeEConferma(pg, "admin", "insert into public.beni_riservati (id, offerta_max, prezzo_limite, fonte_max) values ($1, $2, $3, $4)", [
+      beneId,
+      max,
+      limite,
+      max === null ? null : "calcolo",
+    ]);
+  }
   const censimento = d.censimento ?? "promosso";
   const stato = censimento === "scartato" ? "abbandonato" : censimento === "chiuso" ? "non_aggiudicato" : "da_studiare";
   const lotto = await comeEConferma(
@@ -131,17 +135,28 @@ function esito(dati: Record<string, string>) {
 beforeAll(async () => {
   ({ pg } = await preparaModuli());
   // Il bene dei dati di prova non ha ancora max e limite: glieli diamo, così il suo lotto è «verde».
-  await comeEConferma(pg, "admin", "update public.beni set offerta_max = 70000, prezzo_limite = 80000, fonte_max = 'calcolo' where id = $1", [
-    BENI.asta,
-  ]);
   await comeEConferma(
     pg,
     "admin",
-    `insert into public.beni (id, canale, comune, via, civico, zona, mq_commerciali, offerta_max, prezzo_limite, fonte_max) values
-      ($1, 'asta', 'Città Esempio', 'Via Finta', '10', 'Centro', 100, 70000, 80000, 'calcolo'),
-      ($2, 'asta', 'Città Esempio', 'Via di Prova', '20', 'Semicentro', 80, 70000, 80000, 'calcolo'),
-      ($3, 'asta', 'Borgo Finto', 'Via Inventata', '30', 'Periferia', 60, null, null, null)`,
+    `insert into public.beni_riservati (id, offerta_max, prezzo_limite, fonte_max) values ($1, 70000, 80000, 'calcolo')
+     on conflict (id) do update set offerta_max = excluded.offerta_max, prezzo_limite = excluded.prezzo_limite, fonte_max = excluded.fonte_max`,
+    [BENI.asta],
+  );
+  await comeEConferma(
+    pg,
+    "admin",
+    `insert into public.beni (id, canale, comune, via, civico, zona, mq_commerciali) values
+      ($1, 'asta', 'Città Esempio', 'Via Finta', '10', 'Centro', 100),
+      ($2, 'asta', 'Città Esempio', 'Via di Prova', '20', 'Semicentro', 80),
+      ($3, 'asta', 'Borgo Finto', 'Via Inventata', '30', 'Periferia', 60)`,
     [BENE_GIALLO, BENE_GRIGIO, BENE_NUOVO],
+  );
+  await comeEConferma(
+    pg,
+    "admin",
+    `insert into public.beni_riservati (id, offerta_max, prezzo_limite, fonte_max) values
+      ($1, 70000, 80000, 'calcolo'), ($2, 70000, 80000, 'calcolo')`,
+    [BENE_GIALLO, BENE_GRIGIO],
   );
   await comeEConferma(
     pg,
@@ -166,17 +181,6 @@ beforeAll(async () => {
 afterAll(chiudiModuli);
 
 describe("regole del modulo", () => {
-  it("offerta minima e base dopo il ribasso vengono dalle frazioni dei parametri", () => {
-    expect(offertaMinimaDaBase(100000, 0.75)).toBe(75000);
-    expect(offertaMinimaDaBase(133333.33, 0.75)).toBe(100000);
-    expect(offertaMinimaDaBase(null, 0.75)).toBeNull();
-    expect(offertaMinimaDaBase(100000, null)).toBeNull();
-    expect(offertaMinimaDaBase(100000, 1.5)).toBeNull();
-    expect(baseDopoRibasso(140000, 0.25)).toBe(105000);
-    expect(baseDopoRibasso(140000, 0)).toBeNull();
-    expect(baseDopoRibasso(0, 0.25)).toBeNull();
-  });
-
   it("i campi data e ora sono in ora di Roma, anche con l'ora legale", () => {
     expect(perCampoDataOra("2027-01-20T09:00:00Z")).toBe("2027-01-20T10:00");
     expect(perCampoDataOra("2027-07-20T09:00:00Z")).toBe("2027-07-20T11:00");
@@ -471,8 +475,11 @@ describe("censimento e inserimento rapido", () => {
     const creato = await comeEConferma(
       pg,
       "admin",
-      `insert into public.beni (canale, comune, via, civico, zona, mq_commerciali, note_mie)
-       values ('mercato', 'Città Esempio', 'Via del Mercato Esempio', '5', 'Prova', 70, 'Nota di prova') returning id, codice`,
+      `with b as (
+         insert into public.beni (canale, comune, via, civico, zona, mq_commerciali)
+         values ('mercato', 'Città Esempio', 'Via del Mercato Esempio', '5', 'Prova', 70) returning id, codice
+       ), r as (insert into public.beni_riservati (id, note_mie) select id, 'Nota di prova' from b)
+       select id, codice from b`,
     );
     const { id: beneId, codice } = creato.rows[0] as { id: string; codice: string };
     expect(codice).toMatch(/^ML-/);
@@ -509,8 +516,11 @@ describe("censimento e inserimento rapido", () => {
     const altro = await comeEConferma(
       pg,
       "admin",
-      `insert into public.beni (canale, comune, via, civico, note_mie)
-       values ('mercato', 'Città Esempio', 'Via del Mercato Esempio', '6', 'Nota di prova') returning id, codice`,
+      `with b as (
+         insert into public.beni (canale, comune, via, civico)
+         values ('mercato', 'Città Esempio', 'Via del Mercato Esempio', '6') returning id, codice
+       ), r as (insert into public.beni_riservati (id, note_mie) select id, 'Nota di prova' from b)
+       select id, codice from b`,
     );
     const altroBene = altro.rows[0] as { id: string; codice: string };
     const delSocio = await creaLotto(socio, { ...dati, civico: "6", rge: "56/2026" }, { beneId: altroBene.id });

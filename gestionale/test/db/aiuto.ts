@@ -225,6 +225,11 @@ insert into public.beni (id, canale, comune, via, civico, zona, mq_commerciali, 
   ('${B.clienteB}', 'cliente', 'Borgo Finto', 'Via Seconda', '5', null, 70, null, null),
   ('${B.operazione2}', 'asta', 'Città Esempio', 'Via delle Aste', '6', 'Centro', 100, 900, null);
 
+-- Dati riservati (0030) del bene del cantiere A: il bene lo leggono anche collaboratori e
+-- cliente del cantiere, questi no.
+insert into public.beni_riservati (id, offerta_max, prezzo_limite, fonte_max, max_aggiornato_il) values
+  ('${B.clienteA}', 100000, 110000, 'manuale', now());
+
 insert into public.operazioni (id, bene_id, stato, tipo, prezzo_acquisto, durata_prevista_mesi) values
   ('${O.o1}', '${B.operazione}', 'in_lavori', 'frazionamento', 200000, 18),
   ('${O.o2}', '${B.operazione2}', 'acquistata', 'ristrutturazione', 150000, 12);
@@ -317,6 +322,12 @@ insert into public.flussi (posizione_id, tipo, data_prevista, importo_previsto, 
   ('${P.investitore2O2}', 'versamento', current_date - 45, 40000, current_date - 45, 40000),
   ('${P.investitore2O2}', 'interessi', current_date + 200, 3200, null, null),
   ('${P.socioO1}', 'versamento', current_date - 49, 80000, current_date - 49, 80000);
+-- Note interne (0019): le leggono solo gli interni, anche quelle delle posizioni degli investitori.
+insert into public.posizioni_note (id, testo) values
+  ('${P.investitoreO1}', 'Nota interna finta sulla posizione'),
+  ('${P.investitore2O2}', 'Nota interna finta sul prestito');
+insert into public.flussi_note (id, testo)
+  select f.id, 'Sollecito finto' from public.flussi f where f.posizione_id = '${P.investitore2O2}';
 
 insert into public.clienti_renovation (id, contatto_id, come_ci_ha_conosciuti, zona, budget, servizio, stato, partner_id) values
   ('90000000-0000-4000-8000-000000000001', '${K.cliente}', 'Passaparola', 'Città Esempio', 150000, 'project_management', 'in_cantiere', '${K.partner}'),
