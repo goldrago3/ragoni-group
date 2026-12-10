@@ -27,7 +27,8 @@
 --    vede_cantiere(), assegnato_cantiere(), cliente_cantiere(), vede_contatto(), mia_operazione(),
 --    mia_posizione() e bene_dei_miei_cantieri(), che si basano tutte su ruolo_attivo(). Così anche
 --    quelle eseguibili da `authenticated` non aprono nulla a una chiamata diretta.
--- 4. registra_evento rifiuta chi non arriva dal server né dal ruolo di servizio (42501).
+-- 4. registra_evento rifiuta chi non arriva dal server né dal ruolo di servizio (42501), e ha quattro
+--    eventi in più: chiavi_ricifrate, mfa_negata, token_rifiutato, permesso_negato.
 --
 -- Chi non cambia. Il sito pubblico scrive richieste e iscritti con la chiave segreta (service_role,
 -- che non passa dalla RLS: src/lib/server/archivio.ts alla radice) e non legge come persona; anon
@@ -112,52 +113,30 @@ create or replace function public.e_admin() returns boolean
   $$;
 
 -- ---------------------------------------------------------------------------------------
--- 4. Gli eventi del registro: solo dal server
+-- 4. Gli eventi del registro: solo dal server, con quattro eventi in più
 -- ---------------------------------------------------------------------------------------
 
 -- Uguale alla 0012, più il controllo di chi chiama, prima di tutto il resto: una chiamata diretta
 -- con il token di Supabase si ferma qui, senza conoscere gli eventi ammessi e senza prendere il
 -- blocco del registro (che rallenterebbe tutti). Il ruolo di servizio passa: il server scrive come
 -- «sistema» gli eventi senza una persona (per esempio i tentativi di accesso respinti).
-create or replace function public.registra_evento(p_evento text, p_dettagli jsonb default null) returns void
-  language plpgsql security definer set search_path = ''
-  as $$
-    begin
-      if not public.canale_valido() and coalesce((select auth.jwt()) ->> 'role', '') <> 'service_role' then
-        raise exception 'Gli eventi del registro li scrive solo il server del gestionale.' using errcode = '42501';
-      end if;
-      if p_evento not in (
-        'accesso', 'accesso_negato', 'uscita', 'uscita_ovunque', 'mfa_attivata', 'mfa_verificata',
-        'password_cambiata', 'invito_inviato', 'invito_accettato', 'token_creato', 'token_revocato',
-        'esportazione_dati', 'cancellazione_dati', 'file_scaricato', 'importazione', 'blocco_accesso',
-        'mfa_azzerata'
-      ) then
-        raise exception 'Evento non previsto: %', p_evento using errcode = '22023';
-      end if;
-      if p_dettagli is not null and pg_column_size(p_dettagli) > 4000 then
-        raise exception 'Dettagli dell''evento troppo lunghi' using errcode = '22023';
-      end if;
-      perform public.scrivi_registro('eventi', null, 'evento', p_evento, null, p_dettagli);
-    end
-  $$;
-revoke execute on function public.registra_evento(text, jsonb) from public, anon;
-grant execute on function public.registra_evento(text, jsonb) to authenticated, service_role;
-
--- ---------------------------------------------------------------------------------------
--- 5. Eventi in più: rotazione delle chiavi e tentativi respinti (ASVS V11.1.1, V16.3.1-V16.3.3)
--- ---------------------------------------------------------------------------------------
-
--- Uguale alla definizione del punto 4, con quattro eventi in più che scrive solo il server:
+--
+-- Gli eventi della 0012 più quattro, che scrive solo il server (ASVS V11.1.1, V16.3.1-V16.3.3):
 -- - chiavi_ricifrate: l'amministratore ha riscritto i dati riservati con la chiave di cifratura
 --   attiva (Impostazioni › Chiavi di cifratura); nei dettagli righe e versione, mai i dati;
 -- - mfa_negata: un codice sbagliato della seconda verifica, all'accesso o all'attivazione. Con
 --   l'inizio dell'impronta dell'email, come accesso_negato; ne restano pochi, perché dopo
 --   cinque codici sbagliati il gestionale blocca (blocco_accesso);
 -- - token_rifiutato: un token MCP scritto bene ma sconosciuto, revocato, scaduto o di una persona
---   non più attiva. Con l'inizio del token, che si confronta con l'elenco dei token; il server ne
---   scrive al massimo qualcuno l'ora, perché chiunque può provarne;
+--   non più attiva. Con l'inizio del token, che si confronta con l'elenco dei token. Il server
+--   segna gli sconosciuti, che chiunque può inventare, al massimo venti l'ora in tutto; quelli che
+--   esistono (revocati, scaduti, di persone non attive) a parte, uno ogni dieci minuti per token;
 -- - permesso_negato: una persona entrata ha chiesto una pagina o un'azione che il suo ruolo non
---   apre. Con il percorso; il server lo scrive al massimo una volta ogni dieci minuti per persona.
+--   apre. Con il percorso, senza la query (filtri e ricerche possono contenere nomi); il server lo
+--   scrive al massimo una volta ogni dieci minuti per persona.
+--
+-- Una definizione sola: un tempo la funzione era scritta due volte in questo file (la seconda,
+-- con gli eventi nuovi, sostituiva la prima), e chi la cambia deve trovarne una.
 create or replace function public.registra_evento(p_evento text, p_dettagli jsonb default null) returns void
   language plpgsql security definer set search_path = ''
   as $$

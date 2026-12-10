@@ -65,6 +65,14 @@ async function rifiuti(dopoId = 0): Promise<{ id: number; dopo: { inizio: string
   return rows;
 }
 
+/** Il tetto dei token sconosciuti già pieno, come dopo venti token inventati nell'ultima ora. */
+async function saturaSconosciuti(): Promise<void> {
+  await pg.query(
+    `insert into public.contatori_frequenza (chiave, finestra_inizio, conteggio) values ('registro:token_sconosciuto', now(), 20)
+     on conflict (chiave) do update set finestra_inizio = now(), conteggio = 20`,
+  );
+}
+
 async function ultimoId(): Promise<number> {
   return (await pg.query<{ id: number }>("select coalesce(max(id), 0)::integer as id from public.registro")).rows[0]?.id ?? 0;
 }
@@ -121,20 +129,43 @@ describe("autenticazione dei token", () => {
     ]);
   });
 
-  it("nel registro al massimo 20 rifiuti l'ora, in tutto: oltre, il token è rifiutato senza scrivere", async () => {
-    await pg.query(
-      `insert into public.contatori_frequenza (chiave, finestra_inizio, conteggio) values ('registro:token_rifiutato', now(), 20)
-       on conflict (chiave) do update set finestra_inizio = now(), conteggio = 20`,
-    );
+  it("token sconosciuti: nel registro al massimo 20 l'ora in tutto; oltre, rifiutati senza scrivere", async () => {
+    await saturaSconosciuti();
     const prima = await ultimoId();
     try {
       expect(await autentica(database, `Bearer rg_${"B".repeat(43)}`)).toMatchObject({ ok: false, stato: 401 });
       expect(await rifiuti(prima)).toEqual([]);
     } finally {
-      await pg.query("delete from public.contatori_frequenza where chiave = 'registro:token_rifiutato'");
+      await pg.query("delete from public.contatori_frequenza where chiave = 'registro:token_sconosciuto'");
     }
     expect(await autentica(database, `Bearer rg_${"B".repeat(43)}`)).toMatchObject({ ok: false, stato: 401 });
     expect(await rifiuti(prima)).toHaveLength(1);
+  });
+
+  it("un token vero revocato o scaduto si segna anche dopo venti token inventati: conto suo, uno ogni 10 minuti", async () => {
+    const revocato = await inserisciToken(UTENTI.admin, "Revocato dopo il furto", { revocato: true });
+    const scaduto = await inserisciToken(UTENTI.socio, "Scaduto da poco", { scaduto: true });
+    // Chi prova venti token a caso esaurisce il tetto degli sconosciuti, non quello dei token veri.
+    await saturaSconosciuti();
+    const prima = await ultimoId();
+    try {
+      for (const valore of [revocato, scaduto, revocato, scaduto]) {
+        expect(await autentica(database, `Bearer ${valore}`)).toMatchObject({ ok: false, stato: 401 });
+      }
+      expect((await rifiuti(prima)).map((r) => r.dopo)).toEqual([
+        { inizio: revocato.slice(0, 10), motivo: "revocato" },
+        { inizio: scaduto.slice(0, 10), motivo: "scaduto" },
+      ]);
+      // Passati i dieci minuti, lo stesso token si segna di nuovo.
+      await pg.query(
+        `update public.contatori_frequenza set finestra_inizio = now() - interval '11 minutes'
+         where chiave like 'registro:token_rifiutato:%'`,
+      );
+      expect(await autentica(database, `Bearer ${revocato}`)).toMatchObject({ ok: false, stato: 401 });
+      expect(await rifiuti(prima)).toHaveLength(3);
+    } finally {
+      await pg.query("delete from public.contatori_frequenza where chiave = 'registro:token_sconosciuto'");
+    }
   });
 
   it("riconosce un token valido: persona, permesso e canale mcp con la seconda verifica", async () => {

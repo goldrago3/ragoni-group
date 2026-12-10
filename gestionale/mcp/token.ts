@@ -34,28 +34,44 @@ export type EsitoAutenticazione =
 
 const NEGATO = { ok: false, stato: 401, messaggio: "Token mancante, scaduto o revocato." } as const;
 const RICHIESTE_AL_MINUTO = 120;
-/** Eventi «token_rifiutato» al massimo per ora, in tutto: chiunque può provare token a caso. */
-const RIFIUTI_NEL_REGISTRO_ORA = 20;
+/** Eventi «token_rifiutato» per i token sconosciuti, al massimo per ora e in tutto: chiunque può inventarne. */
+const SCONOSCIUTI_NEL_REGISTRO_ORA = 20;
+/** Un token che esiste (revocato, scaduto, di una persona non attiva) si segna al massimo una volta ogni tanti secondi. */
+const RIFIUTI_DI_UN_TOKEN_OGNI_SECONDI = 600;
+
+/** Perché un token scritto bene è rifiutato; `tokenId` se il token esiste nell'elenco. */
+interface Rifiuto {
+  tokenId: string | null;
+  motivo: string;
+}
+
+/** Il token non è tra quelli validi: è revocato, scaduto o non c'è proprio? */
+async function motivoRifiuto(tx: Transazione, impronta: string): Promise<Rifiuto> {
+  const noto = await tx.una<{ id: string; revocato: boolean }>(
+    sql`select id::text as id, revocato_il is not null as revocato from public.token_mcp where impronta = ${impronta}`,
+  );
+  if (!noto) return { tokenId: null, motivo: "sconosciuto" };
+  return { tokenId: noto.id, motivo: noto.revocato ? "revocato" : "scaduto" };
+}
 
 /**
  * Un token scritto bene ma rifiutato resta nel registro (ASVS V16.3.2), come sistema: con il suo
  * inizio, che si confronta con l'elenco in Impostazioni > Token MCP, e il motivo. Il registro non
- * si cancella, quindi un tetto per ora; oltre, il token è rifiutato lo stesso ma non si scrive.
- * Le intestazioni malformate non contano: sono rumore, non un token che qualcuno ha in mano.
+ * si cancella, quindi due tetti separati. Gli sconosciuti, che chiunque può inventare, venti l'ora
+ * in tutto. I token che esistono hanno ognuno il suo conto, uno ogni dieci minuti: con un tetto
+ * unico, venti token inventati lo esaurivano e un token vero revocato o scaduto si usava poi senza
+ * traccia. Oltre il tetto il token è rifiutato lo stesso, senza scrivere. Le intestazioni malformate
+ * non contano: sono rumore, non un token che qualcuno ha in mano.
  */
-async function segnaRifiuto(tx: Transazione, token: string, impronta: string, motivo: string | null): Promise<void> {
+async function segnaRifiuto(tx: Transazione, token: string, rifiuto: Rifiuto): Promise<void> {
   const entro = await tx.una<{ ok: boolean }>(
-    sql`select public.consuma_frequenza('registro:token_rifiutato', ${RIFIUTI_NEL_REGISTRO_ORA}, 3600) as ok`,
+    rifiuto.tokenId
+      ? sql`select public.consuma_frequenza(${`registro:token_rifiutato:${rifiuto.tokenId}`}, 1, ${RIFIUTI_DI_UN_TOKEN_OGNI_SECONDI}) as ok`
+      : sql`select public.consuma_frequenza('registro:token_sconosciuto', ${SCONOSCIUTI_NEL_REGISTRO_ORA}, 3600) as ok`,
   );
   if (!entro?.ok) return;
-  const noto = motivo
-    ? null
-    : await tx.una<{ revocato: boolean; scaduto: boolean }>(
-        sql`select revocato_il is not null as revocato, scade_il <= now() as scaduto from public.token_mcp where impronta = ${impronta}`,
-      );
-  const perche = motivo ?? (noto?.revocato ? "revocato" : noto?.scaduto ? "scaduto" : "sconosciuto");
   await tx.esegui(
-    sql`select public.registra_evento('token_rifiutato', ${JSON.stringify({ inizio: token.slice(0, 10), motivo: perche })}::jsonb)`,
+    sql`select public.registra_evento('token_rifiutato', ${JSON.stringify({ inizio: token.slice(0, 10), motivo: rifiuto.motivo })}::jsonb)`,
   );
 }
 
@@ -84,7 +100,8 @@ export async function autentica(db: Database, intestazione: string | null): Prom
       where t.impronta = ${impronta} and t.revocato_il is null and t.scade_il > now()
     `);
     if (!riga || !riga.attivo || (riga.ruolo !== "amministratore" && riga.ruolo !== "socio")) {
-      await segnaRifiuto(tx, token, impronta, riga ? "persona non attiva o senza accesso a MCP" : null);
+      const rifiuto = riga ? { tokenId: riga.id, motivo: "persona non attiva o senza accesso a MCP" } : await motivoRifiuto(tx, impronta);
+      await segnaRifiuto(tx, token, rifiuto);
       return NEGATO;
     }
 
