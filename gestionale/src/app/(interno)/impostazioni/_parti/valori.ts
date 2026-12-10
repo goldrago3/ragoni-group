@@ -5,7 +5,7 @@ import type { Scheda, Tono } from "@/ui";
 import { ASSENTE, formatoNumero } from "@/lib/formato";
 import { etichettaDa } from "../parametri/forme";
 
-/** Le parti delle Impostazioni, nell'ordine del menu. Utenti e inviti solo per l'amministratore. */
+/** Le parti delle Impostazioni, nell'ordine del menu. Utenti e inviti e chiavi di cifratura solo per l'amministratore. */
 export function schedeImpostazioni(eAdmin: boolean): Scheda[] {
   return [
     { etichetta: "Parametri", href: "/impostazioni/parametri" },
@@ -13,6 +13,7 @@ export function schedeImpostazioni(eAdmin: boolean): Scheda[] {
     { etichetta: "Token MCP", href: "/impostazioni/token" },
     { etichetta: "Registro attività", href: "/impostazioni/registro" },
     { etichetta: "Privacy", href: "/impostazioni/privacy" },
+    ...(eAdmin ? [{ etichetta: "Chiavi di cifratura", href: "/impostazioni/chiavi" }] : []),
   ];
 }
 
@@ -99,6 +100,10 @@ export const NOMI_EVENTI: Readonly<Record<string, string>> = {
   file_scaricato: "File scaricato",
   importazione: "Importazione",
   blocco_accesso: "Accesso bloccato",
+  mfa_negata: "Codice della seconda verifica sbagliato",
+  token_rifiutato: "Token MCP rifiutato",
+  permesso_negato: "Pagina o comando non permesso",
+  chiavi_ricifrate: "Dati riservati ricifrati con la chiave attiva",
 };
 
 export const NOMI_CANALI: Readonly<Record<string, string>> = { web: "Web", mcp: "Claude (MCP)", sistema: "Sistema" };

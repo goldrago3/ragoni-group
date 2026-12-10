@@ -131,6 +131,7 @@ export const NAVIGAZIONE: readonly SezioneMenu[] = [
       { etichetta: "Token MCP", href: "/impostazioni/token", ruoli: SOCI },
       { etichetta: "Registro attività", href: "/impostazioni/registro", ruoli: SOCI },
       { etichetta: "Privacy", href: "/impostazioni/privacy", ruoli: SOCI },
+      { etichetta: "Chiavi di cifratura", href: "/impostazioni/chiavi", ruoli: SOLO_AMMINISTRATORE },
     ],
   },
 ];

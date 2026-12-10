@@ -5,7 +5,7 @@
 import "server-only";
 import { z } from "zod";
 import { ambiente, modalitaDemo } from "./ambiente";
-import { CHIAVE_DEMO, contestoContatto, creaCifratore, leggiChiavi, type Cifratore } from "./cifratura";
+import { CHIAVE_DEMO, contestoContatto, creaCifratore, ErroreCifratura, leggiChiavi, type Cifratore } from "./cifratura";
 import { comeUtente, type Utente } from "./contesto";
 import { ErroreDati, sql } from "./db";
 
@@ -15,7 +15,7 @@ let memorizzato: Cifratore | null = null;
 export function cifratore(): Cifratore {
   if (memorizzato) return memorizzato;
   const chiavi = ambiente().GESTIONALE_CHIAVI_CIFRATURA ?? (modalitaDemo() ? CHIAVE_DEMO : undefined);
-  if (!chiavi) throw new Error("Manca GESTIONALE_CHIAVI_CIFRATURA.");
+  if (!chiavi) throw new ErroreCifratura("Manca GESTIONALE_CHIAVI_CIFRATURA: senza chiavi i dati riservati non si cifrano e non si leggono.");
   memorizzato = creaCifratore(leggiChiavi(chiavi));
   return memorizzato;
 }
@@ -101,13 +101,84 @@ export async function salvaRiservati(utente: Utente, contattoId: string, dati: z
   );
 }
 
+/** Una versione di chiave: usata da qualche riga, presente sul server, o tutte e due. */
+export interface VersioneChiave {
+  versione: number;
+  /** Righe di contatti_riservati cifrate con questa versione. */
+  righe: number;
+  /** La chiave è nella configurazione del server: senza, quelle righe non si leggono. */
+  configurata: boolean;
+}
+
+export interface StatoChiavi {
+  /** La versione con cui il server cifra oggi: la più alta configurata. */
+  attiva: number;
+  /** Le versioni configurate o usate da almeno una riga, dalla più nuova. */
+  versioni: VersioneChiave[];
+  /** Righe cifrate con una versione più vecchia dell'attiva: quelle che «ricifra» riscrive. */
+  daRicifrare: number;
+}
+
+export interface EsitoRicifra {
+  /** Righe riscritte con la chiave attiva. */
+  righe: number;
+  /** La versione della chiave attiva, quella usata. */
+  versione: number;
+}
+
 /**
- * Rotazione delle chiavi: riscrive con la chiave attuale i dati cifrati con una più vecchia.
- * Si lancia dalle impostazioni dopo aver aggiunto la chiave nuova (SICUREZZA.md).
+ * Le chiavi toccano tutti i dati riservati: solo l'amministratore con la seconda verifica. Il
+ * database lo ricontrolla (la policy di contatti_riservati usa e_admin(), che vuole aal2).
  */
-export async function ricifraTutto(utente: Utente): Promise<number> {
-  if (!utente.eAdmin) throw new ErroreDati("permesso");
-  const c = cifratore();
+function soloAdminVerificato(utente: Utente): void {
+  if (!utente.eAdmin || utente.aal !== "aal2") throw new ErroreDati("permesso");
+}
+
+/**
+ * Quante righe usano ciascuna versione di chiave e quale è l'attiva (Impostazioni › Chiavi di
+ * cifratura). Conta la colonna chiave_versione, che salvaRiservati e ricifraTutto scrivono
+ * insieme ai dati. `opzioni.cifratore` serve alle prove; di norma è quello dell'ambiente.
+ */
+export async function statoChiavi(utente: Utente, opzioni: { cifratore?: Cifratore } = {}): Promise<StatoChiavi> {
+  soloAdminVerificato(utente);
+  const c = opzioni.cifratore ?? cifratore();
+  const usate = await comeUtente(utente, (tx) =>
+    tx.righe<{ versione: number; righe: number }>(sql`
+      select chiave_versione as versione, count(*)::integer as righe
+      from public.contatti_riservati group by chiave_versione
+    `),
+  );
+  const conteggi = new Map(usate.map((r) => [Number(r.versione), Number(r.righe)]));
+  const versioni = [...new Set([...c.versioni, ...conteggi.keys()])]
+    .sort((a, b) => b - a)
+    .map((versione) => ({ versione, righe: conteggi.get(versione) ?? 0, configurata: c.versioni.includes(versione) }));
+  return {
+    attiva: c.versioneAttuale,
+    versioni,
+    daRicifrare: versioni.filter((v) => v.versione < c.versioneAttuale).reduce((somma, v) => somma + v.righe, 0),
+  };
+}
+
+/**
+ * Rotazione delle chiavi: riscrive con la chiave attiva i dati cifrati con una più vecchia. Tutto
+ * in una transazione: se una riga non si apre (chiave vecchia già tolta, dato rovinato) non cambia
+ * niente e l'errore lo dice. L'evento «chiavi_ricifrate» resta nel registro con il numero di righe.
+ * Si lancia da Impostazioni › Chiavi di cifratura dopo aver aggiunto la chiave nuova (SICUREZZA.md).
+ * `versioneAttesa` è la chiave attiva che l'amministratore ha visto quando ha confermato: se nel
+ * frattempo è cambiata (un rilascio con una chiave in più) si ferma, invece di usarne un'altra.
+ */
+export async function ricifraTutto(
+  utente: Utente,
+  opzioni: { versioneAttesa?: number; cifratore?: Cifratore } = {},
+): Promise<EsitoRicifra> {
+  soloAdminVerificato(utente);
+  const c = opzioni.cifratore ?? cifratore();
+  if (opzioni.versioneAttesa !== undefined && opzioni.versioneAttesa !== c.versioneAttuale) {
+    throw new ErroreDati(
+      "regola",
+      `La chiave attiva è cambiata: ora è la versione ${c.versioneAttuale}. Ricarica la pagina e controlla prima di ricifrare.`,
+    );
+  }
   return comeUtente(utente, async (tx) => {
     const righe = await tx.righe<{
       contatto_id: string;
@@ -117,6 +188,7 @@ export async function ricifraTutto(utente: Utente): Promise<number> {
     }>(sql`
       select contatto_id, codice_fiscale_cifrato, iban_cifrato, documento_cifrato
       from public.contatti_riservati where chiave_versione < ${c.versioneAttuale}
+      order by contatto_id
       for update
     `);
     for (const r of righe) {
@@ -131,6 +203,8 @@ export async function ricifraTutto(utente: Utente): Promise<number> {
         where contatto_id = ${r.contatto_id}
       `);
     }
-    return righe.length;
+    const esito = { righe: righe.length, versione: c.versioneAttuale };
+    await tx.esegui(sql`select public.registra_evento('chiavi_ricifrate', ${JSON.stringify(esito)}::jsonb)`);
+    return esito;
   });
 }

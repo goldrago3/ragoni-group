@@ -26,8 +26,10 @@ describe("schede delle impostazioni", () => {
       "/impostazioni/token",
       "/impostazioni/registro",
       "/impostazioni/privacy",
+      "/impostazioni/chiavi",
     ]);
     expect(schedeImpostazioni(false).map((s) => s.href)).not.toContain("/impostazioni/utenti");
+    expect(schedeImpostazioni(false).map((s) => s.href)).not.toContain("/impostazioni/chiavi");
   });
 });
 

@@ -18,6 +18,8 @@ export interface Cifratore {
   versione(cifrato: string): number;
   /** La versione con cui si cifra oggi. */
   versioneAttuale: number;
+  /** Le versioni delle chiavi che il server ha, dalla più nuova: dice quale si può togliere. */
+  versioni: readonly number[];
   /** Ricifra con la chiave attuale (rotazione). */
   ricifra(cifrato: string, contesto: string): string;
 }
@@ -73,6 +75,7 @@ export function creaCifratore(chiavi: Map<number, Buffer>): Cifratore {
 
   const cifratore: Cifratore = {
     versioneAttuale,
+    versioni: [...chiavi.keys()].sort((x, y) => y - x),
     cifra(testo, contesto) {
       const iv = randomBytes(12);
       const cipher = createCipheriv("aes-256-gcm", chiave(versioneAttuale), iv);

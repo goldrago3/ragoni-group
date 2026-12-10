@@ -38,6 +38,7 @@ describe("cifratura AES-256-GCM", () => {
     const vecchio = cifratore.cifra("dato vecchio", contesto);
     const ruotato = creaCifratore(leggiChiavi(`1:${CHIAVE_1},2:${CHIAVE_2}`));
     expect(ruotato.versioneAttuale).toBe(2);
+    expect(ruotato.versioni).toEqual([2, 1]);
     expect(ruotato.decifra(vecchio, contesto)).toBe("dato vecchio");
     const ricifrato = ruotato.ricifra(vecchio, contesto);
     expect(ruotato.versione(ricifrato)).toBe(2);
