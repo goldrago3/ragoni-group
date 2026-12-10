@@ -2,28 +2,9 @@
 // menu e segue i link (e2e/giro.ts).
 import { expect, test } from "@playwright/test";
 import { entra, ipDiProva } from "./aiuto";
-import { giro } from "./giro";
+import { giro, NON_ANCORA } from "./giro";
 
 test.use(ipDiProva(20));
-
-// Moduli non ancora costruiti o in costruzione: i loro link ci sono già. Si toglie una voce
-// quando il modulo arriva (docs/PROGRESSO.md).
-const NON_ANCORA = [
-  "/",
-  "/operazioni",
-  "/cassa",
-  "/rubrica",
-  "/sopralluogo",
-  "/cantieri",
-  "/renovation",
-  "/documenti",
-  "/fatture",
-  "/scadenze",
-  "/importa",
-  "/sito",
-  "/impostazioni",
-  "/area",
-];
 
 test("amministratore: ogni pagina raggiungibile dal menu si apre senza errori", async ({ page }) => {
   test.setTimeout(20 * 60_000);
