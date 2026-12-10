@@ -9,7 +9,11 @@
 // Per i nomi di colonna scelti dall'utente (ordinamento) c'è `sql.colonna`, che accetta solo
 // nomi presenti in un elenco permesso.
 
-const FRAMMENTO = Symbol("frammento-sql");
+// Il marchio dei frammenti è un simbolo del registro globale, uguale in ogni copia di questo
+// modulo. Next carica una copia dei moduli per rotta (e una nuova a ogni ricarica in sviluppo),
+// mentre il database è uno per processo (index.ts) e compila con la copia che l'ha creato: con un
+// Symbol() locale i frammenti di un'altra rotta finivano tra i valori come parametri.
+const FRAMMENTO: unique symbol = Symbol.for("ragoni.gestionale.frammento-sql");
 
 export interface Frammento {
   readonly [FRAMMENTO]: true;

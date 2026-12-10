@@ -22,7 +22,14 @@ const MESSAGGI: Record<CodiceErrore, string> = {
   sconosciuto: "Qualcosa non ha funzionato. Riprova.",
 };
 
+// Il marchio degli ErroreDati, per lo stesso motivo del marchio dei frammenti in sql.ts: un errore
+// creato dalla copia dei moduli del database (una per processo) deve risultare un ErroreDati anche
+// per la copia della rotta che lo riceve, altrimenti doppioni e messaggi delle regole diventano
+// «Qualcosa non ha funzionato».
+const MARCA: unique symbol = Symbol.for("ragoni.gestionale.errore-dati");
+
 export class ErroreDati extends Error {
+  readonly [MARCA] = true;
   readonly codice: CodiceErrore;
   /** Nome del vincolo violato (per esempio un doppione per link): mai mostrato così com'è. */
   readonly vincolo: string | undefined;
@@ -32,6 +39,16 @@ export class ErroreDati extends Error {
     this.name = "ErroreDati";
     this.codice = codice;
     this.vincolo = vincolo;
+  }
+
+  /**
+   * `x instanceof ErroreDati` guarda il marchio e non la copia della classe. Le sottoclassi (per
+   * esempio ImmobileSenzaLotto) restano al controllo normale: lì l'errore nasce e si legge nella
+   * stessa rotta.
+   */
+  static override [Symbol.hasInstance](valore: unknown): boolean {
+    if (this !== ErroreDati) return Function.prototype[Symbol.hasInstance].call(this, valore);
+    return typeof valore === "object" && valore !== null && (valore as { [MARCA]?: unknown })[MARCA] === true;
   }
 }
 
