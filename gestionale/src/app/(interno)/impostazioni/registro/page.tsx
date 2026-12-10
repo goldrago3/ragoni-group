@@ -246,7 +246,8 @@ export default async function PaginaRegistro({ searchParams }: { searchParams: P
           In sola lettura: nessuno può modificare o cancellare una voce, nemmeno l&apos;amministratore (lo impedisce il database). Ogni voce porta
           l&apos;impronta della precedente, così un&apos;alterazione fatta fuori dal gestionale si scopre.{" "}
           {utente.eAdmin ? "«Verifica integrità» ricalcola tutta la catena." : "La verifica dell'integrità la fa l'amministratore."} Nomi, recapiti,
-          indirizzi, note e dati cifrati delle persone compaiono come «nascosto»; gli altri campi restano leggibili, anche dopo una cancellazione.
+          azienda e ruolo, indirizzi, note e dati cifrati delle persone compaiono come «nascosto»; gli altri campi restano leggibili, anche dopo una
+          cancellazione.
         </p>
       </div>
     </>

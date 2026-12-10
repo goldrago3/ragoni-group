@@ -68,5 +68,7 @@ describe("storico e note AI", () => {
 
   it("cambiTra ignora i campi tecnici", () => {
     expect(cambiTra({ prezzo: 1, aggiornato_il: "a" }, { prezzo: 2, aggiornato_il: "b" })).toEqual([{ campo: "prezzo", prima: 1, dopo: 2 }]);
+    // Un dato personale cambiato: il registro scrive «***» prima e dopo, ma il cambio c'è.
+    expect(cambiTra({ testo: "***", stato: "a" }, { testo: "***", stato: "a" })).toEqual([{ campo: "testo", prima: "***", dopo: "***" }]);
   });
 });

@@ -207,7 +207,11 @@ describe("registro attività in sola aggiunta", () => {
   });
 
   it("registra chi, cosa, quando, prima e dopo; i dati personali come ***", async () => {
-    await comeEConferma(pg, "admin", `update public.contatti set telefono = '+39 000 1111111', azienda = 'Agenzia Finta' where id = '${CONTATTI.agente}'`);
+    await comeEConferma(
+      pg,
+      "admin",
+      `update public.contatti set telefono = '+39 000 1111111', azienda = 'Agenzia Finta', codice_destinatario = 'ABCDEFG' where id = '${CONTATTI.agente}'`,
+    );
     const r = await come<{ utente_id: string; canale: string; azione: string; prima: Record<string, unknown>; dopo: Record<string, unknown> }>(
       pg, "admin",
       "select utente_id, canale, azione, prima, dopo from public.registro where tabella = 'contatti' and azione = 'modifica' order by id desc limit 1",
@@ -215,8 +219,9 @@ describe("registro attività in sola aggiunta", () => {
     const riga = r.righe[0];
     expect(riga?.utente_id).toBe(UTENTI.admin);
     expect(riga?.canale).toBe("web");
-    expect(riga?.dopo).toEqual({ telefono: "***", azienda: "Agenzia Finta" });
-    expect(riga?.prima).toEqual({ telefono: "***", azienda: null });
+    // Azienda e ruolo identificano una persona anche senza il nome (0024); il codice SDI no.
+    expect(riga?.dopo).toEqual({ telefono: "***", azienda: "***", codice_destinatario: "ABCDEFG" });
+    expect(riga?.prima).toEqual({ telefono: "***", azienda: null, codice_destinatario: null });
   });
 
   it("una manomissione si vede", async () => {

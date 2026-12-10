@@ -99,7 +99,8 @@ export const NAVIGAZIONE: readonly SezioneMenu[] = [
     titolo: "Cantieri",
     voci: [
       { etichetta: "Cantieri", href: "/cantieri", ruoli: CANTIERE, icona: "cantieri" },
-      { etichetta: "Prezziario", href: "/cantieri/prezziario", ruoli: CANTIERE, icona: "documenti" },
+      // Solo interni: ha i prezzi di tutte le imprese, anche concorrenti (RLS prezziario_interni).
+      { etichetta: "Prezziario", href: "/cantieri/prezziario", ruoli: SOCI, icona: "documenti" },
     ],
   },
   {

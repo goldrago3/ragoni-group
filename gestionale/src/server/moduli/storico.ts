@@ -34,7 +34,9 @@ export function cambiTra(prima: Record<string, unknown> | null, dopo: Record<str
     if (IGNORATI.has(campo)) continue;
     const a = prima?.[campo] ?? null;
     const b = dopo?.[campo] ?? null;
-    if (JSON.stringify(a) !== JSON.stringify(b)) cambi.push({ campo, prima: a, dopo: b });
+    // «***» prima e dopo: un dato personale cambiato, che il registro non scrive (registra_modifica).
+    const nascosto = a === "***" && b === "***";
+    if (nascosto || JSON.stringify(a) !== JSON.stringify(b)) cambi.push({ campo, prima: a, dopo: b });
   }
   return cambi;
 }

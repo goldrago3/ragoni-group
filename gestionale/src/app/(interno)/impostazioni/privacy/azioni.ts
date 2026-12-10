@@ -54,8 +54,8 @@ export async function cancellaDatiAzione(_prima: StatoAzione, dati: FormData): P
     esito.esito === "completa"
       ? "La scheda ora si chiama «Persona cancellata» ed è archiviata; restano le righe che servono ai conti, legate alla scheda anonima."
       : "Restano nome, azienda e ruolo, indirizzo e dati fiscali, per gli obblighi di legge. Quando finiscono, torna qui e completa la cancellazione.",
-    // Il registro nasconde solo nomi, recapiti e dati riservati, e non si modifica: va detto anche qui.
-    "Il registro attività non si modifica: nelle voci già scritte restano leggibili i campi che non nasconde, come azienda, ruolo, sito e comune.",
+    // Il registro nasconde i dati personali (0024) e non si modifica: va detto anche qui.
+    "Il registro attività non si modifica: nelle voci già scritte nome, recapiti, indirizzo e note sono nascosti; restano leggibili categorie, partita IVA e date.",
   ];
   if (esito.accessiSospesi > 0) dettagli.push(`${quanti(esito.accessiSospesi, "accesso sospeso", "accessi sospesi")}.`);
   if (esito.documenti > 0) {

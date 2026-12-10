@@ -135,7 +135,7 @@ export function registroTrattamenti(tempi: TempiConservazione): Trattamento[] {
       interessati: "Persone con un accesso al gestionale o all'area riservata.",
       dati: "Email, ruolo, data degli accessi; impronte non reversibili di email e indirizzo IP dei tentativi; registro di modifiche ed eventi.",
       destinatari: "Solo chi lavora nel gestionale; fornitori dell'infrastruttura informatica.",
-      conservazione: `Tentativi di accesso: ${durata(tempi.tentativiGiorni, "giorni")}. Registro attività: senza scadenza e senza modifiche possibili; nomi, recapiti, indirizzi, note e dati cifrati delle persone ci sono scritti come «nascosto», gli altri campi (per esempio azienda, ruolo, sito, comune) restano leggibili anche dopo una cancellazione: punto da valutare con l'avvocato.`,
+      conservazione: `Tentativi di accesso: ${durata(tempi.tentativiGiorni, "giorni")}. Registro attività: senza scadenza e senza modifiche possibili; nomi, recapiti, azienda e ruolo, indirizzi, note e dati cifrati delle persone ci sono scritti come «nascosto», gli altri campi (per esempio categorie, partita IVA, date) restano leggibili anche dopo una cancellazione: punto da valutare con l'avvocato.`,
       misure: MISURE_GESTIONALE,
     },
   ];

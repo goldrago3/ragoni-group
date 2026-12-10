@@ -17,7 +17,7 @@ import {
   richiestePrivacy,
   riservatiInChiaro,
 } from "@/server/moduli/privacy";
-import { CONTATTI, UTENTI, come, comeEConferma } from "../aiuto";
+import { CONTATTI, OPERAZIONI, UTENTI, come, comeEConferma } from "../aiuto";
 import { chiudiModuli, preparaModuli, utenteDiProva } from "./aiuto-moduli";
 
 let pg: PGlite;
@@ -171,7 +171,7 @@ describe("cancellazione dei dati", () => {
     await expect(cancellaDatiContatto(admin(), id)).rejects.toMatchObject({ codice: "regola" });
   });
 
-  it("nel registro nome e recapiti restano «***», il comune si legge ancora: è quello che dice la pagina", async () => {
+  it("nel registro nome, recapiti e comune restano «***»: il registro non si cancella", async () => {
     const id = await personaDiProva("Prova Registro Esempio", "registro.prova@esempio.test");
     expect((await cancellaDatiContatto(admin(), id)).esito).toBe("completa");
     const { rows } = await pg.query<{ prima: Record<string, unknown> | null; dopo: Record<string, unknown> | null }>(
@@ -183,11 +183,56 @@ describe("cancellazione dei dati", () => {
     for (const dato of ["Prova Registro Esempio", "registro.prova@esempio.test", "+39 000 0000100", "Persona cancellata"]) {
       expect(testo).not.toContain(dato);
     }
-    // Il comune non è fra le colonne personali del trigger: resta in chiaro nell'inserimento e nel «prima».
+    // Anche il comune è fra le colonne personali del trigger (0024): nascosto quando c'è.
+    expect(testo).not.toContain("Città Esempio");
     expect(rows.map((r) => [r.prima?.comune ?? null, r.dopo?.comune ?? null])).toEqual([
-      [null, "Città Esempio"],
-      ["Città Esempio", null],
+      [null, "***"],
+      ["***", null],
     ]);
+  });
+
+  it("completa: via anche zona, budget e prossimo passo del cliente Renovation e le note interne delle sue posizioni chiuse", async () => {
+    const id = await personaDiProva("Prova Cliente Investitore Esempio", "cliente.investitore@esempio.test");
+    await pg.query(
+      "insert into public.clienti_renovation (contatto_id, profilo, zona, budget, prossimo_passo, servizio, stato) values ($1, 'Profilo di prova', 'Zona Esempio', 90000, 'Richiamare dopo le ferie', 'advisory', 'perso')",
+      [id],
+    );
+    const posizione = randomUUID();
+    await pg.query(
+      "insert into public.posizioni (id, operazione_id, contatto_id, formula, capitale, tasso_annuo, stato) values ($1, $2, $3, 'prestito', 10000, 0.05, 'chiusa')",
+      [posizione, OPERAZIONI.o1, id],
+    );
+    const flusso = randomUUID();
+    await pg.query(
+      "insert into public.flussi (id, posizione_id, tipo, data_prevista, importo_previsto) values ($1, $2, 'rimborso_capitale', current_date - 400, 10000)",
+      [flusso, posizione],
+    );
+    await pg.query("insert into public.posizioni_note (id, testo) values ($1, 'Nota interna di prova sulla persona')", [posizione]);
+    await pg.query("insert into public.flussi_note (id, testo) values ($1, 'Sollecito di prova')", [flusso]);
+
+    expect((await cancellaDatiContatto(admin(), id)).esito).toBe("completa");
+    const cliente = await pg.query<Record<string, unknown>>(
+      "select profilo, zona, budget, prossimo_passo, servizio, stato from public.clienti_renovation where contatto_id = $1",
+      [id],
+    );
+    expect(cliente.rows[0]).toEqual({ profilo: null, zona: null, budget: null, prossimo_passo: null, servizio: "advisory", stato: "perso" });
+    // La posizione e il flusso restano (servono ai conti), le loro note no.
+    const note = await pg.query<{ n: number }>(
+      "select (select count(*) from public.posizioni_note where id = $1) + (select count(*) from public.flussi_note where id = $2) as n",
+      [posizione, flusso],
+    );
+    expect(Number(note.rows[0]?.n)).toBe(0);
+    expect((await pg.query("select 1 from public.posizioni where id = $1", [posizione])).rows).toHaveLength(1);
+    // Nel registro il testo libero non c'è mai stato: solo «***».
+    const registro = await pg.query<{ testo: string }>(
+      "select coalesce(prima::text, '') || coalesce(dopo::text, '') as testo from public.registro where riga_id in ($1, $2, $3)",
+      [posizione, flusso, (await pg.query<{ id: string }>("select id from public.clienti_renovation where contatto_id = $1", [id])).rows[0]?.id],
+    );
+    const tutto = registro.rows.map((r) => r.testo).join(" ");
+    for (const dato of ["Nota interna di prova", "Sollecito di prova", "Zona Esempio", "Richiamare dopo le ferie", "Profilo di prova", "90000"]) {
+      expect(tutto).not.toContain(dato);
+    }
+    expect(tutto).toContain("***");
   });
 
   it("parziale: con una fattura recente restano nome e dati fiscali; l'accesso collegato si sospende", async () => {

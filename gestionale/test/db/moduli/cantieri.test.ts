@@ -132,30 +132,9 @@ describe("i valori del codice sono quelli del database", () => {
     ["pagamenti", "pagatore", PAGATORI],
     ["attivita", "stato", STATI_ATTIVITA],
   ] as const)("%s.%s", async (tabella, colonna, valori) => {
-    expect(await valoriDelDominio(tabella, colonna)).toEqual([...valori].sort());
+    expect(await valoriAmmessi(pg, tabella, colonna)).toEqual([...valori].sort());
   });
 });
-
-/**
- * I valori ammessi di una colonna. Come valoriAmmessi, ma su sal.stato ci sono due vincoli che
- * nominano lo stato (i valori e «approvato_il c'è se e solo se approvato o pagato»): il dominio
- * è quello con più valori. Per le altre colonne il risultato è lo stesso di valoriAmmessi.
- */
-async function valoriDelDominio(tabella: string, colonna: string): Promise<string[]> {
-  const { righe } = await come<{ definizione: string }>(
-    pg,
-    "admin",
-    "select pg_get_constraintdef(c.oid) as definizione from pg_constraint c where c.conrelid = $1::regclass and c.contype = 'c'",
-    [`public.${tabella}`],
-  );
-  const liste = righe
-    .map((r) => r.definizione)
-    .filter((d) => d.includes(`(${colonna} = ANY`))
-    .map((d) => [...d.matchAll(/'([^']+)'::text/g)].map((m) => m[1] ?? "").sort());
-  const dominio = liste.sort((a, b) => b.length - a.length)[0];
-  if (!dominio) return valoriAmmessi(pg, tabella, colonna);
-  return dominio;
-}
 
 describe("chi vede quali cantieri", () => {
   it("amministratore e soci li vedono tutti; senza la seconda verifica niente", async () => {

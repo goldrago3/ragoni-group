@@ -275,7 +275,8 @@ describe("vista di gruppo: le operazioni di una persona, una per una", () => {
   it("lo storico della posizione comprende la sua nota interna, solo per gli interni", async () => {
     const voci = await storicoDi(socio, ["posizioni", "posizioni_note"], POSIZIONI.investitoreO1);
     const cambio = voci.flatMap((v) => v.cambi).find((c) => c.campo === "testo");
-    expect(cambio).toEqual({ campo: "testo", prima: "Nota interna finta sulla posizione", dopo: "Nota interna finta" });
+    // Il testo delle note parla della persona: nel registro è «***» (0024), resta che è cambiato.
+    expect(cambio).toEqual({ campo: "testo", prima: "***", dopo: "***" });
     expect(await storicoDi(investitore, ["posizioni", "posizioni_note"], POSIZIONI.investitoreO1)).toEqual([]);
   });
 

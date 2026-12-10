@@ -17,6 +17,8 @@ const CANALI = { web: "", mcp: " tramite Claude", sistema: " (sistema)" } as con
 
 function valore(v: unknown): string {
   if (v === null || v === undefined || v === "") return "vuoto";
+  // I dati personali il registro li scrive come «***» (registra_modifica): non sono un valore.
+  if (v === "***") return "nascosto";
   if (typeof v === "boolean") return v ? "sì" : "no";
   if (typeof v === "object") return JSON.stringify(v).slice(0, 120);
   const testo = String(v);
@@ -39,6 +41,8 @@ export async function Storico({
   if (!eInterno(utente.ruolo)) return null;
   const voci = await storicoDi(utente, tabella, rigaId);
   if (voci.length === 0) return null;
+  const principale = typeof tabella === "string" ? tabella : tabella[0];
+  const tutta = principale ? `/impostazioni/registro?${new URLSearchParams({ tabella: principale, riga: rigaId }).toString()}` : null;
   return (
     <details className={stili.storico}>
       <summary className={stili.storicoTitolo}>Storico delle modifiche ({voci.length})</summary>
@@ -61,6 +65,11 @@ export async function Storico({
           </li>
         ))}
       </ol>
+      {tutta ? (
+        <p className="piccolo">
+          <a href={tutta}>Tutta la storia nel registro</a>
+        </p>
+      ) : null}
     </details>
   );
 }

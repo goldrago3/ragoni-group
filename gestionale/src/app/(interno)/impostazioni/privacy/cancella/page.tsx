@@ -22,7 +22,7 @@ function bilancio(p: PersonaPrivacy): { siCancella: string[]; resta: string[] } 
   const siCancella: string[] = [];
   const resta: string[] = [];
   if (p.storico > 0) siCancella.push(`Lo storico dei contatti (${p.storico === 1 ? "una voce" : `${p.storico} voci`}: chiamate, incontri, note).`);
-  if (p.clienteRenovation) siCancella.push("Profilo, richieste, note e «come ci ha conosciuti» del cliente Renovation.");
+  if (p.clienteRenovation) siCancella.push("Profilo, richieste, zona, budget, prossimo passo, note e «come ci ha conosciuti» del cliente Renovation.");
   if (p.accessi.length > 0) siCancella.push("L'accesso al gestionale o all'area riservata: si sospende e non apre più niente.");
 
   if (p.obblighi.length > 0) {
@@ -34,6 +34,7 @@ function bilancio(p: PersonaPrivacy): { siCancella: string[]; resta: string[] } 
   } else {
     siCancella.push("Nome (la scheda diventa «Persona cancellata …»), recapiti, azienda e ruolo, indirizzo, nazionalità e note.");
     siCancella.push("Codice fiscale, IBAN e documento d'identità cifrati.");
+    if (p.posizioni > 0) siCancella.push("Le note interne delle sue posizioni e dei loro pagamenti.");
     resta.push(
       `Le righe che servono ai conti (movimenti, fatture più vecchie di ${durata(p.anniFatture, "anni")}, posizioni chiuse), legate alla scheda senza più i dati della persona; la scheda si archivia.`,
     );
@@ -47,14 +48,19 @@ function bilancio(p: PersonaPrivacy): { siCancella: string[]; resta: string[] } 
       `${p.documenti === 1 ? "Un documento collegato" : `${p.documenti} documenti collegati`}: il gestionale non cancella ancora i file. Se non servono per legge, vanno tolti a mano dall'archivio.`,
     );
   }
-  // Il registro nasconde solo le colonne «personali» dei trigger (registra_modifica) e tiene il resto
-  // in chiaro, per sempre: va detto, perché chi cancella non creda che non resti niente di leggibile.
-  const nascosti = ["nome, recapiti, indirizzo, nazionalità e note della scheda", "i dati cifrati", "il testo dello storico"];
-  const leggibili = ["azienda e ruolo, sito, CAP, comune e provincia della scheda"];
+  // Il registro nasconde le colonne «personali» dei trigger (registra_modifica, 0024) e tiene il
+  // resto in chiaro, per sempre: va detto, perché chi cancella sappia che cosa resta leggibile.
+  const nascosti = [
+    "nome, recapiti, azienda e ruolo, sito, indirizzo con CAP, comune e provincia, nazionalità e note della scheda",
+    "i dati cifrati",
+    "il testo dello storico",
+  ];
+  const leggibili = ["tipo, categorie, nazione, partita IVA e codice destinatario della scheda"];
+  if (p.posizioni > 0) nascosti.push("il testo delle note interne delle sue posizioni");
   if (p.clienteRenovation) {
-    resta.push("Del cliente Renovation: zona, budget, servizio, stato e prossimo passo, che il database non cancella.");
-    nascosti.push("profilo, richieste e note del cliente Renovation");
-    leggibili.push("«come ci ha conosciuti», zona e budget del cliente Renovation");
+    resta.push("Del cliente Renovation: servizio, stato e date, che servono al conto della fee.");
+    nascosti.push("profilo, richieste, zona, budget, prossimo passo e note del cliente Renovation");
+    leggibili.push("servizio, stato e date del cliente Renovation");
   }
   if (p.documenti > 0) leggibili.push("titolo e nome del file dei documenti");
   resta.push(`Il registro attività, che nessuno può modificare. Lì sono scritti come «nascosto»: ${nascosti.join("; ")}.`);

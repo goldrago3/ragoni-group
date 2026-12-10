@@ -96,7 +96,11 @@ export async function valoriAmmessi(pg: PGlite, tabella: string, colonna: string
     "select pg_get_constraintdef(c.oid) as definizione from pg_constraint c where c.conrelid = $1::regclass and c.contype = 'c'",
     [`public.${tabella}`],
   );
-  const vincolo = righe.map((r) => r.definizione).find((d) => d.includes(`(${colonna} = ANY`));
+  // Prima il vincolo che è solo l'elenco dei valori; un vincolo che lega la colonna ad altre
+  // (per esempio «approvato solo con la data») contiene lo stesso pezzo ma non l'elenco intero.
+  const definizioni = righe.map((r) => r.definizione);
+  const soloElenco = new RegExp(`^CHECK \\(\\(${colonna} = ANY \\(ARRAY\\[[^\\]]*\\]\\)\\)\\)$`);
+  const vincolo = definizioni.find((d) => soloElenco.test(d)) ?? definizioni.find((d) => d.includes(`(${colonna} = ANY`));
   if (!vincolo) throw new Error(`Nessun vincolo sui valori di ${tabella}.${colonna}${errore ? ` (${errore})` : ""}`);
   return [...vincolo.matchAll(/'([^']+)'::text/g)].map((m) => m[1] ?? "").sort();
 }
