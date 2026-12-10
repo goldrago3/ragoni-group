@@ -1,7 +1,8 @@
 // Il blocco dopo i tentativi falliti (src/server/auth/accesso.ts, ASVS V6.3.1) sul database di
-// prova: per email, per indirizzo IP, con le richieste in parallelo, e le regole delle password
-// nuove con il nome scritto nel profilo o nell'invito. Finti solo Supabase Auth e le intestazioni
-// della richiesta: conti, lucchetti, registro e policy sono quelli veri.
+// prova: per email, per indirizzo IP, con le richieste in parallelo (e il lucchetto che le mette in
+// fila su Postgres vero), e le regole delle password nuove con il nome scritto nel profilo o
+// nell'invito. Finti solo Supabase Auth e le intestazioni della richiesta: conti, lucchetti,
+// registro e policy sono quelli veri.
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -15,6 +16,9 @@ import {
   scegliPassword,
   verificaSecondoPasso,
 } from "@/server/auth/accesso";
+import { GuastoSupabase } from "@/server/auth/supabase";
+import { compila, type Frammento } from "@/server/db/sql";
+import type { Database, Riga } from "@/server/db/tipi";
 import { UTENTI } from "./aiuto";
 import { chiudiModuli, preparaModuli } from "./moduli/aiuto-moduli";
 
@@ -73,6 +77,48 @@ async function eventi(nome: string, email: string): Promise<number> {
 }
 
 const negato = (messaggio: string) => ({ ok: false, messaggio });
+
+interface QueryEseguita {
+  testo: string;
+  valori: unknown[];
+}
+
+const CHIAVE_DATABASE = Symbol.for("ragoni.gestionale.database");
+type ConDatabase = typeof globalThis & { [CHIAVE_DATABASE]?: Promise<Database> };
+
+/**
+ * Le query di ogni transazione aperta mentre gira `lavoro`, in ordine: il database di prova vero,
+ * con un registratore in mezzo (lo stesso posto di preparaModuli, che db() legge).
+ */
+async function queryDelleTransazioni(lavoro: () => Promise<unknown>): Promise<QueryEseguita[][]> {
+  const globale = globalThis as ConDatabase;
+  const vero = await globale[CHIAVE_DATABASE];
+  if (!vero) throw new Error("Manca il database di prova.");
+  const transazioni: QueryEseguita[][] = [];
+  globale[CHIAVE_DATABASE] = Promise.resolve<Database>({
+    chiudi: () => vero.chiudi(),
+    come: (identita, lavoroTx) =>
+      vero.come(identita, (tx) => {
+        const eseguite: QueryEseguita[] = [];
+        transazioni.push(eseguite);
+        const registra = (query: Frammento) => {
+          const { testo, valori } = compila(query);
+          eseguite.push({ testo: testo.replace(/\s+/g, " ").trim(), valori });
+        };
+        return lavoroTx({
+          righe: <T extends Riga>(query: Frammento) => (registra(query), tx.righe<T>(query)),
+          una: <T extends Riga>(query: Frammento) => (registra(query), tx.una<T>(query)),
+          esegui: (query: Frammento) => (registra(query), tx.esegui(query)),
+        });
+      }),
+  });
+  try {
+    await lavoro();
+  } finally {
+    globale[CHIAVE_DATABASE] = Promise.resolve(vero);
+  }
+  return transazioni;
+}
 
 beforeAll(async () => {
   vi.stubEnv("GESTIONALE_SEGRETO", "segreto-delle-prove-del-blocco-dopo-i-tentativi");
@@ -134,10 +180,48 @@ describe("blocco per email", () => {
 
   it("se Supabase non risponde il tentativo non conta", async () => {
     const email = nuovaEmail();
-    accesso.accedi.mockRejectedValue(new Error("Supabase non risponde"));
-    for (let i = 0; i < 6; i++) await expect(accediConPassword(email, "qualunque")).rejects.toThrow("Supabase non risponde");
+    // L'errore che lancia l'adattatore vero quando Supabase restituisce un guasto (src/server/auth/supabase.test.ts).
+    accesso.accedi.mockRejectedValue(new GuastoSupabase("accesso con la password", 503));
+    for (let i = 0; i < 6; i++) await expect(accediConPassword(email, "qualunque")).rejects.toBeInstanceOf(GuastoSupabase);
     accesso.accedi.mockImplementation(accesso.implementazioni.accedi);
     expect(await accediConPassword(email, PASSWORD_GIUSTA)).toEqual({ ok: true, destinazione: "/cantieri" });
+  });
+});
+
+// PGlite esegue una transazione alla volta: le prove «in parallelo» qui sopra passerebbero anche
+// senza lucchetto. Su Postgres vero (il pooler di Supabase) le transazioni si accavallano, e le
+// richieste per la stessa email le mette in fila solo pg_advisory_xact_lock, preso nella stessa
+// transazione e prima del conto. Qui si guarda che ci sia, al posto giusto, con la chiave giusta.
+describe("il lucchetto contro le richieste in parallelo", () => {
+  const eLucchetto = (query: QueryEseguita | undefined) => /^select pg_advisory_xact_lock\(/.test(query?.testo ?? "");
+  const eConto = (query: QueryEseguita | undefined) => /count\(\*\).* from public\.tentativi_accesso/.test(query?.testo ?? "");
+
+  /** La transazione che conta i tentativi: la prima query è il lucchetto per fase ed email, la seconda il conto. */
+  function controllaLucchetto(transazioni: QueryEseguita[][], fase: "password" | "mfa" | "recupero", email: string): void {
+    const conLoConto = transazioni.filter((query) => query.some(eConto));
+    expect(conLoConto, `transazioni con il conto (${fase})`).toHaveLength(1);
+    const [lucchetto, conto] = conLoConto[0] ?? [];
+    expect(eLucchetto(lucchetto), `${fase}: prima query ${lucchetto?.testo ?? ""}`).toBe(true);
+    // Stessa email e stessa fase, stessa chiave: due richieste così si aspettano.
+    expect(lucchetto?.valori).toEqual([`tentativi:${fase}:${improntaDi("email", email)}`]);
+    expect(eConto(conto), `${fase}: seconda query ${conto?.testo ?? ""}`).toBe(true);
+  }
+
+  it("password: prima il lucchetto dell'email, poi il conto dei falliti", async () => {
+    const email = nuovaEmail();
+    controllaLucchetto(await queryDelleTransazioni(() => accediConPassword(email, "sbagliata")), "password", email);
+  });
+
+  it("codice della seconda verifica e dell'attivazione: il lucchetto della fase mfa", async () => {
+    const email = nuovaEmail();
+    finto.sessione = { utenteId: UTENTI.socio, email, aal: "aal1", sessioneId: "sessione-prova", mfaAttiva: true };
+    controllaLucchetto(await queryDelleTransazioni(() => verificaSecondoPasso("000000")), "mfa", email);
+    controllaLucchetto(await queryDelleTransazioni(() => confermaAttivazione("fattore-prova", "000000")), "mfa", email);
+  });
+
+  it("link di recupero: il lucchetto della fase recupero", async () => {
+    const email = nuovaEmail();
+    controllaLucchetto(await queryDelleTransazioni(() => chiediRecupero(email)), "recupero", email);
   });
 });
 

@@ -5,7 +5,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, isAuthRetryableFetchError, type AuthError, type SupabaseClient } from "@supabase/supabase-js";
 import { ambiente, richiesta } from "../ambiente";
 import { oraAccessoDaAmr } from "./scadenza";
 import type { AttivazioneMfa, ServizioAccesso, SessioneAccesso } from "./tipi";
@@ -38,6 +38,36 @@ async function clientUtente(): Promise<SupabaseClient> {
       },
     },
   });
+}
+
+/**
+ * Supabase Auth non ha risposto sul merito di password o codice. supabase-js non lancia: un guasto
+ * arriva come { error }, proprio come una password sbagliata. Per i controlli che contano i
+ * tentativi (password, codice, password attuale) qui si lancia: prova() in src/server/auth/accesso.ts
+ * toglie il tentativo prenotato, e un disservizio di Supabase non blocca le email per 15 minuti né
+ * riempie il registro di accesso_negato e mfa_negata.
+ */
+export class GuastoSupabase extends Error {
+  constructor(operazione: string, stato: number | undefined) {
+    super(`Supabase Auth non ha risposto (${operazione}${stato ? `, HTTP ${stato}` : ""}).`);
+    this.name = "GuastoSupabase";
+  }
+}
+
+/**
+ * Un errore che non dice niente su credenziali o codice: rete o risposta illeggibile (nessuno
+ * stato, oppure 0: AuthRetryableFetchError, AuthUnknownError), Supabase fermo (5xx) o il suo limite
+ * di frequenza (429), che conta le richieste del server, cioè di tutti. Password e codice sbagliati
+ * sono 4xx con il loro codice (invalid_credentials, mfa_verification_failed).
+ */
+export function eGuasto(errore: AuthError): boolean {
+  const stato = errore.status;
+  return isAuthRetryableFetchError(errore) || stato === undefined || stato === 0 || stato === 429 || stato >= 500;
+}
+
+/** Lancia se l'errore è un guasto; altrimenti lo lascia a chi risponde «sbagliato». */
+function fermaSeGuasto(errore: AuthError | null, operazione: string): void {
+  if (errore && eGuasto(errore)) throw new GuastoSupabase(operazione, errore.status);
 }
 
 let amministrazione: SupabaseClient | null = null;
@@ -77,6 +107,7 @@ export function accessoSupabase(): ServizioAccesso {
     async accedi(email, password) {
       const supabase = await clientUtente();
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      fermaSeGuasto(error, "accesso con la password");
       if (error || !data.user) return { ok: false };
       const livello = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       return { ok: true, utenteId: data.user.id, serveMfa: livello.data?.nextLevel === "aal2" };
@@ -85,9 +116,12 @@ export function accessoSupabase(): ServizioAccesso {
     async verificaMfa(codice) {
       const supabase = await clientUtente();
       const fattori = await supabase.auth.mfa.listFactors();
+      // Senza l'elenco dei fattori il codice non si è nemmeno provato: un guasto, non un codice sbagliato.
+      fermaSeGuasto(fattori.error, "elenco dei fattori");
       const totp = fattori.data?.totp?.find((f) => f.status === "verified");
       if (!totp) return false;
       const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: totp.id, code: codice });
+      fermaSeGuasto(error, "verifica del codice");
       return !error;
     },
 
@@ -106,6 +140,7 @@ export function accessoSupabase(): ServizioAccesso {
     async confermaAttivazioneMfa(fattoreId, codice) {
       const supabase = await clientUtente();
       const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: fattoreId, code: codice });
+      fermaSeGuasto(error, "attivazione della seconda verifica");
       return !error;
     },
 
@@ -137,6 +172,7 @@ export function accessoSupabase(): ServizioAccesso {
         auth: { autoRefreshToken: false, persistSession: false },
       });
       const { data, error } = await prova.auth.signInWithPassword({ email, password });
+      fermaSeGuasto(error, "controllo della password attuale");
       if (error || !data.session) return false;
       await prova.auth.signOut({ scope: "local" });
       return true;
