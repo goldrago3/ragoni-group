@@ -30,10 +30,19 @@ function colonne(cantiereId: string, interno: boolean, giorno: string): Colonna<
           <span>{g.descrizione}</span>
           {g.sal_id && g.sal_numero !== null ? (
             <span className={stili.rigaDettaglio}>
-              <Link href={`${indirizzoCantiere(cantiereId, "sal")}/${g.sal_id}`}>
-                SAL n. {g.sal_numero}
-                {g.sal_impresa_nome ? ` di ${g.sal_impresa_nome}` : ""}
-              </Link>
+              {/* Per gli interni la riga intera porta al pagamento: un link dentro un altro link
+                  non si può (un link per riga), e il SAL resta scritto in chiaro. */}
+              {interno && g.stato !== "annullato" ? (
+                <>
+                  SAL n. {g.sal_numero}
+                  {g.sal_impresa_nome ? ` di ${g.sal_impresa_nome}` : ""}
+                </>
+              ) : (
+                <Link href={`${indirizzoCantiere(cantiereId, "sal")}/${g.sal_id}`}>
+                  SAL n. {g.sal_numero}
+                  {g.sal_impresa_nome ? ` di ${g.sal_impresa_nome}` : ""}
+                </Link>
+              )}
             </span>
           ) : null}
         </span>

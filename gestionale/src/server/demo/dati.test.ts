@@ -1,10 +1,13 @@
 // Prove dei dati dimostrativi: si caricano su un database nuovo con tutte le migrazioni, una
 // volta sola, riempiono ogni modulo, sono palesemente finti e i file hanno l'impronta salvata.
 import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { preparaPglite } from "../db/pglite";
-import { preparaDemo } from "./avvio";
+import { preparaDemo, seminaFileDemo } from "./avvio";
 import { fileDemo, ID_DEMO } from "./dati";
 
 let pg: PGlite;
@@ -95,5 +98,24 @@ describe("dati dimostrativi", () => {
     expect(ancora.map((f) => createHash("sha256").update(f.contenuto).digest("hex"))).toEqual(
       file.map((f) => createHash("sha256").update(f.contenuto).digest("hex")),
     );
+  });
+
+  it("i file finiscono nell'archivio locale, una volta sola e senza sovrascrivere", async () => {
+    const cartella = await mkdtemp(path.join(tmpdir(), "demo-archivio-"));
+    vi.stubEnv("GESTIONALE_DEMO_CARTELLA", cartella);
+    try {
+      await seminaFileDemo();
+      // La seconda volta trova i file e non li tocca.
+      await seminaFileDemo();
+      for (const f of await fileDemo()) {
+        const scritto = await readFile(path.join(cartella, "archivio", f.percorso));
+        expect(createHash("sha256").update(scritto).digest("hex"), f.percorso).toBe(
+          createHash("sha256").update(f.contenuto).digest("hex"),
+        );
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(cartella, { recursive: true, force: true });
+    }
   });
 });

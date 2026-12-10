@@ -32,7 +32,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "computer", use: { ...devices["Desktop Chrome"] } },
+    { name: "computer", use: { ...devices["Desktop Chrome"] }, testIgnore: /telefono\.spec\.ts/ },
     { name: "telefono", use: { ...devices["iPhone 15"], defaultBrowserType: "chromium" }, testMatch: /telefono\.spec\.ts/ },
   ],
   webServer: {

@@ -11,7 +11,8 @@ import { databasePglite, preparaPglite } from "../db/pglite";
 import type { Database } from "../db/tipi";
 import { impronta } from "./password";
 import { ELENCO_UTENTI_DEMO, PASSWORD_DEMO } from "./utenti";
-import { seminaDati } from "./dati";
+import { archivioLocaleDemo } from "../archivio";
+import { fileDemo, seminaDati } from "./dati";
 
 const SCHEMA_DEMO = `
   create schema demo;
@@ -89,10 +90,26 @@ export function cartellaDemo(): string {
   return process.env.GESTIONALE_DEMO_CARTELLA ?? path.resolve(process.cwd(), ".demo");
 }
 
+/**
+ * I file dei documenti finti (PDF e foto) nell'archivio locale, .demo/archivio: le schede dei
+ * documenti ci sono già nel database, senza i file le foto del diario non si vedono e i PDF non
+ * si aprono. Scrive solo quelli che mancano: un file dell'archivio non si sovrascrive mai.
+ */
+export async function seminaFileDemo(): Promise<void> {
+  for (const file of await fileDemo()) {
+    try {
+      await archivioLocaleDemo.salva(file.percorso, file.contenuto);
+    } catch (errore) {
+      if ((errore as NodeJS.ErrnoException).code !== "EEXIST") throw errore;
+    }
+  }
+}
+
 export async function avviaDatabaseDemo(): Promise<Database> {
   const cartella = path.join(cartellaDemo(), "db");
   await mkdir(cartella, { recursive: true });
   const pg = await preparaPglite({ cartellaDati: cartella });
   await preparaDemo(pg);
+  await seminaFileDemo();
   return databasePglite(pg);
 }

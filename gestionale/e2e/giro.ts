@@ -62,12 +62,20 @@ export async function giro(page: Page, partenze: readonly string[], opzioni: { s
   });
   page.on("pageerror", (errore) => erroriPagina.push(errore.message.slice(0, 300)));
 
+  // Un errore del browser può arrivare dopo i controlli (l'idratazione di React finisce più
+  // tardi): va alla pagina che l'ha dato, non alla successiva.
+  let precedente: string | null = null;
+  const erroriInRitardo = () => {
+    if (precedente && erroriPagina.length > 0) problemi.push(`${precedente}: errori nel browser arrivati dopo i controlli: ${erroriPagina.join(" | ")}`);
+  };
+
   while (coda.length > 0 && aperte.length < massimo) {
     const percorso = coda.shift() as string;
     const chiave = forma(percorso);
     if (viste.has(chiave)) continue;
     viste.add(chiave);
     if (saltare.some((prefisso) => percorso === prefisso || percorso.startsWith(`${prefisso}/`))) continue;
+    erroriInRitardo();
     erroriPagina = [];
     const risposta = await page.goto(percorso, { waitUntil: "load" });
     aperte.push(percorso);
@@ -83,6 +91,10 @@ export async function giro(page: Page, partenze: readonly string[], opzioni: { s
     if (problemiNext > 0) segnala("Next segnala errori (sovrapposizione di sviluppo)");
     if (await page.getByRole("dialog", { name: /Error/ }).count()) segnala("finestra d'errore di Next aperta");
     if (erroriPagina.length > 0) segnala(`errori nel browser: ${erroriPagina.join(" | ")}`);
+    erroriPagina = [];
+    precedente = `${percorso} (${chiave})`;
+    // Un link dentro un altro link: il browser li separa e React rifà la pagina nel browser.
+    if (await page.locator("a a").count()) segnala("un link dentro un altro link");
     const violazioni = await page.evaluate(() => (window as unknown as { __violazioniCsp?: string[] }).__violazioniCsp ?? []);
     if (violazioni.length > 0) segnala(`CSP: ${violazioni.join(" | ")}`);
     const larghezze = await page.evaluate(() => ({ contenuto: document.documentElement.scrollWidth, finestra: window.innerWidth }));
@@ -95,6 +107,8 @@ export async function giro(page: Page, partenze: readonly string[], opzioni: { s
       if (!viste.has(forma(nuovo))) coda.push(nuovo);
     }
   }
+  await page.waitForTimeout(1000);
+  erroriInRitardo();
   return { aperte, problemi };
 }
 
@@ -106,13 +120,11 @@ export const NON_ANCORA: readonly string[] = [
   "/cassa",
   "/rubrica",
   "/sopralluogo",
-  "/cantieri",
   "/renovation",
   "/documenti",
   "/fatture",
   "/scadenze",
   "/importa",
   "/sito",
-  "/impostazioni",
   "/area",
 ];
