@@ -18,12 +18,9 @@ import {
 import { ASSENTE, formatoEuro, formatoNumero, formatoPercentuale } from "@/lib/formato";
 import { campo } from "@/lib/moduli";
 import type { CampoForma, CampoSemplice, ControlloGruppo } from "./forme";
+import { indiciDa, PREFISSO, righeDelModulo } from "./righe";
 
-/** Il prefisso dei campi del gruppo: li separa da data, nota e comandi del modulo. */
-export const PREFISSO = "v";
-
-/** Quante righe vuote in più offre il modulo per aggiungere scaglioni, zone, imposte. */
-export const RIGHE_IN_PIU = 2;
+export { indiciDa, PREFISSO, righeDelModulo, RIGHE_IN_PIU } from "./righe";
 
 type Oggetto = Record<string, unknown>;
 
@@ -123,25 +120,6 @@ export function valoriIniziali(campi: readonly CampoForma[], valore: Oggetto | n
   return valori;
 }
 
-/** I numeri delle righe presenti tra i nomi dei campi, per un elenco di righe con nome `base`. */
-export function indiciDa(nomi: Iterable<string>, base: string): number[] {
-  const indici = new Set<number>();
-  const inizio = `${base}.`;
-  for (const nome of nomi) {
-    if (!nome.startsWith(inizio)) continue;
-    const parte = nome.slice(inizio.length).split(".")[0] ?? "";
-    if (/^\d{1,3}$/.test(parte)) indici.add(Number(parte));
-  }
-  return [...indici].sort((a, b) => a - b);
-}
-
-/** Le righe da mostrare nel modulo: quelle che ci sono, più qualcuna vuota per aggiungere. */
-export function righeDelModulo(valori: Readonly<Record<string, string>>, base: string, inPiu = RIGHE_IN_PIU): number[] {
-  const presenti = indiciDa(Object.keys(valori), base);
-  const prossima = presenti.length > 0 ? Math.max(...presenti) + 1 : 0;
-  return [...presenti, ...Array.from({ length: inPiu }, (_, i) => prossima + i)];
-}
-
 // ── Dal modulo al JSON ───────────────────────────────────────────────────────────────────────
 
 type Regola = (dati: Oggetto, ctx: z.RefinementCtx) => void;
@@ -164,7 +142,11 @@ function schemaSemplice(definizione: CampoSemplice, richiesto: boolean): z.ZodTy
         ...(definizione.minimo !== undefined ? { minimo: definizione.minimo } : {}),
         ...(definizione.massimo !== undefined ? { massimo: definizione.massimo } : {}),
       };
-      const schema = campo.numero({ ...obbligo("Scrivi un numero, per esempio 1,03."), ...limiti }, definizione.decimali ?? 6);
+      // Obbligatorio o no, un tipo solo: su un'unione di schemi refine non si potrebbe chiamare.
+      const schema: z.ZodType<number | undefined, unknown> = campo.numero(
+        { ...obbligo("Scrivi un numero, per esempio 1,03."), ...limiti },
+        definizione.decimali ?? 6,
+      );
       return definizione.positivo ? schema.refine((v) => v === undefined || v > 0, "Deve essere maggiore di zero.") : schema;
     }
     case "intero":
@@ -174,8 +156,9 @@ function schemaSemplice(definizione: CampoSemplice, richiesto: boolean): z.ZodTy
         ...(definizione.massimo !== undefined ? { massimo: definizione.massimo } : {}),
       });
     case "testo": {
-      const base = campo.testo({ ...obbligo("Scrivi questo dato."), massimo: definizione.massimo ?? 500 });
-      const maiuscolo = definizione.maiuscolo ? base.transform((v) => v?.toUpperCase()) : base;
+      // Obbligatorio o no, il tipo resta uno solo: così transform e refine si possono concatenare.
+      const base: z.ZodType<string | undefined, unknown> = campo.testo({ ...obbligo("Scrivi questo dato."), massimo: definizione.massimo ?? 500 });
+      const maiuscolo: z.ZodType<string | undefined, unknown> = definizione.maiuscolo ? base.transform((v) => v?.toUpperCase()) : base;
       const formato = definizione.formato;
       if (!formato) return maiuscolo;
       const regola = new RegExp(formato.regola);
@@ -629,4 +612,81 @@ export function prossimaVersione<T extends VersioneNelTempo>(versioni: readonly 
     if (scelta === null || versione.validoDal < scelta.validoDal) scelta = versione;
   }
   return scelta;
+}
+
+// ── Nomi dei campi e controlli della data ───────────────────────────────────────────────────
+
+/**
+ * Il nome leggibile di ogni campo del modulo («Regimi d'acquisto › Società › Aliquota»), righe
+ * comprese: serve al riepilogo degli errori in testa al modulo.
+ */
+export function nomiDeiCampi(campi: readonly CampoForma[], valori: Readonly<Record<string, string>>): Record<string, string> {
+  const nomi: Record<string, string> = { validoDal: "Valido dal", nota: "Nota" };
+  const visita = (elenco: readonly CampoForma[], prefisso: string, voci: readonly string[]) => {
+    for (const definizione of elenco) {
+      const base = `${prefisso}.${definizione.chiave}`;
+      const voce = [...voci, definizione.etichetta];
+      switch (definizione.tipo) {
+        case "gruppo":
+          visita(definizione.campi, base, voce);
+          break;
+        case "importo_o_percentuale":
+          nomi[`${base}.tipo`] = voce.join(" › ");
+          nomi[`${base}.valore`] = voce.join(" › ");
+          break;
+        case "righe":
+          for (const indice of righeDelModulo(valori, base)) {
+            for (const colonna of definizione.colonne) {
+              nomi[`${base}.${indice}.${colonna.chiave}`] = [...voce, `${definizione.nomeRiga} ${indice + 1}`, colonna.etichetta].join(" › ");
+            }
+          }
+          break;
+        case "elenco":
+          for (const indice of righeDelModulo(valori, base)) nomi[`${base}.${indice}`] = [...voce, `${definizione.nomeRiga} ${indice + 1}`].join(" › ");
+          break;
+        case "mappa":
+          for (const indice of righeDelModulo(valori, base)) {
+            const riga = [...voce, `${definizione.nomeRiga} ${indice + 1}`];
+            nomi[`${base}.${indice}.chiave`] = [...riga, definizione.etichettaChiave].join(" › ");
+            nomi[`${base}.${indice}.valore`] = [...riga, definizione.valore.etichetta].join(" › ");
+          }
+          break;
+        case "fisso":
+          break;
+        default:
+          nomi[base] = voce.join(" › ");
+      }
+    }
+  };
+  visita(campi, PREFISSO, []);
+  return nomi;
+}
+
+function dataLeggibile(data: string): string {
+  const [anno, mese, giorno] = data.split("-");
+  return `${giorno}/${mese}/${anno}`;
+}
+
+/**
+ * Che cosa vuol dire la data scelta, rispetto a oggi e alle versioni che ci sono già: le date
+ * assurde sono errori, quelle passate o già usate sono avvisi da leggere prima di salvare.
+ */
+export function controllaData(validoDal: string, oggi: string, versioni: readonly VersioneNelTempo[]): EsitoControllo {
+  const errori: string[] = [];
+  const avvisi: string[] = [];
+  const limite = `${Number(oggi.slice(0, 4)) + 10}${oggi.slice(4)}`;
+  if (validoDal < "2000-01-01") errori.push("La data di validità è troppo lontana: scrivi una data dal 2000 in poi.");
+  if (validoDal > limite) errori.push("La data di validità è oltre dieci anni da oggi: controlla l'anno.");
+  if (errori.length > 0) return { errori, avvisi };
+  if (validoDal < oggi) {
+    avvisi.push(`Vale dal ${dataLeggibile(validoDal)}, una data passata: i conti che usano i parametri in vigore da quel giorno in poi cambiano.`);
+  }
+  if (versioni.some((versione) => versione.validoDal === validoDal)) {
+    avvisi.push(`C'è già una versione che vale dal ${dataLeggibile(validoDal)}: da quel giorno vale questa nuova, l'ultima inserita.`);
+  }
+  const successiva = versioni.filter((versione) => versione.validoDal > validoDal).sort((a, b) => a.validoDal.localeCompare(b.validoDal))[0];
+  if (successiva) {
+    avvisi.push(`Dal ${dataLeggibile(successiva.validoDal)} vale già un'altra versione: questa vale solo fino al giorno prima.`);
+  }
+  return { errori, avvisi };
 }

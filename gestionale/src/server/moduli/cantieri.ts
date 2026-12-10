@@ -9,6 +9,12 @@
 // pagamenti di un cantiere di un cliente li fa il cliente (pagatore «cliente», lo impone il
 // trigger controlla_pagatore); su quelli delle nostre operazioni paghiamo noi.
 //
+// Collaboratori e clienti non leggono la rubrica (migrazione 0020): i nomi di imprese, committente
+// e beneficiari arrivano dalla funzione contatti_cantiere, che dà solo nome, ruoli, telefono ed
+// email delle persone del cantiere, con le regole delle policy (l'impresa non vede le concorrenti).
+// Le imprese non leggono nemmeno i prezzi di riferimento del computo (la nostra stima): le
+// lavorazioni, con le quantità, arrivano a loro da lavorazioni_cantiere.
+//
 // Le date escono come testo 'AAAA-MM-GG', gli importi come numeri (float8): mai Date o
 // stringhe numeriche nelle pagine. I conti (margine, scostamenti, confronto) stanno in
 // src/app/(interno)/cantieri/_lib, funzioni pure provate a parte.
@@ -50,6 +56,17 @@ function doppione(errore: unknown, vincolo: string, messaggio: string): never {
   throw errore;
 }
 
+/**
+ * La rubrica del cantiere che chi chiede può vedere, come CTE «rubrica» (contatto_id, nome): per
+ * gli interni tutte le persone del cantiere, per gli altri quelle che le policy fanno vedere.
+ */
+function rubricaDi(cantiereId: string): Frammento {
+  return sql`rubrica as (select contatto_id, nome from public.contatti_cantiere(${cantiereId}::uuid))`;
+}
+
+/** Il nome del committente di un cantiere `c`: dalla rubrica per gli interni, dalla funzione per gli altri. */
+const NOME_CLIENTE = sql`coalesce(k.nome, (select x.nome from public.contatti_cantiere(c.id) x where x.contatto_id = c.cliente_id))`;
+
 // ─── Elenco ─────────────────────────────────────────────────────────────────────────────
 
 export type CantiereElenco = {
@@ -71,6 +88,8 @@ export type CantiereElenco = {
   sal_in_bozza: number;
   miei_ruoli: RuoloCantiere[];
   ultimo_diario: string | null;
+  /** Attività già iniziate (per data) e non finite. */
+  attivita_aperte: number;
 };
 
 export const ORDINAMENTI_CANTIERI = ["aggiornato", "codice", "inizio", "fine", "budget"] as const;
@@ -124,7 +143,7 @@ export async function elencoCantieri(utente: Utente, filtri: FiltriCantieri): Pr
     `);
     const righe = await tx.righe<CantiereElenco & { miei: string | null }>(sql`
       with base as (
-        select c.id, c.codice, c.nome, c.stato, c.bene_id, c.cliente_id, k.nome as cliente_nome,
+        select c.id, c.codice, c.nome, c.stato, c.bene_id, c.cliente_id, ${NOME_CLIENTE} as cliente_nome,
           c.operazione_id, o.codice as operazione_codice,
           coalesce(c.inizio_effettivo, c.inizio_previsto)::text as inizio,
           c.fine_prevista::text as fine_prevista, c.fine_effettiva::text as fine_effettiva,
@@ -133,7 +152,9 @@ export async function elencoCantieri(utente: Utente, filtri: FiltriCantieri): Pr
           (select count(*)::int from public.sal s where s.cantiere_id = c.id and s.stato in ('bozza', 'respinto')) as sal_in_bozza,
           (select string_agg(a.ruolo, ',' order by a.ruolo) from public.cantieri_assegnazioni a
             where a.cantiere_id = c.id and a.utente_id = ${utente.id}) as miei,
-          (select max(d.data)::text from public.diario d where d.cantiere_id = c.id) as ultimo_diario
+          (select max(d.data)::text from public.diario d where d.cantiere_id = c.id) as ultimo_diario,
+          (select count(*)::int from public.attivita t where t.cantiere_id = c.id and t.stato in ('da_fare', 'in_corso', 'bloccata')
+            and t.inizio <= current_date) as attivita_aperte
         from public.cantieri c
         left join public.contatti k on k.id = c.cliente_id
         left join public.operazioni o on o.id = c.operazione_id
@@ -204,7 +225,7 @@ export async function leggiCantiere(utente: Utente, id: string): Promise<Cantier
   const riga = await comeUtente(utente, (tx) =>
     tx.una<Omit<Cantiere, "miei_ruoli"> & { miei: string | null }>(sql`
       select c.id, c.codice, c.nome, c.stato, c.bene_id, c.operazione_id, o.codice as operazione_codice,
-        c.cliente_id, k.nome as cliente_nome,
+        c.cliente_id, ${NOME_CLIENTE} as cliente_nome,
         c.inizio_previsto::text as inizio_previsto, c.fine_prevista::text as fine_prevista,
         c.inizio_effettivo::text as inizio_effettivo, c.fine_effettiva::text as fine_effettiva,
         c.budget_lavori::float8 as budget_lavori, c.descrizione, c.creato_il::text as creato_il,
@@ -241,7 +262,7 @@ export async function conteggiCantiere(utente: Utente, id: string): Promise<Cont
   const riga = await comeUtente(utente, (tx) =>
     tx.una<ConteggiCantiere>(sql`
       select
-        (select count(*)::int from public.computo_voci where cantiere_id = ${id}) as computo,
+        (select count(*)::int from public.lavorazioni_cantiere(${id}::uuid)) as computo,
         (select count(*)::int from public.preventivi where cantiere_id = ${id}) as preventivi,
         (select count(*)::int from public.sal where cantiere_id = ${id}) as sal,
         (select count(*)::int from public.sal where cantiere_id = ${id} and stato = 'presentato') as sal_da_approvare,
@@ -269,6 +290,31 @@ export async function personeCantiere(utente: Utente, id: string): Promise<Perso
     tx.righe<PersonaCantiere>(sql`
       select utente_id, nome, ruolo, contatto_id from public.persone_cantiere(${id}::uuid)
       order by case ruolo when 'direttore_lavori' then 1 when 'tecnico' then 2 when 'impresa' then 3 else 4 end, nome
+    `),
+  );
+}
+
+export type ContattoCantiere = {
+  contatto_id: string;
+  nome: string;
+  /** I ruoli nel cantiere (committente, impresa, direttore dei lavori…); vuoto per chi riceve solo pagamenti. */
+  ruoli: string[];
+  telefono: string | null;
+  email: string | null;
+};
+
+/**
+ * Le persone della rubrica che lavorano nel cantiere, con telefono ed email: funzione
+ * contatti_cantiere (le stesse regole delle policy; niente note né dati fiscali).
+ */
+export async function contattiCantiere(utente: Utente, id: string): Promise<ContattoCantiere[]> {
+  if (!eId(id)) return [];
+  return comeUtente(utente, (tx) =>
+    tx.righe<ContattoCantiere>(sql`
+      select contatto_id, nome, ruoli, telefono, email from public.contatti_cantiere(${id}::uuid)
+      order by case
+        when 'direttore_lavori' = any(ruoli) then 1 when 'tecnico' = any(ruoli) then 2
+        when 'impresa' = any(ruoli) or 'impiantista' = any(ruoli) then 3 when 'cliente' = any(ruoli) then 4 else 5 end, nome
     `),
   );
 }
@@ -387,8 +433,8 @@ export async function collaboratoriAssegnabili(utente: Utente): Promise<{ id: st
 }
 
 /**
- * Collega una persona della rubrica al cantiere (se non lo è già): così i collaboratori del
- * cantiere ne vedono il nome (policy contatti_lettura_cantiere) e la scheda la elenca.
+ * Collega una persona della rubrica al cantiere (se non lo è già): così entra nella squadra che
+ * collaboratori e cliente vedono (funzione contatti_cantiere) e la scheda la elenca.
  */
 async function collegaAlCantiere(tx: Transazione, cantiereId: string, contattoId: string, ruolo: string): Promise<void> {
   await tx.esegui(sql`
@@ -449,6 +495,22 @@ const SELEZIONE_COMPUTO = sql`
 export async function computoDi(utente: Utente, cantiereId: string): Promise<VoceComputo[]> {
   if (!eId(cantiereId)) return [];
   return comeUtente(utente, (tx) => tx.righe<VoceComputo>(sql`${SELEZIONE_COMPUTO} where cantiere_id = ${cantiereId} order by posizione, categoria, creato_il`));
+}
+
+export type LavorazioneComputo = Pick<VoceComputo, "id" | "codice" | "categoria" | "descrizione" | "unita_misura" | "quantita" | "posizione">;
+
+/**
+ * Le voci del computo senza prezzi né importi (funzione lavorazioni_cantiere): le vede chiunque
+ * veda il cantiere, anche l'impresa, che sul computo fa il suo prezzo.
+ */
+export async function lavorazioniCantiere(utente: Utente, cantiereId: string): Promise<LavorazioneComputo[]> {
+  if (!eId(cantiereId)) return [];
+  return comeUtente(utente, (tx) =>
+    tx.righe<LavorazioneComputo>(sql`
+      select id, codice, categoria, descrizione, unita_misura, quantita::float8 as quantita, posizione
+      from public.lavorazioni_cantiere(${cantiereId}::uuid)
+    `),
+  );
 }
 
 export async function voceComputo(utente: Utente, cantiereId: string, voceId: string): Promise<VoceComputo | null> {
@@ -542,20 +604,23 @@ export type Preventivo = {
   prezzi_registrati: number;
 };
 
-const SELEZIONE_PREVENTIVI = sql`
-  select p.id, p.impresa_id, k.nome as impresa_nome, p.numero, p.data::text as data, p.importo::float8 as importo,
-    p.stato, p.visibile_cliente, p.documento_id, p.note, p.aggiornato_il::text as aggiornato_il,
-    (select count(*)::int from public.preventivi_voci v where v.preventivo_id = p.id) as voci,
-    (select coalesce(sum(v.importo), 0)::float8 from public.preventivi_voci v where v.preventivo_id = p.id) as somma_voci,
-    (select count(*)::int from public.prezziario z where z.preventivo_id = p.id) as prezzi_registrati
-  from public.preventivi p left join public.contatti k on k.id = p.impresa_id
-`;
+function selezionePreventivi(cantiereId: string): Frammento {
+  return sql`
+    with ${rubricaDi(cantiereId)}
+    select p.id, p.impresa_id, k.nome as impresa_nome, p.numero, p.data::text as data, p.importo::float8 as importo,
+      p.stato, p.visibile_cliente, p.documento_id, p.note, p.aggiornato_il::text as aggiornato_il,
+      (select count(*)::int from public.preventivi_voci v where v.preventivo_id = p.id) as voci,
+      (select coalesce(sum(v.importo), 0)::float8 from public.preventivi_voci v where v.preventivo_id = p.id) as somma_voci,
+      (select count(*)::int from public.prezziario z where z.preventivo_id = p.id) as prezzi_registrati
+    from public.preventivi p left join rubrica k on k.contatto_id = p.impresa_id
+  `;
+}
 
 export async function preventiviDi(utente: Utente, cantiereId: string): Promise<Preventivo[]> {
   if (!eId(cantiereId)) return [];
   return comeUtente(utente, (tx) =>
     tx.righe<Preventivo>(sql`
-      ${SELEZIONE_PREVENTIVI} where p.cantiere_id = ${cantiereId}
+      ${selezionePreventivi(cantiereId)} where p.cantiere_id = ${cantiereId}
       order by case p.stato when 'scelto' then 0 when 'ricevuto' then 1 when 'richiesto' then 2 else 3 end, p.importo, k.nome
     `),
   );
@@ -563,7 +628,7 @@ export async function preventiviDi(utente: Utente, cantiereId: string): Promise<
 
 export async function leggiPreventivo(utente: Utente, cantiereId: string, preventivoId: string): Promise<Preventivo | null> {
   if (!eId(cantiereId) || !eId(preventivoId)) return null;
-  return comeUtente(utente, (tx) => tx.una<Preventivo>(sql`${SELEZIONE_PREVENTIVI} where p.cantiere_id = ${cantiereId} and p.id = ${preventivoId}`));
+  return comeUtente(utente, (tx) => tx.una<Preventivo>(sql`${selezionePreventivi(cantiereId)} where p.cantiere_id = ${cantiereId} and p.id = ${preventivoId}`));
 }
 
 export type VocePreventivo = {
@@ -622,8 +687,10 @@ export async function salvaPreventivo(utente: Utente, cantiereId: string, preven
       `);
       id = richiedi(riga, "Non hai il permesso di aggiungere preventivi.").id;
     }
-    // L'impresa entra tra le persone del cantiere: tecnico e direttore dei lavori ne vedono il nome.
-    await collegaAlCantiere(tx, cantiereId, d.impresaId, "impresa");
+    // Un'impresa entra nella squadra del cantiere (collegamenti) solo quando il suo preventivo è
+    // scelto: finché è in gara la vedono gli interni, il tecnico e il direttore dei lavori, non le
+    // altre imprese né il cliente.
+    if (d.stato === "scelto") await collegaAlCantiere(tx, cantiereId, d.impresaId, "impresa");
     return id;
   });
 }
@@ -632,8 +699,8 @@ export async function salvaPreventivo(utente: Utente, cantiereId: string, preven
 export async function cambiaStatoPreventivo(utente: Utente, cantiereId: string, preventivoId: string, stato: StatoPreventivo): Promise<void> {
   await comeUtente(utente, async (tx) => {
     const attuale = richiedi(
-      await tx.una<{ importo: number }>(sql`
-        select importo::float8 as importo from public.preventivi where id = ${preventivoId} and cantiere_id = ${cantiereId}
+      await tx.una<{ importo: number; impresa_id: string }>(sql`
+        select importo::float8 as importo, impresa_id from public.preventivi where id = ${preventivoId} and cantiere_id = ${cantiereId}
       `),
       "Il preventivo non esiste.",
     );
@@ -642,6 +709,7 @@ export async function cambiaStatoPreventivo(utente: Utente, cantiereId: string, 
     }
     const toccate = await tx.esegui(sql`update public.preventivi set stato = ${stato} where id = ${preventivoId} and cantiere_id = ${cantiereId}`);
     if (toccate === 0) throw new ErroreDati("permesso", "Non puoi cambiare lo stato di questo preventivo.");
+    if (stato === "scelto") await collegaAlCantiere(tx, cantiereId, attuale.impresa_id, "impresa");
   });
 }
 
@@ -748,7 +816,7 @@ function selezioneSal(cantiereId: string): Frammento {
   return sql`
     with persone as (
       select distinct on (utente_id) utente_id, nome from public.persone_cantiere(${cantiereId}::uuid) order by utente_id
-    )
+    ), ${rubricaDi(cantiereId)}
     select s.id, s.impresa_id, k.nome as impresa_nome, s.numero, s.data::text as data,
       s.periodo_dal::text as periodo_dal, s.periodo_al::text as periodo_al,
       s.importo::float8 as importo, s.ritenuta::float8 as ritenuta, s.stato,
@@ -757,7 +825,7 @@ function selezioneSal(cantiereId: string): Frammento {
       (select coalesce(sum(g.importo), 0)::float8 from public.pagamenti g where g.sal_id = s.id and g.stato = 'pagato') as pagato,
       (select coalesce(sum(g.importo), 0)::float8 from public.pagamenti g where g.sal_id = s.id and g.stato = 'previsto') as previsto
     from public.sal s
-    left join public.contatti k on k.id = s.impresa_id
+    left join rubrica k on k.contatto_id = s.impresa_id
     left join public.profili pr on pr.id = s.approvato_da
     left join persone pe on pe.utente_id = s.approvato_da
   `;
@@ -814,7 +882,10 @@ export type BaseVoceSal = {
   importo_attuale: number | null;
 };
 
-/** Le voci del computo con quanto vale ognuna nel contratto dell'impresa e quanto è già maturato. */
+/**
+ * Le voci del computo con quanto vale ognuna nel contratto dell'impresa e quanto è già maturato.
+ * Le voci arrivano da lavorazioni_cantiere: l'impresa le vede senza i nostri prezzi di riferimento.
+ */
 export async function baseSal(utente: Utente, cantiereId: string, impresaId: string, salId?: string): Promise<BaseVoceSal[]> {
   if (!eId(cantiereId) || !eId(impresaId)) return [];
   const sal = salId ?? null;
@@ -828,8 +899,7 @@ export async function baseSal(utente: Utente, cantiereId: string, impresaId: str
             and s.stato in ('presentato', 'approvato', 'pagato') and s.id is distinct from ${sal}::uuid) as precedente,
         (select sv.percentuale::float8 from public.sal_voci sv where sv.sal_id = ${sal}::uuid and sv.computo_voce_id = c.id limit 1) as attuale,
         (select sv.importo::float8 from public.sal_voci sv where sv.sal_id = ${sal}::uuid and sv.computo_voce_id = c.id limit 1) as importo_attuale
-      from public.computo_voci c
-      where c.cantiere_id = ${cantiereId}
+      from public.lavorazioni_cantiere(${cantiereId}::uuid) c
       order by c.posizione, c.categoria
     `),
   );
@@ -995,21 +1065,24 @@ export type Variante = {
   aggiornato_il: string;
 };
 
-const SELEZIONE_VARIANTI = sql`
-  select v.id, v.impresa_id, k.nome as impresa_nome, v.numero, v.data::text as data, v.descrizione,
-    v.importo::float8 as importo, v.giorni, v.stato, v.approvata_il::text as approvata_il, v.note,
-    v.aggiornato_il::text as aggiornato_il
-  from public.varianti v left join public.contatti k on k.id = v.impresa_id
-`;
+function selezioneVarianti(cantiereId: string): Frammento {
+  return sql`
+    with ${rubricaDi(cantiereId)}
+    select v.id, v.impresa_id, k.nome as impresa_nome, v.numero, v.data::text as data, v.descrizione,
+      v.importo::float8 as importo, v.giorni, v.stato, v.approvata_il::text as approvata_il, v.note,
+      v.aggiornato_il::text as aggiornato_il
+    from public.varianti v left join rubrica k on k.contatto_id = v.impresa_id
+  `;
+}
 
 export async function variantiDi(utente: Utente, cantiereId: string): Promise<Variante[]> {
   if (!eId(cantiereId)) return [];
-  return comeUtente(utente, (tx) => tx.righe<Variante>(sql`${SELEZIONE_VARIANTI} where v.cantiere_id = ${cantiereId} order by v.numero desc`));
+  return comeUtente(utente, (tx) => tx.righe<Variante>(sql`${selezioneVarianti(cantiereId)} where v.cantiere_id = ${cantiereId} order by v.numero desc`));
 }
 
 export async function leggiVariante(utente: Utente, cantiereId: string, varianteId: string): Promise<Variante | null> {
   if (!eId(cantiereId) || !eId(varianteId)) return null;
-  return comeUtente(utente, (tx) => tx.una<Variante>(sql`${SELEZIONE_VARIANTI} where v.cantiere_id = ${cantiereId} and v.id = ${varianteId}`));
+  return comeUtente(utente, (tx) => tx.una<Variante>(sql`${selezioneVarianti(cantiereId)} where v.cantiere_id = ${cantiereId} and v.id = ${varianteId}`));
 }
 
 export async function prossimoNumeroVariante(utente: Utente, cantiereId: string): Promise<number> {
@@ -1092,21 +1165,24 @@ export type Pagamento = {
   aggiornato_il: string;
 };
 
-const SELEZIONE_PAGAMENTI = sql`
-  select g.id, g.sal_id, s.numero as sal_numero, ks.nome as sal_impresa_nome, g.beneficiario_id, k.nome as beneficiario_nome,
-    g.pagatore, g.descrizione, g.importo::float8 as importo, g.data_prevista::text as data_prevista,
-    g.data_pagamento::text as data_pagamento, g.stato, g.note, g.aggiornato_il::text as aggiornato_il
-  from public.pagamenti g
-  left join public.sal s on s.id = g.sal_id
-  left join public.contatti ks on ks.id = s.impresa_id
-  left join public.contatti k on k.id = g.beneficiario_id
-`;
+function selezionePagamenti(cantiereId: string): Frammento {
+  return sql`
+    with ${rubricaDi(cantiereId)}
+    select g.id, g.sal_id, s.numero as sal_numero, ks.nome as sal_impresa_nome, g.beneficiario_id, k.nome as beneficiario_nome,
+      g.pagatore, g.descrizione, g.importo::float8 as importo, g.data_prevista::text as data_prevista,
+      g.data_pagamento::text as data_pagamento, g.stato, g.note, g.aggiornato_il::text as aggiornato_il
+    from public.pagamenti g
+    left join public.sal s on s.id = g.sal_id
+    left join rubrica ks on ks.contatto_id = s.impresa_id
+    left join rubrica k on k.contatto_id = g.beneficiario_id
+  `;
+}
 
 export async function pagamentiDi(utente: Utente, cantiereId: string): Promise<Pagamento[]> {
   if (!eId(cantiereId)) return [];
   return comeUtente(utente, (tx) =>
     tx.righe<Pagamento>(sql`
-      ${SELEZIONE_PAGAMENTI} where g.cantiere_id = ${cantiereId}
+      ${selezionePagamenti(cantiereId)} where g.cantiere_id = ${cantiereId}
       order by case g.stato when 'previsto' then 0 when 'pagato' then 1 else 2 end,
         case when g.stato = 'previsto' then g.data_prevista end asc nulls last,
         coalesce(g.data_pagamento, g.data_prevista) desc nulls last
@@ -1116,7 +1192,7 @@ export async function pagamentiDi(utente: Utente, cantiereId: string): Promise<P
 
 export async function leggiPagamento(utente: Utente, cantiereId: string, pagamentoId: string): Promise<Pagamento | null> {
   if (!eId(cantiereId) || !eId(pagamentoId)) return null;
-  return comeUtente(utente, (tx) => tx.una<Pagamento>(sql`${SELEZIONE_PAGAMENTI} where g.cantiere_id = ${cantiereId} and g.id = ${pagamentoId}`));
+  return comeUtente(utente, (tx) => tx.una<Pagamento>(sql`${selezionePagamenti(cantiereId)} where g.cantiere_id = ${cantiereId} and g.id = ${pagamentoId}`));
 }
 
 /** Un SAL approvato pagato del tutto (netto della ritenuta) passa a «pagato» da solo. */
@@ -1302,6 +1378,13 @@ export async function salvaVoceDiario(utente: Utente, cantiereId: string, diario
       if (toccate === 0) {
         throw new ErroreDati("permesso", "Puoi correggere solo le tue voci del diario, finché non sono visibili al cliente.");
       }
+      // Le foto della voce seguono la voce: le vede il cliente quando la vede lui (lo decide un interno).
+      if (interno) {
+        await tx.esegui(sql`
+          update public.documenti set visibile_cliente = ${visibile}
+          where diario_id = ${diarioId} and cantiere_id = ${cantiereId} and visibile_cliente is distinct from ${visibile}
+        `);
+      }
       return diarioId;
     }
     const riga = await tx.una<{ id: string }>(sql`
@@ -1337,25 +1420,49 @@ export type Attivita = {
   note: string | null;
 };
 
-const SELEZIONE_ATTIVITA = sql`
-  select a.id, a.titolo, a.fase, a.inizio::text as inizio, a.fine::text as fine, a.completamento, a.stato,
-    a.responsabile_id, k.nome as responsabile_nome, a.dipende_da, d.titolo as dipende_titolo, a.posizione,
-    a.visibile_cliente, a.note
-  from public.attivita a
-  left join public.contatti k on k.id = a.responsabile_id
-  left join public.attivita d on d.id = a.dipende_da
-`;
+function selezioneAttivita(cantiereId: string): Frammento {
+  return sql`
+    with ${rubricaDi(cantiereId)}
+    select a.id, a.titolo, a.fase, a.inizio::text as inizio, a.fine::text as fine, a.completamento, a.stato,
+      a.responsabile_id, k.nome as responsabile_nome, a.dipende_da, d.titolo as dipende_titolo, a.posizione,
+      a.visibile_cliente, a.note
+    from public.attivita a
+    left join rubrica k on k.contatto_id = a.responsabile_id
+    left join public.attivita d on d.id = a.dipende_da
+  `;
+}
 
 export async function attivitaDi(utente: Utente, cantiereId: string): Promise<Attivita[]> {
   if (!eId(cantiereId)) return [];
   return comeUtente(utente, (tx) =>
-    tx.righe<Attivita>(sql`${SELEZIONE_ATTIVITA} where a.cantiere_id = ${cantiereId} order by a.posizione, a.inizio nulls last, a.titolo`),
+    tx.righe<Attivita>(sql`${selezioneAttivita(cantiereId)} where a.cantiere_id = ${cantiereId} order by a.posizione, a.inizio nulls last, a.titolo`),
   );
 }
 
 export async function leggiAttivita(utente: Utente, cantiereId: string, attivitaId: string): Promise<Attivita | null> {
   if (!eId(cantiereId) || !eId(attivitaId)) return null;
-  return comeUtente(utente, (tx) => tx.una<Attivita>(sql`${SELEZIONE_ATTIVITA} where a.cantiere_id = ${cantiereId} and a.id = ${attivitaId}`));
+  return comeUtente(utente, (tx) => tx.una<Attivita>(sql`${selezioneAttivita(cantiereId)} where a.cantiere_id = ${cantiereId} and a.id = ${attivitaId}`));
+}
+
+export type AttivitaCliente = {
+  id: string;
+  titolo: string;
+  fase: string | null;
+  inizio: string | null;
+  fine: string | null;
+  completamento: number;
+  stato: StatoAttivita;
+};
+
+/** Il cronoprogramma come lo vede il cliente (funzione cronoprogramma_cliente): senza note né responsabile. */
+export async function cronoprogrammaCliente(utente: Utente, cantiereId: string): Promise<AttivitaCliente[]> {
+  if (!eId(cantiereId)) return [];
+  return comeUtente(utente, (tx) =>
+    tx.righe<AttivitaCliente>(sql`
+      select id, titolo, fase, inizio::text as inizio, fine::text as fine, completamento, stato
+      from public.cronoprogramma_cliente(${cantiereId}::uuid)
+    `),
+  );
 }
 
 export interface DatiAttivitaDb {
@@ -1419,7 +1526,7 @@ export async function eliminaAttivita(utente: Utente, cantiereId: string, attivi
   if (toccate === 0) throw new ErroreDati("non_trovato", "L'attività non esiste o non puoi toglierla.");
 }
 
-// ─── Riepilogo: tutto quello che serve al quadro economico, in una transazione ──────────
+// ─── Riepilogo: tutto quello che serve al quadro economico, letto in parallelo ──────────
 
 export type DatiRiepilogo = {
   computo: VoceComputo[];

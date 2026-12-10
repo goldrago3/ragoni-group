@@ -15,12 +15,6 @@ const elenco = z.preprocess(
   z.array(z.string().max(2000)).max(300, "Troppe righe in una volta: al massimo 300."),
 );
 
-interface ProblemaRiga {
-  code: "custom";
-  message: string;
-  path: (string | number)[];
-}
-
 /**
  * Le righe di un modulo, controllate una per una. Le righe tutte vuote (quelle lasciate per
  * aggiungere) si saltano. Restituisce null se c'è almeno un errore (già segnalato a `ctx`).
@@ -29,7 +23,7 @@ export function leggiRighe<K extends string, S extends z.ZodType>(
   campi: Readonly<Record<K, readonly string[]>>,
   nomi: readonly K[],
   schemaRiga: S,
-  ctx: { addIssue: (problema: ProblemaRiga) => void },
+  ctx: z.RefinementCtx,
 ): Array<z.output<S> & { indice: number }> | null {
   const quante = Math.max(0, ...nomi.map((nome) => campi[nome].length));
   const lette: Array<z.output<S> & { indice: number }> = [];
@@ -65,8 +59,8 @@ const datiCantiere = {
 };
 
 function controllaDate(
-  d: { inizioPrevisto?: string; finePrevista?: string; inizioEffettivo?: string; fineEffettiva?: string },
-  ctx: { addIssue: (problema: ProblemaRiga) => void },
+  d: { inizioPrevisto?: string | undefined; finePrevista?: string | undefined; inizioEffettivo?: string | undefined; fineEffettiva?: string | undefined },
+  ctx: z.RefinementCtx,
 ) {
   if (d.inizioPrevisto && d.finePrevista && d.finePrevista < d.inizioPrevisto) {
     ctx.addIssue({ code: "custom", path: ["finePrevista"], message: "La fine prevista viene prima dell'inizio previsto." });

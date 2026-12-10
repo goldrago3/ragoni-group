@@ -1,0 +1,265 @@
+/* Impostazioni: parametri, utenti e inviti, token MCP, registro, privacy. */
+.pagina {
+  display: grid;
+  gap: var(--spazio-6);
+}
+
+.modulo {
+  display: grid;
+  gap: var(--spazio-5);
+  max-width: 44rem;
+}
+
+.comandi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-3);
+  align-items: center;
+}
+
+.nota {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.descrizione {
+  display: block;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: normal;
+}
+
+/* Le righe ripetute del modulo dei parametri: scaglioni, zone, imposte fisse. */
+.riga {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--spazio-3);
+  align-items: end;
+  padding-block: var(--spazio-3);
+  border-top: var(--filo);
+}
+
+.nomeRiga {
+  grid-column: 1 / -1;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+/* Codici, token, JSON: carattere a larghezza fissa, va a capo dove serve. */
+.codiceRiga,
+.blocco {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--t-piccolo);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.blocco {
+  max-height: 24rem;
+  overflow: auto;
+  padding: var(--spazio-3);
+  border: var(--filo);
+  background: var(--carta);
+}
+
+.codiceRiga {
+  padding: var(--spazio-3);
+  border: var(--filo-nero);
+  background: var(--bianco);
+  user-select: all;
+}
+
+.copia {
+  display: grid;
+  gap: var(--spazio-2);
+}
+
+.etichettaCopia {
+  font-weight: 600;
+}
+
+/* Le differenze tra due versioni: voce, prima e dopo. */
+.cambi {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cambio {
+  display: grid;
+  gap: var(--spazio-1);
+  padding-block: var(--spazio-3);
+  border-top: var(--filo);
+}
+
+.voce {
+  font-weight: 600;
+}
+
+.valori {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+
+.prima {
+  color: var(--grigio);
+  text-decoration: line-through;
+}
+
+.cambio[data-tipo="aggiunto"] .prima,
+.cambio[data-tipo="tolto"] .dopo {
+  text-decoration: none;
+}
+
+.freccia {
+  color: var(--grigio);
+}
+
+.elenco {
+  display: grid;
+  gap: var(--spazio-1);
+  margin: 0;
+  padding-left: var(--spazio-5);
+}
+
+/* Testi in bozza (informative, registro dei trattamenti): da far rivedere all'avvocato. */
+.bozza {
+  display: grid;
+  gap: var(--spazio-4);
+  padding-left: var(--spazio-4);
+  border-left: 3px solid var(--ambra);
+}
+
+.titoloBozza {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-3);
+  align-items: center;
+}
+
+.trattamento {
+  display: grid;
+  gap: var(--spazio-3);
+  padding-block: var(--spazio-4);
+  border-top: var(--filo);
+}
+
+.persona {
+  display: grid;
+  gap: var(--spazio-1);
+}
+
+.risultati {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risultato {
+  border-top: var(--filo);
+}
+
+.collegamento {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  align-items: baseline;
+  min-height: var(--tocco);
+  padding-block: var(--spazio-2);
+  color: inherit;
+}
+
+.collegamento[aria-current="true"] {
+  font-weight: 600;
+}
+
+/* Testi lunghi che si aprono a richiesta (trattamenti, informative): la pagina resta corta. */
+.apribile {
+  border-top: var(--filo);
+}
+
+.apribile > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2) var(--spazio-3);
+  align-items: center;
+  min-height: var(--tocco);
+  padding-block: var(--spazio-2);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.contenutoApribile {
+  display: grid;
+  gap: var(--spazio-3);
+  max-width: 46rem;
+  padding-block: var(--spazio-2) var(--spazio-5);
+}
+
+.contenutoApribile h4 {
+  margin: var(--spazio-2) 0 0;
+  font-size: var(--t-base);
+}
+
+.contenutoApribile p {
+  margin: 0;
+}
+
+/* La ricerca di una persona: campo e pulsante sulla stessa riga quando c'è spazio. */
+.cerca {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-3);
+  align-items: end;
+}
+
+.cerca > :first-child {
+  flex: 1 1 16rem;
+}
+
+/* I valori di prima e di dopo nel dettaglio del registro. */
+.valoreRegistro {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.riservato {
+  color: var(--grigio);
+  font-style: italic;
+}
+
+/* Una persona scelta nella pagina Privacy: riepilogo e comandi. */
+.schedaPersona {
+  display: grid;
+  gap: var(--spazio-4);
+}
+
+.passi {
+  display: grid;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding-left: var(--spazio-5);
+}
+
+@media (max-width: 699px) {
+  .pagina {
+    gap: var(--spazio-5);
+  }
+
+  .cerca > * {
+    flex: 1 1 100%;
+  }
+
+  .riga {
+    grid-template-columns: 1fr;
+  }
+}

@@ -7,7 +7,7 @@
 // tabella nuova senza la sua riga qui fa fallire le prove.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { BENI, POSIZIONI, come, creaDatabaseDiProva, type Chi } from "./aiuto";
+import { BENI, CANTIERI, CONTATTI, POSIZIONI, come, creaDatabaseDiProva, type Chi } from "./aiuto";
 
 type Ruolo =
   | "anon"
@@ -111,11 +111,9 @@ const MATRICE: Record<string, RigaMatrice> = {
   },
 
   // --- 0005 anagrafiche ---
-  contatti: {
-    lettura: interniEPoi({ tecnico: 4, direttore: 3, impresa: 3, tecnico_b: 2, cliente: 3, cliente2: 2 }),
-    modifica: interniEPoi(),
-    inserimento: "solo_interni",
-  },
+  // 0020: collaboratori e clienti non leggono più la rubrica (note, categorie, dati fiscali): le
+  // persone dei loro cantieri arrivano da contatti_cantiere(), con nome, ruoli, telefono ed email.
+  contatti: SOLO_INTERNI,
   contatti_riservati: { lettura: { admin: "tutte" }, modifica: { admin: "tutte" }, set: "iban_finale = iban_finale", inserimento: "solo_admin" },
   contatti_storico: SOLO_INTERNI,
   beni: {
@@ -137,11 +135,8 @@ const MATRICE: Record<string, RigaMatrice> = {
     modifica: interniEPoi(),
     inserimento: "solo_interni",
   },
-  collegamenti: {
-    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1, cliente: 2, cliente2: 1 }),
-    modifica: interniEPoi(),
-    inserimento: "solo_interni",
-  },
+  // 0020: le note dei collegamenti restano agli interni; chi lavora nel cantiere lo dice contatti_cantiere().
+  collegamenti: SOLO_INTERNI,
   documenti: {
     lettura: interniEPoi({
       tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1, investitore: 1, investitore2: 1, cliente: 1, cliente2: 1,
@@ -150,8 +145,9 @@ const MATRICE: Record<string, RigaMatrice> = {
     inserimento: "a_parte",
   },
   note_ai: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_interni" },
+  // 0020: il cliente legge il suo cronoprogramma da cronoprogramma_cliente(), senza note né responsabile.
   attivita: {
-    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1, cliente: 1, cliente2: 1 }),
+    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1 }),
     modifica: interniEPoi(),
     inserimento: "solo_interni",
   },
@@ -188,8 +184,9 @@ const MATRICE: Record<string, RigaMatrice> = {
   offerte_righe: { lettura: interniEPoi({ cliente: 2 }), modifica: interniEPoi(), inserimento: "solo_interni" },
   incarichi: { lettura: interniEPoi({ cliente: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
   incarichi_tranche: { lettura: interniEPoi({ cliente: 3 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  // 0020: i prezzi di riferimento del computo non vanno alle imprese (lavorazioni_cantiere() senza prezzi).
   computo_voci: {
-    lettura: interniEPoi({ tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1, cliente: 2, cliente2: 1 }),
+    lettura: interniEPoi({ tecnico: 2, direttore: 2, tecnico_b: 1, cliente: 2, cliente2: 1 }),
     modifica: interniEPoi(),
     inserimento: "solo_interni",
   },
@@ -389,5 +386,62 @@ describe("colonne riservate: le righe sì, le note e le valutazioni no", () => {
       }
     }
     expect((await come(pg, "admin", "select offerta_max from public.beni_riservati where id = $1", [BENI.clienteA])).righe).toHaveLength(1);
+  });
+
+  it("collaboratori e cliente leggono le persone del loro cantiere senza note, categorie e dati fiscali (0020)", async () => {
+    const funzione = "select * from public.contatti_cantiere($1)";
+    for (const chi of ["tecnico", "direttore", "impresa", "cliente"] as const) {
+      // La tabella non la leggono più, nemmeno la propria riga, e senza errori che lo tradiscano.
+      const diretta = await come(pg, chi, "select * from public.contatti");
+      expect(diretta.errore, chi).toBeNull();
+      expect(diretta.righe, chi).toEqual([]);
+      expect((await come(pg, chi, "select * from public.collegamenti")).righe, chi).toEqual([]);
+      // Dalla funzione arrivano le persone del cantiere, solo con nome, ruoli, telefono ed email.
+      const persone = await come<Record<string, unknown>>(pg, chi, funzione, [CANTIERI.a]);
+      expect(persone.errore, chi).toBeNull();
+      expect(persone.righe.length, chi).toBeGreaterThan(0);
+      for (const riga of persone.righe) expect(Object.keys(riga).sort(), chi).toEqual(["contatto_id", "email", "nome", "ruoli", "telefono"]);
+    }
+    // L'impresa non vede l'impresa concorrente, che ha un preventivo in gara e un SAL in bozza sul cantiere A…
+    const daImpresa = await come<{ contatto_id: string }>(pg, "impresa", funzione, [CANTIERI.a]);
+    expect(daImpresa.righe.map((r) => r.contatto_id)).not.toContain(CONTATTI.impresa2);
+    // …il direttore dei lavori sì; chi non lavora nel cantiere non vede nessuno.
+    const daDirettore = await come<{ contatto_id: string }>(pg, "direttore", funzione, [CANTIERI.a]);
+    expect(daDirettore.righe.map((r) => r.contatto_id)).toContain(CONTATTI.impresa2);
+    for (const chi of ["tecnico_b", "cliente2", "investitore", "socio_aal1"] as const) {
+      const { chi: chiVero, aal } = chiDi(chi);
+      expect((await come(pg, chiVero, funzione, [CANTIERI.a], { aal })).righe, chi).toEqual([]);
+    }
+  });
+
+  it("l'impresa legge le lavorazioni del computo senza i prezzi di riferimento (0020)", async () => {
+    const funzione = "select * from public.lavorazioni_cantiere($1)";
+    const diretta = await come(pg, "impresa", "select * from public.computo_voci");
+    expect(diretta.errore).toBeNull();
+    expect(diretta.righe).toEqual([]);
+    const lavorazioni = await come<Record<string, unknown>>(pg, "impresa", funzione, [CANTIERI.a]);
+    expect(lavorazioni.righe).toHaveLength(2);
+    for (const riga of lavorazioni.righe) {
+      expect(Object.keys(riga).sort()).toEqual(["categoria", "codice", "descrizione", "id", "posizione", "quantita", "unita_misura"]);
+    }
+    // Tecnico e direttore dei lavori leggono ancora i prezzi; fuori dal cantiere niente.
+    expect((await come(pg, "direttore", "select prezzo_riferimento from public.computo_voci where cantiere_id = $1", [CANTIERI.a])).righe).toHaveLength(2);
+    for (const chi of ["tecnico_b", "cliente2", "investitore", "socio_aal1"] as const) {
+      const { chi: chiVero, aal } = chiDi(chi);
+      expect((await come(pg, chiVero, funzione, [CANTIERI.a], { aal })).righe, chi).toEqual([]);
+    }
+  });
+
+  it("il cliente legge il suo cronoprogramma senza note né responsabile (0020)", async () => {
+    const diretta = await come(pg, "cliente", "select * from public.attivita");
+    expect(diretta.errore).toBeNull();
+    expect(diretta.righe).toEqual([]);
+    const suo = await come<Record<string, unknown>>(pg, "cliente", "select * from public.cronoprogramma_cliente($1)", [CANTIERI.a]);
+    expect(suo.righe.map((r) => r.titolo)).toEqual(["Demolizioni"]);
+    expect(Object.keys(suo.righe[0] ?? {})).not.toContain("note");
+    expect(Object.keys(suo.righe[0] ?? {})).not.toContain("responsabile_id");
+    expect((await come(pg, "cliente2", "select * from public.cronoprogramma_cliente($1)", [CANTIERI.a])).righe).toEqual([]);
+    // I collaboratori del cantiere le leggono tutte, note comprese: le scrivono anche loro.
+    expect((await come(pg, "impresa", "select note from public.attivita where cantiere_id = $1", [CANTIERI.a])).righe).toHaveLength(2);
   });
 });
