@@ -247,7 +247,8 @@ export async function togliVoceAzione(dati: FormData): Promise<void> {
 
 const schemaCollegamento = z.object({
   contatto: campo.id({ obbligatorio: "Contatto mancante: riapri la scheda e riprova." }),
-  riferimento: campo
+  // «collegaA» e non «riferimento»: il campo ha un id diverso dal «Riguarda» dello storico (tipi.ts).
+  collegaA: campo
     .testo({ obbligatorio: "Scegli l'immobile, l'operazione o il cantiere.", massimo: 60 })
     .refine((v) => leggiRiferimento(v) !== null, "Scegli un immobile, un'operazione o un cantiere dell'elenco."),
   ruolo: campo.scelta(RUOLI_COLLEGAMENTO, { obbligatorio: "Scegli il ruolo della persona." }),
@@ -259,8 +260,8 @@ export async function aggiungiCollegamentoAzione(_prima: StatoAzione, dati: Form
   const letto = leggiModulo(dati, schemaCollegamento);
   if (!letto.ok) return letto.stato;
   const d = letto.dati;
-  const riferimento = leggiRiferimento(d.riferimento);
-  if (!riferimento) return { errori: { riferimento: "Scegli un immobile, un'operazione o un cantiere dell'elenco." }, valori: letto.valori };
+  const riferimento = leggiRiferimento(d.collegaA);
+  if (!riferimento) return { errori: { collegaA: "Scegli un immobile, un'operazione o un cantiere dell'elenco." }, valori: letto.valori };
   let esito;
   try {
     esito = await aggiungiCollegamento(utente, { contattoId: d.contatto, riferimento, ruolo: d.ruolo, note: d.note });

@@ -24,7 +24,7 @@
   min-height: var(--tocco);
   padding: 0 var(--spazio-3);
   border: var(--filo);
-  color: var(--testi);
+  color: var(--nero);
   font-size: var(--t-piccolo);
   text-decoration: none;
   white-space: nowrap;
@@ -65,8 +65,8 @@
   font-size: var(--t-piccolo);
 }
 
+/* Il colore è quello del testo intorno: nero in «In breve», quello della riga nell'elenco. */
 .etichette {
-  color: var(--testi);
   font-size: var(--t-piccolo);
 }
 
@@ -196,7 +196,7 @@
   display: flex;
   align-items: center;
   min-height: var(--tocco);
-  color: var(--testi);
+  color: var(--grigio);
   font-size: var(--t-piccolo);
   cursor: pointer;
 }

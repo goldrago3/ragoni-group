@@ -6,7 +6,7 @@
 // rete le modifiche restano nel telefono (bozza) e partono appena la rete torna; se la pagina
 // si chiude prima, alla riapertura si possono recuperare. Senza JavaScript «Salva adesso»
 // manda tutto il modulo.
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { formatoOra } from "@/lib/formato";
 import { AreaTesto, Avviso, Pulsante, Sezione } from "@/ui";
 import { salvaTaccuinoAzione, salvaTaccuinoModuloAzione } from "../azioni";
@@ -271,7 +271,18 @@ function VoceCheckList({ voce, stato, onEsito, onNota }: { voce: VoceRapida; sta
   );
 }
 
-export function Taccuino({ taccuino, sopralluogoId, persone }: { taccuino: StatoTaccuino; sopralluogoId: string; persone: readonly string[] }) {
+export function Taccuino({
+  taccuino,
+  sopralluogoId,
+  persone,
+  dopoCheckList,
+}: {
+  taccuino: StatoTaccuino;
+  sopralluogoId: string;
+  persone: readonly string[];
+  /** Ciò che si legge subito dopo la check list (le verifiche scritte fuori da lei). */
+  dopoCheckList?: ReactNode;
+}) {
   const { valori, salvataggio, bozza } = taccuino;
   const segnate = VOCI_RAPIDE.filter((voce) => valori.voci[voce.chiave].esito !== null).length;
 
@@ -315,6 +326,8 @@ export function Taccuino({ taccuino, sopralluogoId, persone }: { taccuino: Stato
           ))}
         </div>
       </Sezione>
+
+      {dopoCheckList}
 
       <Sezione titolo="Chi c'era e note" id="note">
         <div className={stili.campi}>

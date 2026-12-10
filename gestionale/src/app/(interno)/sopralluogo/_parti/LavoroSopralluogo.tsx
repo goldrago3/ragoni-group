@@ -1,6 +1,7 @@
 "use client";
 // Il taccuino e la fine del sopralluogo insieme: concludere salva prima quello che il taccuino
 // non ha ancora salvato. Si usa nel sopralluogo in corso e nella correzione di uno concluso.
+import type { ReactNode } from "react";
 import { Sezione } from "@/ui";
 import type { ValoriTaccuino, Giudizio } from "../valori";
 import { ModuloChiusura } from "./ModuloChiusura";
@@ -16,13 +17,15 @@ export interface LavoroSopralluogoProps {
   fine: string | null;
   giudizio: Giudizio | null;
   annulla?: string;
+  /** Le verifiche scritte fuori dalla check list rapida: si leggono subito dopo di lei. */
+  altreVerifiche?: ReactNode;
 }
 
-export function LavoroSopralluogo({ sopralluogoId, utenteId, iniziali, persone, modo, inizio, fine, giudizio, annulla }: LavoroSopralluogoProps) {
+export function LavoroSopralluogo({ sopralluogoId, utenteId, iniziali, persone, modo, inizio, fine, giudizio, annulla, altreVerifiche }: LavoroSopralluogoProps) {
   const taccuino = useTaccuino({ sopralluogoId, utenteId, iniziali });
   return (
     <>
-      <Taccuino taccuino={taccuino} sopralluogoId={sopralluogoId} persone={persone} />
+      <Taccuino taccuino={taccuino} sopralluogoId={sopralluogoId} persone={persone} dopoCheckList={altreVerifiche} />
       <Sezione titolo={modo === "concludi" ? "Fine del sopralluogo" : "Ore e giudizio"} id="fine">
         <ModuloChiusura
           sopralluogoId={sopralluogoId}

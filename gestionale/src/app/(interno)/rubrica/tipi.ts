@@ -27,7 +27,9 @@ export const NOMI_CAMPI_CONTATTO = {
 
 export const NOMI_CAMPI_STORICO = { tipo: "Che cosa", testo: "Nota", quando: "Quando", riferimento: "Riguarda" } as const;
 
-export const NOMI_CAMPI_COLLEGAMENTO = { riferimento: "Immobile, operazione o cantiere", ruolo: "Ruolo", note: "Nota" } as const;
+// «collegaA» e non «riferimento»: nella scheda c'è anche il modulo dello storico con il suo «Riguarda»,
+// e gli id dei campi (campo-<nome>, a cui portano i link del riepilogo degli errori) devono essere unici.
+export const NOMI_CAMPI_COLLEGAMENTO = { collegaA: "Immobile, operazione o cantiere", ruolo: "Ruolo", note: "Nota" } as const;
 
 export const NOMI_CAMPI_RISERVATI = { codiceFiscale: "Codice fiscale", iban: "IBAN", documento: "Documento d'identità" } as const;
 

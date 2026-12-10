@@ -1,6 +1,7 @@
 // La scheda di una persona o società: recapiti da toccare (chiama, WhatsApp, email), storico dei
 // contatti con l'aggiunta rapida dal telefono, dove compare (collegamenti scritti a mano e quelli
-// che vengono dai dati: annunci, lotti, posizioni, cantieri, preventivi, SAL, pagamenti, fatture),
+// che vengono dai dati: annunci, lotti, posizioni, cantieri, preventivi, SAL, varianti, pagamenti,
+// cassa, prezziario, fatture),
 // note, dati riservati (solo l'amministratore li vede e li scrive), Note AI, documenti e storico
 // delle modifiche. Comandi verso i moduli secondo le categorie: posizioni per gli investitori,
 // Pipeline e Chiamate per gli agenti, Aste per delegati e custodi.
@@ -10,6 +11,8 @@ import { notFound } from "next/navigation";
 import { richiediInterno, utenteCorrente } from "@/server/contesto";
 import {
   collegamentiContatto,
+  MASSIMO_RIFERIMENTI_PER_TIPO,
+  MASSIMO_STORICO,
   nomeContatto,
   opzioniRiferimento,
   schedaContatto,
@@ -85,9 +88,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: nome ?? "Contatto" };
 }
 
-/** Dove porta una riga che viene dai dati: la pagina giusta (lotto, posizione, SAL…) o la scheda. */
-function percorsoDi(d: CollegamentoDerivato): string | undefined {
-  const percorso = percorsoDerivato(d);
+/** Dove porta una riga che viene dai dati: la pagina giusta (lotto, posizione, SAL, cassa…) o la scheda. */
+function percorsoDi(d: CollegamentoDerivato, contattoId: string): string | undefined {
+  const percorso = percorsoDerivato(d, contattoId);
   if (percorso) return percorso;
   return d.rif_tipo && d.rif_id ? indirizzoDi(d.rif_tipo, d.rif_id) : undefined;
 }
@@ -99,27 +102,30 @@ export default async function PaginaContatto({ params, searchParams }: { params:
   if (!eId(id)) notFound();
   const tuttoLoStorico = parametro(parametri, "storico") === "tutto";
 
-  const [c, storico, legami, riferimenti] = await Promise.all([
+  const [c, storico, legami] = await Promise.all([
     schedaContatto(utente, id),
-    storicoContatto(utente, id, tuttoLoStorico ? 500 : 30),
+    storicoContatto(utente, id, tuttoLoStorico ? MASSIMO_STORICO : 30),
     collegamentiContatto(utente, id),
-    opzioniRiferimento(utente),
   ]);
   if (!c) notFound();
 
   const percorso = `/rubrica/${c.id}`;
   const anonimizzato = c.anonimizzato_il !== null;
   const scrivibile = !anonimizzato;
+  // Le scelte di «Riguarda» e «Collega a…» servono solo ai due moduli, che ci sono se la scheda si scrive.
+  const riferimenti = scrivibile ? await opzioniRiferimento(utente) : [];
   const telefonoDaChiamare = c.telefono && collegamentoTelefono(c.telefono) ? c.telefono : null;
   const indirizzo = indirizzoCompleto(c);
   const lavoro = [c.ruolo_aziendale, c.azienda].filter(Boolean).join(" · ");
   const ruoloUtente = RUOLI.find((r) => r === c.utente_ruolo);
 
   // Le scelte per «Riguarda» e per i collegamenti: immobili, operazioni e cantieri, raggruppati.
-  const gruppi: GruppoOpzioni[] = TIPI_RIFERIMENTO.map((tipo) => ({
-    gruppo: PLURALI_RIFERIMENTI[tipo],
-    opzioni: riferimenti.filter((r) => r.tipo === tipo).map((r) => ({ valore: scriviRiferimento(r.tipo, r.id), etichetta: `${r.codice} · ${r.nome}` })),
-  })).filter((g) => g.opzioni.length > 0);
+  // Di ogni tipo arrivano solo i più recenti: quando il tetto è pieno, il nome del gruppo lo dice.
+  const gruppi: GruppoOpzioni[] = TIPI_RIFERIMENTO.map((tipo) => {
+    const opzioni = riferimenti.filter((r) => r.tipo === tipo).map((r) => ({ valore: scriviRiferimento(r.tipo, r.id), etichetta: `${r.codice} · ${r.nome}` }));
+    const pieno = opzioni.length >= MASSIMO_RIFERIMENTI_PER_TIPO;
+    return { gruppo: pieno ? `${PLURALI_RIFERIMENTI[tipo]} (${MASSIMO_RIFERIMENTI_PER_TIPO} più recenti)` : PLURALI_RIFERIMENTI[tipo], opzioni };
+  }).filter((g) => g.opzioni.length > 0);
 
   // I comandi verso gli altri moduli: dalle categorie, o perché la persona compare già là.
   const origini = new Set(legami.derivati.map((d) => d.origine));
@@ -210,7 +216,7 @@ export default async function PaginaContatto({ params, searchParams }: { params:
       chiave: "riferimento",
       titolo: "Dove",
       principale: true,
-      cella: (d) => <Riferimento href={percorsoDi(d) ?? null} codice={d.codice} nome={d.nome} collegamento={false} />,
+      cella: (d) => <Riferimento href={percorsoDi(d, c.id) ?? null} codice={d.codice} nome={d.nome} collegamento={false} />,
     },
     { chiave: "come", titolo: "Come", cella: (d) => descriviDerivato(d) },
     { chiave: "stato", titolo: "Stato", telefono: "testa", cella: (d) => (d.stato ? <EtichettaStato tono="neutro">{umano(d.stato)}</EtichettaStato> : <Assente />) },
@@ -406,9 +412,16 @@ export default async function PaginaContatto({ params, searchParams }: { params:
                 )}
                 {storico.totale > storico.voci.length ? (
                   <p className={stili.altri}>
-                    <Link href={`${conParametri(percorso, parametri, { storico: "tutto", esito: null })}#storico`}>
-                      Mostra tutte le {storico.totale} voci
-                    </Link>
+                    {tuttoLoStorico ? (
+                      // Già tutte quelle che una pagina mostra: un altro link non porterebbe niente di nuovo.
+                      `Qui ci sono le ${storico.voci.length} voci più recenti di ${storico.totale}.`
+                    ) : (
+                      <Link href={`${conParametri(percorso, parametri, { storico: "tutto", esito: null })}#storico`}>
+                        {storico.totale > MASSIMO_STORICO
+                          ? `Mostra le ${MASSIMO_STORICO} voci più recenti di ${storico.totale}`
+                          : `Mostra tutte le ${storico.totale} voci`}
+                      </Link>
+                    )}
                   </p>
                 ) : null}
               </Pila>
@@ -447,16 +460,17 @@ export default async function PaginaContatto({ params, searchParams }: { params:
                   </Pila>
                 </Sezione>
 
-                <Sezione titolo="Dai dati degli altri moduli" livello={3} descrizione="Si cambiano nel loro modulo: annunci, aste, posizioni, cantieri, SAL e pagamenti.">
+                <Sezione titolo="Dai dati degli altri moduli" livello={3} descrizione="Si cambiano nel loro modulo: annunci, aste, posizioni, cassa, cantieri e prezziario.">
                   <Tabella
                     didascalia={`Dove compare ${c.nome} negli altri moduli`}
                     colonne={colonneDerivati}
                     righe={legami.derivati}
                     chiave={(d) => `${d.origine}:${d.riga_id ?? d.rif_id ?? "-"}`}
-                    collegamento={percorsoDi}
+                    collegamento={(d) => percorsoDi(d, c.id)}
                     vuoto={
                       <Vuoto titolo="Non compare negli altri moduli" compatto livello={3}>
-                        Compare qui quando è contatto di un annuncio, delegato o custode di un lotto, investitore di un&apos;operazione, impresa di un cantiere.
+                        Compare qui quando è contatto di un annuncio, delegato o custode di un lotto, investitore di un&apos;operazione, impresa di un
+                        cantiere, o quando ha movimenti in cassa.
                       </Vuoto>
                     }
                   />
@@ -472,13 +486,8 @@ export default async function PaginaContatto({ params, searchParams }: { params:
                         : `${legami.fattureTotali} ${legami.fattureTotali === 1 ? "fattura" : "fatture"}.`
                     }
                   >
-                    <Tabella
-                      didascalia={`Fatture con ${c.nome}`}
-                      colonne={colonneFatture}
-                      righe={legami.fatture}
-                      chiave={(f) => f.id}
-                      collegamento={(f) => indirizzoDi("fattura", f.id)}
-                    />
+                    {/* Righe senza link finché non c'è la scheda della fattura (/fatture/[id]): il modulo Fatture è ancora da fare. */}
+                    <Tabella didascalia={`Fatture con ${c.nome}`} colonne={colonneFatture} righe={legami.fatture} chiave={(f) => f.id} />
                   </Sezione>
                 ) : null}
               </Pila>

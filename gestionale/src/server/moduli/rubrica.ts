@@ -282,9 +282,12 @@ export type VoceStorico = {
   rif_nome: string | null;
 };
 
-/** Le voci più recenti dello storico di una persona (al massimo 500) e quante sono in tutto. */
+/** Le voci dello storico che la scheda mostra al massimo, anche con «Mostra tutte». */
+export const MASSIMO_STORICO = 500;
+
+/** Le voci più recenti dello storico di una persona (al massimo MASSIMO_STORICO) e quante sono in tutto. */
 export async function storicoContatto(utente: Utente, contattoId: string, limite = 30): Promise<{ voci: VoceStorico[]; totale: number }> {
-  const quante = Math.min(Math.max(Math.trunc(limite), 1), 500);
+  const quante = Math.min(Math.max(Math.trunc(limite), 1), MASSIMO_STORICO);
   return comeUtente(utente, async (tx) => {
     const conteggio = await tx.una<{ totale: number }>(
       sql`select count(*)::int as totale from public.contatti_storico where contatto_id = ${contattoId}`,
@@ -395,7 +398,7 @@ export type CollegamentoDerivato = {
   stato: string | null;
   /** AAAA-MM-GG, la data che conta per quella riga. */
   data: string | null;
-  /** Più righe raggruppate (SAL e pagamenti di un cantiere). */
+  /** Più righe raggruppate: SAL e pagamenti di un cantiere, movimenti di un salvadanaio, prezzi. */
   quanti: number;
 };
 
@@ -523,6 +526,32 @@ export async function collegamentiContatto(utente: Utente, id: string): Promise<
         select 'checklist', 'bene', b.id, b.codice, b.nome, v.id, v.voce, v.stato, v.data::text, 1
         from public.checklist_voci v join public.beni b on b.id = v.bene_id
         where v.fornitore_id = ${id}
+        union all
+        -- La cassa: i movimenti in cui la persona versa, riceve o paga di tasca, raggruppati per
+        -- salvadanaio (quello di un'operazione porta all'operazione), e il suo salvadanaio. Restano
+        -- anche dopo la cancellazione dei dati della persona: la scheda deve dire dove.
+        select 'movimento', case when o.id is null then null else 'operazione' end, o.id, o.codice,
+          coalesce(o.nome, 'Cassa'), sv.id, case when o.id is null then sv.nome end, null, max(m.data)::text, count(*)::int
+        from public.movimenti m
+        join public.salvadanai sv on sv.id = m.salvadanaio_id
+        left join public.operazioni o on o.id = sv.operazione_id
+        where m.contatto_id = ${id}
+        group by sv.id, sv.nome, o.id, o.codice, o.nome
+        union all
+        select 'salvadanaio', null, null, null, 'Cassa', sv.id, sv.nome,
+          case when sv.attivo then 'attivo' else 'non_attivo' end, null, 1
+        from public.salvadanai sv
+        where sv.contatto_id = ${id}
+        union all
+        select 'variante', 'cantiere', k.id, k.codice, k.nome, va.id, va.numero::text, va.stato, va.data::text, 1
+        from public.varianti va join public.cantieri k on k.id = va.cantiere_id
+        where va.impresa_id = ${id}
+        union all
+        -- I prezzi praticati dall'impresa: una riga sola, che porta al prezziario filtrato.
+        select 'prezzo', null, null, null, 'Prezziario', null, null, null, max(pz.data)::text, count(*)::int
+        from public.prezziario pz
+        where pz.impresa_id = ${id}
+        having count(*) > 0
       ) d
       order by d.codice nulls last, d.origine, d.data desc nulls last, d.riga_id
     `);
@@ -540,19 +569,30 @@ export async function collegamentiContatto(utente: Utente, id: string): Promise<
 
 export type OpzioneRiferimento = { tipo: TipoRiferimento; id: string; codice: string; nome: string };
 
-/** Immobili, operazioni e cantieri da scegliere per un collegamento nuovo: i più recenti prima. */
-export async function opzioniRiferimento(utente: Utente): Promise<OpzioneRiferimento[]> {
+/** Quanti immobili, quante operazioni e quanti cantieri al massimo, per ciascun tipo, tra le scelte. */
+export const MASSIMO_RIFERIMENTI_PER_TIPO = 500;
+
+/**
+ * Immobili, operazioni e cantieri da scegliere per un collegamento o una voce dello storico: i più
+ * recenti di ogni tipo, prima gli immobili. Il tetto è per tipo e non sul totale: ogni annuncio e
+ * ogni lotto crea un immobile, e con un tetto unico gli immobili toglierebbero dalla scelta, in
+ * silenzio, tutte le operazioni e tutti i cantieri.
+ */
+export async function opzioniRiferimento(utente: Utente, perTipo = MASSIMO_RIFERIMENTI_PER_TIPO): Promise<OpzioneRiferimento[]> {
+  const quanti = Math.min(Math.max(Math.trunc(perTipo), 1), MASSIMO_RIFERIMENTI_PER_TIPO);
   return comeUtente(utente, (tx) =>
     tx.righe<OpzioneRiferimento>(sql`
       select r.tipo, r.id, r.codice, r.nome from (
-        select 'bene'::text as tipo, b.id, b.codice, b.nome, b.creato_il, 1 as gruppo from public.beni b
+        (select 'bene'::text as tipo, b.id, b.codice, b.nome, b.creato_il, 1 as gruppo from public.beni b
+          order by b.creato_il desc, b.codice limit ${quanti})
         union all
-        select 'operazione', o.id, o.codice, o.nome, o.creato_il, 2 from public.operazioni o
+        (select 'operazione', o.id, o.codice, o.nome, o.creato_il, 2 from public.operazioni o
+          order by o.creato_il desc, o.codice limit ${quanti})
         union all
-        select 'cantiere', k.id, k.codice, k.nome, k.creato_il, 3 from public.cantieri k
+        (select 'cantiere', k.id, k.codice, k.nome, k.creato_il, 3 from public.cantieri k
+          order by k.creato_il desc, k.codice limit ${quanti})
       ) r
       order by r.gruppo, r.creato_il desc, r.codice
-      limit 1500
     `),
   );
 }

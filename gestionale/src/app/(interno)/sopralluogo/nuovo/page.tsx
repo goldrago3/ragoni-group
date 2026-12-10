@@ -4,13 +4,13 @@
 // sopralluogo sull'immobile è già in corso, si riprende quello invece di iniziarne un secondo.
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { z } from "zod";
 import { richiediInterno } from "@/server/contesto";
 import { immobilePerSopralluogo, nuovaChiaveSopralluogo } from "@/server/moduli/sopralluogo";
 import { Avviso, Data, IntestazionePagina, parametro, Pila, Pulsante, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import { NomeImmobile } from "../../_parti/NomeImmobile";
 import { NoteAi } from "../../_parti/NoteAi";
-import { eUuid } from "../../immobili/valori";
 import { AllaPorta, ChecklistDocumentale } from "../_parti/AllaPorta";
 import { CampoPresentiLibero } from "../_parti/CampoPresenti";
 import { Precedenti } from "../_parti/Precedenti";
@@ -26,7 +26,7 @@ export default async function PaginaNuovoSopralluogo({ searchParams }: { searchP
   const parametri = await searchParams;
   const beneId = parametro(parametri, "bene");
   if (!beneId) redirect("/sopralluogo");
-  if (!eUuid(beneId)) notFound();
+  if (!z.uuid().safeParse(beneId).success) notFound();
   const immobile = await immobilePerSopralluogo(utente, beneId);
   if (!immobile) notFound();
   const { bene, inCorso } = immobile;

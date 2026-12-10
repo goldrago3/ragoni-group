@@ -5,6 +5,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { z } from "zod";
 import { formatoData } from "@/lib/formato";
 import { linkFoto } from "@/server/documenti";
 import { richiediInterno } from "@/server/contesto";
@@ -28,7 +29,6 @@ import { MessaggioFlash } from "@/ui/server";
 import { NomeImmobile } from "../../_parti/NomeImmobile";
 import { NoteAi } from "../../_parti/NoteAi";
 import { Storico } from "../../_parti/Storico";
-import { eUuid } from "../../immobili/valori";
 import { AllaPorta, ChecklistDocumentale } from "../_parti/AllaPorta";
 import { CaricaFoto } from "../_parti/CaricaFoto";
 import { FotoSopralluogo } from "../_parti/ContestoFoto";
@@ -50,7 +50,7 @@ async function galleriaDi(scheda: SchedaSopralluogo): Promise<{ foto: Foto[]; al
   const link = await linkFoto(immagini);
   const foto = immagini.flatMap((f): Foto[] => {
     const src = link.get(f.id);
-    return src ? [{ src, alt: f.titolo, larghezza: 1200, altezza: 900, didascalia: f.titolo }] : [];
+    return src ? [{ src, alt: f.titolo, larghezza: 1200, altezza: 900 }] : [];
   });
   return { foto, altri: scheda.foto.length - foto.length };
 }
@@ -78,7 +78,7 @@ export default async function PaginaSopralluogo({ params, searchParams }: { para
   const utente = await richiediInterno();
   const { id } = await params;
   const parametri = await searchParams;
-  if (!eUuid(id)) notFound();
+  if (!z.uuid().safeParse(id).success) notFound();
   const scheda = await leggiSopralluogo(utente, id);
   if (!scheda) notFound();
   const { sopralluogo: s, bene } = scheda;
@@ -146,8 +146,7 @@ export default async function PaginaSopralluogo({ params, searchParams }: { para
               <FotoSalvate foto={foto} altri={altri} beneId={bene.id} />
             </div>
           </Sezione>
-          <LavoroSopralluogo {...lavoro} modo="concludi" />
-          <AltreVerifiche verifiche={altre} />
+          <LavoroSopralluogo {...lavoro} modo="concludi" altreVerifiche={<AltreVerifiche verifiche={altre} />} />
           <AllaPorta contesto={scheda} />
           <ChecklistDocumentale beneId={bene.id} checklist={scheda.checklist} />
           <NoteAi utente={utente} legame={{ beneId: bene.id }} />
@@ -168,8 +167,7 @@ export default async function PaginaSopralluogo({ params, searchParams }: { para
         />
         <Pila spazio="sezioni">
           <MessaggioFlash parametri={parametri} />
-          <LavoroSopralluogo {...lavoro} modo="correggi" annulla={indirizzo} />
-          <AltreVerifiche verifiche={altre} />
+          <LavoroSopralluogo {...lavoro} modo="correggi" annulla={indirizzo} altreVerifiche={<AltreVerifiche verifiche={altre} />} />
           <Sezione titolo="Foto" id="foto">
             <div className={stili.foto}>
               <FotoSalvate foto={foto} altri={altri} beneId={bene.id} />

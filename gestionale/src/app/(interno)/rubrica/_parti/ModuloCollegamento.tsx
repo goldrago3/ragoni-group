@@ -34,13 +34,13 @@ export function ModuloCollegamento({ contattoId, riferimenti, ruolo }: ModuloCol
       {stato.ok && stato.conferma ? <Avviso tipo="successo" ruolo="status" titolo={stato.conferma} className={stili.conferma} /> : null}
       <GrigliaCampi>
         <Selezione
-          id={idCampo("riferimento")}
+          id={idCampo("collegaA")}
           etichetta="Immobile, operazione o cantiere"
-          nome="riferimento"
+          nome="collegaA"
           vuota="Scegli…"
           opzioni={riferimenti}
-          defaultValue={valori.riferimento ?? ""}
-          errore={errori.riferimento}
+          defaultValue={valori.collegaA ?? ""}
+          errore={errori.collegaA}
           required
         />
         <Selezione

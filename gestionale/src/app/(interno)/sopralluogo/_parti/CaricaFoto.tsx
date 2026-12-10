@@ -2,7 +2,7 @@
 // La sezione Foto: si scatta (fotocamera posteriore, più foto di fila) o si scelgono dalla
 // galleria del telefono, e sotto si vede la coda: anteprima, a che punto è ogni foto, la barra
 // di tutta la coda. Le foto ferme per un errore si riprovano o si tolgono con un tocco.
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Avviso, BarraAvanzamento, CaricaFile, Icona, Pulsante } from "@/ui";
 import { MASSIMO_FOTO_PER_VOLTA } from "../tipi";
 import { avanzamentoTotale, conteggi, riepilogoCoda, testoStato } from "../_lib/coda";
@@ -15,11 +15,24 @@ export function CaricaFoto({ etichetta = "Scatta le foto" }: { etichetta?: strin
   const [giro, setGiro] = useState(0);
   const [avviso, setAvviso] = useState<string | null>(null);
   const { daCaricare, caricate } = conteggi(coda);
+  const modulo = useRef<HTMLFormElement>(null);
+
+  // Foto scelte prima che la pagina fosse pronta (connessione lenta): sono nei campi e nessuno le
+  // ha ancora prese. Appena la pagina è pronta vanno in coda.
+  useEffect(() => {
+    const campi = Array.from(modulo.current?.querySelectorAll<HTMLInputElement>('input[type="file"]') ?? []);
+    const file = campi.flatMap((campo) => Array.from(campo.files ?? []));
+    if (file.length === 0) return;
+    for (const campo of campi) campo.value = "";
+    motore.aggiungi(file);
+  }, [motore]);
 
   function scelte(evento: ChangeEvent<HTMLFormElement>) {
     const campo: unknown = evento.target;
     if (!(campo instanceof HTMLInputElement) || campo.type !== "file") return;
     const file = Array.from(campo.files ?? []);
+    // Il campo si svuota subito: nessuna foto si prende due volte.
+    campo.value = "";
     if (file.length === 0) return;
     const fuori = motore.aggiungi(file);
     setAvviso(fuori > 0 ? `${fuori === 1 ? "1 foto non aggiunta" : `${fuori} foto non aggiunte`}: al massimo ${MASSIMO_FOTO_PER_VOLTA} per volta. Sceglile di nuovo.` : null);
@@ -28,7 +41,7 @@ export function CaricaFoto({ etichetta = "Scatta le foto" }: { etichetta?: strin
 
   return (
     <div className={stili.foto}>
-      <form className={stili.sceltaFoto} onChange={scelte} onSubmit={(evento) => evento.preventDefault()}>
+      <form ref={modulo} className={stili.sceltaFoto} onChange={scelte} onSubmit={(evento) => evento.preventDefault()}>
         <CaricaFile
           key={`scatta-${giro}`}
           nome="scatti"
@@ -44,6 +57,9 @@ export function CaricaFoto({ etichetta = "Scatta le foto" }: { etichetta?: strin
           Scegli dalla galleria
         </label>
       </form>
+      <noscript>
+        <p className={stili.senzaScript}>Le foto partono con JavaScript: attivalo nel browser e ricarica la pagina.</p>
+      </noscript>
 
       {avviso ? (
         <Avviso tipo="attenzione" variante="striscia">

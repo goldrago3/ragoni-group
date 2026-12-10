@@ -508,6 +508,15 @@
   border-top: var(--filo);
 }
 
+/* Senza JavaScript le foto non partono: lo si dice al posto della coda. */
+.senzaScript {
+  margin: 0;
+  padding: var(--spazio-3) var(--spazio-4);
+  border-left: 3px solid var(--ambra);
+  background: var(--carta);
+  font-size: var(--t-piccolo);
+}
+
 @media (max-width: 699px) {
   .ricerca {
     margin-bottom: var(--spazio-5);

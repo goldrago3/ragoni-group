@@ -30,7 +30,7 @@ import {
   type FiltriRubrica,
 } from "@/server/moduli/rubrica";
 import { leggiRiservati, salvaRiservati } from "@/server/riservati";
-import { BENI, CANTIERI, CONTATTI, come, comeEConferma, OPERAZIONI, POSIZIONI, SAL } from "../aiuto";
+import { BENI, CANTIERI, CONTATTI, come, comeEConferma, OPERAZIONI, POSIZIONI, SAL, SALVADANAI } from "../aiuto";
 import { chiudiModuli, preparaModuli, utenteDiProva, valoriAmmessi } from "./aiuto-moduli";
 
 // La chiave dei dati riservati, prima che il server legga l'ambiente: 32 byte inventati.
@@ -441,7 +441,7 @@ describe("collegamenti", () => {
     await expect(togliCollegamento(socio(), primo.id)).rejects.toMatchObject({ codice: "non_trovato" });
   });
 
-  it("dai dati degli altri moduli: annunci, lotti, posizioni, cantieri, preventivi, SAL, pagamenti, fatture", async () => {
+  it("dai dati degli altri moduli: annunci, lotti, posizioni, cassa, cantieri, preventivi, SAL, varianti, pagamenti, prezzi, fatture", async () => {
     const agente = await collegamentiContatto(socio(), CONTATTI.agente);
     expect(agente.espliciti).toEqual([expect.objectContaining({ rif_tipo: "bene", rif_id: BENI.mercato, ruolo: "agente" })]);
     expect(agente.derivati).toEqual([expect.objectContaining({ origine: "annuncio", rif_tipo: "bene", rif_id: BENI.mercato, stato: "da_offrire" })]);
@@ -459,6 +459,19 @@ describe("collegamenti", () => {
     expect(investitore.derivati.filter((d) => d.origine === "posizione").map((d) => d.riga_id).sort()).toEqual(
       [POSIZIONI.investitoreO1, POSIZIONI.investitoreBozzaO2].sort(),
     );
+    // La cassa: i movimenti raggruppati per salvadanaio (qui quello di O1, che porta all'operazione)
+    // e il salvadanaio della persona.
+    expect(investitore.derivati.filter((d) => d.origine === "movimento")).toEqual([
+      expect.objectContaining({ rif_tipo: "operazione", rif_id: OPERAZIONI.o1, riga_id: SALVADANAI.o1, dettaglio: null, quanti: 1 }),
+    ]);
+    expect(investitore.derivati.filter((d) => d.origine === "salvadanaio")).toEqual([
+      expect.objectContaining({ rif_tipo: null, nome: "Cassa", riga_id: SALVADANAI.investitore, dettaglio: "Investitore Uno Esempio", stato: "attivo" }),
+    ]);
+    // Chi compare solo in cassa ha comunque le sue righe: qui l'investitrice di O2.
+    const investitrice = await collegamentiContatto(admin(), CONTATTI.investitore2);
+    expect(investitrice.derivati.filter((d) => d.origine === "movimento")).toEqual([
+      expect.objectContaining({ rif_tipo: "operazione", rif_id: OPERAZIONI.o2, riga_id: SALVADANAI.o2, quanti: 1 }),
+    ]);
 
     const impresa = await collegamentiContatto(socio(), CONTATTI.impresa);
     expect(impresa.espliciti).toEqual([expect.objectContaining({ rif_tipo: "cantiere", rif_id: CANTIERI.a, ruolo: "impresa" })]);
@@ -466,6 +479,8 @@ describe("collegamenti", () => {
     expect(perOrigine("cantiere_assegnato")).toEqual([expect.objectContaining({ rif_id: CANTIERI.a, dettaglio: "impresa" })]);
     expect(perOrigine("preventivo")).toEqual([expect.objectContaining({ rif_id: CANTIERI.a, riga_id: "94000000-0000-4000-8000-000000000001" })]);
     expect(perOrigine("sal")).toEqual([expect.objectContaining({ rif_id: CANTIERI.a, quanti: 1, riga_id: null })]);
+    expect(perOrigine("variante")).toEqual([expect.objectContaining({ rif_tipo: "cantiere", rif_id: CANTIERI.a, dettaglio: "1", stato: "proposta" })]);
+    expect(perOrigine("prezzo")).toEqual([expect.objectContaining({ rif_tipo: null, rif_id: null, nome: "Prezziario", quanti: 1 })]);
     expect(perOrigine("pagamento").map((d) => [d.rif_id, d.quanti]).sort()).toEqual(
       [
         [CANTIERI.a, 1],
@@ -501,6 +516,10 @@ describe("collegamenti", () => {
     const tipi = opzioni.map((o) => o.tipo);
     expect(tipi.indexOf("operazione")).toBeGreaterThan(tipi.lastIndexOf("bene"));
     expect(tipi.indexOf("cantiere")).toBeGreaterThan(tipi.lastIndexOf("operazione"));
+
+    // Il tetto è per tipo e non sul totale: con tanti immobili, operazioni e cantieri restano tra le scelte.
+    const unoPerTipo = await opzioniRiferimento(socio(), 1);
+    expect(unoPerTipo.map((o) => o.tipo)).toEqual(["bene", "operazione", "cantiere"]);
   });
 });
 
@@ -582,5 +601,44 @@ describe("cancellazione dei dati di una persona (privacy)", () => {
 
     // Chi ha avuto i dati cancellati non è un doppione di nessuno.
     expect(await cercaDoppioneContatto(socio(), { nome: scheda?.nome ?? "", categorie: [] })).toBeNull();
+  });
+
+  it("con obblighi ancora aperti è parziale: le note dei collegamenti se ne vanno lo stesso, il ruolo resta", async () => {
+    const id = await nuova("Prova Cancellazione Parziale", { email: "cancellazione.parziale@esempio.test" });
+    const legame = await aggiungiCollegamento(socio(), {
+      contattoId: id,
+      riferimento: { tipo: "operazione", id: OPERAZIONI.o1 },
+      ruolo: "altro",
+      note: "Prima nota di prova",
+    });
+    await aggiungiVoceStorico(socio(), { contattoId: id, tipo: "chiamata", testo: "Prova da cancellare" });
+
+    // Cambiare la nota: nel registro la modifica c'è, ma la nota non compare né prima né dopo (0033).
+    await comeEConferma(pg, "admin", "update public.collegamenti set note = 'Seconda nota di prova' where id = $1", [legame.id]);
+    const registro = await righeRegistro("collegamenti", legame.id);
+    expect(registro.map((r) => r.azione)).toEqual(["inserimento", "modifica"]);
+    expect(registro[1]?.prima?.note).toBe("***");
+    expect(registro[1]?.dopo?.note).toBe("***");
+    expect(JSON.stringify(registro)).not.toContain("nota di prova");
+
+    // Una posizione in bozza è un obbligo ancora aperto: la persona resta, senza i dati personali.
+    await comeEConferma(
+      pg,
+      "admin",
+      "insert into public.posizioni (operazione_id, contatto_id, formula, capitale, tasso_annuo) values ($1, $2, 'prestito', 10000, 0.05)",
+      [OPERAZIONI.o1, id],
+    );
+    const esito = await comeEConferma(pg, "admin", "select public.cancella_dati_contatto($1) as esito", [id]);
+    expect((esito.rows[0] as { esito: string }).esito).toBe("parziale");
+
+    const { righe } = await come<{ ruolo: string; note: string | null }>(pg, "admin", "select ruolo, note from public.collegamenti where contatto_id = $1", [id]);
+    expect(righe).toEqual([{ ruolo: "altro", note: null }]);
+    expect((await storicoContatto(socio(), id)).totale).toBe(0);
+    const scheda = await schedaContatto(socio(), id);
+    expect(scheda).toMatchObject({ nome: "Prova Cancellazione Parziale", email: null });
+    // La posizione resta, e la scheda dice ancora dove compare la persona.
+    expect((await collegamentiContatto(socio(), id)).derivati).toEqual([
+      expect.objectContaining({ origine: "posizione", rif_tipo: "operazione", rif_id: OPERAZIONI.o1, stato: "bozza" }),
+    ]);
   });
 });

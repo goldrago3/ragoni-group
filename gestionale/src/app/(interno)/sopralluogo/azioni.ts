@@ -62,14 +62,19 @@ export async function iniziaSopralluogoAzione(dati: FormData): Promise<void> {
   }
   const { chiave, bene, presenti } = letto.dati;
   let id: string;
+  let ripreso: boolean;
   try {
-    ({ id } = await creaSopralluogo(utente, { id: chiave, beneId: bene, presenti }));
+    ({ id, ripreso } = await creaSopralluogo(utente, { id: chiave, beneId: bene, presenti }));
   } catch (errore) {
     await scriviFlash({ tipo: "errore", testo: "Sopralluogo non iniziato", dettaglio: messaggioDa(errore) });
     redirect("/sopralluogo", RedirectType.replace);
   }
   aggiorna(id, bene);
-  await scriviFlash({ tipo: "successo", testo: "Sopralluogo iniziato", dettaglio: "Scatta le foto e segna la check list: si salva da sé." });
+  await scriviFlash(
+    ripreso
+      ? { tipo: "info", testo: "Sopralluogo già in corso", dettaglio: "Qualcuno l'aveva già iniziato su questo immobile: foto e note vanno qui." }
+      : { tipo: "successo", testo: "Sopralluogo iniziato", dettaglio: "Scatta le foto e segna la check list: si salva da sé." },
+  );
   redirect(`/sopralluogo/${id}`, RedirectType.replace);
 }
 

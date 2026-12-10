@@ -318,21 +318,36 @@ export type RiferimentoSopralluogo = { id: string; beneId: string; codice: strin
 /**
  * Inizia un sopralluogo sull'immobile, adesso. La chiave viene dal modulo: un secondo invio dello
  * stesso modulo (doppio tocco, connessione lenta) ritrova lo stesso sopralluogo invece di farne due.
+ * Su un immobile c'è al massimo un sopralluogo in corso (indice della 0034): se un altro l'ha già
+ * iniziato si riprende quello (`ripreso`), così foto e note di chi è arrivato insieme stanno nello
+ * stesso posto; «Chi c'era» resta quello scritto da chi l'ha iniziato.
  */
-export async function creaSopralluogo(utente: Utente, dati: { id: string; beneId: string; presenti?: string }): Promise<RiferimentoSopralluogo> {
+export async function creaSopralluogo(
+  utente: Utente,
+  dati: { id: string; beneId: string; presenti?: string },
+): Promise<RiferimentoSopralluogo & { ripreso: boolean }> {
   return comeUtente(utente, async (tx) => {
     const bene = await tx.una<{ codice: string; nome: string }>(sql`select codice, nome from public.beni where id = ${dati.beneId}`);
     if (!bene) throw new ErroreDati("non_trovato", "Immobile non trovato.");
+    // Senza bersaglio: un conflitto sulla chiave (lo stesso modulo) o sull'immobile (già in corso)
+    // non scrive niente, e sotto si capisce quale dei due.
     const nuovo = await tx.una<{ id: string }>(sql`
       insert into public.sopralluoghi (id, bene_id, presenti, in_corso)
       values (${dati.id}, ${dati.beneId}, ${dati.presenti ?? null}, true)
-      on conflict (id) do nothing
+      on conflict do nothing
       returning id
     `);
-    if (nuovo) return { id: nuovo.id, beneId: dati.beneId, ...bene };
-    const esistente = await tx.una<{ id: string }>(sql`select id from public.sopralluoghi where id = ${dati.id} and bene_id = ${dati.beneId}`);
-    if (!esistente) throw new ErroreDati("doppione", "Questo modulo è già stato usato: torna alla scelta dell'immobile.");
-    return { id: esistente.id, beneId: dati.beneId, ...bene };
+    if (nuovo) return { id: nuovo.id, beneId: dati.beneId, ...bene, ripreso: false };
+    const stesso = await tx.una<{ beneId: string }>(sql`select bene_id as "beneId" from public.sopralluoghi where id = ${dati.id}`);
+    if (stesso) {
+      if (stesso.beneId !== dati.beneId) throw new ErroreDati("doppione", "Questo modulo è già stato usato: torna alla scelta dell'immobile.");
+      return { id: dati.id, beneId: dati.beneId, ...bene, ripreso: false };
+    }
+    const inCorso = await tx.una<{ id: string }>(sql`
+      select id from public.sopralluoghi where bene_id = ${dati.beneId} and in_corso order by quando desc limit 1
+    `);
+    if (inCorso) return { id: inCorso.id, beneId: dati.beneId, ...bene, ripreso: true };
+    throw new ErroreDati("regola", "Sopralluogo non iniziato: riprova.");
   });
 }
 
@@ -383,7 +398,13 @@ export interface Chiusura {
 /** Conclude il sopralluogo (o ne corregge ore e giudizio): la fine non prima dell'inizio né nel futuro. */
 export async function chiudiSopralluogo(utente: Utente, id: string, chiusura: Chiusura): Promise<RiferimentoSopralluogo> {
   const inizio = chiusura.inizio ? istanteRoma(chiusura.inizio) : sql`s.quando`;
-  const fine = chiusura.fine ? istanteRoma(chiusura.fine) : chiusura.modo === "correggi" ? sql`s.fine` : sql`now()`;
+  // Senza ora scritta: correggendo resta quella che era; concludendo è adesso, ma un sopralluogo
+  // già concluso (doppio tocco, risposta persa e nuovo invio) tiene la fine della prima volta.
+  const fine = chiusura.fine
+    ? istanteRoma(chiusura.fine)
+    : chiusura.modo === "correggi"
+      ? sql`s.fine`
+      : sql`(case when s.in_corso then now() else coalesce(s.fine, now()) end)`;
   return comeUtente(utente, async (tx) => {
     const controllo = await tx.una<{ ordinate: boolean; futura: boolean; inizioFuturo: boolean }>(sql`
       select coalesce(${fine} >= ${inizio}, true) as ordinate,
@@ -406,16 +427,33 @@ export async function chiudiSopralluogo(utente: Utente, id: string, chiusura: Ch
   });
 }
 
-/** Rimette in corso un sopralluogo concluso (per aggiungere foto o voci dal posto). */
+/** Il rifiuto di riaprire un sopralluogo quando sull'immobile ce n'è già un altro in corso. */
+export const GIA_IN_CORSO = "Sull'immobile c'è già un sopralluogo in corso: concludi quello, poi riapri questo.";
+
+/** Rimette in corso un sopralluogo concluso (per aggiungere foto o voci dal posto), se sull'immobile non ce n'è un altro. */
 export async function riapriSopralluogo(utente: Utente, id: string): Promise<RiferimentoSopralluogo> {
-  const riga = await comeUtente(utente, (tx) =>
-    tx.una<RiferimentoSopralluogo>(sql`
-      update public.sopralluoghi s set in_corso = true, fine = null
-      from public.beni b
-      where s.id = ${id} and b.id = s.bene_id
-      returning s.id, s.bene_id as "beneId", b.codice, b.nome
-    `),
-  );
+  let riga: RiferimentoSopralluogo | null;
+  try {
+    riga = await comeUtente(utente, async (tx) => {
+      const altro = await tx.una<{ id: string }>(sql`
+        select altro.id from public.sopralluoghi s
+        join public.sopralluoghi altro on altro.bene_id = s.bene_id and altro.in_corso and altro.id <> s.id
+        where s.id = ${id}
+        limit 1
+      `);
+      if (altro) throw new ErroreDati("regola", GIA_IN_CORSO);
+      return tx.una<RiferimentoSopralluogo>(sql`
+        update public.sopralluoghi s set in_corso = true, fine = null
+        from public.beni b
+        where s.id = ${id} and b.id = s.bene_id
+        returning s.id, s.bene_id as "beneId", b.codice, b.nome
+      `);
+    });
+  } catch (errore) {
+    // Due riaperture nello stesso istante: l'indice della 0034 ne lascia passare una sola.
+    if (errore instanceof ErroreDati && errore.codice === "doppione") throw new ErroreDati("regola", GIA_IN_CORSO);
+    throw errore;
+  }
   if (!riga) throw new ErroreDati("non_trovato", "Sopralluogo non trovato.");
   return riga;
 }

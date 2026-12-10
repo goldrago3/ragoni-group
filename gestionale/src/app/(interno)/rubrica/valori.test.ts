@@ -155,14 +155,26 @@ describe("riferimenti e righe che vengono dagli altri moduli", () => {
     );
     expect(descriviDerivato({ origine: "preventivo", dettaglio: "12", quanti: 1 })).toBe("Preventivo n. 12");
     expect(descriviDerivato({ origine: "annuncio", dettaglio: null, quanti: 1 })).toBe("Contatto dell'annuncio");
+    expect(descriviDerivato({ origine: "movimento", dettaglio: null, quanti: 1 })).toBe("1 movimento di cassa");
+    expect(descriviDerivato({ origine: "movimento", dettaglio: "Socio Esempio", quanti: 2 })).toBe("2 movimenti di cassa nel salvadanaio Socio Esempio");
+    expect(descriviDerivato({ origine: "salvadanaio", dettaglio: "Socio Esempio", quanti: 1 })).toBe("Salvadanaio: Socio Esempio");
+    expect(descriviDerivato({ origine: "variante", dettaglio: "2", quanti: 1 })).toBe("Variante n. 2");
+    expect(descriviDerivato({ origine: "prezzo", dettaglio: null, quanti: 3 })).toBe("3 prezzi praticati");
   });
 
-  it("porta alla pagina giusta: il lotto, la posizione, i SAL del cantiere; altrimenti alla scheda", () => {
+  it("porta alla pagina giusta: il lotto, la posizione, i SAL, le varianti, la cassa, il prezziario; altrimenti alla scheda", () => {
     expect(percorsoDerivato({ origine: "lotto_delegato", rif_tipo: "bene", rif_id: ALTRO_ID, riga_id: ID })).toBe(`/aste/${ID}`);
     expect(percorsoDerivato({ origine: "posizione", rif_tipo: "operazione", rif_id: ALTRO_ID, riga_id: ID })).toBe(`/investitori/posizioni/${ID}`);
     expect(percorsoDerivato({ origine: "sal", rif_tipo: "cantiere", rif_id: ALTRO_ID, riga_id: null })).toBe(`/cantieri/${ALTRO_ID}/sal`);
     expect(percorsoDerivato({ origine: "pagamento", rif_tipo: "cantiere", rif_id: ALTRO_ID, riga_id: null })).toBe(`/cantieri/${ALTRO_ID}/pagamenti`);
     expect(percorsoDerivato({ origine: "annuncio", rif_tipo: "bene", rif_id: ALTRO_ID, riga_id: ID })).toBeNull();
+    expect(percorsoDerivato({ origine: "variante", rif_tipo: "cantiere", rif_id: ALTRO_ID, riga_id: ID })).toBe(`/cantieri/${ALTRO_ID}/varianti/${ID}`);
+    // La cassa: quella dell'operazione, oppure il salvadanaio dei movimenti.
+    expect(percorsoDerivato({ origine: "movimento", rif_tipo: "operazione", rif_id: ALTRO_ID, riga_id: ID })).toBe(`/operazioni/${ALTRO_ID}/cassa`);
+    expect(percorsoDerivato({ origine: "movimento", rif_tipo: null, rif_id: null, riga_id: ID })).toBe(`/cassa/salvadanai/${ID}`);
+    expect(percorsoDerivato({ origine: "salvadanaio", rif_tipo: null, rif_id: null, riga_id: ID })).toBe(`/cassa/salvadanai/${ID}`);
+    // I prezzi: il prezziario filtrato sull'impresa della scheda.
+    expect(percorsoDerivato({ origine: "prezzo", rif_tipo: null, rif_id: null, riga_id: null }, ID)).toBe(`/cantieri/prezziario?impresa=${ID}`);
   });
 
   it("stati del database in parole", () => {

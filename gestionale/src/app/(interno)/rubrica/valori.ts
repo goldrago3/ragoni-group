@@ -364,6 +364,10 @@ export const ORIGINI = [
   "gate",
   "attivita",
   "checklist",
+  "movimento",
+  "salvadanaio",
+  "variante",
+  "prezzo",
 ] as const;
 export type Origine = (typeof ORIGINI)[number];
 
@@ -385,6 +389,10 @@ export const NOMI_ORIGINI: Record<Origine, string> = {
   gate: "Responsabile di un passaggio",
   attivita: "Responsabile di un'attività",
   checklist: "Fornisce un documento della check list",
+  movimento: "Movimenti di cassa",
+  salvadanaio: "Salvadanaio",
+  variante: "Variante",
+  prezzo: "Prezzi praticati",
 };
 
 export interface Derivato {
@@ -404,9 +412,19 @@ export function descriviDerivato(d: Pick<Derivato, "origine" | "dettaglio" | "qu
       return `${d.quanti} SAL`;
     case "pagamento":
       return d.quanti === 1 ? "1 pagamento" : `${d.quanti} pagamenti`;
+    case "movimento": {
+      // Il nome del salvadanaio c'è solo quando non è quello di un'operazione (che sta in «Dove»).
+      const quanti = d.quanti === 1 ? "1 movimento di cassa" : `${d.quanti} movimenti di cassa`;
+      return d.dettaglio ? `${quanti} nel salvadanaio ${d.dettaglio}` : quanti;
+    }
+    case "prezzo":
+      return d.quanti === 1 ? "1 prezzo praticato" : `${d.quanti} prezzi praticati`;
+    case "salvadanaio":
+      return d.dettaglio ? `${nome}: ${d.dettaglio}` : nome;
     case "cantiere_assegnato":
       return d.dettaglio ? `${nome} come ${umano(d.dettaglio).toLowerCase()}` : nome;
     case "preventivo":
+    case "variante":
       return d.dettaglio ? `${nome} n. ${d.dettaglio}` : nome;
     case "posizione":
     case "cliente_renovation":
@@ -426,9 +444,11 @@ export function descriviDerivato(d: Pick<Derivato, "origine" | "dettaglio" | "qu
 /**
  * Dove porta una riga derivata quando la pagina giusta non è la scheda dell'immobile,
  * dell'operazione o del cantiere: il lotto all'asta, la posizione dell'investitore, la parte del
- * cantiere (preventivi, SAL, pagamenti). null = la scheda del riferimento (indirizzoDi), se c'è.
+ * cantiere (preventivi, SAL, pagamenti, varianti), la cassa dell'operazione o il salvadanaio, il
+ * prezziario filtrato sull'impresa (`contattoId`, la persona della scheda). null = la scheda del
+ * riferimento (indirizzoDi), se c'è.
  */
-export function percorsoDerivato(d: Pick<Derivato, "origine" | "rif_tipo" | "rif_id" | "riga_id">): string | null {
+export function percorsoDerivato(d: Pick<Derivato, "origine" | "rif_tipo" | "rif_id" | "riga_id">, contattoId?: string): string | null {
   switch (d.origine) {
     case "lotto_delegato":
     case "lotto_custode":
@@ -441,6 +461,15 @@ export function percorsoDerivato(d: Pick<Derivato, "origine" | "rif_tipo" | "rif
       return d.rif_tipo === "cantiere" && d.rif_id ? `/cantieri/${d.rif_id}/sal` : null;
     case "pagamento":
       return d.rif_tipo === "cantiere" && d.rif_id ? `/cantieri/${d.rif_id}/pagamenti` : null;
+    case "variante":
+      return d.rif_tipo === "cantiere" && d.rif_id && d.riga_id ? `/cantieri/${d.rif_id}/varianti/${d.riga_id}` : null;
+    case "movimento":
+      if (d.rif_tipo === "operazione" && d.rif_id) return `/operazioni/${d.rif_id}/cassa`;
+      return d.riga_id ? `/cassa/salvadanai/${d.riga_id}` : null;
+    case "salvadanaio":
+      return d.riga_id ? `/cassa/salvadanai/${d.riga_id}` : null;
+    case "prezzo":
+      return contattoId ? `/cantieri/prezziario?impresa=${encodeURIComponent(contattoId)}` : "/cantieri/prezziario";
     default:
       return null;
   }

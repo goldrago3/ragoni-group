@@ -11,6 +11,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { GIUDIZI } from "@/app/(interno)/sopralluogo/valori";
 import type { Utente } from "@/server/contesto";
 import {
+  GIA_IN_CORSO,
   chiudiSopralluogo,
   creaSopralluogo,
   documentoFoto,
@@ -130,7 +131,7 @@ describe("un sopralluogo dal telefono", () => {
 
   it("il socio lo inizia; un secondo invio dello stesso modulo non ne fa un altro", async () => {
     const rif = await creaSopralluogo(socio(), { id: chiave, beneId: BENI.operazione, presenti: "Socio Esempio" });
-    expect(rif).toEqual({ id: chiave, beneId: BENI.operazione, codice: codici[BENI.operazione], nome: expect.any(String) });
+    expect(rif).toEqual({ id: chiave, beneId: BENI.operazione, codice: codici[BENI.operazione], nome: expect.any(String), ripreso: false });
     expect((await creaSopralluogo(socio(), { id: chiave, beneId: BENI.operazione })).id).toBe(chiave);
     const { righe } = await come(pg, "admin", "select id from public.sopralluoghi where id = $1", [chiave]);
     expect(righe).toHaveLength(1);
@@ -318,6 +319,50 @@ describe("le foto del sopralluogo", () => {
     const { righe } = await come(pg, "admin", "select bene_id, sopralluogo_id from public.documenti where percorso = $1", [percorso]);
     expect(righe).toEqual([{ bene_id: BENI.clienteA, sopralluogo_id: null }]);
     await expect(documentoFoto(socio(), id)).rejects.toMatchObject({ codice: "non_trovato" });
+  });
+});
+
+describe("un solo sopralluogo in corso per immobile", () => {
+  const primo = randomUUID();
+  const terzo = randomUUID();
+
+  it("chi arriva dopo riprende quello già iniziato invece di aprirne un altro", async () => {
+    expect(await creaSopralluogo(socio(), { id: primo, beneId: BENI.operazione2, presenti: "Socio Esempio" })).toMatchObject({ id: primo, ripreso: false });
+    const secondo = randomUUID();
+    expect(await creaSopralluogo(admin(), { id: secondo, beneId: BENI.operazione2, presenti: "Amministratore Finto" })).toMatchObject({
+      id: primo,
+      ripreso: true,
+    });
+    // Lo stesso modulo mandato di nuovo porta ancora al primo, senza scriverne un secondo.
+    expect(await creaSopralluogo(admin(), { id: secondo, beneId: BENI.operazione2 })).toMatchObject({ id: primo, ripreso: true });
+    const { righe } = await come<{ id: string; presenti: string | null }>(pg, "admin", "select id, presenti from public.sopralluoghi where bene_id = $1", [
+      BENI.operazione2,
+    ]);
+    expect(righe).toEqual([{ id: primo, presenti: "Socio Esempio" }]);
+  });
+
+  it("concluso due volte (risposta persa e nuovo invio) tiene la fine della prima volta", async () => {
+    await chiudiSopralluogo(socio(), primo, { modo: "concludi", giudizio: "promosso" });
+    // La prima conclusione, spostata indietro: il secondo invio non deve portarla ad adesso.
+    await comeEConferma(pg, "admin", "update public.sopralluoghi set quando = now() - interval '3 hours', fine = now() - interval '2 hours' where id = $1", [
+      primo,
+    ]);
+    const prima = (await leggiSopralluogo(socio(), primo))?.sopralluogo.fine;
+    expect(prima).toMatch(/Z$/);
+    await chiudiSopralluogo(socio(), primo, { modo: "concludi", giudizio: "promosso" });
+    expect((await leggiSopralluogo(socio(), primo))?.sopralluogo).toMatchObject({ inCorso: false, fine: prima, giudizio: "promosso" });
+  });
+
+  it("un concluso si riapre solo se sull'immobile non ce n'è un altro in corso", async () => {
+    expect(await creaSopralluogo(socio(), { id: terzo, beneId: BENI.operazione2 })).toMatchObject({ id: terzo, ripreso: false });
+    await expect(riapriSopralluogo(socio(), primo)).rejects.toMatchObject({ codice: "regola", message: GIA_IN_CORSO });
+    // Anche scrivendo a mano, il database ne tiene uno solo.
+    const doppio = await come(pg, "socio", "update public.sopralluoghi set in_corso = true, fine = null where id = $1", [primo]);
+    expect(doppio.codice).toBe("23505");
+    await chiudiSopralluogo(socio(), terzo, { modo: "concludi", giudizio: null });
+    expect(await riapriSopralluogo(socio(), primo)).toMatchObject({ id: primo, beneId: BENI.operazione2 });
+    await eliminaSopralluogo(socio(), primo);
+    await eliminaSopralluogo(socio(), terzo);
   });
 });
 
