@@ -937,21 +937,24 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo. Primo giro di correzion
 - **Password comuni: le 10.000 più usate con almeno 12 caratteri e al massimo 72 byte, dall'elenco
   `xato-net-10-million-passwords` di SecLists (licenza MIT), in minuscolo, senza doppioni,
   nell'ordine di frequenza. Stanno in `src/server/auth/password-comuni.ts` (circa 140 KB, solo sul
-  server), generato da `scripts/genera-password-comuni.mjs` con fonte, impronta del file e licenza in
-  testa. Il confronto non guarda maiuscole e minuscole.** *Alternativa:* L'elenco rockyou; Have I
-  Been Pwned chiamato dal server; un elenco più lungo. *Motivo:* ASVS chiede almeno le 3000 più
-  comuni che rispettano la lunghezza minima: 10.000 danno margine e pesano poco. rockyou ha una
-  licenza incerta; Have I Been Pwned è un servizio esterno a ogni cambio, e Supabase lo offre già
-  (DA_FARE_LUCA, punto 4). L'elenco contiene anche parole volgari: è il dato pubblico com'è.
+  server), generato da `gestionale/scripts/genera-password-comuni.mjs` con fonte, impronta del file
+  e licenza in testa. Il confronto non guarda maiuscole e minuscole.** *Alternativa:* L'elenco
+  rockyou; Have I Been Pwned chiamato dal server; un elenco più lungo. *Motivo:* ASVS chiede almeno
+  le 3000 più comuni che rispettano la lunghezza minima: 10.000 danno margine e pesano poco. rockyou
+  ha una licenza incerta; Have I Been Pwned è un servizio esterno a ogni cambio, e Supabase lo offre
+  già (DA_FARE_LUCA, punto 4). L'elenco contiene anche parole volgari: è il dato pubblico com'è.
 - **Le altre regole delle password nuove stanno in `controllaPassword` (`src/server/auth/password.ts`,
   un modulo puro con le sue prove): da 12 caratteri, contati come li vede una persona, a 72 byte;
   vietate ragoni, ragonigroup, gestionale e renovation, anche con accenti o maiuscole; vietati i pezzi
-  di almeno 4 lettere del nome e del cognome della persona (tranne particelle come «della» e la sigla
-  «srls») e la parte dell'email prima della @, intera e a pezzi. Valgono per invito, recupero e
-  cambio da Sicurezza.** *Alternativa:* Tagliare la password a 72 byte; vietare anche i nomi di 3
-  lettere. *Motivo:* bcrypt di Supabase Auth usa solo i primi 72 byte: meglio rifiutare con un
-  messaggio (accenti, simboli ed emoji contano per due o più) che lasciar credere che il resto conti.
-  Nomi come Ugo o Eva stanno dentro troppe parole comuni.
+  di almeno 4 lettere del nome e del cognome della persona, presi dal profilo o, per l'invito,
+  dall'invito (tranne particelle come «della» e la sigla «srls»), e la parte dell'email prima della
+  @, intera e a pezzi. Valgono per invito, recupero e cambio da Sicurezza.** *Alternativa:* Tagliare
+  la password a 72 byte; vietare anche i nomi di 3 lettere. *Motivo:* bcrypt di Supabase Auth usa
+  solo i primi 72 byte: meglio rifiutare con un messaggio (accenti, simboli ed emoji contano per due
+  o più) che lasciar credere che il resto conti. Nomi come Ugo o Eva stanno dentro troppe parole
+  comuni. Non sono coperte le varianti («r4goni», una password comune con una cifra in fondo), e chi
+  cambia la password chiamando Supabase Auth direttamente con il proprio token passa solo dalle
+  regole di Supabase (DA_FARE_LUCA, punto 4).
 - **Nei moduli, password nuova e conferma hanno `maxLength` 72 (invito, recupero e Sicurezza); la
   password attuale resta a 128. Il controllo in byte resta sul server.** *Alternativa:* 128 anche per
   la password nuova, come nella prima versione. *Motivo:* Il campo deve dire quello che dice il testo
@@ -1124,7 +1127,8 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   `package-lock.json` con `--legacy-peer-deps`, subito dopo `npm ci`: artefatto `sbom-gestionale`,
   tenuto 90 giorni.** *Alternativa:* `--omit=dev`. *Motivo:* Con questo albero `--omit=dev` toglie
   anche pacchetti di produzione, zod compreso. Subito dopo `npm ci` il file c'è anche se una prova
-  fallisce. Mancano 35 strumenti di sviluppo arrivati solo come dipendenze «peer».
+  fallisce. Mancano una trentina di pacchetti di sviluppo arrivati solo come dipendenze «peer»
+  (vite, rolldown, lightningcss e i loro binari per ogni sistema), che non vanno in produzione.
 
 ## D-051 · Sicurezza: rilievi del revisore interno e cosa resta aperto
 
@@ -1134,8 +1138,8 @@ riga dice solo l'esito e il commit.
 Il primo giro di correzioni è sul ramo `gestionale-v1`: compiti A e B da 58fa00e a c9f2fb1,
 correzioni dopo la revisione da f463aff a efcdb0d, più 3e94de1, trovato poi con le prove nel browser.
 Un revisore interno ha letto tutto il diff, con prove e mutazioni, e ha trovato 12 problemi, uno
-importante e undici minori, tutti fondati. Prima dell'integrazione sono passati tipi, lint, le 2029
-prove Vitest, `db:prova` e il build.
+importante e undici minori, tutti fondati. Prima dell'integrazione sono passati tipi, lint, le prove
+Vitest (2028, più una saltata), `db:prova` e il build.
 
 - **1, importante: con una sessione vecchia il primo clic sul link d'invito o di recupero perdeva
   `token_hash` e mostrava «Sessione scaduta».** Corretto in f463aff: il proxy chiude la sessione

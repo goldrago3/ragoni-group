@@ -125,18 +125,28 @@ const RANGHI = { 1: "email", 2: "telefono", 3: "nome" } as const;
 /** Le sole cifre (e il +) di un telefono, per confrontare «+39 000 111» e «+39000111». */
 const cifreTelefono = sql`regexp_replace(coalesce(telefono, ''), '[^0-9+]', '', 'g')`;
 
+/** Una persona già in rubrica trovata con la regola dei doppioni, e per che cosa. */
+export interface ContattoEsistente {
+  id: string;
+  nome: string;
+  telefono: string | null;
+  email: string | null;
+  trovatoPer: (typeof RANGHI)[keyof typeof RANGHI];
+}
+
 /**
- * Il contatto scritto a mano: una persona già in rubrica oppure una nuova. Si cerca per rango:
- * 1 la stessa email, 2 lo stesso telefono (contano le sole cifre), 3 lo stesso nome, ma solo se
- * telefono ed email scritti non contraddicono quelli in rubrica: lo stesso nome con un altro
- * telefono o un'altra email è un'altra persona (due filiali della stessa agenzia), non la stessa.
- * A pari rango vince chi non è archiviato, poi il contatto più vecchio. Al contatto trovato si
- * aggiungono i recapiti scritti che gli mancavano; quelli che non coincidono non si toccano e
- * l'esito lo dice (nonSalvati), così chi ha scritto può controllare.
+ * La persona già in rubrica per questi recapiti, senza scrivere niente; null se non c'è. Si cerca
+ * per rango: 1 la stessa email, 2 lo stesso telefono (contano le sole cifre), 3 lo stesso nome, ma
+ * solo se telefono ed email scritti non contraddicono quelli in rubrica: lo stesso nome con un
+ * altro telefono o un'altra email è un'altra persona (due filiali della stessa agenzia), non la
+ * stessa. A pari rango vince chi non è archiviato, poi il contatto più vecchio. È la regola di
+ * trovaOCreaContatto, che la usa; la rubrica la usa da sola per avvisare dei doppioni.
  */
-export async function trovaOCreaContatto(tx: Transazione, dati: NuovoContatto): Promise<ContattoUsato> {
-  const telefonoScritto = dati.telefono?.trim() || null;
-  const telefono = telefonoScritto?.replace(/[^\d+]/g, "") || null;
+export async function cercaContattoEsistente(
+  tx: Transazione,
+  dati: { nome: string; telefono?: string | null; email?: string | null },
+): Promise<ContattoEsistente | null> {
+  const telefono = dati.telefono?.trim().replace(/[^\d+]/g, "") || null;
   const email = dati.email?.trim().toLowerCase() || null;
   const trovato = await tx.una<{ id: string; nome: string; telefono: string | null; email: string | null; rango: 1 | 2 | 3 }>(sql`
     select id, nome, telefono, email, rango from (
@@ -155,6 +165,22 @@ export async function trovaOCreaContatto(tx: Transazione, dati: NuovoContatto): 
     order by rango, archiviato, creato_il, id
     limit 1
   `);
+  if (!trovato) return null;
+  const { rango, ...contatto } = trovato;
+  return { ...contatto, trovatoPer: RANGHI[rango] };
+}
+
+/**
+ * Il contatto scritto a mano: una persona già in rubrica (cercaContattoEsistente, la regola dei
+ * doppioni) oppure una nuova. Al contatto trovato si aggiungono i recapiti scritti che gli
+ * mancavano; quelli che non coincidono non si toccano e l'esito lo dice (nonSalvati), così chi ha
+ * scritto può controllare.
+ */
+export async function trovaOCreaContatto(tx: Transazione, dati: NuovoContatto): Promise<ContattoUsato> {
+  const telefonoScritto = dati.telefono?.trim() || null;
+  const telefono = telefonoScritto?.replace(/[^\d+]/g, "") || null;
+  const email = dati.email?.trim().toLowerCase() || null;
+  const trovato = await cercaContattoEsistente(tx, dati);
 
   if (!trovato) {
     const nuovo = await tx.una<{ id: string }>(sql`
@@ -166,7 +192,7 @@ export async function trovaOCreaContatto(tx: Transazione, dati: NuovoContatto): 
     return { id: nuovo.id, nome: dati.nome, trovatoPer: null, aggiunti: [], nonSalvati: [] };
   }
 
-  const trovatoPer = RANGHI[trovato.rango];
+  const { trovatoPer } = trovato;
   const aggiunti: Recapito[] = [];
   const nonSalvati: Recapito[] = [];
   if (telefono && telefonoScritto) {

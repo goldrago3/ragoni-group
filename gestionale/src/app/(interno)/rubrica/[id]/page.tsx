@@ -151,7 +151,8 @@ export default async function PaginaContatto({ params, searchParams }: { params:
       : []),
     ...(agente
       ? [
-          <Pulsante key="pipeline" href={conParametri("/mercato", {}, { q: c.nome })} variante="secondario" icona="mercato">
+          // Per id, non per nome: due persone con lo stesso nome non si mescolano.
+          <Pulsante key="pipeline" href={conParametri("/mercato", {}, { contatto: c.id })} variante="secondario" icona="mercato">
             Immobili in Pipeline
           </Pulsante>,
           ...(daChiamare
@@ -165,7 +166,7 @@ export default async function PaginaContatto({ params, searchParams }: { params:
       : []),
     ...(aste
       ? [
-          <Pulsante key="aste" href="/aste" variante="secondario" icona="aste">
+          <Pulsante key="aste" href={conParametri("/aste", {}, { contatto: c.id })} variante="secondario" icona="aste">
             Aste
           </Pulsante>,
         ]
@@ -532,6 +533,20 @@ export default async function PaginaContatto({ params, searchParams }: { params:
                 <p className={stili.nota}>Cancellati con gli altri dati personali.</p>
               ) : c.riservati ? (
                 <DatiRiservati contattoId={c.id} presenza={c.riservati} />
+              ) : c.riservatiPresenti ? (
+                // Il socio sa soltanto se ci sono (riservati_presenti, 0038): il dato resta all'amministratore.
+                <>
+                  <ElencoDati>
+                    <Dato termine="Codice fiscale">{c.riservatiPresenti.codiceFiscale ? "Presente" : <Assente />}</Dato>
+                    <Dato termine="IBAN">{c.riservatiPresenti.iban ? "Presente" : <Assente />}</Dato>
+                    <Dato termine="Documento d'identità">{c.riservatiPresenti.documento ? "Presente" : <Assente />}</Dato>
+                  </ElencoDati>
+                  <p className={stili.nota}>
+                    {c.riservatiPresenti.codiceFiscale || c.riservatiPresenti.iban || c.riservatiPresenti.documento
+                      ? "Presenti, li vede solo l'amministratore: se servono per un contratto o un bonifico, chiediglieli."
+                      : "Non ci sono: se servono per un contratto o un bonifico, chiedili all'amministratore."}
+                  </p>
+                </>
               ) : (
                 <p className={stili.nota}>Se servono per un contratto o un bonifico, chiedili all&apos;amministratore.</p>
               )}

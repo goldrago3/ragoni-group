@@ -6,7 +6,8 @@
 // sbagliate). Quelle che questa scheda sta già caricando si contano soltanto: stanno salendo.
 import { useEffect, useId, useState } from "react";
 import { Avviso, Dialogo, Pulsante } from "@/ui";
-import { fotoSulTelefono, togliFotoDelSopralluogo, type FotoRimaste } from "../_lib/browser";
+import { fotoSulTelefono, type FotoRimaste } from "@/lib/sul-telefono";
+import { togliFotoDelSopralluogo } from "../_lib/browser";
 import { iscriviMotori, motoreAttivo } from "../_lib/registro";
 import stili from "../sopralluogo.module.css";
 

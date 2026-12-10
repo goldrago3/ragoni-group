@@ -3,7 +3,7 @@
 import type { Metadata } from "next";
 import { richiediUtente } from "@/server/contesto";
 import { eInterno } from "@/server/ruoli";
-import { Dato, ElencoDati, EtichettaStato, IntestazionePagina, Pila, Pulsante, Sezione, type Parametri } from "@/ui";
+import { Dato, ElencoDati, EtichettaStato, IntestazionePagina, ModuloUscita, Pila, Pulsante, Sezione, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import { ModuloCambioPassword } from "./ModuloCambioPassword";
 import stili from "./sicurezza.module.css";
@@ -67,13 +67,13 @@ export default async function PaginaSicurezza({ searchParams }: { searchParams: 
         descrizione="Chiude la sessione su tutti i telefoni e i computer, compreso questo. Serve se hai perso un dispositivo o sei entrato da un computer non tuo."
       >
         {/* Come «Esci»: un modulo POST verso /esci (non una Server Action), così anche questo browser
-            riceve Clear-Site-Data e butta cache e memoria del sito. */}
-        <form action="/esci" method="post">
-          <input type="hidden" name="ovunque" value="1" />
+            riceve Clear-Site-Data e butta cache e memoria del sito. Prima avvisa se sul telefono
+            ci sono foto o bozze del sopralluogo non ancora salvate, che si perderebbero. */}
+        <ModuloUscita esci="/esci" utenteId={utente.id} ovunque>
           <Pulsante type="submit" variante="pericolo">
             Esci da tutti i dispositivi
           </Pulsante>
-        </form>
+        </ModuloUscita>
       </Sezione>
 
       {interno ? (

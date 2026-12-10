@@ -7,6 +7,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { FONTI_MAX, SEZIONI, STATI_VOCE, TIPOLOGIE, VOCI_TIPICHE, type Sezione } from "@/app/(interno)/immobili/valori";
+import { formatoDataOra } from "@/lib/formato";
 import type { Utente } from "@/server/contesto";
 import {
   aggiungiVoce,
@@ -131,8 +132,31 @@ describe("Scheda: che cosa si legge", () => {
     expect(scheda.calcoli).toEqual([
       expect.objectContaining({ tipo: "preventivo", versione: 1, esito: "borderline", offertaMax: 210_000, prezzoLimite: 230_000, parametriEsempio: false }),
     ]);
-    expect(scheda.sopralluoghi).toEqual([expect.objectContaining({ note: "Luce buona, bagno da rifare.", verifiche: 1, daGuardare: 0 })]);
+    expect(scheda.sopralluoghi).toEqual([
+      expect.objectContaining({ note: "Luce buona, bagno da rifare.", verifiche: 1, daGuardare: 0, inCorso: false, fine: null }),
+    ]);
     expect(scheda.checklist).toEqual([]);
+  });
+
+  it("sopralluoghi: quello in corso si riconosce, dei conclusi c'è l'ora di fine", async () => {
+    const bene = await nuovoBene("Città Esempio", "Via dei Sopralluoghi Finti", "3");
+    await comeEConferma(
+      pg,
+      "socio",
+      `insert into public.sopralluoghi (bene_id, quando, fine, giudizio, note) values
+         ($1, '2026-12-01 09:30+01', '2026-12-01 11:00+01', 'promosso', 'Concluso di prova'),
+         ($1, '2026-12-05 15:00+01', null, null, 'Scritto a cose fatte')`,
+      [bene.id],
+    );
+    await comeEConferma(pg, "socio", "insert into public.sopralluoghi (bene_id, quando, in_corso, note) values ($1, '2026-12-09 10:00+01', true, 'In corso di prova')", [bene.id]);
+    const scheda = await leggiImmobile(socio(), bene.id);
+    // L'ora di fine si legge come la legge la scheda: a Roma.
+    const voci = (scheda?.sopralluoghi ?? []).map((s) => ({ note: s.note, inCorso: s.inCorso, fine: s.fine === null ? null : formatoDataOra(s.fine) }));
+    expect(voci).toEqual([
+      { note: "In corso di prova", inCorso: true, fine: null },
+      { note: "Scritto a cose fatte", inCorso: false, fine: null },
+      { note: "Concluso di prova", inCorso: false, fine: "01/12/2026, 11:00" },
+    ]);
   });
 
   it("lotto d'asta: la sezione Asta in sola lettura, senza annuncio", async () => {

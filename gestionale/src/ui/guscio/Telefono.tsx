@@ -39,7 +39,7 @@ export function PulsantiTelefono() {
 
 export interface PannelloMenuProps {
   sezioni: SezioneVisibile[];
-  utente: { nome: string; ruolo: Ruolo };
+  utente: { nome: string; ruolo: Ruolo; id?: string };
   esci: AzioneEsci;
   ricerca?: string;
   alias?: Record<string, string>;
@@ -83,7 +83,7 @@ export function PannelloMenu({ sezioni, utente, esci, ricerca, alias }: Pannello
             <span className={stili.utenteRuolo}>{NOMI_RUOLI[utente.ruolo]}</span>
           </p>
           <CollegamentoSicurezza className={stili.pannelloAzione} />
-          <ModuloEsci esci={esci} className={stili.pannelloAzione} />
+          <ModuloEsci esci={esci} utenteId={utente.id} className={stili.pannelloAzione} />
         </div>
       </div>
     </dialog>

@@ -8,7 +8,9 @@ sezioni 2–6 perché il codice non cerchi colonne o permessi che non ci sono pi
 che la `0019` e la `0030` spostano in tabelle solo per gli interni (`posizioni_note`, `flussi_note`,
 `beni_riservati`); i permessi dei cantieri che la `0020` toglie agli esterni, con le funzioni che
 danno loro solo i campi che servono (§2.5); i dati personali che la `0024` nasconde nel registro
-(§4.1, `registro`).
+(§4.1, `registro`); il claim `canale` che dalla `0031` serve per leggere e scrivere qualunque cosa
+(policy `solo_dal_server` su ogni tabella, `canale_valido()`, `ruolo_attivo()`, `e_admin()`,
+`registra_evento`: §1, §2.1, §4.0, §6).
 
 Come leggerlo a pezzi:
 
@@ -29,8 +31,8 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
   repository). Tutto nello schema `public`. Nomi di tabelle, colonne e valori in italiano,
   senza accenti (`attivita`, `unita`, `societa`).
 - **RLS su ogni tabella.** La prova `gestionale/test/db/permessi.test.ts` fallisce se una
-  tabella di `public` non ha la RLS attiva o non ha la sua riga nella matrice dei permessi, e
-  se una vista non è `security_invoker`.
+  tabella di `public` non ha la RLS attiva, non ha la policy restrittiva `solo_dal_server` (0031)
+  o non ha la sua riga nella matrice dei permessi, e se una vista non è `security_invoker`.
 - **Permessi tolti a tutti e ridati uno per uno.** Supabase dà per difetto tutti i permessi su
   tabelle e funzioni nuove ad `anon`, `authenticated` e `service_role`. Ogni migrazione li toglie
   (`revoke all on … from anon, authenticated`; per le funzioni
@@ -40,7 +42,11 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
   gestionale esegue SQL (driver `pg`; PGlite in demo e nelle prove) dentro una transazione con
   `set local role authenticated` e i claims dell'utente in `request.jwt.claims`: `sub`, `role`,
   `aal`, `canale` (`web` o `mcp`), `session_id` (`src/server/db/tipi.ts`, decisione D-003). Così
-  `auth.uid()`, `auth.jwt()` e le policy valgono come per una chiamata a Supabase. Il ruolo
+  `auth.uid()`, `auth.jwt()` e le policy valgono come per una chiamata a Supabase. Dalla 0031 il
+  database lo pretende (D-049): il claim `canale` lo mette solo il server, un token emesso da
+  Supabase Auth non ce l'ha, e senza quel claim nessuna tabella dà righe (policy `solo_dal_server`),
+  `ruolo_attivo()` dà null, `e_admin()` false e `registra_evento` risponde 42501. Chi usa il
+  proprio token con la Data API o GraphQL non legge e non scrive niente. Il ruolo
   `service_role` si usa solo dal server, per ciò che non appartiene a un utente: tentativi di
   accesso, contatori, accettazione degli inviti, conservazione. Il sito scrive `richieste` e
   `iscritti` dal suo server, con la chiave segreta.
@@ -96,8 +102,9 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
   fatture o posizioni; un bene con operazione o cantiere). Per la privacy si anonimizza con
   `cancella_dati_contatto()`, non si cancella la riga.
 - **Colonne interne in tabelle che legge un esterno.** La RLS sceglie le righe, non le colonne:
-  chi legge una riga ne legge tutte le colonne, e con il suo token può interrogare il database
-  anche senza passare dalle pagine. Una colonna solo nostra (valutazioni, note, accordi) in una
+  chi legge una riga ne legge tutte le colonne, e basta una pagina, uno strumento MCP o una
+  funzione che fa `select *` per mostrargliele (fino alla 0031 bastava anche il suo token, senza
+  passare dal server). Una colonna solo nostra (valutazioni, note, accordi) in una
   tabella che legge un collaboratore, un investitore o un cliente va in una tabella sorella con la
   stessa chiave (`id` → padre, `on delete cascade`) e la sola policy `<tabella>_interni`:
   `beni_riservati` (0030), `posizioni_note` e `flussi_note` (0019). Il registro trova le sue righe
@@ -105,9 +112,16 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 - **Una tabella nuova** (migrazione di un modulo) segue lo stesso schema delle altre:
   `alter table … enable row level security`; `revoke all on … from anon, authenticated`;
   `grant` solo dei comandi che servono ad `authenticated`; policy `<tabella>_interni` `for all`
-  con `(select public.e_interno())` più le policy di lettura dei ruoli esterni; trigger
-  `<tabella>_aggiornato` (se ha `aggiornato_il`) e `<tabella>_registro` (con le colonne
-  personali come argomenti); una riga nella matrice di `test/db/permessi.test.ts`.
+  con `(select public.e_interno())` più le policy di lettura dei ruoli esterni; la policy
+  restrittiva `solo_dal_server` (la riga da copiare è in testa alla 0031, che l'ha messa solo
+  sulle tabelle che c'erano già); trigger `<tabella>_aggiornato` (se ha `aggiornato_il`) e
+  `<tabella>_registro` (con le colonne personali come argomenti); una riga nella matrice di
+  `test/db/permessi.test.ts`.
+- **Una funzione nuova** eseguibile da `authenticated` ha la sua riga nel catalogo `FUNZIONI` di
+  `test/db/permessi.test.ts`, che controlla cosa dà con e senza il canale del server; se è
+  `security definer` decide chi chiama con `ruolo_attivo()`, `e_admin()` o le funzioni che ne
+  derivano (§2.1), così senza canale non apre nulla. Un evento nuovo del registro va nell'elenco
+  di `registra_evento` (§6.2) con una migrazione.
 
 ## 2. Ruoli e permessi
 
@@ -115,8 +129,9 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 
 | funzione | dà | regola |
 |---|---|---|
-| `ruolo_attivo()` | text o null | il `ruolo` del profilo di `auth.uid()` se `attivo`; null se manca il profilo, se è disattivato, o per amministratore e socio senza `aal2` |
-| `e_admin()` | boolean | c'è una riga in `amministratori` per `auth.uid()`, il token ha `aal2`, e non c'è un profilo disattivato |
+| `canale_valido()` | boolean | il claim `canale`, al primo livello dei claims, è `web` o `mcp`. Lo mette solo il server del gestionale (`src/server/db/tipi.ts`): un token emesso da Supabase Auth non ce l'ha e la persona non può aggiungerlo (il token è firmato, e i dati che scrive da sé stanno in `user_metadata`). Lo usano la policy `solo_dal_server` di ogni tabella, le due funzioni qui sotto e `registra_evento` (0031) |
+| `ruolo_attivo()` | text o null | il `ruolo` del profilo di `auth.uid()` se `attivo`; null se manca il profilo, se è disattivato, per amministratore e socio senza `aal2`, e per tutti senza `canale_valido()` (0031) |
+| `e_admin()` | boolean | `canale_valido()` (0031), c'è una riga in `amministratori` per `auth.uid()`, il token ha `aal2`, e non c'è un profilo disattivato |
 | `e_interno()` | boolean | `ruolo_attivo()` è `amministratore` o `socio` |
 | `e_collaboratore()`, `e_investitore()`, `e_cliente()` | boolean | `ruolo_attivo()` è quel ruolo |
 | `mio_contatto()` | uuid o null | `profili.contatto_id` di chi chiede (profilo attivo e ruolo attivo non null) |
@@ -128,7 +143,8 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 
 Le policy chiamano quelle senza argomenti dentro un `select`, per esempio
 `(select public.e_interno())`, così Postgres le valuta una volta per query. Sono tutte `security definer` (leggono `profili` e `cantieri_assegnazioni` senza passare
-dalla RLS).
+dalla RLS), tranne `canale_valido()`, che legge solo i claims. Tutte le altre si basano su
+`ruolo_attivo()` o `e_admin()`: senza il canale del server non aprono nulla.
 
 | ruolo | chi è | dove entra (`src/server/ruoli.ts`, `casaDi`) | cosa fa |
 |---|---|---|---|
@@ -140,13 +156,16 @@ dalla RLS).
 
 Casi limite (dalla matrice delle prove): amministratore e socio senza `aal2`, e un profilo
 disattivato, leggono solo la propria riga di `profili` (l'amministratore senza `aal2` anche la sua
-di `amministratori`); un utente senza profilo legge solo immobili e progetti pubblicati.
+di `amministratori`); un utente senza profilo legge solo immobili e progetti pubblicati; un token
+di Supabase senza canale, di chiunque (amministratore compreso), non legge e non scrive nessuna
+riga (0031).
 
 ### 2.2 Matrice tabella × ruolo
 
 L = legge, S = scrive (inserisce, modifica e cancella, se la nota non restringe), — = niente.
-Amministratore e socio solo con `aal2`. Ricavata dalle policy; i numeri di righe per ruolo sono
-in `test/db/permessi.test.ts`.
+Amministratore e socio solo con `aal2`. Tutto vale per le richieste che arrivano dal server, con
+il claim `canale`: senza, nessuno legge o scrive niente (0031). Ricavata dalle policy; i numeri di
+righe per ruolo sono in `test/db/permessi.test.ts`.
 
 | tabella | amm. | socio | collab. | invest. | cliente | note |
 |---|---|---|---|---|---|---|
@@ -243,7 +262,13 @@ quindi l'impresa non vi trova i suoi cantieri (li ha nell'elenco /cantieri).
   dei moduli; restano eseguibili da tutti solo le funzioni pure senza `revoke` (`normalizza`,
   `nome_bene`, `contenuto_registro`, `effetto_salvadanaio`) e le funzioni dei trigger, che però
   non si possono chiamare da sole.
-- `authenticated`: i grant di ogni tabella (sezione 4); le policy filtrano le righe.
+- `authenticated`: i grant di ogni tabella (sezione 4); le policy filtrano le righe. Dalla 0031
+  la policy restrittiva `solo_dal_server` toglie tutto a chi arriva senza il claim `canale`: in
+  pratica `authenticated` vale solo per le richieste del server del gestionale, non per la Data
+  API o GraphQL chiamate con il token della persona. Le funzioni eseguibili da `authenticated` si
+  chiamano anche dalla Data API (`/rest/v1/rpc/…`): senza canale rifiutano (42501) o danno null,
+  false o nessuna riga; le funzioni pure calcolano solo dagli argomenti, senza leggere dati (prova
+  in `permessi.test.ts`, catalogo `FUNZIONI`).
 - `service_role`: per i privilegi predefiniti di Supabase ha tutti i permessi su ogni tabella e
   funzione, e salta la RLS (`bypassrls`). Eccezione: su `registro` solo `select`. Le funzioni che
   controllano il ruolo (per esempio `presenta_sal`) con `service_role` falliscono, perché non c'è
@@ -286,6 +311,10 @@ quindi l'impresa non vi trova i suoi cantieri (li ha nell'elenco /cantieri).
 - **interni (all)** = policy `<tabella>_interni` `for all to authenticated` con `using` e
   `with check` uguali a `(select public.e_interno())`: amministratore e soci con `aal2` leggono e
   scrivono tutto.
+- **solo dal server** (0031) = policy restrittiva `solo_dal_server` `for all to authenticated`
+  con `using` e `with check` uguali a `(select public.canale_valido())`. Ce l'ha ogni tabella con
+  la RLS e qui non è ripetuta tabella per tabella. Si somma in «e» alle altre policy: senza il
+  claim `canale` nessuna riga; con il canale decidono le policy scritte qui.
 - **registro** = trigger `<tabella>_registro` `after insert or update or delete for each row` →
   `registra_modifica(<colonne personali>)`. **aggiornato** = trigger `<tabella>_aggiornato`
   `before update` → `tocca_aggiornato_il()`.
@@ -379,7 +408,10 @@ Migrazione 0004.
 
 Indici `tentativi_email_idx` (email_impronta, quando desc), `tentativi_ip_idx` (ip_impronta, quando
 desc). `applica_conservazione()` toglie le righe più vecchie di `tentativiGiorni` (90 se il parametro
-manca).
+manca). Il server prenota il tentativo prima di provare password o codice, sotto un lucchetto
+consultivo per email e fase (`prenotaTentativo` in `src/server/auth/accesso.ts`), così le richieste
+in parallelo non scavalcano il limite; se la prova si rompe perché Supabase non risponde, la riga
+prenotata si cancella (D-049).
 
 **Permessi.** Nessun grant ad anon e authenticated, nessuna policy: solo `service_role`.
 
@@ -2139,9 +2171,10 @@ authenticated): il progetto è pubblicato. `progetti_foto_admin` (all, `e_admin(
 Nessuna tabella propria nelle migrazioni 0001–0012:
 
 - gli **eventi** (accessi, uscite, MFA, inviti, token, esportazioni, cancellazioni, file
-  scaricati, importazioni) sono righe di `registro` con `tabella = 'eventi'`,
+  scaricati, importazioni; dalla 0031 anche chiavi ricifrate, codici sbagliati, token MCP
+  rifiutati e permessi negati) sono righe di `registro` con `tabella = 'eventi'`,
   `azione = 'evento'`, `evento` = il nome e i dettagli in `dopo`; si scrivono con
-  `registra_evento()` (elenco in 6.2);
+  `registra_evento()`, solo dal server (elenco in 6.2);
 - gli **avvisi di date** (scadenze, aste, visite, flussi, pagamenti, prossime mosse) vengono dalla
   vista `scadenzario`;
 - l'avviso **«parametri di esempio»** vale finché è in vigore una riga di `parametri` con
@@ -2224,14 +2257,19 @@ Tutte in `public`, tutte con `set search_path = ''` (nel corpo i nomi sono sempr
 «Definer» = `security definer`: gira con i permessi del proprietario e salta la RLS, quindi
 controlla da sé chi chiama. «Invoker» = gira con i permessi di chi chiama. «Esegue» = chi ha il
 permesso `execute`: «tutti» = `public` (quindi anche `anon`); `service_role` lo ha sempre per i
-privilegi predefiniti di Supabase (2.4).
+privilegi predefiniti di Supabase (2.4). Dalla 0031 le funzioni definer che decidono con
+`ruolo_attivo()` o `e_admin()` non aprono nulla senza il claim `canale`; la prova «funzioni
+eseguibili da authenticated» di `test/db/permessi.test.ts` (catalogo `FUNZIONI`) chiama ognuna con
+e senza canale (le pure e quelle dei trigger le controlla a parte: invoker e immutabili, o solo
+trigger), e fallisce se una funzione eseguibile da `authenticated` non ha la sua riga.
 
 ### 6.1 Ruoli e visibilità
 
 | funzione | dà | tipo | esegue | cosa fa |
 |---|---|---|---|---|
-| `ruolo_attivo()` | text | definer, stable | authenticated | 2.1 (0004) |
-| `e_admin()` | boolean | definer, stable | authenticated | 2.1 (0001; riscritta nella 0004 con `aal2` e profilo attivo) |
+| `canale_valido()` | boolean | invoker, stable | authenticated, service_role | 2.1 (0031): legge solo il claim `canale` |
+| `ruolo_attivo()` | text | definer, stable | authenticated | 2.1 (0004; riscritta nella 0031 con il canale) |
+| `e_admin()` | boolean | definer, stable | authenticated | 2.1 (0001; riscritta nella 0004 con `aal2` e profilo attivo, e nella 0031 con il canale) |
 | `e_interno()` | boolean | definer, stable | authenticated | 2.1 |
 | `e_collaboratore()` | boolean | definer, stable | authenticated | 2.1 |
 | `e_investitore()` | boolean | definer, stable | authenticated | 2.1 |
@@ -2251,7 +2289,7 @@ privilegi predefiniti di Supabase (2.4).
 | `registra_modifica()` | trigger | definer | solo `service_role` (funzione trigger: non si chiama da sola) | scrive in `registro` ogni insert, update, delete della riga (dettagli sotto) |
 | `scrivi_registro(p_tabella text, p_riga_id text, p_azione text, p_evento text, p_prima jsonb, p_dopo jsonb)` | void | definer | solo `service_role` (`revoke` a public, anon, authenticated) | legge canale e utente dal token, prende un lucchetto (`pg_advisory_xact_lock(724070401)`) perché la catena non si biforchi, calcola l'impronta e inserisce la riga |
 | `contenuto_registro(p_precedente text, p_quando timestamptz, p_utente uuid, p_ruolo text, p_canale text, p_tabella text, p_riga_id text, p_azione text, p_evento text, p_prima jsonb, p_dopo jsonb)` | text | invoker, immutable | tutti | il testo su cui si calcola l'impronta (dettagli sotto) |
-| `registra_evento(p_evento text, p_dettagli jsonb default null)` | void | definer | authenticated | scrive un evento: nome tra quelli ammessi (sotto) o errore 22023; dettagli al massimo 4000 byte (22023). Non controlla il ruolo: qualsiasi utente con accesso può scrivere un evento. Riscritta nella 0012 |
+| `registra_evento(p_evento text, p_dettagli jsonb default null)` | void | definer | authenticated e service_role (dentro: `canale_valido()` o claim `role = 'service_role'`, se no 42501) | per primo controlla chi chiama: solo il server del gestionale (claim `canale`) o il ruolo di servizio, se no 42501, prima di guardare il nome dell'evento e di prendere il lucchetto del registro; poi nome tra quelli ammessi (sotto) o errore 22023; dettagli al massimo 4000 byte (22023). Non controlla il ruolo: dal server, ogni persona entrata può scrivere un evento. Riscritta nella 0012 e nella 0031, che ne lascia una definizione sola |
 | `registro_immutabile()` | trigger | invoker | tutti (funzione trigger: non si chiama da sola) | errore 42501 «Il registro attività è in sola aggiunta» |
 | `verifica_registro()` | table (`righe` bigint, `prima_rotta` bigint, `ultima_impronta` text) | definer, stable | authenticated (dentro: solo `e_admin()` o `auth.role() = 'service_role'`, se no 42501) | ricalcola la catena: righe controllate, id della prima riga che non torna (null = integro), ultima impronta buona |
 
@@ -2271,12 +2309,25 @@ L'impronta: `encode(sha256(convert_to(contenuto_registro(…), 'UTF8')), 'hex')`
 riga), `quando` in microsecondi dall'epoca, utente, ruolo, canale, tabella, riga_id, azione,
 evento, `prima::text`, `dopo::text` (i null diventano testo vuoto).
 
-Eventi ammessi da `registra_evento` (migrazione 0012): `accesso`, `accesso_negato`, `uscita`,
-`uscita_ovunque`, `mfa_attivata`, `mfa_verificata`, `password_cambiata`, `invito_inviato`,
-`invito_accettato`, `token_creato`, `token_revocato`, `esportazione_dati`, `cancellazione_dati`,
-`file_scaricato`, `importazione`, `blocco_accesso`, `mfa_azzerata` (l'amministratore azzera la
-seconda verifica di una persona; l'unico aggiunto dalla 0012). Nel registro: `tabella = 'eventi'`,
-`riga_id` null, `azione = 'evento'`, `evento` = il nome, `dopo` = i dettagli.
+Eventi ammessi da `registra_evento` (migrazioni 0012 e 0031, 21 in tutto): `accesso`,
+`accesso_negato`, `uscita`, `uscita_ovunque`, `mfa_attivata`, `mfa_verificata`,
+`password_cambiata`, `invito_inviato`, `invito_accettato`, `token_creato`, `token_revocato`,
+`esportazione_dati`, `cancellazione_dati`, `file_scaricato`, `importazione`, `blocco_accesso`,
+`mfa_azzerata` (l'amministratore azzera la seconda verifica di una persona; aggiunto dalla 0012).
+Aggiunti dalla 0031:
+
+- `chiavi_ricifrate`: l'amministratore ha riscritto i dati riservati con la chiave di cifratura
+  attiva (Impostazioni › Chiavi di cifratura); nei dettagli righe e versione, mai i dati;
+- `mfa_negata`: un codice sbagliato della seconda verifica, all'accesso o all'attivazione, con
+  l'inizio dell'impronta dell'email come `accesso_negato`;
+- `token_rifiutato`: un token MCP scritto bene ma sconosciuto, revocato, scaduto o di una persona
+  non più attiva, con l'inizio del token. Il server ne segna al massimo venti l'ora in tutto per
+  quelli sconosciuti e uno ogni dieci minuti per ciascun token che esiste;
+- `permesso_negato`: una persona entrata ha chiesto una pagina o un'azione che il suo ruolo non
+  apre; con il percorso senza la query, al massimo una volta ogni dieci minuti per persona.
+
+Nel registro: `tabella = 'eventi'`, `riga_id` null, `azione = 'evento'`, `evento` = il nome,
+`dopo` = i dettagli.
 
 ### 6.3 Funzioni per i moduli
 
@@ -2396,7 +2447,7 @@ di ogni tabella.
 
 | bucket | migrazione | pubblico | limite | tipi ammessi | chi carica e cancella | chi legge |
 |---|---|---|---|---|---|---|
-| `foto` | 0003 | sì | 10485760 byte (10 MB) | `image/jpeg`, `image/png`, `image/webp`, `image/avif` | policy su `storage.objects` `foto_inserimento_admin` (insert), `foto_modifica_admin` (update), `foto_cancellazione_admin` (delete): `bucket_id = 'foto'` e `e_admin()`. Solo l'amministratore: nessuna policy per i soci | chiunque, dall'indirizzo pubblico del file (nessuna policy di select) |
+| `foto` | 0003 | sì | 10485760 byte (10 MB) | `image/jpeg`, `image/png`, `image/webp`, `image/avif` | policy su `storage.objects` `foto_inserimento_admin` (insert), `foto_modifica_admin` (update), `foto_cancellazione_admin` (delete): `bucket_id = 'foto'` e `e_admin()`. Solo l'amministratore: nessuna policy per i soci. Dalla 0031 `e_admin()` è falso senza il claim `canale`, che le chiamate alla Storage API con il token della persona non hanno: le foto si caricano dal pannello di Supabase o, quando ci sarà, dal server del gestionale | chiunque, dall'indirizzo pubblico del file (nessuna policy di select) |
 | `archivio` | 0010 | no | 52428800 byte (50 MB) | gli stessi undici di `documenti.mime` | nessuna policy per gli utenti: solo il server, con `service_role` | solo dai link firmati dal server, dopo aver letto la scheda in `documenti` con l'identità di chi chiede |
 
 Percorsi:
@@ -2416,7 +2467,8 @@ Percorsi:
 Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il SQL. Situazione
 al 2026-12-10: i moduli che restano avranno numeri dalla 0033 in poi, nell'ordine in cui si scrivono
 (D-046); 0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni di
-sicurezza (in arrivo).
+sicurezza (D-049): non è di un modulo, vale per tutto il database ed è descritta anche nelle
+sezioni 1, 2, 4.0, 4.12, 6 e 8.
 
 | file | cosa aggiunge |
 |---|---|
@@ -2425,4 +2477,5 @@ sicurezza (in arrivo).
 | `0020_gestionale_cantieri.sql` | i permessi dei cantieri per gli esterni e le funzioni che danno loro solo i campi che servono (descritti in 2.2, 2.3 e 2.5): `persone_cantiere`, `contatti_cantiere`, `cronoprogramma_cliente`, `lavorazioni_cantiere`, `cantieri_impresa`, `bene_dei_miei_cantieri`; tolte le letture dirette di `contatti` e `collegamenti` agli esterni, `attivita` al cliente, `computo_voci` e il budget di `cantieri` all'impresa; varianti dell'impresa solo sue |
 | `0024_gestionale_impostazioni.sql` | nessuna tabella: più colonne personali nei trigger del registro (`contatti`, `clienti_renovation`, `posizioni_note`, `flussi_note`; descritte in 4.1, `registro`) e `cancella_dati_contatto` che toglie anche zona, budget e prossimo passo del cliente Renovation e, se completa, le note interne delle posizioni (D-045) |
 | `0030_gestionale_colonne_riservate.sql` | tabella `beni_riservati` (descritta in 4.3): offerta max, prezzo limite, fonte, data e Note mie escono da `beni`, che collaboratori e clienti leggono per i loro cantieri, e passano in una tabella solo per gli interni; il trigger `proteggi_note_mie` passa sulla tabella nuova |
+| `0031_gestionale_sicurezza.sql` | nessuna tabella: il database risponde alle persone solo attraverso il server. Funzione `canale_valido()` (vero solo con il claim `canale` `web` o `mcp`, che mette solo il server); policy restrittiva `solo_dal_server` su ogni tabella di `public` con la RLS, aggiunta con un ciclo sul catalogo (le tabelle delle migrazioni successive la aggiungono da sé, con la riga in testa al file); `ruolo_attivo()` ed `e_admin()` danno null e false senza canale, e con loro tutte le funzioni che ne derivano; `registra_evento` solo dal server o dal ruolo di servizio (42501), con una definizione sola e 21 eventi (nuovi `chiavi_ricifrate`, `mfa_negata`, `token_rifiutato`, `permesso_negato`). Effetto da sapere: le policy del bucket `foto` (0003) usano `e_admin()`, quindi nessuno carica più foto con il proprio token (§8) |
 | `0032_gestionale_cassa_indici.sql` | indice `righe_estratto_estratto_idx` su `righe_estratto (estratto_id, data)`, per la scheda di un estratto e la cancellazione a cascata |

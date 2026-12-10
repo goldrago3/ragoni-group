@@ -8,12 +8,16 @@
 // - oltre, fino a 50 MB, il browser lo manda direttamente all'archivio con un link firmato
 //   (Vercel non accetta richieste più grandi); poi il server lo rilegge, lo controlla allo
 //   stesso modo e solo allora scrive la scheda. Se il controllo non passa, il file si toglie.
+//   La conferma si può ripetere (una risposta persa per strada): se la scheda di quella ricevuta
+//   c'è già, risponde come la prima volta e il file resta. I file mandati e mai confermati li
+//   toglie la pulizia notturna (togliFileMaiConfermati).
 import "server-only";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { segreto } from "./ambiente";
 import {
   archivio,
+  type Archivio,
   DIMENSIONE_DIRETTA,
   DIMENSIONE_MASSIMA,
   DURATA_LINK,
@@ -26,7 +30,7 @@ import {
   type AmbitoArchivio,
 } from "./archivio";
 import { comeUtente, type Utente } from "./contesto";
-import { ErroreDati, sql } from "./db";
+import { db, ErroreDati, servizio, sql } from "./db";
 
 export const TIPI_DOCUMENTO = [
   "contratto", "preliminare", "rogito", "perizia", "avviso_vendita", "visura", "planimetria",
@@ -159,11 +163,69 @@ interface Prenotazione {
   percorso: string;
   nomeFile: string;
   dati: DocumentoValido;
+  /** Quando scade il link per mandare il file (ms). */
   scade: number;
 }
 
+/** Dieci minuti dopo la scadenza del link, per finire di mandare un file grande da una connessione lenta. */
+const MARGINE_CONFERMA = 600_000;
+
 function firmaPrenotazione(corpo: string): string {
   return createHmac("sha256", segreto()).update(`caricamento:${corpo}`).digest("base64url");
+}
+
+function corpoRicevuta(ricevuta: string): unknown {
+  try {
+    return JSON.parse(Buffer.from(ricevuta.split(".")[0] ?? "", "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Che cosa dice una ricevuta di caricamento, senza controllarne la firma: l'id che avrà il
+ * documento e la scadenza, cioè l'ultimo istante (ms) in cui la conferma è accettata. Serve a chi
+ * tiene la ricevuta (il sopralluogo, nel telefono) per sapere se il file è già tra i documenti o
+ * se conviene ripartire da capo, senza conoscere com'è fatta dentro; la firma la controlla
+ * confermaCaricamento. null se non si legge.
+ */
+export function leggiRicevuta(ricevuta: string): { id: string; scadenza: number } | null {
+  const dati = corpoRicevuta(ricevuta);
+  if (!dati || typeof dati !== "object" || Array.isArray(dati)) return null;
+  const { id, scade } = dati as { id?: unknown; scade?: unknown };
+  if (!z.uuid().safeParse(id).success || typeof id !== "string") return null;
+  if (typeof scade !== "number" || !Number.isFinite(scade)) return null;
+  return { id, scadenza: scade + MARGINE_CONFERMA };
+}
+
+/** La prenotazione di una ricevuta firmata dal server; altrimenti «Caricamento non riconosciuto». */
+function prenotazioneFirmata(ricevuta: string): Prenotazione {
+  const [corpo, firma] = ricevuta.split(".");
+  const attesa = corpo ? Buffer.from(firmaPrenotazione(corpo)) : Buffer.alloc(0);
+  const data = Buffer.from(firma ?? "");
+  if (!corpo || attesa.length !== data.length || !timingSafeEqual(attesa, data)) {
+    throw new ErroreDati("regola", "Caricamento non riconosciuto.");
+  }
+  const prenotazione = corpoRicevuta(ricevuta);
+  if (!prenotazione || typeof prenotazione !== "object") throw new ErroreDati("regola", "Caricamento non riconosciuto.");
+  return prenotazione as Prenotazione;
+}
+
+/** La scheda di questa prenotazione c'è già (stesso id e stesso percorso), vista da chi conferma. */
+async function giaConfermata(utente: Utente, p: Prenotazione): Promise<boolean> {
+  const riga = await comeUtente(utente, (tx) =>
+    tx.una<{ id: string }>(sql`select id from public.documenti where id = ${p.id} and percorso = ${p.percorso}`),
+  );
+  return riga !== null;
+}
+
+/** Il doppione di una scheda di questa stessa prenotazione: l'id e il percorso vengono dalla ricevuta. */
+function eDoppioneDellaScheda(errore: unknown): boolean {
+  return (
+    errore instanceof ErroreDati &&
+    errore.codice === "doppione" &&
+    (errore.vincolo === "documenti_pkey" || errore.vincolo === "documenti_percorso_key")
+  );
 }
 
 const ANNULLA = Symbol("prova-dei-permessi");
@@ -211,19 +273,17 @@ export async function preparaCaricamento(
   return { indirizzo, ricevuta: `${corpo}.${firmaPrenotazione(corpo)}` };
 }
 
-/** Secondo passo, dopo che il browser ha mandato il file: controlli e scheda. */
+/**
+ * Secondo passo, dopo che il browser ha mandato il file: controlli e scheda. Si può ripetere: se
+ * la scheda di questa ricevuta c'è già (la risposta di prima si è persa per strada), risponde con
+ * lo stesso id e il file resta dov'è, anche dopo la scadenza. Togliere il file lì lascerebbe una
+ * scheda con il link rotto.
+ */
 export async function confermaCaricamento(utente: Utente, ricevuta: string): Promise<{ id: string }> {
-  const [corpo, firma] = ricevuta.split(".");
-  const attesa = corpo ? Buffer.from(firmaPrenotazione(corpo)) : Buffer.alloc(0);
-  const data = Buffer.from(firma ?? "");
-  if (!corpo || attesa.length !== data.length || !timingSafeEqual(attesa, data)) {
-    throw new ErroreDati("regola", "Caricamento non riconosciuto.");
-  }
-  const p = JSON.parse(Buffer.from(corpo, "base64url").toString("utf8")) as Prenotazione;
-  // Dieci minuti in più per finire di mandare un file grande da una connessione lenta.
-  if (p.utenteId !== utente.id || p.scade + 600_000 < Date.now()) {
-    throw new ErroreDati("regola", "Caricamento scaduto: riprova.");
-  }
+  const p = prenotazioneFirmata(ricevuta);
+  if (p.utenteId !== utente.id) throw new ErroreDati("regola", "Caricamento scaduto: riprova.");
+  if (await giaConfermata(utente, p)) return { id: p.id };
+  if (p.scade + MARGINE_CONFERMA < Date.now()) throw new ErroreDati("regola", "Caricamento scaduto: riprova.");
   let contenuto: Uint8Array;
   try {
     contenuto = await archivio().leggi(p.percorso);
@@ -235,9 +295,31 @@ export async function confermaCaricamento(utente: Utente, ricevuta: string): Pro
     await inserisciScheda(utente, p.id, p.dati, { percorso: p.percorso, nomeFile: p.nomeFile, mime, dimensione: contenuto.length, impronta });
     return { id: p.id };
   } catch (errore) {
+    // Due conferme della stessa ricevuta insieme: l'altra ha scritto la scheda, il file è suo.
+    // Vale anche per chi può scrivere la scheda ma non rileggerla (giaConfermata non la vede).
+    if (eDoppioneDellaScheda(errore)) return { id: p.id };
     await archivio().elimina([p.percorso]).catch(() => {});
     throw errore;
   }
+}
+
+/** Quanti file al massimo per notte: la pulizia resta breve, e quelli in più aspettano la notte dopo. */
+const FILE_PER_NOTTE = 200;
+
+/**
+ * La pulizia notturna dell'archivio (dalla route /api/conservazione): toglie i file mandati con
+ * il link firmato e mai confermati, che senza scheda nessuno vede più. Quali sono lo dice il
+ * database col ruolo di servizio (file_mai_confermati, 0038: da più di un giorno, con il percorso
+ * dei documenti, nessuna scheda né adesso né nel registro); qui si tolgono dall'archivio, l'unico
+ * modulo che ci scrive. Restituisce quanti.
+ */
+export async function togliFileMaiConfermati(deposito: Pick<Archivio, "elimina"> = archivio()): Promise<number> {
+  const database = await db();
+  const righe = await database.come(servizio("pulizia dei file mai confermati"), (tx) =>
+    tx.righe<{ percorso: string }>(sql`select percorso from public.file_mai_confermati(${FILE_PER_NOTTE})`),
+  );
+  if (righe.length > 0) await deposito.elimina(righe.map((riga) => riga.percorso));
+  return righe.length;
 }
 
 // ─── Aprire un documento ──────────────────────────────────────────────────────────────────

@@ -4,11 +4,14 @@
 // visita, stato, prossima mossa, quando, nota). L'offerta minima porta il triage (verde entro il
 // limite, giallo con un ribasso, grigio con due o più: segno e parola, non solo colore). Sotto,
 // la watchlist: i lotti che oggi non reggono, con l'offerta minima e l'esperimento del rientro.
-// Filtri e ordine sono nell'indirizzo (GET): la vista si salva e si manda.
+// Filtri e ordine sono nell'indirizzo (GET): la vista si salva e si manda. ?contatto=ID (dalla
+// scheda della rubrica) tiene i lotti in cui quella persona è delegato o custode.
 import type { Metadata } from "next";
 import { adesso, dataIso, formatoOra, giorniTra } from "@/lib/formato";
+import { eId } from "@/app/(interno)/rubrica/valori";
 import { richiediInterno } from "@/server/contesto";
 import { gareDaRegistrare, lottiViviEWatchlist, type LottoConConti } from "@/server/moduli/aste";
+import { nomeContatto } from "@/server/moduli/rubrica";
 import {
   Assente,
   Avviso,
@@ -63,7 +66,7 @@ import stili from "./aste.module.css";
 export const metadata: Metadata = { title: "Lotti vivi" };
 
 const PERCORSO = "/aste";
-const FILTRI = ["q", "triage", "stato"] as const;
+const FILTRI = ["q", "triage", "stato", "contatto"] as const;
 
 /** Data e, sotto, l'ora: termine e gara hanno sempre un'ora nell'avviso. */
 function DataConOra({ valore, oggi, tipo }: { valore: string | null; oggi: string; tipo: "evento" | "scadenza" }) {
@@ -240,10 +243,16 @@ export default async function PaginaLottiVivi({ searchParams }: { searchParams: 
   const testo = parametro(parametri, "q")?.slice(0, 200);
   const triage = parametroTra(parametri, "triage", COLORI_TRIAGE);
   const stato = parametroTra(parametri, "stato", STATI_APERTI);
+  // Dalla scheda della rubrica: i lotti in cui quella persona è delegato o custode.
+  const contattoScelto = parametro(parametri, "contatto")?.toLowerCase();
+  const contatto = eId(contattoScelto) ? contattoScelto : undefined;
   const ordinamento = leggiOrdinamento(parametri, { percorso: PERCORSO, consentite: ORDINI_LOTTI, predefinito: { chiave: "asta", verso: "asc" } });
   const chiaveOrdine: OrdineLotti = ORDINI_LOTTI.find((o) => o === ordinamento.chiave) ?? "asta";
 
-  const { vivi, watchlist, parametri: conti } = await lottiViviEWatchlist(utente, testo);
+  const [{ vivi, watchlist, parametri: conti }, nomeDelContatto] = await Promise.all([
+    lottiViviEWatchlist(utente, testo, contatto),
+    contatto ? nomeContatto(utente, contatto) : null,
+  ]);
   const ribasso = conti.aste?.ribasso ?? null;
   const viviFiltrati = ordinaLotti(filtraLotti(vivi, { triage, stato }), chiaveOrdine, ordinamento.verso);
   const watchlistFiltrata = ordinaLotti(filtraLotti(watchlist, { triage, stato }), "triage", "asc");
@@ -256,6 +265,7 @@ export default async function PaginaLottiVivi({ searchParams }: { searchParams: 
     ...(testo ? [{ etichetta: `Testo: ${testo}`, rimuovi: togli("q") }] : []),
     ...(triage ? [{ etichetta: `Triage: ${NOMI_TRIAGE[triage].etichetta}`, rimuovi: togli("triage") }] : []),
     ...(stato ? [{ etichetta: `Stato: ${NOMI_STATO[stato].etichetta}`, rimuovi: togli("stato") }] : []),
+    ...(contatto ? [{ etichetta: `Delegato o custode: ${nomeDelContatto ?? "persona non trovata"}`, rimuovi: togli("contatto") }] : []),
   ];
   const senzaFiltri = conParametri(PERCORSO, parametri, { ...Object.fromEntries(FILTRI.map((f) => [f, null])), [PARAMETRO_ESITO]: null });
   // Dopo un comando di riga si torna qui, con filtri e ordine com'erano.
@@ -335,7 +345,7 @@ export default async function PaginaLottiVivi({ searchParams }: { searchParams: 
             ricerca={{ etichetta: "Cerca per indirizzo, codice o RGE", valore: testo, segnaposto: "Indirizzo, codice (AS-010) o RGE (123/2024)" }}
             attivi={attivi}
             azzera={senzaFiltri}
-            conservati={{ ordina: parametro(parametri, "ordina"), verso: parametro(parametri, "verso") }}
+            conservati={{ ordina: parametro(parametri, "ordina"), verso: parametro(parametri, "verso"), contatto }}
             risultati={`${viviFiltrati.length} ${cosa}`}
           >
             <Selezione

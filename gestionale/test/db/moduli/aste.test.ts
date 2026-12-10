@@ -288,6 +288,35 @@ describe("triage e watchlist sui dati di prova", () => {
     expect((await lottiViviEWatchlist(socio, "Semicentro")).watchlist.map((l) => l.id)).toEqual([LOTTO_GRIGIO]);
   });
 
+  it("filtro per contatto (dalla rubrica): solo i lotti in cui la persona è delegato o custode", async () => {
+    const persona = await comeEConferma(
+      pg,
+      "admin",
+      "insert into public.contatti (tipo, nome, categorie) values ('persona', 'Custode Delegata Finta', array['custode', 'delegato']) returning id",
+    );
+    const personaId = (persona.rows[0] as { id: string }).id;
+    const comeCustode = await lottoDiProva();
+    const comeDelegata = await lottoDiProva({ censimento: "watchlist", max: 10000, limite: 20000 });
+    await lottoDiProva();
+    await comeEConferma(pg, "admin", "update public.lotti set custode_id = $1 where id = $2", [personaId, comeCustode.lottoId]);
+    await comeEConferma(pg, "admin", "update public.lotti set delegato_id = $1 where id = $2", [personaId, comeDelegata.lottoId]);
+
+    const suoi = await lottiViviEWatchlist(admin, undefined, personaId);
+    expect(suoi.vivi.map((l) => l.id)).toEqual([comeCustode.lottoId]);
+    expect(suoi.watchlist.map((l) => l.id)).toEqual([comeDelegata.lottoId]);
+    // Insieme alla ricerca a parole valgono tutte e due.
+    expect((await lottiViviEWatchlist(admin, "10/2026", personaId)).vivi).toEqual([]);
+    // Il delegato dei dati di prova: i suoi lotti (tra cui quello vivo dei dati di prova), nessun altro.
+    const delegato = await lottiViviEWatchlist(socio, undefined, CONTATTI.delegato);
+    const lottiDelDelegato = [...delegato.vivi, ...delegato.watchlist];
+    expect(lottiDelDelegato.map((l) => l.beneId)).toContain(BENI.asta);
+    expect(lottiDelDelegato.every((l) => l.delegato?.id === CONTATTI.delegato || l.custode?.id === CONTATTI.delegato)).toBe(true);
+    expect(lottiDelDelegato.map((l) => l.id)).not.toContain(comeCustode.lottoId);
+    // Una persona senza lotti: niente.
+    const nessuno = await lottiViviEWatchlist(admin, undefined, CONTATTI.agente);
+    expect([...nessuno.vivi, ...nessuno.watchlist]).toEqual([]);
+  });
+
   it("la ricerca del censimento trova per via, codice e RGE", async () => {
     // «finta» cerca anche «Borgo Finto» (la ricerca toglie la vocale finale): la zona restringe.
     const perVia = await lottiDelCensimento(socio, "via finta centro");

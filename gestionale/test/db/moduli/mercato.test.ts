@@ -6,7 +6,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { CATEGORIE, MOTIVI, OCCUPAZIONI, STATI, STRUTTURE } from "@/app/(interno)/mercato/valori";
-import type { NuovoAnnuncio } from "@/server/annunci";
+import { cercaContattoEsistente, trovaOCreaContatto, type NuovoAnnuncio } from "@/server/annunci";
+import { comeUtente } from "@/server/contesto";
 import {
   annuncioDaModificare,
   archiviaAnnuncio,
@@ -234,6 +235,19 @@ describe("Pipeline: filtri, evidenza, ordinamento e pagine", () => {
     });
     await cambiaStato(socio(), offerta.beneId, "da_vedere");
     expect(await riepilogoPipeline(socio(), oggi)).toMatchObject({ inValutazione: prima.inValutazione, inEvidenza: prima.inEvidenza });
+  });
+});
+
+describe("Pipeline: filtro per contatto (dalla rubrica)", () => {
+  it("solo gli annunci di cui la persona è il contatto, anche insieme agli altri filtri", async () => {
+    expect(codici((await elencoPipeline(socio(), richiesta({ contatto: agenzia }))).righe).sort()).toEqual([p1.codice, p2.codice].sort());
+    expect(codici((await elencoPipeline(socio(), richiesta({ contatto: agenzia, categoria: "fraz" }))).righe)).toEqual([p2.codice]);
+    // Il contatto dei dati di prova: il suo annuncio, nessuno della Pipeline di prova.
+    const agente = codici((await elencoPipeline(socio(), richiesta({ contatto: CONTATTI.agente }))).righe);
+    expect(agente.length).toBeGreaterThan(0);
+    expect(agente).not.toContain(p1.codice);
+    // Una persona senza annunci: niente (e nessun errore).
+    expect((await elencoPipeline(socio(), richiesta({ contatto: CONTATTI.investitore }))).righe).toEqual([]);
   });
 });
 
@@ -666,5 +680,55 @@ describe("I valori del codice sono quelli dei vincoli del database", () => {
     expect(await valoriAmmessi(pg, "annunci", "motivo")).toEqual([...MOTIVI].sort());
     expect(await valoriAmmessi(pg, "annunci", "categoria")).toEqual([...CATEGORIE].sort());
     expect(await valoriAmmessi(pg, "beni", "occupazione")).toEqual([...OCCUPAZIONI].sort());
+  });
+});
+
+describe("cercaContattoEsistente: la regola dei doppioni, senza scrivere", () => {
+  async function contatto(nome: string, recapiti: { telefono?: string; email?: string } = {}): Promise<string> {
+    const esito = await comeEConferma(pg, "socio", "insert into public.contatti (tipo, nome, telefono, email) values ('persona', $1, $2, $3) returning id", [
+      nome,
+      recapiti.telefono ?? null,
+      recapiti.email ?? null,
+    ]);
+    return (esito.rows[0] as { id: string }).id;
+  }
+  const cerca = (dati: { nome: string; telefono?: string; email?: string }) => comeUtente(socio(), (tx) => cercaContattoEsistente(tx, dati));
+  async function quanti(): Promise<number> {
+    const { righe } = await come<{ n: number }>(pg, "admin", "select count(*)::int as n from public.contatti");
+    return righe[0]?.n ?? -1;
+  }
+
+  it("prima l'email, poi il telefono (le cifre), poi il nome non smentito; e non scrive niente", async () => {
+    const perEmail = await contatto("Ricerca Email Finta", { email: "ricerca.email@esempio.test" });
+    const perTelefono = await contatto("Ricerca Telefono Finto", { telefono: "+39 000 717-1717" });
+    const perNome = await contatto("Ricerca Nome Finto");
+    const prima = await quanti();
+
+    // L'email vince anche se il telefono scritto è di un'altra persona.
+    expect(await cerca({ nome: "Chiunque", email: " RICERCA.EMAIL@esempio.test ", telefono: "+39 0007171717" })).toEqual({
+      id: perEmail,
+      nome: "Ricerca Email Finta",
+      telefono: null,
+      email: "ricerca.email@esempio.test",
+      trovatoPer: "email",
+    });
+    expect(await cerca({ nome: "Chiunque", telefono: "+39 000 7171717" })).toMatchObject({ id: perTelefono, trovatoPer: "telefono" });
+    expect(await cerca({ nome: "ricerca  NOME finto" })).toMatchObject({ id: perNome, trovatoPer: "nome" });
+    // Lo stesso nome con un'email diversa da quella in rubrica è un'altra persona.
+    expect(await cerca({ nome: "Ricerca Email Finta", email: "altra.email@esempio.test" })).toBeNull();
+    expect(await cerca({ nome: "Nessuno Così Finto" })).toBeNull();
+
+    // Niente di scritto: nessun contatto nuovo e nessun recapito aggiunto (trovaOCreaContatto lo farebbe).
+    expect(await quanti()).toBe(prima);
+    const { righe } = await come<{ telefono: string | null }>(pg, "admin", "select telefono from public.contatti where id = $1", [perEmail]);
+    expect(righe[0]?.telefono).toBeNull();
+  });
+
+  it("trova la stessa persona che userebbe trovaOCreaContatto", async () => {
+    await contatto("Ricerca Uguale Finta", { telefono: "+39 000 8181818" });
+    const dati = { nome: "Ricerca Uguale Finta", telefono: "+39 0008181818" };
+    const trovato = await cerca(dati);
+    const usato = await comeUtente(socio(), (tx) => trovaOCreaContatto(tx, { ...dati, privato: false }));
+    expect(usato).toMatchObject({ id: trovato?.id, trovatoPer: trovato?.trovatoPer });
   });
 });

@@ -87,6 +87,8 @@ export interface FiltriPipeline {
   comune?: string;
   zona?: string;
   soloEvidenza?: boolean;
+  /** Gli annunci di cui questa persona è il contatto (id della rubrica: ?contatto= dalla sua scheda). */
+  contatto?: string;
 }
 
 export interface RichiestaPipeline {
@@ -228,6 +230,7 @@ function condizioniPipeline(filtri: FiltriPipeline, oggi: string): Frammento {
   if (filtri.comune) condizioni.push(sql`b.comune = ${filtri.comune}`);
   if (filtri.zona) condizioni.push(sql`b.zona = ${filtri.zona}`);
   if (filtri.soloEvidenza) condizioni.push(inEvidenza(oggi));
+  if (filtri.contatto) condizioni.push(sql`a.contatto_id = ${filtri.contatto}`);
   const ricerca = condizioneRicerca(filtri.testo);
   if (ricerca) condizioni.push(ricerca);
   return sql.unisci(condizioni, " and ");

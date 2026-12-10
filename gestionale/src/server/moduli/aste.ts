@@ -493,14 +493,26 @@ export function raggruppaPerGiorno(voci: readonly VoceCalendario[]): GiornoCalen
 
 // ── Letture ─────────────────────────────────────────────────────────────────────────────────────
 
-/** Lotti vivi (promossi e aperti) e watchlist, con i conti; con `testo`, solo quelli che lo contengono. */
+/** Solo i lotti in cui questa persona è delegato o custode (?contatto= dalla sua scheda della rubrica). */
+function condizioneContatto(contatto: string | undefined): Frammento {
+  return contatto ? sql`(l.delegato_id = ${contatto} or l.custode_id = ${contatto})` : sql`true`;
+}
+
+/**
+ * Lotti vivi (promossi e aperti) e watchlist, con i conti; con `testo`, solo quelli che lo
+ * contengono; con `contatto`, solo quelli in cui quella persona è delegato o custode.
+ */
 export async function lottiViviEWatchlist(
   utente: Utente,
   testo?: string,
+  contatto?: string,
 ): Promise<{ vivi: LottoConConti[]; watchlist: LottoConConti[]; parametri: ParametriModulo }> {
   return comeUtente(utente, async (tx) => {
     const parametri = await leggiParametri(tx);
-    const lotti = await leggiLotti(tx, sql`l.censimento in ('promosso', 'watchlist') and ${APERTO} and ${condizioneRicerca(testo)}`);
+    const lotti = await leggiLotti(
+      tx,
+      sql`l.censimento in ('promosso', 'watchlist') and ${APERTO} and ${condizioneRicerca(testo)} and ${condizioneContatto(contatto)}`,
+    );
     const conti = lotti.map((lotto) => conConti(lotto, parametri.aste));
     return {
       vivi: conti.filter((l) => l.censimento === "promosso"),

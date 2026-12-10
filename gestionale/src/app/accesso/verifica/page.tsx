@@ -1,7 +1,7 @@
 // Seconda verifica: il codice dell'app di autenticazione, dopo la password.
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Avviso, parametro, Pulsante, type Parametri } from "@/ui";
+import { Avviso, ModuloUscita, parametro, Pulsante, type Parametri } from "@/ui";
 import { modalitaDemo } from "@/server/ambiente";
 import { codiceDimostrativo } from "@/server/auth/demo";
 import { utenteCorrente } from "@/server/contesto";
@@ -35,13 +35,14 @@ export default async function PaginaVerifica({ searchParams }: { searchParams: P
         </Avviso>
       ) : null}
       <ModuloCodice da={da || undefined} />
-      {/* Come «Esci» del guscio: un modulo POST verso /esci, che chiude la sessione e pulisce il browser. */}
-      <form action="/esci" method="post" className={stili.collegamenti}>
+      {/* Come «Esci» del guscio: un modulo POST verso /esci, che chiude la sessione e pulisce il browser
+          (e prima avvisa se sul telefono restano foto o bozze del sopralluogo di questa persona). */}
+      <ModuloUscita esci="/esci" utenteId={utente.id} className={stili.collegamenti}>
         <span className="piccolo grigio">Non sei tu, o non hai il telefono?</span>
         <Pulsante type="submit" variante="filo" dimensione="piccolo">
           Esci
         </Pulsante>
-      </form>
+      </ModuloUscita>
       <p className="piccolo grigio">
         Telefono perso o cambiato? Chiedi all&apos;amministratore di azzerare la seconda verifica: al prossimo accesso la
         riattivi.

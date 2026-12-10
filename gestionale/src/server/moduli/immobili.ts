@@ -132,7 +132,12 @@ export interface VoceChecklist {
 
 export interface SopralluogoBreve {
   id: string;
+  /** L'inizio. */
   quando: string;
+  /** Iniziato dal telefono e non ancora concluso (0034): niente giudizio, niente fine. */
+  inCorso: boolean;
+  /** L'ora di fine dei conclusi, se c'è (quelli scritti a cose fatte non l'hanno). */
+  fine: string | null;
   giudizio: string | null;
   note: string | null;
   autore: string | null;
@@ -441,13 +446,15 @@ export async function leggiImmobile(utente: Utente, id: string): Promise<SchedaI
     const sopralluoghi = await tx.righe<{
       id: string;
       quando: string;
+      in_corso: boolean;
+      fine: string | null;
       giudizio: string | null;
       note: string | null;
       autore: string | null;
       verifiche: number;
       da_guardare: number;
     }>(sql`
-      select s.id, s.quando::text as quando, s.giudizio, s.note, p.nome as autore,
+      select s.id, s.quando::text as quando, s.in_corso, s.fine::text as fine, s.giudizio, s.note, p.nome as autore,
         jsonb_array_length(s.verifiche)::int as verifiche,
         (select count(*) from jsonb_array_elements(s.verifiche) v where v ->> 'esito' in ('ko', 'da_verificare'))::int as da_guardare
       from public.sopralluoghi s
@@ -478,6 +485,8 @@ export async function leggiImmobile(utente: Utente, id: string): Promise<SchedaI
       sopralluoghi: sopralluoghi.map((s) => ({
         id: s.id,
         quando: s.quando,
+        inCorso: s.in_corso,
+        fine: s.fine,
         giudizio: s.giudizio,
         note: s.note,
         autore: s.autore,

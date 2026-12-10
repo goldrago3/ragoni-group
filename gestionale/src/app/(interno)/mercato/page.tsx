@@ -1,12 +1,15 @@
 // La Pipeline del mercato libero: gli immobili che stiamo seguendo, con le 16 colonne del foglio
 // di lavoro (immobile, link, contatto, metri, prezzi, struttura, stato, motivo, prossima mossa,
 // quando, note, occupazione, categoria). Filtri, ordinamento e pagina sono nell'indirizzo (GET):
-// la vista si salva e si manda. Le righe in valutazione o con la prossima mossa scaduta o entro
+// la vista si salva e si manda. ?contatto=ID (dalla scheda della rubrica) tiene gli annunci di cui
+// quella persona è il contatto. Le righe in valutazione o con la prossima mossa scaduta o entro
 // 7 giorni sono in evidenza; il prezzo richiesto è giudicato contro offerta max e prezzo limite.
 import type { Metadata } from "next";
 import { adesso, dataIso } from "@/lib/formato";
+import { eId } from "@/app/(interno)/rubrica/valori";
 import { comeUtente, richiediInterno } from "@/server/contesto";
 import { elencoPipeline, opzioniPipeline, riepilogoPipeline, type RigaPipeline } from "@/server/moduli/mercato";
+import { nomeContatto } from "@/server/moduli/rubrica";
 import { gruppiDiEsempio } from "@/server/parametri";
 import {
   Assente,
@@ -66,7 +69,7 @@ export const metadata: Metadata = { title: "Pipeline" };
 
 const PERCORSO = "/mercato";
 const PER_PAGINA = 50;
-const FILTRI = ["q", "stato", "struttura", "categoria", "occupazione", "comune", "zona", "evidenza"] as const;
+const FILTRI = ["q", "stato", "struttura", "categoria", "occupazione", "comune", "zona", "evidenza", "contatto"] as const;
 
 function colonne(oggi: string, torna: string, conMotivo: boolean): Colonna<RigaPipeline>[] {
   return [
@@ -188,13 +191,15 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
   const comune = parametro(parametri, "comune")?.slice(0, 80);
   const zona = parametro(parametri, "zona")?.slice(0, 60);
   const soloEvidenza = parametro(parametri, "evidenza") === "1";
+  const contattoScelto = parametro(parametri, "contatto")?.toLowerCase();
+  const contatto = eId(contattoScelto) ? contattoScelto : undefined;
   const ordinamento = leggiOrdinamento(parametri, { percorso: PERCORSO, consentite: ORDINI, predefinito: { chiave: "quando", verso: "asc" } });
   const chiaveOrdine: Ordine = ORDINI.find((o) => o === ordinamento.chiave) ?? "quando";
   const pagina = paginaDa(parametri);
 
-  const [elenco, riepilogo, opzioni, esempio] = await Promise.all([
+  const [elenco, riepilogo, opzioni, esempio, nomeDelContatto] = await Promise.all([
     elencoPipeline(utente, {
-      filtri: { testo, stato, struttura, categoria, occupazione, comune, zona, soloEvidenza },
+      filtri: { testo, stato, struttura, categoria, occupazione, comune, zona, soloEvidenza, contatto },
       ordine: { chiave: chiaveOrdine, verso: ordinamento.verso },
       pagina,
       perPagina: PER_PAGINA,
@@ -203,6 +208,7 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
     riepilogoPipeline(utente, oggi),
     opzioniPipeline(utente),
     comeUtente(utente, gruppiDiEsempio),
+    contatto ? nomeContatto(utente, contatto) : null,
   ]);
 
   const togli = (nome: string) => conParametri(PERCORSO, parametri, { [nome]: null, pagina: null, esito: null });
@@ -215,6 +221,7 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
     ...(comune ? [{ etichetta: `Comune: ${comune}`, rimuovi: togli("comune") }] : []),
     ...(zona ? [{ etichetta: `Zona: ${zona}`, rimuovi: togli("zona") }] : []),
     ...(soloEvidenza ? [{ etichetta: "Solo in evidenza", rimuovi: togli("evidenza") }] : []),
+    ...(contatto ? [{ etichetta: `Contatto: ${nomeDelContatto ?? "persona non trovata"}`, rimuovi: togli("contatto") }] : []),
   ];
   const senzaFiltri = conParametri(PERCORSO, parametri, { ...Object.fromEntries(FILTRI.map((f) => [f, null])), pagina: null, esito: null });
   // Dopo un comando rapido si torna qui, con filtri, ordine e pagina com'erano.
@@ -279,7 +286,7 @@ export default async function PaginaPipeline({ searchParams }: { searchParams: P
             ricerca={{ etichetta: "Cerca per indirizzo, codice o contatto", valore: testo, segnaposto: "Indirizzo, codice (ML-031) o contatto" }}
             attivi={attivi}
             azzera={senzaFiltri}
-            conservati={{ ordina: parametro(parametri, "ordina"), verso: parametro(parametri, "verso") }}
+            conservati={{ ordina: parametro(parametri, "ordina"), verso: parametro(parametri, "verso"), contatto }}
             risultati={`${elenco.totale} ${cosa}`}
           >
             <Selezione

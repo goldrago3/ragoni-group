@@ -4,8 +4,11 @@
 // ritrova lo stesso motore (uno nuovo rileggerebbe dal telefono anche la foto ancora in viaggio
 // e la caricherebbe due volte). Qui stanno anche gli ascolti che valgono per tutta la scheda:
 // la rete che torna e la pagina che torna in primo piano fanno ripartire subito le foto in
-// attesa; chiudere o ricaricare la scheda con foto da caricare chiede conferma.
+// attesa; chiudere o ricaricare la scheda con foto da caricare chiede conferma. A ogni cambio
+// annuncia quante foto ogni motore ha ancora da caricare, per l'indicatore del guscio
+// (src/lib/sul-telefono.ts), che le mostra mentre si è su un'altra pagina.
 // Solo nel browser: sul server un registro sarebbe condiviso tra le richieste di tutti.
+import { annunciaCaricamenti } from "@/lib/sul-telefono";
 import type { MotoreFoto } from "./motore";
 
 interface Voce {
@@ -34,9 +37,14 @@ function chiediConferma(evento: BeforeUnloadEvent): void {
   evento.preventDefault();
 }
 
-/** La conferma alla chiusura c'è solo mentre qualche foto è da caricare (le foto restano comunque nel telefono). */
+/**
+ * Dopo ogni cambio di un motore: i caricamenti per il guscio e la conferma alla chiusura, che c'è
+ * solo mentre qualche foto è da caricare (le foto restano comunque nel telefono).
+ */
 function aggiornaConferma(): void {
-  const serve = [...motori.values()].some(({ motore }) => motore.daCaricare() > 0);
+  const caricamenti = [...motori.values()].map(({ utenteId, sopralluogoId, motore }) => ({ utenteId, sopralluogoId, quante: motore.daCaricare() }));
+  annunciaCaricamenti(caricamenti.filter((caricamento) => caricamento.quante > 0));
+  const serve = caricamenti.some((caricamento) => caricamento.quante > 0);
   if (serve === confermaAllaChiusura) return;
   confermaAllaChiusura = serve;
   if (serve) window.addEventListener("beforeunload", chiediConferma);

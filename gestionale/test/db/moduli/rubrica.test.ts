@@ -3,7 +3,7 @@
 // collaboratori, né investitori, né clienti), elenco con filtri e ricerca per codice, scheda,
 // doppioni con la regola degli annunci (senza lasciare tracce), modifica e archivio, storico dei
 // contatti, collegamenti scritti a mano e quelli che vengono dai dati, dati riservati (mai al
-// socio: né in chiaro, né cifrati, né quali ci sono; ogni lettura nel registro), note dei
+// socio né in chiaro né cifrati: soltanto se ci sono, dalla 0038; ogni lettura nel registro), note dei
 // collegamenti nascoste nel registro e tolte dalla cancellazione dei dati. Ogni prova che scrive
 // usa persone sue, con nomi palesemente finti: l'ordine delle prove non conta.
 import { randomUUID } from "node:crypto";
@@ -272,7 +272,7 @@ describe("doppioni: la regola degli annunci, senza lasciare tracce", () => {
     });
     expect(esito).toMatchObject({ esito: "doppione", doppione: { id, nome: "Prova Doppione Email", per: "email", archiviato: false } });
     expect(await quantiContatti()).toBe(prima);
-    // trovaOCreaContatto avrebbe aggiunto il telefono: la prova si annulla, la scheda resta com'era.
+    // Solo una lettura: trovaOCreaContatto le avrebbe aggiunto il telefono, qui la scheda resta com'era.
     expect((await schedaContatto(socio(), id))?.telefono).toBeNull();
     expect(await righeRegistro("contatti", id)).toHaveLength(registroPrima);
   });
@@ -557,6 +557,34 @@ describe("dati riservati", () => {
     // Un campo vuoto cancella quel dato.
     await salvaRiservati(admin(), id, { codiceFiscale: "FNTPRV00A01X000Y", iban: null, documento: null });
     expect((await schedaContatto(admin(), id))?.riservati).toMatchObject({ codiceFiscale: true, iban: false, documento: false, ibanFinale: null });
+  });
+
+  it("il socio sa soltanto se ci sono (riservati_presenti, 0038); gli altri e il token di Supabase niente", async () => {
+    const id = await nuova("Prova Presenti Esempio");
+    expect((await schedaContatto(socio(), id))?.riservatiPresenti).toEqual({ codiceFiscale: false, iban: false, documento: false });
+    await salvaRiservati(admin(), id, { codiceFiscale: "FNTPRV00A01X000Y", iban: null, documento: "Documento finto n. 0001" });
+
+    const scheda = await schedaContatto(socio(), id);
+    expect(scheda?.riservatiPresenti).toEqual({ codiceFiscale: true, iban: false, documento: true });
+    expect(scheda?.riservati).toBeNull();
+    expect(JSON.stringify(scheda)).not.toMatch(/FNTPRV|Documento finto|v1:/);
+    // L'amministratore ha già la sua presenza, con le ultime cifre dell'IBAN.
+    expect((await schedaContatto(admin(), id))?.riservatiPresenti).toBeNull();
+
+    // Dal database: tre sì o no, mai il dato, solo agli interni con la seconda verifica e dal server.
+    const chiedi = "select * from public.riservati_presenti($1)";
+    const presenti = [{ codice_fiscale: true, iban: false, documento: true }];
+    expect((await come(pg, "socio", chiedi, [id])).righe).toEqual(presenti);
+    expect((await come(pg, "admin", chiedi, [id])).righe).toEqual(presenti);
+    for (const chi of ["tecnico", "direttore", "impresa", "investitore", "cliente", "disattivato", "estraneo"] as const) {
+      expect((await come(pg, chi, chiedi, [id])).righe, chi).toEqual([]);
+    }
+    expect((await come(pg, "socio", chiedi, [id], { aal: "aal1" })).righe).toEqual([]);
+    expect((await come(pg, "socio", chiedi, [id], { tokenSupabase: true })).righe).toEqual([]);
+    expect((await come(pg, "admin", chiedi, [id], { tokenSupabase: true })).righe).toEqual([]);
+    expect((await come(pg, "anon", chiedi, [id])).codice).toBe("42501");
+    // Di una persona senza dati riservati nessuna riga, come di una che non esiste.
+    expect((await come(pg, "socio", chiedi, [randomUUID()])).righe).toEqual([]);
   });
 
   it("controlli: codice fiscale e IBAN devono essere validi", async () => {

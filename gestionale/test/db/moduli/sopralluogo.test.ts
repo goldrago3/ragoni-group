@@ -300,7 +300,8 @@ describe("le foto del sopralluogo", () => {
 
   it("una conferma ripetuta riconosce la foto già salvata (solo per chi la vede)", async () => {
     const { righe } = await come<{ id: string }>(pg, "admin", "select id from public.documenti where percorso = $1", [percorso]);
-    const ricevutaDi = (documento: unknown) => `${Buffer.from(JSON.stringify({ id: documento })).toString("base64url")}.firma`;
+    // Anche scaduta da un pezzo: la foto salvata non riparte da capo.
+    const ricevutaDi = (documento: unknown) => `${Buffer.from(JSON.stringify({ id: documento, scade: Date.now() - 86_400_000 })).toString("base64url")}.firma`;
     expect(await fotoGiaSalvata(socio(), ricevutaDi(righe[0]?.id))).toBe(true);
     expect(await fotoGiaSalvata(utenteDiProva("tecnico"), ricevutaDi(righe[0]?.id))).toBe(false);
     expect(await fotoGiaSalvata(socio(), ricevutaDi(randomUUID()))).toBe(false);

@@ -3,7 +3,7 @@
 // azzera e al prossimo accesso si riattiva.
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Avviso, parametro, Pulsante, type Parametri } from "@/ui";
+import { Avviso, ModuloUscita, parametro, Pulsante, type Parametri } from "@/ui";
 import { modalitaDemo } from "@/server/ambiente";
 import { utenteCorrente } from "@/server/contesto";
 import { casaDi, destinazioneSicura, eInterno } from "@/server/ruoli";
@@ -37,13 +37,14 @@ export default async function PaginaMfa({ searchParams }: { searchParams: Promis
         </Avviso>
       ) : null}
       <AttivazioneMfa da={da || undefined} />
-      {/* Come «Esci» del guscio: un modulo POST verso /esci, che chiude la sessione e pulisce il browser. */}
-      <form action="/esci" method="post" className={stili.collegamenti}>
+      {/* Come «Esci» del guscio: un modulo POST verso /esci, che chiude la sessione e pulisce il browser
+          (e prima avvisa se sul telefono restano foto o bozze del sopralluogo di questa persona). */}
+      <ModuloUscita esci="/esci" utenteId={utente.id} className={stili.collegamenti}>
         <span className="piccolo grigio">Non sei tu, o non hai il telefono a portata di mano?</span>
         <Pulsante type="submit" variante="filo" dimensione="piccolo">
           Esci
         </Pulsante>
-      </form>
+      </ModuloUscita>
     </>
   );
 }

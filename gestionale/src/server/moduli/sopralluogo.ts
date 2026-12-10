@@ -10,7 +10,7 @@ import { formatoData } from "@/lib/formato";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
 import { comeUtente, type Utente } from "@/server/contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "@/server/db";
-import type { NuovoDocumento } from "@/server/documenti";
+import { leggiRicevuta, type NuovoDocumento } from "@/server/documenti";
 import {
   eGiudizio,
   leggiVerifiche,
@@ -510,39 +510,27 @@ export async function documentoFoto(utente: Utente, sopralluogoId: string): Prom
   };
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Il corpo della ricevuta di caricamento (src/server/documenti.ts); la firma la controlla confermaCaricamento. */
-function corpoRicevuta(ricevuta: string): { id?: unknown; scade?: unknown } | null {
-  try {
-    const dati: unknown = JSON.parse(Buffer.from(ricevuta.split(".")[0] ?? "", "base64url").toString("utf8"));
-    return dati && typeof dati === "object" && !Array.isArray(dati) ? (dati as { id?: unknown; scade?: unknown }) : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * La ricevuta è scaduta, o lo sta per essere: confermarla sarebbe rifiutato (confermaCaricamento
- * concede dieci minuti dopo la scadenza del link; qui mezzo minuto in meno, per non arrivarci a
- * ridosso). Non è un rifiuto: la foto riparte da capo con un link nuovo. Una ricevuta che non si
- * legge non è «scaduta»: ci pensa la conferma a rifiutarla.
+ * La ricevuta è scaduta, o lo sta per essere: confermarla sarebbe rifiutato (la scadenza la dice
+ * leggiRicevuta di src/server/documenti.ts; qui mezzo minuto prima, per non arrivarci a ridosso).
+ * Non è un rifiuto: la foto riparte da capo con un link nuovo. Una ricevuta che non si legge non è
+ * «scaduta»: ci pensa la conferma a rifiutarla.
  */
 export function ricevutaScaduta(ricevuta: string, adesso: number = Date.now()): boolean {
-  const scade = corpoRicevuta(ricevuta)?.scade;
-  return typeof scade === "number" && scade + 600_000 - 30_000 < adesso;
+  const letta = leggiRicevuta(ricevuta);
+  return letta !== null && letta.scadenza - 30_000 < adesso;
 }
 
 /**
  * La foto di questa ricevuta di caricamento è già tra i documenti? Serve prima di ripetere una
- * conferma la cui risposta si è persa per strada (connessione che cade): ripetuta su un
- * documento già salvato, la conferma fallirebbe e toglierebbe il file dall'archivio. Della
+ * conferma la cui risposta si è persa per strada (connessione che cade), anche quando la ricevuta
+ * è ormai scaduta: la foto salvata non deve ripartire da capo (sarebbe un doppione). Della
  * ricevuta conta solo l'id del documento, cercato con i permessi di chi chiede; la firma la
- * controlla confermaCaricamento quando serve davvero.
+ * controlla confermaCaricamento, che si può ripetere anche lei senza danni.
  */
 export async function fotoGiaSalvata(utente: Utente, ricevuta: string): Promise<boolean> {
-  const id = corpoRicevuta(ricevuta)?.id;
-  if (typeof id !== "string" || !UUID.test(id)) return false;
+  const id = leggiRicevuta(ricevuta)?.id;
+  if (!id) return false;
   const riga = await comeUtente(utente, (tx) => tx.una<{ id: string }>(sql`select id from public.documenti where id = ${id}`));
   return riga !== null;
 }

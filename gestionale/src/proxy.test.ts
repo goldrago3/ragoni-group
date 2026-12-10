@@ -195,7 +195,10 @@ describe("scadenza delle sessioni, modalità dimostrativa", () => {
     expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?motivo=scaduta&da=%2Fimpostazioni%2Ftoken`);
     expect(tolto(risposta, COOKIE_DEMO)).toBe(true);
     expect(tolto(risposta, COOKIE_ATTIVITA)).toBe(true);
-    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+    // Cache e cookie sì, la memoria del sito no: lì restano le foto e le bozze del sopralluogo
+    // fatte senza rete, che la persona ritrova dopo essere rientrata (le toglie solo «Esci»).
+    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies"');
+    expect(risposta.headers.get("clear-site-data")).not.toContain("storage");
   });
 
   it("dopo 12 ore dall'accesso, anche con attività di un attimo fa", async () => {
@@ -236,7 +239,7 @@ describe("scadenza delle sessioni, modalità dimostrativa", () => {
     expect(risposta.headers.get("x-middleware-next")).toBe("1");
     expect(tolto(risposta, COOKIE_DEMO)).toBe(true);
     expect(inoltrata(risposta, "cookie") ?? "").not.toContain(COOKIE_DEMO);
-    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies"');
   });
 
   it("il link della password nuova con una sessione di 13 ore: sessione chiusa, pagina aperta con il token", async () => {
@@ -250,7 +253,7 @@ describe("scadenza delle sessioni, modalità dimostrativa", () => {
     expect(inoltrata(risposta, "x-percorso")).toBe(indirizzo);
     expect(inoltrata(risposta, "cookie") ?? "").not.toContain(COOKIE_DEMO);
     expect(tolto(risposta, COOKIE_DEMO)).toBe(true);
-    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies"');
   });
 
   it("anche l'invito e la richiesta di un link nuovo; le altre pagine di /accesso rimandano come prima", async () => {
@@ -273,7 +276,7 @@ describe("scadenza delle sessioni, modalità dimostrativa", () => {
     );
     expect(azione.headers.get("x-action-redirect")).toBe(`${indirizzo};replace`);
     expect(tolto(azione, COOKIE_DEMO)).toBe(true);
-    expect(azione.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+    expect(azione.headers.get("clear-site-data")).toBe('"cache", "cookies"');
     // Senza JavaScript: 303 verso la stessa pagina, che poi si apre (GET).
     const modulo = await proxy(richiesta(indirizzo, { metodo: "POST", intestazioni: { origin: SITO }, cookie: await cookieDemo(13 * 60) }));
     expect(modulo.status).toBe(303);
@@ -327,7 +330,7 @@ describe("scadenza delle sessioni, Supabase", () => {
     expect(inoltrata(risposta, "x-percorso")).toBe(indirizzo);
     expect(inoltrata(risposta, "cookie") ?? "").not.toContain("sb-prova-auth-token");
     for (const nome of ["sb-prova-auth-token", "sb-prova-auth-token.1"]) expect(tolto(risposta, nome)).toBe(true);
-    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies"');
   });
 
   it("sessione attiva: nessuna uscita, cookie dell'attività scritto", async () => {

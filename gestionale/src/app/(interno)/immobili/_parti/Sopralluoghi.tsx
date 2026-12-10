@@ -1,9 +1,9 @@
-// I sopralluoghi dell'immobile, dal più recente: giudizio, chi l'ha fatto e quante verifiche
-// sono da guardare. Si fanno dal telefono, dalla pagina Sopralluogo.
+// I sopralluoghi dell'immobile, dal più recente: in corso o giudizio, orari, chi l'ha fatto e
+// quante verifiche sono da guardare. Si fanno dal telefono, dalla pagina Sopralluogo.
 import Link from "next/link";
 import type { SopralluogoBreve } from "@/server/moduli/immobili";
 import { Assente, Data, EtichettaStato, Pulsante, Sezione, Vuoto } from "@/ui";
-import { GIUDIZI_SOPRALLUOGO } from "../valori";
+import { orarioSopralluogo, statoSopralluogo } from "../valori";
 import stili from "../scheda.module.css";
 
 function riepilogo(s: SopralluogoBreve): string {
@@ -39,7 +39,8 @@ export function Sopralluoghi({ beneId, sopralluoghi }: { beneId: string; soprall
       ) : (
         <ul className={stili.elenco}>
           {sopralluoghi.map((s) => {
-            const giudizio = s.giudizio ? GIUDIZI_SOPRALLUOGO[s.giudizio] : undefined;
+            const stato = statoSopralluogo(s);
+            const orario = orarioSopralluogo(s);
             return (
               <li key={s.id}>
                 <span className={stili.voceCollegata}>
@@ -47,15 +48,12 @@ export function Sopralluoghi({ beneId, sopralluoghi }: { beneId: string; soprall
                     Sopralluogo del <Data valore={s.quando} formato="estesa" />
                   </Link>
                   <span className={stili.sotto}>
+                    {orario ? `${orario} · ` : null}
                     {s.autore ?? <Assente />} · {riepilogo(s)}
                   </span>
                   {s.note ? <span className={stili.sotto}>{s.note}</span> : null}
                 </span>
-                {giudizio ? (
-                  <EtichettaStato tono={giudizio.tono}>{giudizio.nome}</EtichettaStato>
-                ) : (
-                  <EtichettaStato tono="spento">Senza giudizio</EtichettaStato>
-                )}
+                <EtichettaStato tono={stato.tono}>{stato.nome}</EtichettaStato>
               </li>
             );
           })}

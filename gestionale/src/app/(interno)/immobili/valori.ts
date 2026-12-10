@@ -1,6 +1,7 @@
 // I valori della scheda immobile come li scrive il database (migrazioni 0005 e 0006) e come li
 // legge una persona: tipologie, canali, check list documentale con le sue voci tipiche, stati di
 // lotti, operazioni, cantieri, calcoli e sopralluoghi. Funzioni pure, usate da pagine e prove.
+import { formatoData, formatoDataOra, formatoOra } from "@/lib/formato";
 import type { Tono } from "@/ui/tono";
 
 export const TIPOLOGIE = [
@@ -201,6 +202,27 @@ export const GIUDIZI_SOPRALLUOGO: Record<string, { nome: string; tono: Tono }> =
   dubbio: { nome: "Dubbio", tono: "attenzione" },
   bocciato: { nome: "Bocciato", tono: "negativo" },
 };
+
+/**
+ * L'etichetta di un sopralluogo nella scheda: «In corso» finché non lo si conclude (non ha ancora
+ * un giudizio, e «Senza giudizio» direbbe il falso), poi il giudizio, se c'è.
+ */
+export function statoSopralluogo(s: { inCorso: boolean; giudizio: string | null }): { nome: string; tono: Tono } {
+  if (s.inCorso) return { nome: "In corso", tono: "attenzione" };
+  return (s.giudizio ? GIUDIZI_SOPRALLUOGO[s.giudizio] : undefined) ?? { nome: "Senza giudizio", tono: "spento" };
+}
+
+/**
+ * Gli orari di un sopralluogo, a Roma: «Iniziato alle 09:30» se è in corso, «Dalle 09:30 alle
+ * 11:00» se concluso con l'ora di fine, «Fino al 08/12/2026, 10:00» se è finito un altro giorno;
+ * null se la fine non c'è (i sopralluoghi scritti a cose fatte).
+ */
+export function orarioSopralluogo(s: { quando: string; fine: string | null; inCorso: boolean }): string | null {
+  if (s.inCorso) return `Iniziato alle ${formatoOra(s.quando)}`;
+  if (!s.fine) return null;
+  if (formatoData(s.fine) !== formatoData(s.quando)) return `Fino al ${formatoDataOra(s.fine)}`;
+  return `Dalle ${formatoOra(s.quando)} alle ${formatoOra(s.fine)}`;
+}
 
 /** I nomi leggibili dei campi, per lo storico delle modifiche. */
 export const NOMI_CAMPI_BENE: Record<string, string> = {

@@ -563,6 +563,8 @@ describe("funzioni eseguibili da authenticated: niente senza il canale del serve
     cronoprogramma_cliente: { tipo: "righe", chi: "cliente", sql: "select * from public.cronoprogramma_cliente($1)", parametri: [CANTIERI.a] },
     lavorazioni_cantiere: { tipo: "righe", chi: "impresa", sql: "select * from public.lavorazioni_cantiere($1)", parametri: [CANTIERI.a] },
     persone_cantiere: { tipo: "righe", chi: "tecnico", sql: "select * from public.persone_cantiere($1)", parametri: [CANTIERI.a] },
+    // Solo sì o no per ciascun dato riservato (0038): il socio lo sa, il dato resta all'amministratore.
+    riservati_presenti: { tipo: "righe", chi: "socio", sql: "select * from public.riservati_presenti($1)", parametri: [CONTATTI.investitore] },
     // Security invoker: legge con la RLS di chi chiama.
     saldi_salvadanai: { tipo: "righe", chi: "admin", sql: "select * from public.saldi_salvadanai(current_date)" },
     verifica_registro: { tipo: "rifiuto", chi: "admin", sql: "select * from public.verifica_registro()" },

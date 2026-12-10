@@ -4,7 +4,7 @@
 //
 //   // app/(interno)/layout.tsx
 //   export default async function Layout({ children }: { children: React.ReactNode }) {
-//     const utente = await utenteCorrente();   // nome e ruolo
+//     const utente = await utenteCorrente();   // nome, ruolo e id
 //     return <Guscio utente={utente} esci={esci}>{children}</Guscio>;
 //   }
 import Link from "next/link";
@@ -13,6 +13,7 @@ import { Icona } from "../icone";
 import { iniziali, NOMI_RUOLI, vociPerRuolo, vociRapide, type Ruolo } from "../navigazione";
 import { AiutiGuscio } from "./AiutiGuscio";
 import { CollegamentoSicurezza, ModuloEsci, RicercaGlobale, type AzioneEsci } from "./condivisi";
+import { FotoInCaricamento } from "./FotoInCaricamento";
 import { MenuLaterale } from "./MenuSezioni";
 import { BarraRapida, PannelloMenu, PulsantiTelefono } from "./Telefono";
 import stili from "./Guscio.module.css";
@@ -24,6 +25,8 @@ const ID_RICERCA = "ricerca-globale";
 export interface UtenteGuscio {
   nome: string;
   ruolo: Ruolo;
+  /** Chi è: serve a «Esci» per contare le sue foto e bozze del sopralluogo rimaste sul telefono. */
+  id?: string;
 }
 
 export interface GuscioProps {
@@ -84,11 +87,13 @@ export function Guscio({ utente, children, avvisi, ricerca, esci = "/esci", ambi
             </summary>
             <div className={stili.utenteTendina}>
               <CollegamentoSicurezza className={stili.tendinaVoce} />
-              <ModuloEsci esci={esci} className={stili.tendinaVoce} />
+              <ModuloEsci esci={esci} utenteId={utente.id} className={stili.tendinaVoce} />
             </div>
           </details>
           <PulsantiTelefono />
         </header>
+
+        <FotoInCaricamento utenteId={utente.id} />
 
         {avvisi ? (
           <section className={stili.avvisi} aria-label="Avvisi">

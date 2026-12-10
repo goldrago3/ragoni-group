@@ -661,3 +661,38 @@
   text-align: left;
   text-decoration: none;
 }
+
+/* ---------- Foto del sopralluogo in caricamento (fuori dalla sua pagina) ---------- */
+
+/* Sempre nella pagina (è un'area «status»), ma senza altezza finché non dice niente. */
+.caricamenti:empty {
+  display: block;
+  height: 0;
+  overflow: hidden;
+}
+
+.caricamenti:not(:empty) {
+  display: flex;
+  padding: 8px max(var(--margine), env(safe-area-inset-right, 0px)) 8px max(var(--margine), env(safe-area-inset-left, 0px));
+  border-bottom: var(--filo);
+  background: var(--bianco);
+  font-size: var(--t-piccolo);
+}
+
+.caricamentiLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Uscita con lavoro in sospeso ---------- */
+
+.inSospeso {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding-left: 1.2em;
+}

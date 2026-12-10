@@ -64,12 +64,11 @@ applicano con lo stesso strumento del sito, prima su staging e poi su produzione
    gestionale né il sito usano GraphQL. **Non** spegnere la Data API: il sito la usa con la chiave
    segreta per richieste e iscritti. Dopo la `0031` chi usa il proprio token direttamente con la Data
    API non legge e non scrive niente (DECISIONI.md, D-049).
-7. Prova il gestionale contro staging (punti 4-8 con i valori di staging), poi ripeti i passi 1-6 con
-   il certificato e i valori di **produzione**.
-8. Prima della produzione, su staging, entra con tre utenti di prova di un cantiere (un'impresa, un
-   tecnico, un cliente) e controlla la `0020`: l'impresa vede il computo senza prezzi e non vede il
-   budget; il tecnico vede la squadra con telefono ed email; il cliente vede il cronoprogramma senza
-   note.
+7. Prova il gestionale contro staging (punti 4-8 con i valori di staging). Su staging entra anche con
+   tre utenti di prova di un cantiere (un'impresa, un tecnico, un cliente) e controlla la `0020`:
+   l'impresa vede il computo senza prezzi e non vede il budget; il tecnico vede la squadra con
+   telefono ed email; il cliente vede il cronoprogramma senza note.
+8. Solo dopo ripeti i passi 1-6 con il certificato e i valori di **produzione**.
 
 Le migrazioni `0001`-`0003` (quelle del sito) non sono state toccate. Dalla `0031`, però, le foto del
 sito nel bucket `foto` non si caricano più con il token dell'amministratore: caricale da Supabase →
@@ -136,14 +135,15 @@ prende il ruolo della persona (D-003): così le policy valgono sempre.
    La password generala con `openssl rand -base64 32` e tienila solo nel gestore di password.
    Se Supabase rifiuta il secondo `grant`, scrivimelo («continua» con il messaggio d'errore).
 2. Supabase → **Connect** → **Transaction pooler** (porta **6543**): copia l'indirizzo e sostituisci
-   l'utente `postgres.<ref>` con `gestionale_server.<ref>` e la password con quella del punto 1. È il
+   l'utente `postgres.<ref>` con `gestionale_server.<ref>` e la password con quella del passo 1. È il
    valore di `DATABASE_URL`. Non aggiungere parametri del TLS (`ssl`, `sslmode`, `sslrootcert`,
    `sslcert`, `sslkey`, `sslnegotiation`, `uselibpqcompat`; per esempio niente `?sslmode=require` in
    fondo): li decide il gestionale, e in produzione si ferma con «DATABASE_URL non deve avere …».
 3. Supabase → **Database → Settings → SSL Configuration** → **Download certificate**: il contenuto del
    file (tutto il PEM, da `-----BEGIN CERTIFICATE-----` alla fine) è il valore di `DATABASE_CA_CERT`.
-   È lo stesso file che hai scaricato al punto 3 per quel progetto. In produzione è obbligatorio:
-   senza, il gestionale si ferma al primo uso e nei log di Vercel compare il nome `DATABASE_CA_CERT`.
+   È lo stesso file che hai scaricato al punto 3, passo 1, per quel progetto. In produzione è
+   obbligatorio: senza, il gestionale si ferma al primo uso e nei log di Vercel compare il nome
+   `DATABASE_CA_CERT`.
 
 ## 6. Segreti del gestionale [prima del lancio]
 
@@ -225,7 +225,11 @@ cambiare questi segreti e il database:
    - Nel browser: entra, apri gli strumenti per sviluppatori → **Network**, premi «Esci» e apri la
      richiesta `esci`: tra le intestazioni della risposta c'è `clear-site-data: "cache", "cookies",
      "storage"`.
-   Se una manca, scrivimelo («continua» con quello che vedi).
+   Se una manca, scrivimelo («continua» con quello che vedi). Conviene guardare le stesse intestazioni
+   già sulla prima anteprima (Preview), prima del dominio vero: è il primo posto dove si vede come
+   Vercel le applica. Le anteprime sono protette dall'accesso di Vercel, quindi lì guardale dal
+   browser in cui sei entrato in Vercel (strumenti per sviluppatori → **Network** → la richiesta della
+   pagina o del file → intestazioni della risposta) invece che con `curl`.
 6. **Settings → Cron Jobs**: c'è «/api/conservazione» ogni notte. Il giorno dopo, in Impostazioni →
    Registro, filtro «Eventi», trovi l'esito della pulizia.
 7. `GESTIONALE_URL` deve essere l'indirizzo vero: le istruzioni dei token MCP (Impostazioni → Token)

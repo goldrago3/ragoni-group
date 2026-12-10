@@ -27,6 +27,7 @@ export {
 
 // Gusci e navigazione
 export { Guscio, type AzioneEsci, type GuscioProps, type UtenteGuscio } from "./guscio/Guscio";
+export { ModuloUscita, type ModuloUscitaProps } from "./guscio/ModuloUscita";
 export {
   iniziali,
   NAVIGAZIONE,
@@ -73,7 +74,7 @@ export {
   type VariantePulsante,
 } from "./Pulsante";
 export { MenuAzioni, SeparatoreAzioni, VoceAzione, type MenuAzioniProps, type VoceAzioneProps } from "./MenuAzioni";
-export { Dialogo, type ApriDialogo, type DialogoProps } from "./Dialogo";
+export { Dialogo, FinestraDialogo, type ApriDialogo, type DialogoProps, type FinestraDialogoProps } from "./Dialogo";
 
 // Dati
 export { Icona, Segno, type IconaProps, type NomeIcona, type SegnoProps } from "./icone";

@@ -1,8 +1,10 @@
 // Pezzi del guscio usati sia dal server (barra in alto) sia dal pannello del telefono (client).
-// Niente hook e niente API del server: si disegnano uguali da tutte e due le parti.
+// Niente hook e niente API del server: si disegnano uguali da tutte e due le parti (il conteggio
+// del lavoro in sospeso prima di «Esci» sta in ModuloUscita, che è un componente del browser).
 import Link from "next/link";
 import { Icona } from "../icone";
 import { PERCORSI_GUSCIO } from "../navigazione";
+import { ModuloUscita } from "./ModuloUscita";
 import stili from "./Guscio.module.css";
 
 /** Dove va «Esci»: un indirizzo (il modulo fa POST lì) oppure una Server Action. */
@@ -33,20 +35,19 @@ export function RicercaGlobale({ id, valore, className }: { id: string; valore?:
   );
 }
 
-/** «Esci» è sempre un modulo POST: un collegamento GET si potrebbe aprire da un'altra pagina. */
-export function ModuloEsci({ esci, className }: { esci: AzioneEsci; className?: string }) {
-  const contenuto = (
-    <button type="submit" className={className}>
-      <Icona nome="esci" dimensione={18} />
-      Esci
-    </button>
-  );
-  return typeof esci === "string" ? (
-    <form action={esci} method="post">
-      {contenuto}
-    </form>
-  ) : (
-    <form action={esci}>{contenuto}</form>
+/**
+ * «Esci» è sempre un modulo POST: un collegamento GET si potrebbe aprire da un'altra pagina.
+ * Con utenteId, prima di uscire avvisa se sul telefono ci sono foto o bozze del sopralluogo di
+ * quella persona, che l'uscita cancella (ModuloUscita).
+ */
+export function ModuloEsci({ esci, utenteId, className }: { esci: AzioneEsci; utenteId?: string; className?: string }) {
+  return (
+    <ModuloUscita esci={esci} utenteId={utenteId}>
+      <button type="submit" className={className}>
+        <Icona nome="esci" dimensione={18} />
+        Esci
+      </button>
+    </ModuloUscita>
   );
 }
 

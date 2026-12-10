@@ -2,9 +2,13 @@
 // il segreto CRON_SECRET. Toglie le richieste dal sito chiuse e scadute, le iscrizioni disdette,
 // i tentativi di accesso e i contatori vecchi, secondo i tempi del parametro «conservazione».
 // Il lavoro lo fa applica_conservazione() del database (0010) con il ruolo di servizio; l'esito
-// resta nel registro. Senza il segreto giusto risponde come un indirizzo che non esiste.
+// resta nel registro. Poi toglie dall'archivio i file mandati con il link firmato e mai
+// confermati (togliFileMaiConfermati, 0038): a parte, così un archivio che non risponde non fa
+// fallire il resto, e quelli rimasti si tolgono la notte dopo.
+// Senza il segreto giusto risponde come un indirizzo che non esiste.
 import { chiamataDelCron } from "@/server/cron";
 import { db, servizio, sql } from "@/server/db";
+import { togliFileMaiConfermati } from "@/server/documenti";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +23,8 @@ export async function GET(richiesta: Request): Promise<Response> {
     const riga = await database.come(servizio("pulizia di conservazione pianificata"), (tx) =>
       tx.una<{ esito: Record<string, unknown> }>(sql`select public.applica_conservazione() as esito`),
     );
-    return Response.json({ stato: "fatto", esito: riga?.esito ?? {} }, { headers: SENZA_CACHE });
+    const file = await togliFileMaiConfermati().catch(() => "non_riuscito" as const);
+    return Response.json({ stato: "fatto", esito: { ...(riga?.esito ?? {}), fileMaiConfermati: file } }, { headers: SENZA_CACHE });
   } catch {
     return Response.json({ stato: "non_riuscito" }, { status: 500, headers: SENZA_CACHE });
   }

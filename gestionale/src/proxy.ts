@@ -42,12 +42,16 @@ const PAGINE_DEI_LINK = ["/accesso/invito", "/accesso/nuova-password", "/accesso
 /** Le intestazioni che il proxy scrive per le pagine: quelle mandate dal browser non passano mai. */
 const INTESTAZIONI_INTERNE = ["x-nonce", "x-percorso", "content-security-policy"];
 /**
- * Alla chiusura della sessione il browser butta cache, cookie e memoria del sito (V14.3.1).
- * «cookies» vale per tutto il dominio registrabile (ragonigroup.com e i sottodomini, non solo app.):
- * è voluto, perché all'uscita da /esci, se Supabase non risponde, signOut lascia i cookie sb-* e solo
- * questo li toglie; il sito pubblico oggi non scrive cookie (DECISIONI.md).
+ * Alla scadenza della sessione il browser butta cache e cookie (V14.3.1), non la memoria del sito.
+ * Lì il sopralluogo tiene le foto non ancora caricate (IndexedDB, 14 giorni) e le bozze del taccuino
+ * (localStorage, 7 giorni), ciascuna legata a chi l'ha fatta (src/lib/sul-telefono.ts): chi ha
+ * lavorato a lungo senza rete e trova la sessione scaduta deve ritrovarle dopo essere rientrato.
+ * «storage» resta all'uscita volontaria (/esci), che prima avvisa se c'è lavoro in sospeso.
+ * I cookie della sessione chiudiSessione li toglie già uno per uno; «cookies» vale per tutto il
+ * dominio registrabile (ragonigroup.com e i sottodomini, non solo app.) e il sito pubblico oggi non
+ * scrive cookie (DECISIONI.md).
  */
-const DATI_DEL_SITO = '"cache", "cookies", "storage"';
+const DATI_DEL_SITO = '"cache", "cookies"';
 /**
  * La CSP delle risposte che non sono pagine (il prefetch): solo frame-ancestors (V3.4.6).
  * next.config.ts scrive la stessa solo per i percorsi che il proxy non vede.

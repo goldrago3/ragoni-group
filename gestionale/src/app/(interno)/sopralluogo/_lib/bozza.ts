@@ -3,6 +3,7 @@
 // tutto è salvato; alla riapertura la pagina chiede se recuperarla. Solo le modifiche di chi usa
 // il telefono, per quel sopralluogo, e solo i campi non salvati (soloCampi): nel browser resta
 // il minimo. Dopo una settimana non vale più e si toglie (pulisciBozze).
+import { bustaBozza, PREFISSO_BOZZA } from "@/lib/sul-telefono";
 import {
   CHIAVI_VOCI,
   MASSIMO_NOTA_VOCE,
@@ -16,6 +17,8 @@ import {
   type ValoriTaccuino,
 } from "../valori";
 
+export { DURATA_BOZZA, chiaveBozza } from "@/lib/sul-telefono";
+
 export interface Bozza {
   /** I campi cambiati e non salvati. */
   campi: CampoTaccuino[];
@@ -24,32 +27,18 @@ export interface Bozza {
   scrittaIl: number;
 }
 
-export const DURATA_BOZZA = 7 * 24 * 60 * 60 * 1000;
-
-const PREFISSO = "ragoni:sopralluogo:";
-
-export function chiaveBozza(utenteId: string, sopralluogoId: string): string {
-  return `${PREFISSO}${utenteId}:${sopralluogoId}`;
-}
-
 function testo(valore: unknown, massimo: number): string {
   return typeof valore === "string" ? valore.slice(0, massimo) : "";
 }
 
 /** La bozza letta dal telefono, controllata pezzo per pezzo; null se manca, è rovinata, vuota o vecchia. */
 export function leggiBozza(scritta: string | null, adesso: number): Bozza | null {
-  if (!scritta) return null;
-  let dati: unknown;
-  try {
-    dati = JSON.parse(scritta);
-  } catch {
-    return null;
-  }
-  if (!dati || typeof dati !== "object") return null;
-  const { campi, valori, scrittaIl } = dati as Record<string, unknown>;
-  if (typeof scrittaIl !== "number" || adesso - scrittaIl > DURATA_BOZZA || scrittaIl - adesso > 60_000) return null;
-  if (!Array.isArray(campi) || !valori || typeof valori !== "object") return null;
-  const validi = [...new Set(campi.filter((c): c is string => typeof c === "string").filter(eCampoTaccuino))];
+  // La forma generale (JSON, età, campi) la controlla la stessa funzione che conta le bozze prima
+  // di «Esci»: così l'avviso all'uscita e il recupero qui vedono le stesse bozze.
+  const busta = bustaBozza(scritta, adesso);
+  if (!busta) return null;
+  const { campi, valori, scrittaIl } = busta;
+  const validi = [...new Set(campi.filter(eCampoTaccuino))];
   if (validi.length === 0) return null;
   const { note, presenti, voci } = valori as Record<string, unknown>;
   const stati = statiVuoti();
@@ -126,7 +115,7 @@ export function pulisciBozze(adesso: number): void {
     const via: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const chiave = localStorage.key(i);
-      if (chiave?.startsWith(PREFISSO) && !leggiBozza(localStorage.getItem(chiave), adesso)) via.push(chiave);
+      if (chiave?.startsWith(PREFISSO_BOZZA) && !leggiBozza(localStorage.getItem(chiave), adesso)) via.push(chiave);
     }
     for (const chiave of via) localStorage.removeItem(chiave);
   } catch {

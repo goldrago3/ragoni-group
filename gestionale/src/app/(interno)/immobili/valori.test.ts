@@ -1,5 +1,6 @@
 // Prove delle regole pure della scheda immobile: le sezioni della check list e le loro voci
-// tipiche, l'avanzamento, gli indirizzi della scheda (anche dal codice breve).
+// tipiche, l'avanzamento, gli indirizzi della scheda (anche dal codice breve), lo stato e gli
+// orari dei sopralluoghi.
 import { describe, expect, it } from "vitest";
 import {
   avanzamentoChecklist,
@@ -9,8 +10,10 @@ import {
   maxStimato,
   NOMI_SEZIONI,
   NOMI_STATI_VOCE,
+  orarioSopralluogo,
   SEZIONI,
   STATI_VOCE,
+  statoSopralluogo,
   TONI_STATI_VOCE,
   VOCI_TIPICHE,
 } from "./valori";
@@ -76,5 +79,23 @@ describe("offerta max e prezzo limite", () => {
     expect(maxStimato("veloce")).toBe(true);
     expect(maxStimato("manuale")).toBe(false);
     expect(maxStimato(null)).toBe(false);
+  });
+});
+
+describe("sopralluoghi nella scheda", () => {
+  it("in corso si dice «In corso», non «Senza giudizio»; poi il giudizio, se c'è", () => {
+    expect(statoSopralluogo({ inCorso: true, giudizio: null })).toEqual({ nome: "In corso", tono: "attenzione" });
+    expect(statoSopralluogo({ inCorso: false, giudizio: null })).toEqual({ nome: "Senza giudizio", tono: "spento" });
+    expect(statoSopralluogo({ inCorso: false, giudizio: "promosso" })).toEqual({ nome: "Promosso", tono: "positivo" });
+    expect(statoSopralluogo({ inCorso: false, giudizio: "inventato" })).toEqual({ nome: "Senza giudizio", tono: "spento" });
+  });
+
+  it("gli orari a Roma: inizio di quelli in corso, inizio e fine dei conclusi, niente senza fine", () => {
+    // 9:30 e 11:00 a Roma (UTC+1 in dicembre).
+    const quando = "2026-12-07T08:30:00Z";
+    expect(orarioSopralluogo({ quando, fine: null, inCorso: true })).toBe("Iniziato alle 09:30");
+    expect(orarioSopralluogo({ quando, fine: "2026-12-07T10:00:00Z", inCorso: false })).toBe("Dalle 09:30 alle 11:00");
+    expect(orarioSopralluogo({ quando, fine: "2026-12-08T09:00:00Z", inCorso: false })).toBe("Fino al 08/12/2026, 10:00");
+    expect(orarioSopralluogo({ quando, fine: null, inCorso: false })).toBeNull();
   });
 });

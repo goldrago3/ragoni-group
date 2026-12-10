@@ -11,15 +11,15 @@
 // I dati riservati (codice fiscale, IBAN, documento) non passano da qui: li cifra, li decifra e
 // li scrive src/server/riservati.ts, solo per l'amministratore. Qui, per l'amministratore, si legge
 // soltanto quali ci sono (e le ultime cifre dell'IBAN), mai il dato, nemmeno cifrato; la RLS di
-// contatti_riservati (0005) non dà righe a nessun altro, e agli altri non si dice nemmeno questo.
+// contatti_riservati (0005) non dà righe a nessun altro. Al socio si dice soltanto se ci sono
+// (riservati_presenti, 0038: sì o no per ciascuno), così sa che cosa chiedere all'amministratore.
 //
-// Doppioni: all'inserimento vale la regola degli annunci (trovaOCreaContatto in
-// src/server/annunci.ts: stessa email, poi stesso telefono, poi stesso nome se telefono ed email
-// non lo smentiscono), la stessa del server MCP, senza rifarla. La si prova in una transazione che
-// si annulla sempre: così il contatto che c'è già non cambia (trovaOCreaContatto gli
-// aggiungerebbe i recapiti che gli mancano) e nel registro non resta niente.
+// Doppioni: all'inserimento vale la regola degli annunci (cercaContattoEsistente in
+// src/server/annunci.ts, la stessa di trovaOCreaContatto e del server MCP: stessa email, poi
+// stesso telefono, poi stesso nome se telefono ed email non lo smentiscono), senza rifarla. È una
+// sola lettura: il contatto che c'è già non cambia e nel registro non resta niente.
 import "server-only";
-import type { DoppioneContatto, PresenzaRiservati } from "@/app/(interno)/rubrica/tipi";
+import type { DoppioneContatto, PresenzaRiservati, RiservatiPresenti } from "@/app/(interno)/rubrica/tipi";
 import {
   CATEGORIE,
   DATA_ORA,
@@ -35,7 +35,7 @@ import {
   type TipoStorico,
 } from "@/app/(interno)/rubrica/valori";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
-import { trovaOCreaContatto, type ContattoUsato } from "@/server/annunci";
+import { cercaContattoEsistente } from "@/server/annunci";
 import { comeUtente, type Utente } from "@/server/contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "@/server/db";
 
@@ -204,9 +204,11 @@ export type SchedaContatto = {
   utente_attivo: boolean | null;
   /** Quali dati riservati ci sono: solo per l'amministratore, null per tutti gli altri. */
   riservati: PresenzaRiservati | null;
+  /** Per gli altri interni (i soci) soltanto se ci sono, sì o no; null per l'amministratore. */
+  riservatiPresenti: RiservatiPresenti | null;
 };
 
-type RigaScheda = Omit<SchedaContatto, "riservati"> & {
+type RigaScheda = Omit<SchedaContatto, "riservati" | "riservatiPresenti"> & {
   r_cf: boolean | null;
   r_iban: boolean | null;
   r_doc: boolean | null;
@@ -216,8 +218,8 @@ type RigaScheda = Omit<SchedaContatto, "riservati"> & {
 
 /** Una persona, o null se non esiste o se la RLS non la fa vedere (per chi chiede è uguale). */
 export async function schedaContatto(utente: Utente, id: string): Promise<SchedaContatto | null> {
-  const riga = await comeUtente(utente, (tx) =>
-    tx.una<RigaScheda>(sql`
+  const letta = await comeUtente(utente, async (tx) => {
+    const riga = await tx.una<RigaScheda>(sql`
       select c.id, c.tipo, c.nome, c.categorie, c.telefono, c.email, c.pec, c.sito, c.linkedin, c.azienda,
         c.ruolo_aziendale, c.partita_iva, c.codice_destinatario, c.indirizzo, c.cap, c.comune, c.provincia,
         c.nazione, c.nazionalita, c.note, c.archiviato,
@@ -241,15 +243,30 @@ export async function schedaContatto(utente: Utente, id: string): Promise<Scheda
       -- Solo se ci sono, mai il dato: la RLS dà la riga al solo amministratore (0005).
       left join public.contatti_riservati r on r.contatto_id = c.id
       where c.id = ${id}
-    `),
-  );
-  if (!riga) return null;
-  const { r_cf, r_iban, r_doc, r_finale, r_aggiornato, ...contatto } = riga;
+    `);
+    // Gli altri interni non vedono la riga: chiedono soltanto quali ci sono (nessuna riga = nessuno).
+    const presenti =
+      riga && !utente.eAdmin
+        ? await tx.una<{ codice_fiscale: boolean; iban: boolean; documento: boolean }>(
+            sql`select codice_fiscale, iban, documento from public.riservati_presenti(${id})`,
+          )
+        : null;
+    return riga ? { riga, presenti } : null;
+  });
+  if (!letta) return null;
+  const { r_cf, r_iban, r_doc, r_finale, r_aggiornato, ...contatto } = letta.riga;
   // Per chi non è amministratore la riga non c'è anche quando i dati ci sono: niente risposta, non «assenti».
   const riservati: PresenzaRiservati | null = utente.eAdmin
     ? { codiceFiscale: r_cf === true, iban: r_iban === true, documento: r_doc === true, ibanFinale: r_finale, aggiornatoIl: r_aggiornato }
     : null;
-  return { ...contatto, riservati };
+  const riservatiPresenti: RiservatiPresenti | null = utente.eAdmin
+    ? null
+    : {
+        codiceFiscale: letta.presenti?.codice_fiscale === true,
+        iban: letta.presenti?.iban === true,
+        documento: letta.presenti?.documento === true,
+      };
+  return { ...contatto, riservati, riservatiPresenti };
 }
 
 /** Il nome per il titolo della scheda; null se non si vede. */
@@ -727,45 +744,23 @@ function valoriScritti(c: ContattoPulito): Frammento {
     ${c.provincia}, ${c.nazione}, ${c.nazionalita}, ${c.note}`;
 }
 
-/** Interrompe la prova dei doppioni: con un errore la transazione si annulla sempre. */
-class ProvaDoppione extends Error {
-  constructor(readonly usato: ContattoUsato) {
-    super("Prova dei doppioni: la transazione si annulla.");
-    this.name = "ProvaDoppione";
-  }
-}
-
 /**
  * La persona che c'è già in rubrica con la stessa email, lo stesso telefono (contano le sole
- * cifre) o lo stesso nome, con la regola di trovaOCreaContatto (annunci.ts), oppure null.
+ * cifre) o lo stesso nome, con la regola di trovaOCreaContatto (cercaContattoEsistente,
+ * annunci.ts), oppure null. Le categorie non contano per la regola.
  */
 export async function cercaDoppioneContatto(
   utente: Utente,
   dati: { nome: string; telefono?: string | undefined; email?: string | undefined; categorie: readonly string[] },
 ): Promise<DoppioneContatto | null> {
-  let usato: ContattoUsato | null = null;
-  try {
-    await comeUtente(utente, async (tx) => {
-      const esito = await trovaOCreaContatto(tx, {
-        nome: dati.nome.trim(),
-        telefono: dati.telefono,
-        email: dati.email,
-        privato: dati.categorie.includes("venditore"),
-      });
-      throw new ProvaDoppione(esito);
-    });
-  } catch (errore) {
-    if (!(errore instanceof ProvaDoppione)) throw errore;
-    usato = errore.usato;
-  }
-  if (!usato?.trovatoPer) return null;
-  const { id, trovatoPer } = usato;
-  const riga = await comeUtente(utente, (tx) =>
-    tx.una<Omit<DoppioneContatto, "per">>(
-      sql`select id, nome, azienda, telefono, email, categorie, archiviato from public.contatti where id = ${id}`,
-    ),
-  );
-  return riga ? { ...riga, per: trovatoPer } : null;
+  return comeUtente(utente, async (tx) => {
+    const trovato = await cercaContattoEsistente(tx, { nome: dati.nome.trim(), telefono: dati.telefono, email: dati.email });
+    if (!trovato) return null;
+    const riga = await tx.una<Omit<DoppioneContatto, "per">>(
+      sql`select id, nome, azienda, telefono, email, categorie, archiviato from public.contatti where id = ${trovato.id}`,
+    );
+    return riga ? { ...riga, per: trovato.trovatoPer } : null;
+  });
 }
 
 export type EsitoNuovoContatto = { esito: "creato"; id: string; nome: string } | { esito: "doppione"; doppione: DoppioneContatto };

@@ -84,6 +84,16 @@ export interface RiservatiInChiaro {
 export type StatoRiservati = StatoAzione & { rivelati?: RiservatiInChiaro };
 export const STATO_RISERVATI: StatoRiservati = {};
 
+/**
+ * Quali dati riservati ci sono, soltanto sì o no: per gli interni che non sono amministratori (i
+ * soci), dalla funzione riservati_presenti (0038). Né il dato né le ultime cifre dell'IBAN.
+ */
+export interface RiservatiPresenti {
+  codiceFiscale: boolean;
+  iban: boolean;
+  documento: boolean;
+}
+
 /** Quali dati riservati ci sono, senza il dato (e le ultime cifre dell'IBAN): solo per l'amministratore. */
 export interface PresenzaRiservati {
   codiceFiscale: boolean;
