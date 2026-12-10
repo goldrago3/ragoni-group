@@ -906,3 +906,45 @@ export function nomeDa<T extends string>(nomi: Record<T, string>, valore: string
   if (!valore) return null;
   return (nomi as Record<string, string>)[valore] ?? null;
 }
+
+// ─── Elenco, libro cassa, identificativi ─────────────────────────────────────────────────────────
+
+/** Gli ordinamenti dell'elenco per stato (chiuse, abbandonate): nell'indirizzo, ?ordina=…&verso=… */
+export const ORDINAMENTI_ELENCO = ["aggiornato", "codice", "acquisto", "chiusura"] as const;
+
+export const NOMI_TIPI_MOVIMENTO: Record<string, string> = {
+  versamento: "Versamento",
+  restituzione: "Restituzione",
+  spesa: "Spesa",
+  incasso: "Incasso",
+  spostamento: "Spostamento",
+};
+
+/** Le voci di spese e incassi: le stesse del Calcolo ROI (vincolo della tabella movimenti). */
+export const NOMI_VOCI_MOVIMENTO: Record<string, string> = {
+  acquisto: "Acquisto",
+  imposte: "Imposte",
+  provvigione_acquisto: "Provvigione d'acquisto",
+  notaio: "Notaio",
+  oneri_asta: "Oneri d'asta",
+  opere: "Opere",
+  imprevisti: "Imprevisti",
+  tecnico: "Tecnico",
+  condominio: "Condominio",
+  comune_catasto: "Comune e catasto",
+  mutuo: "Mutuo",
+  utenze: "Utenze",
+  assicurazione: "Assicurazione",
+  avvocato: "Avvocato",
+  staging: "Home staging",
+  provvigione_vendita: "Provvigione di vendita",
+  interessi: "Interessi",
+  compenso_gestione: "Compenso di gestione",
+  caparra: "Caparra",
+  vendita: "Vendita",
+  cessione_preliminare: "Cessione del preliminare",
+  rimborso: "Rimborso",
+  altro: "Altro",
+};
+
+export { eUuid } from "../investitori/valori";

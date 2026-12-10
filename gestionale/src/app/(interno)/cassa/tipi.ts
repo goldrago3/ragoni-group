@@ -34,6 +34,29 @@ export const NOMI_CAMPI_QUADRATURA = {
   note: "Note",
 } as const;
 
+/** Le colonne del registro attività, con il nome che si legge nello storico della scheda. */
+export const NOMI_STORICO_MOVIMENTO = {
+  data: "Data",
+  salvadanaio_id: "Salvadanaio",
+  tipo: "Tipo",
+  verso_salvadanaio_id: "Verso quale salvadanaio",
+  voce: "Voce",
+  descrizione: "Descrizione",
+  importo: "Importo",
+  contatto_id: "Persona",
+  fuori_banca: "Pagata di tasca",
+  previsto: "Non ancora pagato",
+  documento_id: "Documento",
+  note: "Note",
+} as const;
+
+export const NOMI_STORICO_SALVADANAIO = {
+  nome: "Nome",
+  budget: "Budget",
+  attivo: "Aperto",
+  note: "Note",
+} as const;
+
 /** I valori di partenza del modulo di un movimento: testi, come nei campi. */
 export interface ValoriMovimento {
   data: string;
@@ -50,6 +73,35 @@ export interface ValoriMovimento {
 
 // ---------------------------------------------------------------------------------------------
 // Importazione di un estratto conto
+
+/** I separatori dei campi, come caratteri: il primo è il più comune nelle banche italiane. */
+export const SEPARATORI_CSV = [";", ",", "\t"] as const;
+
+/** Gli stessi separatori come scelte del modulo: un tab nel valore di un'opzione non arriva intatto. */
+export const SEPARATORI = ["punto_virgola", "virgola", "tabulazione"] as const;
+export type Separatore = (typeof SEPARATORI)[number];
+export const CARATTERI_SEPARATORI: Record<Separatore, (typeof SEPARATORI_CSV)[number]> = {
+  punto_virgola: ";",
+  virgola: ",",
+  tabulazione: "\t",
+};
+export const NOMI_SEPARATORI: Record<Separatore, string> = {
+  punto_virgola: "Punto e virgola ( ; )",
+  virgola: "Virgola ( , )",
+  tabulazione: "Tabulazione",
+};
+
+export function codiceSeparatore(carattere: string): Separatore {
+  return SEPARATORI.find((s) => CARATTERI_SEPARATORI[s] === carattere) ?? "punto_virgola";
+}
+
+/**
+ * Separatore e riga delle intestazioni di una lettura: se cambiano, le colonne cambiano e la
+ * mappatura si propone da capo; se restano, vale quella scelta a mano.
+ */
+export function chiaveLettura(separatore: string, intestazione: number): string {
+  return `${codiceSeparatore(separatore)}|${intestazione}`;
+}
 
 /** Le colonne che si scelgono nel passo di mappatura. */
 export const CAMPI_MAPPATURA = ["data", "valuta", "descrizione", "dettagli", "importo", "dare", "avere", "saldo"] as const;
@@ -84,6 +136,7 @@ export type Mappatura = Record<CampoMappatura, number | null>;
 export const NOMI_CAMPI_IMPORTA: Record<string, string> = {
   file: "File",
   banca: "Banca",
+  separatore: "Separatore",
   intestazione: "Riga delle intestazioni",
   saldoFinale: "Saldo finale",
   ...Object.fromEntries(CAMPI_MAPPATURA.map((c) => [CAMPI_COLONNA[c], `Colonna ${NOMI_MAPPATURA[c]}`])),
@@ -104,15 +157,18 @@ export interface RigaAnteprima {
 /** Che cosa si è letto nel file: serve al passo di mappatura e all'anteprima. Niente è salvato. */
 export interface AnalisiEstratto {
   nomeFile: string;
+  /** Il carattere che separa i campi. */
   separatore: string;
-  /** La riga delle intestazioni (da 0). */
+  /** La riga delle intestazioni (da 0), -1 se il file comincia con i dati. */
   intestazione: number;
   /** Le prime righe del file, per scegliere quella delle intestazioni. */
   righeIniziali: { indice: number; testo: string }[];
   /** I nomi delle colonne, dalla riga delle intestazioni. */
   colonne: string[];
   mappatura: Mappatura;
+  /** Le prime righe lette (l'anteprima non le mostra tutte). */
   anteprima: RigaAnteprima[];
+  /** Le prime righe scartate, con il motivo. */
   scartate: { numero: number; motivo: string }[];
   conteggi: {
     lette: number;

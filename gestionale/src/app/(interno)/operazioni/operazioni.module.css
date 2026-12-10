@@ -1,0 +1,439 @@
+/* Le operazioni: tabellone per stato, scheda con le sue sezioni (percorso, gate, cassa,
+   cronoprogramma, vendite) e prospetto di ripartizione da stampare. Telefono prima: sotto i
+   700px il tabellone diventa un elenco di gruppi (quelli vuoti non si vedono) e il diagramma nel
+   tempo lascia il posto all'elenco con le barre di avanzamento. Nessun attributo style (CSP). */
+
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-7);
+  min-width: 0;
+}
+
+.codice {
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.note {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.piccolo {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.dettagli {
+  display: block;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+}
+
+.nomeCella {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 10rem;
+}
+
+.nomeCella a {
+  font-weight: 600;
+}
+
+/* ---------- Riepilogo per stato e tabellone ---------- */
+
+.contatori {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contatore {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spazio-2);
+  min-height: var(--tocco);
+  padding: 0 var(--spazio-3);
+  border: var(--filo);
+  background: var(--bianco);
+  color: inherit;
+  font-size: var(--t-piccolo);
+  text-decoration: none;
+}
+
+.contatore:hover {
+  border-color: var(--nero);
+}
+
+.contatore strong {
+  font-size: var(--t-base);
+}
+
+.tabellone {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(15rem, 1fr);
+  gap: var(--spazio-4);
+  min-width: 0;
+  padding-bottom: var(--spazio-3);
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+
+.colonna {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+  min-width: 0;
+  padding: var(--spazio-3);
+  border: var(--filo);
+  background: var(--carta);
+  scroll-snap-align: start;
+  scroll-margin-top: var(--spazio-8);
+}
+
+.colonnaTesta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spazio-2);
+  margin: 0;
+  font-size: var(--t-base);
+  font-weight: 600;
+}
+
+.conteggio {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+}
+
+.carte {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.carta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-1);
+  min-height: var(--tocco);
+  padding: var(--spazio-3);
+  border: var(--filo);
+  background: var(--bianco);
+  color: inherit;
+  text-decoration: none;
+}
+
+.carta:hover {
+  border-color: var(--nero);
+}
+
+.carta:focus-visible {
+  outline: 2px solid var(--nero);
+  outline-offset: 2px;
+}
+
+.cartaCodice {
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.cartaNome {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cartaDettagli {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-1) var(--spazio-3);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.segnali {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-1);
+}
+
+.colonnaVuota {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.altre {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  font-size: var(--t-piccolo);
+}
+
+@media (max-width: 699px) {
+  .tabellone {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    overflow-x: visible;
+    scroll-snap-type: none;
+  }
+
+  .colonna[data-vuota] {
+    display: none;
+  }
+}
+
+/* ---------- Percorso: da «Da offrire» a «Chiusa» ---------- */
+
+.percorso {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--spazio-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.passo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: var(--spazio-2);
+  border-top: 4px solid var(--grigio-chiaro);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.passo[data-fatto] {
+  border-top-color: var(--nero);
+  color: var(--nero);
+}
+
+.passo[data-attuale] {
+  border-top-color: var(--verde);
+  color: var(--nero);
+  font-weight: 600;
+}
+
+.passoNumero {
+  font-size: var(--t-micro);
+  letter-spacing: 0.04em;
+}
+
+.percorsoTelefono {
+  display: none;
+}
+
+@media (max-width: 699px) {
+  .percorso {
+    display: none;
+  }
+
+  .percorsoTelefono {
+    display: block;
+  }
+}
+
+/* ---------- Gate ---------- */
+
+.gate {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gateRiga {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spazio-2) var(--spazio-4);
+  padding: var(--spazio-3) 0;
+  border-bottom: var(--filo);
+}
+
+.gateRiga:first-child {
+  border-top: var(--filo);
+}
+
+.gateTesta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-1) var(--spazio-3);
+}
+
+.gateNome {
+  font-weight: 600;
+}
+
+.gateDettagli {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  grid-column: 1 / -1;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.gateDettagli p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Calcolo ROI collegato ---------- */
+
+.calcoli {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spazio-4);
+}
+
+@media (max-width: 899px) {
+  .calcoli {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Cronoprogramma: diagramma solo sugli schermi larghi ---------- */
+
+.soloLargo {
+  min-width: 0;
+}
+
+@media (max-width: 699px) {
+  .soloLargo {
+    display: none;
+  }
+}
+
+.avanzamento {
+  min-width: 8rem;
+}
+
+/* ---------- Cassa: la regola del conto comune ---------- */
+
+.regola {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+  margin: 0;
+}
+
+.regola p {
+  margin: 0;
+}
+
+/* ---------- Prospetto di ripartizione: a schermo e in stampa ---------- */
+
+.stampa {
+  display: none;
+}
+
+.formulaCassa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+}
+
+.ipotesi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-1);
+  margin: 0;
+  padding-left: var(--spazio-5);
+}
+
+@media print {
+  .stampa {
+    display: block;
+    color: var(--nero);
+  }
+
+  /* In stampa solo il prospetto: testa della pagina e comandi restano sullo schermo. */
+  :global(html):has(.stampa) header,
+  :global(html):has(.stampa) :global([data-azione-fissa]) {
+    display: none !important;
+  }
+
+  .stampa h1 {
+    margin: 0 0 4pt;
+    font-size: 15pt;
+  }
+
+  .stampa h2 {
+    margin: 12pt 0 4pt;
+    font-size: 11.5pt;
+  }
+
+  .stampa p {
+    margin: 0 0 4pt;
+  }
+
+  .tabellaStampa {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+    break-inside: auto;
+  }
+
+  .tabellaStampa th,
+  .tabellaStampa td {
+    padding: 3pt 4pt;
+    border-bottom: 0.5pt solid var(--grigio);
+    text-align: right;
+    vertical-align: top;
+  }
+
+  .tabellaStampa th:first-child,
+  .tabellaStampa td:first-child {
+    text-align: left;
+  }
+
+  .tabellaStampa tfoot td {
+    border-top: 1pt solid var(--nero);
+    font-weight: 700;
+  }
+
+  .tabellaStampa tr {
+    break-inside: avoid;
+  }
+
+  .firme {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 24pt;
+    margin-top: 28pt;
+  }
+
+  .firme p {
+    padding-top: 18pt;
+    border-top: 0.5pt solid var(--nero);
+    font-size: 9pt;
+  }
+}
+
+/* ---------- Comandi in riga (versioni del prospetto, cassa) ---------- */
+
+.comandi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  align-items: center;
+}

@@ -3,8 +3,9 @@
 // movimento, dove si torna dopo un comando. Niente dati e niente database qui: i conti stanno nel
 // motore (@/conti), i vincoli nel database (migrazione 0007), e le prove controllano che i valori
 // scritti qui coincidano con quelli dei vincoli.
-import { TIPI_MOVIMENTO, type TipoMovimento } from "@/conti";
-import type { GruppoOpzioni, Opzione } from "@/ui";
+import { eDataIso, TIPI_MOVIMENTO, type TipoMovimento } from "@/conti";
+import { formatoNumero } from "@/lib/formato";
+import type { GruppoOpzioni, Opzione, Tono } from "@/ui";
 
 export { TIPI_MOVIMENTO, type TipoMovimento };
 
@@ -26,6 +27,15 @@ export const DESCRIZIONI_TIPI: Record<TipoMovimento, string> = {
   spesa: "Un pagamento: esce dal conto, oppure è pagato di tasca.",
   incasso: "Soldi che entrano: vendite, caparre, rimborsi.",
   spostamento: "Da un salvadanaio a un altro: la banca non cambia.",
+};
+
+/** Il colore dell'etichetta del tipo: verde se i soldi entrano, rosso se escono, neutro se si spostano. */
+export const TONI_TIPI: Record<TipoMovimento, Tono> = {
+  versamento: "positivo",
+  restituzione: "negativo",
+  spesa: "negativo",
+  incasso: "positivo",
+  spostamento: "neutro",
 };
 
 /** Come è pagato: dal conto, di tasca (prestito all'operazione) o non ancora (impegno, «bloccato»). */
@@ -126,8 +136,12 @@ export const NOMI_TIPI_DOCUMENTO_MOVIMENTO: Record<TipoDocumentoMovimento, strin
   altro: "Altro",
 };
 
-/** Fino a 4 MB: il limite dei moduli del server (next.config, bodySizeLimit). */
-export const DIMENSIONE_MASSIMA_FILE = 4 * 1024 * 1024;
+/**
+ * Il file più grande che si manda: il limite dei moduli del server è 4 MB (next.config,
+ * bodySizeLimit) per tutto il modulo, file e campi insieme; 64 kB restano per i campi. Oltre,
+ * Next rifiuterebbe il modulo prima dell'azione, senza un messaggio chiaro: lo si ferma prima.
+ */
+export const DIMENSIONE_MASSIMA_FILE = 4 * 1024 * 1024 - 64 * 1024;
 
 // ---------------------------------------------------------------------------------------------
 // Salvadanai
@@ -212,6 +226,8 @@ export interface CampiMovimento {
   voce: boolean;
   /** Come è pagato: null = non si chiede (dal conto). */
   pagamento: readonly OpzionePagamento[] | null;
+  /** Il pagamento che vale: quello scelto se il tipo lo permette, se no «banca». */
+  scelto: Pagamento;
   /** La persona: null = non si chiede. */
   persona: { etichetta: string; aiuto: string } | null;
   /** Versamento o restituzione su un salvadanaio di persona: la persona è quella del salvadanaio. */
@@ -271,14 +287,33 @@ export function campiPerTipo(
     verso: spostamento,
     voce: tipo === "spesa" || tipo === "incasso",
     pagamento: opzioni,
+    scelto: effettivo ?? "banca",
     persona,
     personaDelSalvadanaio: conPersona && salvadanaio === "persona",
   };
 }
 
+/** Un importo da rimettere in un campo del modulo: «1.250,50»; vuoto se manca. */
+export function testoImporto(valore: number | null | undefined): string {
+  return typeof valore === "number" && Number.isFinite(valore) ? formatoNumero(valore, { decimali: 2, minimiDecimali: 2 }) : "";
+}
+
 /** Il tipo proposto per un movimento nato da una riga della banca: entra un versamento, esce una spesa. */
 export function tipoDaImporto(importo: number): TipoMovimento {
   return importo > 0 ? "versamento" : "spesa";
+}
+
+/**
+ * I valori proposti per il movimento che nasce da una riga della banca: la data della banca,
+ * l'importo senza segno (il segno lo dà il tipo), il tipo dal segno e la descrizione della banca.
+ */
+export function valoriDaRiga(riga: { data: string; importo: number; descrizione: string }): {
+  data: string;
+  tipo: TipoMovimento;
+  importo: string;
+  descrizione: string;
+} {
+  return { data: riga.data, tipo: tipoDaImporto(riga.importo), importo: testoImporto(Math.abs(riga.importo)), descrizione: riga.descrizione.slice(0, 300) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -291,6 +326,22 @@ export const NOMI_STATI_RIGA: Record<StatoRiga, string> = {
   abbinata: "Abbinata",
   ignorata: "Ignorata",
 };
+export const TONI_STATI_RIGA: Record<StatoRiga, Tono> = {
+  da_abbinare: "attenzione",
+  abbinata: "positivo",
+  ignorata: "spento",
+};
+
+/** La lettera della colonna, come nei fogli di calcolo: 0 → A, 25 → Z, 26 → AA. */
+export function letteraColonna(indice: number): string {
+  let resto = Math.max(0, Math.trunc(indice));
+  let lettere = "";
+  do {
+    lettere = String.fromCharCode(65 + (resto % 26)) + lettere;
+    resto = Math.floor(resto / 26) - 1;
+  } while (resto >= 0);
+  return lettere;
+}
 
 /** La proposta automatica: stesso importo e data entro questi giorni. */
 export const GIORNI_ABBINAMENTO = 3;
@@ -309,6 +360,16 @@ export const RIGHE_MASSIME_ESTRATTO = 10_000;
 export function ritornoCassa(torna: string | null | undefined, ripiego = "/cassa"): string {
   if (!torna || torna.length > 300) return ripiego;
   if (!/^\/cassa(?:[/?#]|$)/.test(torna)) return ripiego;
-  if (torna.includes("//") || /[\\\u0000-\u001f\u007f]/.test(torna)) return ripiego;
+  if (torna.includes("//") || /[\\\p{Cc}]/u.test(torna)) return ripiego;
   return torna;
+}
+
+/** Un identificativo (uuid) scritto bene: quelli che arrivano dall'indirizzo si controllano prima di chiedere al database. */
+export function eUuid(valore: unknown): valore is string {
+  return typeof valore === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valore);
+}
+
+/** Una data 'AAAA-MM-GG' dall'indirizzo (filtri), o undefined: il resto si ignora. */
+export function dataDaFiltro(valore: string | undefined): string | undefined {
+  return valore && /^\d{4}-\d{2}-\d{2}$/.test(valore) && eDataIso(valore) ? valore : undefined;
 }

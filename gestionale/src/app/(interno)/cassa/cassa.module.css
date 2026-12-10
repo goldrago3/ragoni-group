@@ -1,0 +1,288 @@
+/* Le pagine della cassa: movimenti, salvadanai, quadratura, estratti conto. Una colonna sul
+   telefono; i comandi alti almeno quanto un pollice (--tocco). Nome dell'operazione: stili in
+   _parti/parti.module.css, uguali a quelli del nome dell'immobile. */
+
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-7);
+  min-width: 0;
+}
+
+.elenco {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+  min-width: 0;
+}
+
+.sezione {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+  min-width: 0;
+}
+
+.titoloSezione {
+  margin: 0;
+  font-size: var(--t-medio);
+}
+
+.spiegazione {
+  margin: 0;
+  max-width: 48rem;
+  color: var(--grigio);
+}
+
+/* ---------- Dettagli sotto un testo: note, persona, chi ha registrato ---------- */
+
+.dettagli {
+  display: block;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.descrizione {
+  overflow-wrap: anywhere;
+}
+
+.freccia {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spazio-1);
+}
+
+.etichette {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-1);
+}
+
+/* ---------- Moduli ---------- */
+
+.modulo {
+  max-width: 60rem;
+}
+
+/* Il riquadro che dice che cosa fa il movimento alla banca e ai salvadanai, mentre si scrive. */
+.effetto {
+  margin: 0;
+  padding: var(--spazio-3) var(--spazio-4);
+  border: var(--filo);
+  border-left: 4px solid var(--nero);
+  background: var(--carta);
+}
+
+.effetto[data-tono="positivo"] {
+  border-left-color: var(--verde);
+}
+
+.effetto[data-tono="negativo"] {
+  border-left-color: var(--rosso);
+}
+
+.effetto[data-tono="attenzione"] {
+  border-left-color: var(--ambra);
+}
+
+.effettoTitolo {
+  display: block;
+  font-weight: 600;
+}
+
+.documentoAttuale {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+}
+
+/* ---------- Estratto conto: le righe della banca come schede ---------- */
+
+.righe {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--spazio-3);
+}
+
+.riga {
+  display: grid;
+  gap: var(--spazio-3);
+  padding: var(--spazio-4);
+  border: var(--filo);
+  scroll-margin-top: calc(var(--sopra-fisso) + 16px);
+}
+
+.riga[data-scelta] {
+  border: var(--filo-nero);
+}
+
+.rigaTesta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spazio-2) var(--spazio-4);
+}
+
+.rigaData {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.rigaImporto {
+  font-size: var(--t-medio);
+  font-weight: 600;
+}
+
+.movimento {
+  display: grid;
+  gap: var(--spazio-1);
+  margin: 0;
+  padding: var(--spazio-3);
+  background: var(--carta);
+}
+
+.movimentoTitolo {
+  margin: 0;
+  font-size: var(--t-piccolo);
+  color: var(--grigio);
+  font-weight: 600;
+}
+
+.comandi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  align-items: center;
+}
+
+.comandi form {
+  display: contents;
+}
+
+.candidati {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--spazio-2);
+}
+
+.candidato {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-2) var(--spazio-4);
+  padding: var(--spazio-3);
+  border: var(--filo);
+}
+
+.ignora > summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  cursor: pointer;
+}
+
+.ignora[open] {
+  flex-basis: 100%;
+}
+
+.ignoraModulo {
+  display: grid;
+  gap: var(--spazio-2);
+  max-width: 32rem;
+}
+
+/* ---------- Importazione: anteprima del file ---------- */
+
+.scorri {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.anteprima {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-tabella);
+}
+
+.anteprima th,
+.anteprima td {
+  padding: var(--spazio-2) var(--spazio-3);
+  border-bottom: var(--filo);
+  text-align: left;
+  vertical-align: top;
+}
+
+.anteprima th {
+  font-weight: 600;
+}
+
+.anteprima .numero {
+  text-align: right;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+.anteprima tr[data-doppione] td {
+  color: var(--grigio);
+}
+
+.riassunto {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  cursor: pointer;
+}
+
+.scartate {
+  margin: 0;
+  padding-left: var(--spazio-5);
+  font-size: var(--t-piccolo);
+}
+
+.formatiBox {
+  max-width: 48rem;
+}
+
+.formati {
+  margin: 0;
+  padding-left: var(--spazio-5);
+  display: grid;
+  gap: var(--spazio-2);
+}
+
+/* Sul telefono l'anteprima diventa una riga per movimento, senza intestazioni. */
+@media (max-width: 699px) {
+  .anteprima thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .anteprima tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--spazio-1) var(--spazio-3);
+    padding: var(--spazio-3) 0;
+    border-bottom: var(--filo);
+  }
+
+  .anteprima td {
+    padding: 0;
+    border: 0;
+  }
+
+  .anteprima td[data-largo] {
+    grid-column: 1 / -1;
+  }
+}
