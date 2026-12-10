@@ -162,6 +162,14 @@ Nel codice ci sono solo valori di esempio (repository pubblico). Dopo il primo a
    delle società che fatturano. Servono per le fatture elettroniche.
 3. Aliquote, imposte e regimi sono stime da validare col commercialista (punto 12): il gestionale lo
    scrive accanto a ogni numero fiscale.
+4. Gruppo **«max_veloce»**: le uscite €/mq per zona usano i nomi di zona che scriverete su immobili e
+   lotti. Con una zona che non è nei parametri il max veloce non si calcola.
+5. Gruppo **«aste»**: frazione dell'offerta minima sulla base (di norma 0,75, art. 571 c.p.c.) e ribasso
+   a ogni asta deserta (fino a un quarto, art. 591 c.p.c.). Chiedi ai delegati se nei vostri tribunali
+   il ribasso è sempre lo stesso: il triage ne usa uno solo.
+6. Con i parametri veri, riapri i Calcoli ROI salvati con quelli di esempio (sono segnati «parametri di
+   esempio»): **Nuova versione**, poi **Salva il calcolo**. Il server ricalcola e aggiorna offerta max e
+   prezzo limite dell'immobile.
 
 ## 10. Prova d'accettazione del Calcolo ROI con i numeri veri [prima del lancio]
 
@@ -191,7 +199,9 @@ Da far vedere al **commercialista**:
 - fatture: bollo virtuale (2 € sopra 77,47 € di operazioni senza IVA, nature soggette), split payment,
   dichiarazioni d'intento, ritenute;
 - riepilogo annuale per gli investitori (resta «Bozza, da validare col commercialista» finché non lo
-  conferma).
+  conferma) e trattamento fiscale di interessi dei prestiti, quota dell'utile, operazioni per conto e
+  compenso di gestione: oggi gli importi sono lordi, nessuna ritenuta è calcolata. Per farglielo
+  vedere: Soci e investitori → una persona → «Riepilogo annuale» in PDF.
 
 Da far vedere all'**avvocato** (in Impostazioni → Privacy sono marcati BOZZA):
 - informative per investitori e clienti di Ragoni Renovation, registro dei trattamenti, tempi di
@@ -199,7 +209,11 @@ Da far vedere all'**avvocato** (in Impostazioni → Privacy sono marcati BOZZA):
 - i contratti di trattamento dei dati (DPA) con Supabase e Vercel: si accettano dai loro pannelli
   (Supabase: Organization → Legal Documents; Vercel: Settings → Legal);
 - le frasi dell'area riservata: «non è un'offerta di investimento»; Ragoni Renovation consulente, non
-  impresa né direttore dei lavori.
+  impresa né direttore dei lavori;
+- **prima di inserire posizioni vere:** se il modo in cui raccogliete capitale da soci e investitori
+  rispetta le regole sulla raccolta del risparmio, e i contratti delle tre formule (prestito a
+  rendimento fisso, quota dell'utile, operazione per conto dell'investitore). Nei testi delle pagine e
+  del riepilogo annuale nulla deve sembrare un'offerta o una promessa di rendimento.
 
 ## 13. Backup [prima del lancio]
 
@@ -293,6 +307,19 @@ preset del foglio (Pipeline, Lotti vivi, Censimento, Archivio esiti, Movimenti, 
 Rubrica, Prezziario, Check list), controlli la mappatura delle colonne, fai la **prova senza scrivere**
 e solo dopo importi. I doppioni (stesso link o stesso indirizzo) vengono saltati e segnalati.
 
+Poi, a mano:
+1. **Rubrica**: categoria «socio» o «investitore» e lingua del profilo (it o en) alle persone giuste;
+   delegati e custodi delle aste con categoria «delegato» o «custode» e telefono, così compaiono
+   nell'elenco del modulo del lotto.
+2. **Soci e investitori**: dalla pagina della persona carica i contratti firmati (tipo «contratto»).
+   Poi Nuova posizione (nasce in bozza) → Modifica (collega il contratto) → Firma, con le stime
+   all'avvio (peggiore e target). Per i prestiti: «Metti in calendario il piano», poi segna i
+   pagamenti quando avvengono davvero.
+3. **Accesso degli investitori**: invita l'utente e collegalo al suo contatto in rubrica. Solo così
+   vede le sue posizioni firmate e scarica il riepilogo annuale.
+4. Gli annunci nuovi della Pipeline entrano da Mercato → Nuovo annuncio oppure dal tuo Claude con lo
+   strumento `aggiungi_annuncio`: il controllo dei doppioni è lo stesso.
+
 ## 19. HSTS del dominio [dopo]
 
 Il sito e il gestionale mandano `Strict-Transport-Security` per due anni con `includeSubDomains`: da
@@ -304,3 +331,22 @@ difficile da togliere, quindi falla solo se sei sicuro che tutti i sottodomini r
 
 GitHub → Settings → Branches → regola per `main`: pull request obbligatoria e controlli «Sito»,
 «Gestionale» e «Gestionale nel browser» verdi prima di unire. Così niente arriva in `main` senza prove.
+
+## 21. Scelte da confermare e prove dal telefono [quando vuoi]
+
+Ho deciso io per non fermare il lavoro (DECISIONI.md, D-036-D-039). Se una non va, dimmelo: sono
+modifiche piccole.
+
+1. **Chi elimina una versione di un Calcolo ROI**: oggi amministratore e soci, come per salvare. Se
+   deve poterlo fare solo l'amministratore, è un controllo in `eliminaCalcolo`.
+2. **Note mie**: le scrive solo l'amministratore, mai Claude o le automazioni; oggi le leggono anche i
+   soci. Se vanno nascoste ai soci serve una migrazione.
+3. **Firma di una posizione**: oggi servono tutte le voci di stima della formula, con peggiore e
+   target. Se volete firmare con meno voci, la regola si allenta.
+4. **Indirizzo per le domande degli investitori** nel riepilogo annuale: oggi info@ragonigroup.com.
+   Confermalo o dammi quello giusto.
+5. **Voci tipiche della check list** (da 3 a 4 per sezione, `VOCI_TIPICHE` in
+   `src/app/(interno)/immobili/valori.ts`): le ho proposte io, dimmi cosa aggiungere o togliere.
+6. **Dal tuo iPhone**, appena il gestionale gira: Mercato → Chiamate (il tocco sul numero apre il
+   telefono, il cambio di stato riporta alla stessa pagina) e Aste (inserimento rapido, calendario,
+   registrazione di un esito). Le prove automatiche non aprono il telefono vero.

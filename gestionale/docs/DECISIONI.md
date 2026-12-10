@@ -336,9 +336,10 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
 ## D-035 · Moduli a coppie, con una guida di sviluppo al posto dei sorgenti
 
 - **Scelta:** i moduli si costruiscono due alla volta (costruzione, revisione indipendente,
-  correzione), nell'ordine conti e mercato; operazioni e cassa; aste e investitori; impostazioni e
-  cantieri; rubrica e sopralluogo; area investitori e cruscotto; Renovation e documenti; area del
-  cliente e importazione; sito. Ogni coppia si integra (tipi, prove, lint, build, commit) prima della
+  correzione), nell'ordine conti e mercato; aste e investitori; impostazioni e cantieri; operazioni
+  e cassa; rubrica e sopralluogo; area investitori e cruscotto; Renovation e documenti; area del
+  cliente e importazione; sito. Aste, investitori, impostazioni e cantieri vengono prima perché le
+  vecchie run li avevano lasciati a metà: finiti quelli, l'albero torna a compilare e la CI riparte. Ogni coppia si integra (tipi, prove, lint, build, commit) prima della
   successiva. Gli agenti leggono `docs/SVILUPPO.md` e le sezioni che servono di
   `docs/MODELLO_DATI.md` invece di circa 350 KB di sorgenti, e lavorano in poche chiamate. Sostituisce
   i tre gruppi in parallelo di D-034; resta l'ordine «prima tutti i moduli in piedi, poi la
@@ -348,3 +349,263 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
   otto agenti insieme la finestra finiva in 20 minuti e il limite fermava tutti a metà: ogni agente
   interrotto perdeva il contesto e il successivo rileggeva tutto. Con due agenti alla volta se ne
   interrompono meno, e la guida dimezza il costo di ogni chiamata.
+
+## D-036 · Calcolo ROI: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Il modulo si invia da onSubmit dentro startTransition, con tutti i campi controllati.**
+  *Alternativa:* Invio semplice all'azione, con i valori rimessi nei campi dallo StatoAzione.
+  *Motivo:* Con React 19 un modulo si azzera dopo l'azione: così dopo un errore resta tutto com'era,
+  e lo stato dei campi serve anche all'anteprima dal vivo.
+- **Nel risultato, i numeri chiave sono le colonne salvate; la tabella voci × scenari è rifatta con
+  dati e parametri salvati, con un avviso se non tornano.** *Alternativa:* Mostrare il JSON del
+  risultato salvato così com'è. *Motivo:* Il JSON scritto dallo strumento MCP o dalle aste può avere
+  altre forme. Il motore è puro: con gli stessi parametri dà lo stesso conto, e una differenza vuol
+  dire motore cambiato o dati scritti a mano.
+- **L'elenco mostra di norma solo l'ultima versione di ogni calcolo; tutte le versioni quando si
+  filtra un immobile, oppure a scelta.** *Alternativa:* Mostrare sempre tutte le versioni. *Motivo:*
+  L'ultima è quella che conta per l'immobile, e l'elenco resta corto.
+- **Una versione si può eliminare, con conferma. L'immobile torna ai numeri dei calcoli rimasti; i
+  valori scritti a mano restano.** *Alternativa:* Nessuna eliminazione. *Motivo:* I salvataggi
+  sbagliati capitano. La tabella calcoli dà il permesso di cancellare agli interni ma non di
+  riscrivere: un calcolo salvato non cambia mai.
+- **Il max veloce si salva sempre come riga «veloce», anche quando non cambia l'immobile (fonte
+  calcolo o manuale), e il messaggio lo dice.** *Alternativa:* Rifiutare il salvataggio. *Motivo:*
+  Come lo strumento MCP: la storia resta, e la regola sulla fonte protegge i numeri più affidabili.
+- **Sul telefono si vede uno scenario alla volta. Nel risultato si sceglie con Schede nell'indirizzo
+  (?scenario=, funziona senza JavaScript), nell'anteprima con pulsanti a interruttore.**
+  *Alternativa:* Una tabella a tre colonne che scorre di lato. *Motivo:* Tre colonne di importi non
+  stanno in 390 px; la vista scelta si può anche mandare a un socio.
+- **Riuso RiepilogoErrori, idCampo e NomeImmobile del modulo mercato.** *Alternativa:* Copiarli nel
+  modulo conti. *Motivo:* Un solo comportamento per gli errori e per i nomi degli immobili.
+  Spostarli nelle parti comuni è tra le richieste.
+- **Nello schema, i controlli tra più campi girano anche quando un altro campo è sbagliato (opzione
+  when di Zod 4).** *Alternativa:* superRefine normale, che si ferma al primo errore di campo.
+  *Motivo:* Il riepilogo mostra tutti gli errori in una volta: per il max veloce, immobile, mq e
+  zona insieme.
+- **Un calcolo nuovo parte dai soli dati dell'immobile. Se esiste già un Calcolo ROI, un avviso
+  propone di partire da quello (pagina modifica).** *Alternativa:* Copiare in automatico l'ultima
+  versione. *Motivo:* Prezzi, durate e spese non si inventano; la scelta resta a chi scrive.
+- **Nel max veloce, per gli immobili all'asta la casella «senza provvigione d'acquisto» parte
+  spuntata. La zona dell'immobile si riconosce tra quelle dei parametri senza badare a maiuscole e
+  spazi.** *Alternativa:* Modulo sempre vuoto. *Motivo:* Meno da scrivere; tutto resta visibile e
+  modificabile.
+- **Nessuna migrazione: basta la tabella calcoli della 0006. Il numero di versione si calcola in SQL
+  con l'immobile bloccato; il vincolo unico fa da rete, con un messaggio chiaro.** *Alternativa:*
+  Migrazione 0014 con colonne o tabelle nuove. *Motivo:* Il compito chiede di evitare tabelle nuove,
+  e lo schema esistente copre tutto.
+- **La prova di accettazione usa il file inventato src/conti/prove/accettazione.esempio.json (input,
+  attesi e tolleranze). Lo invia come modulo con le cifre all'italiana e confronta il salvato con il
+  motore e con gli attesi.** *Alternativa:* Copiare i numeri nella prova. *Motivo:* Un solo caso di
+  riferimento, lo stesso del LEGGIMI. Il file locale con i numeri veri non è stato aperto.
+
+## D-037 · Mercato libero: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Schede in testa a Pipeline, Chiamate e Archivio, con i conteggi.** *Alternativa:* Solo il menu
+  laterale, che ha già le tre voci. *Motivo:* Dal telefono il menu è chiuso: con le schede si passa
+  da una vista all'altra con un tocco e si vede subito quanti sono da chiamare o in archivio.
+- **«Rimetti in Pipeline» riporta allo stato di prima dell'archivio (Da chiamare se non è
+  registrato); si può anche scegliere un altro stato dal menu.** *Alternativa:* Ripartire sempre da
+  «Da chiamare», oppure chiedere ogni volta. *Motivo:* La specifica chiede «fin dove eravamo
+  arrivati», e il trigger lo registra già: si fa con un tocco e senza perdere il punto.
+- **Nessuna azione principale nell'Archivio; nelle Chiamate l'azione principale è «Nuovo
+  annuncio».** *Alternativa:* «Nuovo annuncio» su tutte le pagine. *Motivo:* Nell'Archivio il
+  comando che conta è quello della riga (Rimetti in Pipeline). Nelle Chiamate capita di aggiungere
+  gli annunci che propone l'agenzia al telefono.
+- **Oltre alle policy RLS, le funzioni di lettura controllano che chi chiede sia interno
+  (eInterno).** *Alternativa:* Affidarsi solo alle policy. *Motivo:* La policy beni_lettura_cantiere
+  fa vedere a collaboratori e clienti l'immobile del loro cantiere. Scheda e Pipeline invece sono
+  solo interne, e le prove lo verificano ruolo per ruolo.
+- **Doppioni con la stessa query dello strumento MCP aggiungi_annuncio (link normalizzato oppure
+  nome = public.nome_bene). La stessa regola vale quando si modificano i dati dell'immobile.**
+  *Alternativa:* Un confronto più largo sull'indirizzo (simile ma non uguale). *Motivo:* Dal web e
+  da Claude il comportamento deve essere identico. Il nome composto dal database è già unico, quindi
+  la regola è certa e non produce falsi allarmi.
+- **Offerta max e prezzo limite diventano «manuale» solo se cambiano davvero.** *Alternativa:*
+  Segnarli «manuale» a ogni salvataggio dei dati. *Motivo:* Se si corregge solo la zona, i valori
+  del calcolo restano «calcolo», con la loro data.
+- **Cambio rapido di stato di una voce della check list: la data diventa oggi, tranne quando si
+  torna a «Da chiedere».** *Alternativa:* Data sempre a mano, oppure svuotarla a ogni cambio.
+  *Motivo:* Dal telefono basta un tocco e la data giusta è quasi sempre quella di oggi; si corregge
+  dal modulo della voce.
+- **Il comando «voci tipiche» aggiunge in coda e salta quelle già presenti (on conflict do
+  nothing).** *Alternativa:* Rifiutare il comando se la sezione ha già delle voci. *Motivo:* Si può
+  ripetere senza creare doppioni e non tocca le voci scritte a mano.
+- **Nel filtro Motivo dell'Archivio, accanto a ogni motivo, quanti immobili ha.** *Alternativa:*
+  Solo l'elenco dei 12 motivi. *Motivo:* Si vede subito perché si lasciano gli immobili (prezzo,
+  zona, occupato...) senza un report a parte.
+- **Nessuna migrazione 0013.** *Alternativa:* Viste o colonne nuove per evidenza e chiamate.
+  *Motivo:* Evidenza, raggruppamento per contatto e archivio si ottengono con query sulle tabelle
+  che ci sono già; la regola è evitare tabelle nuove.
+- **Rinominata la mappa delle colonne per lo storico in immobili/valori.ts (NOMI_COLONNE_ANNUNCIO).
+  L'ordinamento delle sezioni passa un array come parametro al posto di sql.grezzo.** *Alternativa:*
+  Lasciare due NOMI_CAMPI_ANNUNCIO con chiavi diverse (campi del modulo e colonne del database) e il
+  testo grezzo. *Motivo:* Due costanti con lo stesso nome e contenuto diverso confondono chi lavora
+  dopo. Con il parametro, nella query non entra testo grezzo.
+
+## D-038 · Aste: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Nelle tabelle la riga porta alla pagina del lotto (/aste/[id]). Il codice porta alla scheda
+  dell'immobile nella testata del lotto (NomeImmobile) e dal comando «Scheda dell'immobile».**
+  *Alternativa:* Far portare la riga a /immobili/[id] come nel Mercato, oppure togliere il link di
+  riga e lasciare il link sul codice. *Motivo:* Nella pagina del lotto si registra l'esito e si
+  vedono triage ed esiti. Un link dentro il link di riga non si può fare.
+- **Il rinvio e la sospensione non cambiano esperimento. L'esito vero dello stesso esperimento
+  sostituisce la riga del rinvio, con la nota «Rinviata il …». Un secondo esito vero per lo stesso
+  esperimento è rifiutato.** *Alternativa:* Aumentare l'esperimento a ogni rinvio (com'era prima),
+  oppure una migrazione per più esiti per esperimento. *Motivo:* Per legge il rinvio non è un nuovo
+  esperimento, e esiti_asta è unico per lotto ed esperimento: niente migrazione.
+- **Triage, filtri, ordini e pagine dei lotti e degli esiti si calcolano in TypeScript con funzioni
+  pure provate; la ricerca a parole resta in SQL.** *Alternativa:* Calcolare il triage e ordinare in
+  SQL. *Motivo:* Il triage esiste una volta sola (@/conti, con i parametri in vigore). Gli elenchi
+  sono di decine o centinaia di righe.
+- **La colonna «Nota» dei Lotti vivi sono le Note mie del bene (tre righe, in sola lettura; le
+  scrive l'amministratore dal modulo del lotto).** *Alternativa:* L'ultima nota AI o la nota
+  dell'ultimo esito. *Motivo:* È la nota personale del foglio di lavoro e segue la regola delle Note
+  mie.
+- **Il max veloce salvato e quello mostrato al volo sono l'estremo con i lavori al massimo, senza
+  provvigione d'acquisto.** *Alternativa:* Lavori minimi, oppure una media dei due estremi.
+  *Motivo:* È la scelta prudente per le aste ed è la stessa del server: lo stesso numero ovunque.
+- **Nella ricerca, un numero di procedura (es. 10/2026) si confronta per intero, senza spazi; le
+  altre parole vanno nel testo di ricerca.** *Alternativa:* Ricerca solo a parole. *Motivo:* A
+  parole «10/2026» trovava anche 1/2026 e altri lotti del 2026.
+- **Dopo un'asta deserta la visita passata resta (stato «visitato»), la scadenza «visita entro» si
+  azzera e base e minima scendono col ribasso dei parametri; si possono correggere nel modulo
+  dell'esito.** *Alternativa:* Azzerare visita e stato. *Motivo:* La visita fatta vale anche per
+  l'esperimento dopo; i nuovi importi vengono dall'avviso o dalla regola.
+- **«Nuovo lotto» dai Lotti vivi lo mette già tra i vivi; dal censimento (?censimento=nuovo) tra i
+  nuovi. L'inserimento rapido crea sempre un lotto nuovo, da studiare.** *Alternativa:* Mettere
+  sempre il lotto tra i nuovi. *Motivo:* Chi apre il modulo dai vivi ha già deciso di seguirlo.
+- **Lo scarto passa da una pagina di conferma con il motivo, e si torna dove si era (indirizzo di
+  ritorno solo tra le pagine delle Aste). Un esito si toglie con un dialogo di conferma. Promuovi,
+  watchlist, tra i nuovi e riapri bastano un tocco.** *Alternativa:* Un dialogo anche per lo scarto,
+  oppure conferme su tutti i passaggi. *Motivo:* Lo scarto vuole il motivo; gli altri passaggi si
+  annullano con un tocco.
+- **Calendario come agenda: di norma i prossimi 30 giorni più «In ritardo»; con ?mese= il mese
+  intero con i 30 giorni segnati; filtro ?tipo=. Della watchlist entrano solo gara e prossima
+  mossa.** *Alternativa:* Una griglia mensile. *Motivo:* Sul telefono un'agenda per giorno si legge
+  meglio; la watchlist aspetta il ribasso.
+- **Nell'archivio il filtro per esito usa il parametro «risultato».** *Alternativa:* Usare «esito».
+  *Motivo:* ?esito= è già il parametro dei messaggi dopo un'azione: i due si sarebbero cancellati a
+  vicenda.
+- **Offerta minima facoltativa nei moduli: se vuota il server la calcola dalla base con la frazione
+  dei parametri, e l'aiuto del campo dice quale.** *Alternativa:* Campo obbligatorio. *Motivo:* Si
+  inserisce prima ed è comunque la regola di legge.
+- **Sul telefono le colonne meno usate dei Lotti vivi sono nascoste (link, procedura, mq,
+  occupazione, esperimento, offerta max, visita entro, nota). Restano telefoni, minima col triage,
+  limite, date, stato e mosse.** *Alternativa:* Mostrare sul telefono tutte le 18 colonne. *Motivo:*
+  Una scheda di 18 righe non si legge; il resto è nella pagina del lotto.
+
+## D-039 · Soci e investitori: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Conti puri in valori.ts, senza server, riesportati da src/server/moduli/investitori.ts. Piano,
+  rendimenti e ripartizione passano sempre da @/conti (pianoPrestito, rendimentoDaImporti,
+  rendimentoPosizione, ripartisciOperazione).** *Alternativa:* Calcoli nel file del server o
+  direttamente nelle pagine. *Motivo:* Così si provano con test di unità e servono anche ai moduli
+  del browser e al PDF, senza nessuna formula riscritta.
+- **Nessuna imposta calcolata: importi lordi con l'etichetta «stima, da validare col
+  commercialista».** *Alternativa:* Stimare le ritenute con parametriInVigore. *Motivo:* Tra i
+  parametri non ci sono aliquote per interessi e utili degli investitori, e il trattamento dipende
+  dalla persona: meglio non inventare numeri.
+- **Nessun rendimento percentuale su più posizioni: elenco e vista di gruppo mostrano «Interessi e
+  utile ricevuti» in euro; la percentuale c'è solo per la singola posizione.** *Alternativa:* Un
+  rendimento medio ponderato del portafoglio della persona. *Motivo:* La specifica vieta il paniere.
+  Una percentuale aggregata farebbe sembrare il tutto un fondo.
+- **Rendimento di una posizione: a posizione conclusa quello realizzato dal motore, con l'annuo
+  composto solo se la durata è di almeno 3 mesi. Prima della chiusura, quello del contratto
+  (prestito senza stime) o la stima in vigore, peggiore e target.** *Alternativa:* Mostrare sempre
+  il rendimento annualizzato. *Motivo:* Su durate brevi l'annuo composto esagera e potrebbe sembrare
+  una promessa.
+- **Alla firma servono tutte le voci della formula, ognuna con peggiore e target. Per il prestito
+  sono già proposte dal contratto (interessi del piano, capitale, mese di scadenza, durata).**
+  *Alternativa:* Firmare anche con voci parziali. *Motivo:* La stima all'avvio poi non cambia più:
+  deve essere completa per confrontarla con le stime successive.
+- **Aggiornare le stime scrive una riga nuova per ogni voce compilata. Il modulo parte dai valori in
+  vigore e lo storico resta visibile.** *Alternativa:* Correggere la riga esistente. *Motivo:* Lo
+  storico lo chiede la specifica e il trigger del database impedisce modifiche e cancellazioni.
+- **Pagamenti solo su posizioni firmate e mai con data futura. I tipi di flusso dipendono dalla
+  formula: interessi solo nei prestiti, utile e compenso solo nelle quote.** *Alternativa:* Flussi
+  liberi su ogni posizione. *Motivo:* Evita rendiconti incoerenti e pagamenti segnati prima che
+  avvengano.
+- **Dopo la firma la formula non cambia più. Il contratto si collega solo in Modifica, scegliendolo
+  tra i documenti di tipo «contratto» della persona o dell'operazione; i contratti si caricano dalla
+  pagina della persona.** *Alternativa:* Scegliere il contratto già alla creazione, o accettare
+  qualsiasi documento. *Motivo:* Le stime all'avvio valgono per la formula firmata, e così non si
+  collega per errore il documento di un altro.
+- **Le note interne di posizioni e flussi sono nascoste all'investitore. La nota delle stime invece
+  resta visibile, e il modulo lo dice a chi la scrive.** *Alternativa:* Nascondere tutte le note, o
+  mostrarle tutte. *Motivo:* Le note di lavoro possono contenere informazioni interne; la nota delle
+  stime è il commento al rendiconto per la persona.
+- **L'evento file_scaricato si registra se possibile: se il registro fallisce, il PDF esce lo
+  stesso.** *Alternativa:* Bloccare lo scaricamento se il registro non risponde. *Motivo:* Lo chiede
+  la specifica (registro se possibile), e l'investitore non resta senza documento.
+- **Il rendiconto per operazione sta in /investitori/operazioni/[id], con l'elenco «Per operazione».
+  Contiene una simulazione della ripartizione alla chiusura: la cassa sta nell'indirizzo (?cassa=) e
+  il risultato è etichettato come stima, non come promessa.** *Alternativa:* Una sezione dentro la
+  scheda dell'operazione, che è un altro modulo. *Motivo:* Resta nei miei percorsi, e una
+  simulazione con la cassa nell'indirizzo si può condividere.
+- **Nella simulazione, gli interessi ancora da pagare di un prestito vengono dal calendario se ci
+  sono rate di interessi; altrimenti dal piano meno quelli già ricevuti. Si passano al motore come
+  mesi equivalenti.** *Alternativa:* Prenderli sempre dal piano del contratto. *Motivo:* Il
+  calendario è la fonte più aggiornata, e così il calcolo resta tutto del motore dei conti.
+- **PDF: gli interni scelgono la lingua con ?lingua=it.** *Alternativa:* Sempre in italiano; anno in
+  corso come predefinito. *Motivo:* Il riepilogo serve soprattutto per la dichiarazione dell'anno
+  chiuso, e alcuni investitori leggono in inglese.
+- **Si cancellano solo le posizioni in bozza e i flussi ancora da fare, sempre dopo una conferma. Un
+  flusso già fatto va prima annullato.** *Alternativa:* Cancellare anche posizioni firmate e
+  pagamenti registrati. *Motivo:* Non si perde la traccia del denaro passato davvero.
+- **Il calendario mostra per default i pagamenti da fare in ordine di data, raggruppati per mese,
+  con le somme del mese calcolate su tutto il filtro.** *Alternativa:* Somme della sola pagina, o un
+  elenco senza raggruppamento. *Motivo:* Le somme non cambiano cambiando pagina, e il mese è l'unità
+  in cui si pianifica la cassa.
+- **I codici delle operazioni (OP-…) portano a /operazioni/[id] e i nomi delle persone a
+  /investitori/[id]. I comandi di riga («Apri», «Firma», «Rendiconto») portano alle pagine del
+  modulo.** *Alternativa:* Collegare il codice al rendiconto del modulo. *Motivo:* La regola comune
+  vuole i codici identici ovunque e collegati alla scheda.
+
+## D-040 · Parti comuni dei moduli e annunci condivisi con il server MCP
+
+- **Scelta:** nome dell'immobile, telefono, riepilogo degli errori e `idCampo` stanno in
+  `src/app/(interno)/_parti/` e li usano tutti i moduli (sostituisce le righe di D-036 e D-037 che li
+  riusavano dal modulo mercato). Le regole degli annunci (link valido, un solo contatto, doppioni per
+  link o nome, contatto trovato per email, poi telefono, poi nome) stanno in `src/server/annunci.ts`,
+  usato sia dal gestionale sia dallo strumento MCP `aggiungi_annuncio`. Le formule del ribasso delle
+  aste stanno nel motore (`@/conti/aste.ts`) e il triage restituisce anche l'offerta minima al rientro.
+- **Alternative:** lasciare le parti nel primo modulo che le ha scritte; regole duplicate tra pagina e
+  MCP.
+- **Motivo:** dal web e da Claude il comportamento deve essere identico, e una formula scritta due
+  volte prima o poi diverge.
+
+## D-041 · Colonne interne in tabelle riservate accanto alla riga
+
+- **Scelta:** la RLS sceglie le righe, non le colonne. Quando una tabella è leggibile da esterni
+  (investitore, collaboratore, cliente) ma ha colonne interne, quelle colonne stanno in una tabella
+  accanto con la stessa chiave, leggibile e scrivibile solo dagli interni: `beni_riservati` (offerta
+  max, prezzo limite, fonte e data del max, Note mie; migrazione 0030), `posizioni_note` e
+  `flussi_note` (0019). Le Note mie restano protette dallo stesso trigger. Dove serve dare a un esterno
+  solo alcuni campi, si usa una funzione `security definer` che li restituisce. La matrice dei permessi
+  prova, ruolo per ruolo, che le tabelle riservate non si leggono e che le colonne tolte non esistono
+  più.
+- **Alternative:** affidare la riservatezza al codice del server (com'era); privilegi di colonna;
+  viste per l'area riservata.
+- **Motivo:** con il codice del server basta una query scritta male perché un investitore legga le
+  note interne o un collaboratore il nostro max. I privilegi di colonna valgono per il ruolo del
+  database, che in Supabase è lo stesso (`authenticated`) per interni ed esterni, quindi non
+  distinguono un socio da un investitore; le viste in Postgres ignorano la RLS se non dichiarate con
+  `security_invoker`. La tabella accanto mette la regola nel database, dove vale per ogni canale.
+
+## D-042 · Un link per riga
+
+- **Scelta:** se una riga di tabella porta già a una pagina (il lotto, la posizione), il codice
+  dell'immobile nella riga è testo e non un secondo link; il link alla scheda dell'immobile sta nella
+  testata della pagina di arrivo. Regola in `docs/SVILUPPO.md` §11.
+- **Alternative:** due link nella stessa cella; togliere il link di riga.
+- **Motivo:** un link dentro un altro non è HTML valido e sul telefono il tocco finisce sul bersaglio
+  sbagliato.
