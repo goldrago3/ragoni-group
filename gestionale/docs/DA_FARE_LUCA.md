@@ -42,18 +42,38 @@ dell'area investitori, di un'altra sessione).
 Le migrazioni `0004` e successive creano il gestionale nello stesso progetto Supabase del sito. Si
 applicano con lo stesso strumento del sito, prima su staging e poi su produzione.
 
-1. Nella cartella principale del repository, file `.env.local` (non va mai nel repository) con
-   `SUPABASE_URL` e `SUPABASE_DB_PASSWORD` del progetto di **staging**.
-2. `npm run db:migra -- --stato`: elenca le migrazioni da applicare, senza toccare niente.
-3. `npm run db:migra`: le applica in ordine, ognuna in una transazione.
-4. Prova il gestionale contro staging (punti 4-8 con i valori di staging), poi ripeti 1-3 con i valori
-   di **produzione**.
-5. Prima della produzione, su staging, entra con tre utenti di prova di un cantiere (un'impresa, un
+1. Supabase, progetto di **staging** → **Database → Settings → SSL Configuration** → **Download
+   certificate**. Salva il file fuori dal repository (per esempio in una cartella `certificati` del tuo
+   computer). È lo stesso certificato del punto 5, passo 3.
+2. Nella cartella principale del repository, file `.env.local` (non va mai nel repository) con
+   `SUPABASE_URL` e `SUPABASE_DB_PASSWORD` del progetto di **staging**, più
+   `SUPABASE_CA_CERT_FILE` = il percorso completo del file del passo 1 (per esempio
+   `/Users/<nome>/certificati/supabase-staging.crt`; `~` non vale). Lo script delle migrazioni
+   verifica il server con quel certificato: se manca si ferma con «Manca il certificato della CA di
+   Supabase…», prima di mandare la password. Se risponde «Connessione al database non riuscita
+   (SELF_SIGNED_CERT_IN_CHAIN)» o un altro codice di certificato, riscarica il certificato dal
+   progetto giusto; non togliere la verifica.
+3. `npm run db:migra -- --stato`: elenca le migrazioni da applicare, senza toccare niente. Controlla
+   che `0031_gestionale_sicurezza.sql` sia **tra quelle da applicare**. Se risulta già applicata,
+   fermati e scrivimelo («continua» con l'elenco): le sue modifiche più recenti non girerebbero e
+   quattro eventi del registro fallirebbero; le sposto in una migrazione nuova.
+4. `npm run db:migra`: le applica in ordine, ognuna in una transazione.
+5. Supabase → **Advisors → Security Advisor**: gli avvisi su Auth (password violate, scadenza dei
+   codici) si risolvono al punto 4; gli altri scrivimeli («continua» con il testo dell'avviso).
+6. Supabase → **Database → Extensions** → cerca `pg_graphql` e, se è attiva, spegnila: né il
+   gestionale né il sito usano GraphQL. **Non** spegnere la Data API: il sito la usa con la chiave
+   segreta per richieste e iscritti. Dopo la `0031` chi usa il proprio token direttamente con la Data
+   API non legge e non scrive niente (DECISIONI.md, D-049).
+7. Prova il gestionale contro staging (punti 4-8 con i valori di staging), poi ripeti i passi 1-6 con
+   il certificato e i valori di **produzione**.
+8. Prima della produzione, su staging, entra con tre utenti di prova di un cantiere (un'impresa, un
    tecnico, un cliente) e controlla la `0020`: l'impresa vede il computo senza prezzi e non vede il
    budget; il tecnico vede la squadra con telefono ed email; il cliente vede il cronoprogramma senza
    note.
 
-Le migrazioni `0001`-`0003` (quelle del sito) non sono state toccate.
+Le migrazioni `0001`-`0003` (quelle del sito) non sono state toccate. Dalla `0031`, però, le foto del
+sito nel bucket `foto` non si caricano più con il token dell'amministratore: caricale da Supabase →
+**Storage** → `foto` → **Upload file**.
 
 ## 4. Impostazioni di Supabase Auth [prima del lancio]
 
@@ -61,7 +81,18 @@ Nel pannello di Supabase del progetto (prima staging, poi produzione):
 
 1. **Authentication → Sign In / Providers**:
    - «Allow new users to sign up»: **spento** (si entra solo su invito).
-   - Email: attiva; «Minimum password length» **12** (la stessa regola del gestionale).
+   - Email: attiva; «Minimum password length» **12** (la stessa regola del gestionale);
+     «Password Requirements» **senza caratteri obbligatori** (il gestionale non li chiede: conta la
+     lunghezza).
+   - Email: «Prevent use of leaked passwords» **acceso** (serve il piano Pro). Supabase rifiuta le
+     password già uscite da violazioni note, anche quando qualcuno cambia la password chiamando
+     Supabase direttamente; il gestionale controlla solo le 10.000 più comuni (SICUREZZA.md, K3). Se
+     resti sul piano gratuito, la lacuna resta aperta.
+   - Email: «Email OTP Expiration» **3600** (secondi: un'ora; il massimo è 86400). È la durata dei
+     link d'invito e di recupero; Supabase consiglia di non superare l'ora, e il Security Advisor
+     segnala i valori più alti. L'invito del gestionale vale 7 giorni, il link solo un'ora: chi lo
+     apre tardi vede «Il link dell'invito non è valido o è scaduto». Allora da Impostazioni → Utenti
+     e inviti premi «Revoca» sull'invito e poi «Invita una persona» di nuovo.
 2. **Authentication → URL Configuration**:
    - Site URL: `https://app.ragonigroup.com`
    - Redirect URLs: `https://app.ragonigroup.com/**`
@@ -76,6 +107,18 @@ Nel pannello di Supabase del progetto (prima staging, poi produzione):
 5. **Authentication → Emails → SMTP Settings**: il servizio di Supabase manda pochissime email l'ora.
    Per gli inviti veri serve un SMTP tuo (un fornitore europeo con un piano gratuito basta per i volumi
    di un gestionale interno). È una scelta tua: io non ho creato account.
+6. **Authentication → Rate Limits** (SICUREZZA.md, K10): sono l'unica difesa contro chi prova
+   password e codici chiamando Supabase direttamente, senza passare dal gestionale. Il gestionale
+   arriva a Supabase sempre dagli indirizzi di Vercel, quindi questi limiti contano tutte le persone
+   del gestionale insieme. Lascia i valori predefiniti; se abbassi quelli degli accessi e delle
+   verifiche, non scendere sotto, per esempio, 30 ogni 5 minuti. Alcuni non si cambiano (i codici
+   della seconda verifica: 15 al minuto per indirizzo). Se un limite scatta, il gestionale mostra
+   «Qualcosa non ha funzionato. Riprova tra poco.» e il tentativo non conta come password sbagliata.
+7. Facoltativo, piano Pro: **Authentication → Sessions**, «Time-box user sessions» **12 ore** e
+   «Inactivity timeout» **2 ore**. La scadenza la fa già il gestionale (60 minuti senza attività, 12
+   ore al massimo, DECISIONI.md, D-050): questo è un secondo livello. Non mettere 1 ora
+   d'inattività: Supabase la conta dall'ultimo rinnovo del token, che avviene circa una volta l'ora,
+   e chiuderebbe anche la sessione di chi sta lavorando.
 
 ## 5. Utente del database dedicato al gestionale [prima del lancio]
 
@@ -94,9 +137,13 @@ prende il ruolo della persona (D-003): così le policy valgono sempre.
    Se Supabase rifiuta il secondo `grant`, scrivimelo («continua» con il messaggio d'errore).
 2. Supabase → **Connect** → **Transaction pooler** (porta **6543**): copia l'indirizzo e sostituisci
    l'utente `postgres.<ref>` con `gestionale_server.<ref>` e la password con quella del punto 1. È il
-   valore di `DATABASE_URL`.
+   valore di `DATABASE_URL`. Non aggiungere parametri del TLS (`ssl`, `sslmode`, `sslrootcert`,
+   `sslcert`, `sslkey`, `sslnegotiation`, `uselibpqcompat`; per esempio niente `?sslmode=require` in
+   fondo): li decide il gestionale, e in produzione si ferma con «DATABASE_URL non deve avere …».
 3. Supabase → **Database → Settings → SSL Configuration** → **Download certificate**: il contenuto del
-   file (tutto il PEM) è il valore di `DATABASE_CA_CERT`.
+   file (tutto il PEM, da `-----BEGIN CERTIFICATE-----` alla fine) è il valore di `DATABASE_CA_CERT`.
+   È lo stesso file che hai scaricato al punto 3 per quel progetto. In produzione è obbligatorio:
+   senza, il gestionale si ferma al primo uso e nei log di Vercel compare il nome `DATABASE_CA_CERT`.
 
 ## 6. Segreti del gestionale [prima del lancio]
 
@@ -106,13 +153,17 @@ Da generare sul tuo computer, una volta per ambiente (staging e produzione hanno
 openssl rand -base64 48
 ```
 
-È `GESTIONALE_SEGRETO` (firma i link e le impronte di email e IP).
+È `GESTIONALE_SEGRETO` (firma i link, le impronte di email e IP e il cookie dell'ultima attività, che fa
+scadere le sessioni). In produzione è obbligatorio: senza, il gestionale chiude ogni sessione e non si
+resta dentro. Se lo cambi, chi è entrato da più di 60 minuti deve rientrare.
 
 ```bash
 echo "1:$(openssl rand -base64 32)"
 ```
 
-È `GESTIONALE_CHIAVI_CIFRATURA` (cifra IBAN, codici fiscali e documenti d'identità).
+È `GESTIONALE_CHIAVI_CIFRATURA` (cifra codice fiscale, IBAN e dati del documento d'identità delle
+persone; le scansioni dei documenti caricate come file no: quelle restano cifrate solo come tutto il
+resto sui dischi di Supabase, SICUREZZA.md, C6).
 
 ```bash
 openssl rand -base64 48
@@ -123,27 +174,58 @@ openssl rand -base64 48
 Privacy → «Applica adesso».
 
 **Salva una copia di `GESTIONALE_CHIAVI_CIFRATURA` fuori da Vercel** (gestore di password o carta in
-cassaforte): se la perdi, i dati cifrati non si leggono più. La rotazione delle chiavi è descritta in
-SICUREZZA.md.
+cassaforte): se la perdi, i dati cifrati non si leggono più. Per cambiarla: aggiungi la nuova con il
+numero successivo (per esempio `1:VECCHIA,2:NUOVA`) e rifai il deploy; poi Impostazioni → **Chiavi di
+cifratura** → «Ricifra con la chiave attiva» → «Ricifra»; quando la vecchia risulta «Non usata: si può
+togliere», toglila dalla variabile. I passi completi sono in SICUREZZA.md, §6.
+
+**Chi entra nei pannelli** (SICUREZZA.md, K5). Chi entra in GitHub, Vercel o Supabase può leggere o
+cambiare questi segreti e il database:
+
+1. GitHub → la tua foto in alto a destra → **Settings → Password and authentication** → **Enable
+   two-factor authentication**, con un'app di autenticazione. Salva i codici di recupero nel gestore
+   di password.
+2. Vercel → **Account Settings → Authentication**: attiva la verifica in due passaggi
+   (Two-Factor Authentication) con un'app di autenticazione. Se entri in Vercel con GitHub, conta
+   anche quella di GitHub.
+3. Supabase → **Account settings → Security**: aggiungi un'app di autenticazione. Supabase non dà
+   codici di recupero: registra una seconda app, su un altro dispositivo. Con il piano Pro, in
+   **Organization → Security** accendi «Require MFA to access organization»: vale per tutti i membri.
+4. Nei tre pannelli tieni solo le persone che servono. Scrivi in una nota del gestore di password chi
+   vede i segreti e chi è proprietario dei progetti; quando qualcuno esce, toglilo e cambia i segreti
+   che ha visto (SICUREZZA.md, §6).
 
 ## 7. Progetto Vercel del gestionale [prima del lancio]
 
 1. Vercel → **Add New → Project** → importa `goldrago3/ragoni-group` una seconda volta.
 2. **Root Directory**: `gestionale`. Framework: Next.js (lo trova da solo). Regione: `fra1` (è già in
    `gestionale/vercel.json`).
-3. **Environment Variables** (Production; per le anteprime usa i valori di staging), i nomi sono in
-   `gestionale/.env.example`:
+3. **Environment Variables**, per **Production** e per **Preview** (le anteprime con i valori di
+   staging); i nomi sono in `gestionale/.env.example`. Le anteprime girano come la produzione: se in
+   Preview manca `DATABASE_CA_CERT` o `NEXT_PUBLIC_SUPABASE_URL` non è in https, il gestionale si
+   ferma al primo uso; se manca `GESTIONALE_SEGRETO`, chiude ogni sessione.
    - `GESTIONALE_URL` = `https://app.ragonigroup.com`
    - `GESTIONALE_SEGRETO`, `GESTIONALE_CHIAVI_CIFRATURA`, `CRON_SECRET` (punto 6)
-   - `DATABASE_URL`, `DATABASE_CA_CERT` (punto 5)
-   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase → Project Settings →
-     API Keys: la chiave «publishable»)
+   - `DATABASE_URL`, `DATABASE_CA_CERT` (punto 5; il PEM si incolla così com'è, su più righe)
+   - `NEXT_PUBLIC_SUPABASE_URL` (per esempio `https://<progetto>.supabase.co`, sempre in https),
+     `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (Supabase → Project Settings → API Keys: la chiave
+     «publishable»)
    - `SUPABASE_SECRET_KEY` (la chiave «secret», `sb_secret_…`: solo qui, mai altrove)
    - `SDI_FORNITORE` = `finto` (finché non scegli il fornitore, punto 11)
    - **Non** mettere `GESTIONALE_DEMO`: il build si fermerebbe apposta.
 4. **Settings → Domains**: aggiungi `app.ragonigroup.com` e crea il record DNS che Vercel indica.
 5. Primo deploy. Controllo: `https://app.ragonigroup.com/api/salute` risponde, e
-   `https://app.ragonigroup.com/` porta all'accesso.
+   `https://app.ragonigroup.com/` porta all'accesso. Poi controlla le intestazioni di sicurezza sul
+   dominio vero, dal Terminale:
+   - `curl -sI https://app.ragonigroup.com/accesso`: la riga `content-security-policy` contiene
+     `'nonce-` e `frame-ancestors 'none'`.
+   - Su un file statico:
+     `curl -sI "https://app.ragonigroup.com$(curl -s https://app.ragonigroup.com/accesso | grep -o '/_next/static/[^"]*\.js' | head -1)"`:
+     c'è `content-security-policy: frame-ancestors 'none'`.
+   - Nel browser: entra, apri gli strumenti per sviluppatori → **Network**, premi «Esci» e apri la
+     richiesta `esci`: tra le intestazioni della risposta c'è `clear-site-data: "cache", "cookies",
+     "storage"`.
+   Se una manca, scrivimelo («continua» con quello che vedi).
 6. **Settings → Cron Jobs**: c'è «/api/conservazione» ogni notte. Il giorno dopo, in Impostazioni →
    Registro, filtro «Eventi», trovi l'esito della pulizia.
 7. `GESTIONALE_URL` deve essere l'indirizzo vero: le istruzioni dei token MCP (Impostazioni → Token)
@@ -309,6 +391,11 @@ sito pubblicato):
 
 La CI le segnala senza bloccare (per il sito); per il gestionale l'audit è bloccante e oggi è pulito.
 
+Per il gestionale la CI salva anche la distinta dei componenti (SBOM, formato CycloneDX) di ogni
+esecuzione: GitHub → **Actions** → «Controlli» → un'esecuzione → **Artifacts** → `sbom-gestionale`
+(resta 90 giorni). Non c'è niente da configurare: serve quando esce una vulnerabilità e vuoi sapere
+se una versione era dentro il gestionale.
+
 ## 17. Collegare Claude al gestionale [dopo il lancio]
 
 Il gestionale ha un server MCP: Claude legge e scrive con i tuoi stessi permessi, e non scrive mai le
@@ -366,7 +453,7 @@ GitHub → Settings → Branches → regola per `main`: pull request obbligatori
 
 ## 21. Scelte da confermare e prove dal telefono [quando vuoi]
 
-Ho deciso io per non fermare il lavoro (DECISIONI.md, D-036-D-048). Se una non va, dimmelo: sono
+Ho deciso io per non fermare il lavoro (DECISIONI.md, D-036-D-051). Se una non va, dimmelo: sono
 modifiche piccole.
 
 1. **Chi elimina una versione di un Calcolo ROI**: oggi amministratore e soci, come per salvare. Se
@@ -392,6 +479,18 @@ modifiche piccole.
 9. **Regole delle operazioni** (D-047): per segnare l'acquisto servono tutti e 5 i gate chiusi, e una
    condizione sospensiva blocca; un'operazione si abbandona solo prima dell'acquisto; il prospetto di
    ripartizione si approva solo a operazione chiusa e solo l'amministratore annulla l'approvazione.
+10. **Durata delle sessioni** (D-050): si esce dopo 60 minuti senza attività e comunque 12 ore dopo
+    l'accesso (`src/server/auth/scadenza.ts`). Se per chi lavora in cantiere sono pochi, o troppi per
+    i dati che vedete, dimmi i valori. Dimmi anche se a una persona basta una sessione alla volta:
+    oggi può essere dentro dal telefono e dal computer insieme.
+11. **Uscita e cookie del dominio** (D-050): all'uscita e alla scadenza della sessione il browser
+    cancella i cookie di tutto `ragonigroup.com`, sottodomini compresi. Oggi nessun altro servizio sul
+    dominio ne usa. Se il sito o un altro servizio ne useranno (per esempio un banner dei cookie),
+    avvisami: si toglie «cookies» da Clear-Site-Data.
+12. **Seconda verifica per collaboratori, investitori e clienti** (D-051, SICUREZZA.md, C5): oggi è
+    facoltativa, e con la sola password vedono cantieri, documenti e posizioni d'investimento.
+    Decidi tu: obbligatoria per tutti (al primo accesso la attivano, come amministratori e soci),
+    oppure facoltativa con il motivo scritto in SICUREZZA.md.
 
 ## 22. Dopo la cancellazione dei dati di una persona [quando capita]
 

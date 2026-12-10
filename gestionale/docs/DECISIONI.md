@@ -904,3 +904,289 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   filtro.** *Alternativa:* Query dedicate più leggere. *Motivo:* Con centinaia o poche migliaia di
   movimenti è veloce e usa lo stesso motore delle altre pagine. Da rivedere se i movimenti crescono
   molto.
+
+## D-049 · Sicurezza: il database solo dal server, password e blocco
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo. Primo giro di correzioni di sicurezza
+(SICUREZZA.md, §5); i commit sono in D-051.
+
+- **Il database risponde alle persone solo attraverso il server (migrazione 0031). Il server mette
+  nei claims il «canale» ('web' o 'mcp'), che un token di Supabase Auth non ha e la persona non può
+  aggiungere; `canale_valido()` lo controlla. Ogni tabella di `public` con la RLS ha in più la policy
+  restrittiva `solo_dal_server`, messa con un ciclo sul catalogo; `ruolo_attivo()` ed `e_admin()`
+  senza canale rispondono null e false.** *Alternativa:* Spegnere la Data API; togliere i grant ad
+  `authenticated`; il controllo dentro ognuna delle 110 policy; un ruolo di Postgres solo per il
+  server. *Motivo:* Il sito usa la Data API con la chiave segreta per richieste e iscritti, e il
+  server lavora proprio con `authenticated`. Una policy restrittiva si somma in «e» alle altre, che
+  restano come sono: una riga per tabella invece di 110 punti da non dimenticare. Un ruolo nuovo
+  voleva dire riscrivere tutte le policy. Chi usa il proprio token con la Data API o GraphQL non
+  legge e non scrive più niente (C1, C2). Effetto voluto: le foto del bucket «foto» si caricano dal
+  pannello di Supabase, non più con il token dell'amministratore (DA_FARE_LUCA, punto 3).
+- **Si ridefiniscono solo `ruolo_attivo()`, `e_admin()` e `registra_evento`. Le altre funzioni
+  d'identità (`e_interno()`, `vede_cantiere()`, `mia_operazione()` e le altre nove) si basano su
+  queste e restano come sono.** *Alternativa:* Ridefinirle tutte con il controllo del canale.
+  *Motivo:* Meno codice copiato e meno conflitti con le migrazioni dei moduli. Il catalogo `FUNZIONI`
+  di `test/db/permessi.test.ts` prova una per una le funzioni eseguibili da `authenticated`: senza
+  canale danno null o false, nessuna riga o l'errore 42501; dal server funzionano come prima.
+- **`registra_evento` controlla per primo il canale, o il ruolo di servizio nel token, prima del
+  nome dell'evento e del lucchetto del registro; senza, risponde 42501.** *Alternativa:* Togliere
+  l'esecuzione ad `authenticated` e scrivere gli eventi solo come servizio; un limite di frequenza per
+  persona. *Motivo:* Dal server gli eventi restano con l'identità di chi li fa. Una chiamata diretta
+  non scopre quali eventi esistono e non tiene occupato il lucchetto. Il limite per persona non serve
+  più: la funzione la chiama solo il server.
+- **Password comuni: le 10.000 più usate con almeno 12 caratteri e al massimo 72 byte, dall'elenco
+  `xato-net-10-million-passwords` di SecLists (licenza MIT), in minuscolo, senza doppioni,
+  nell'ordine di frequenza. Stanno in `src/server/auth/password-comuni.ts` (circa 140 KB, solo sul
+  server), generato da `scripts/genera-password-comuni.mjs` con fonte, impronta del file e licenza in
+  testa. Il confronto non guarda maiuscole e minuscole.** *Alternativa:* L'elenco rockyou; Have I
+  Been Pwned chiamato dal server; un elenco più lungo. *Motivo:* ASVS chiede almeno le 3000 più
+  comuni che rispettano la lunghezza minima: 10.000 danno margine e pesano poco. rockyou ha una
+  licenza incerta; Have I Been Pwned è un servizio esterno a ogni cambio, e Supabase lo offre già
+  (DA_FARE_LUCA, punto 4). L'elenco contiene anche parole volgari: è il dato pubblico com'è.
+- **Le altre regole delle password nuove stanno in `controllaPassword` (`src/server/auth/password.ts`,
+  un modulo puro con le sue prove): da 12 caratteri, contati come li vede una persona, a 72 byte;
+  vietate ragoni, ragonigroup, gestionale e renovation, anche con accenti o maiuscole; vietati i pezzi
+  di almeno 4 lettere del nome e del cognome della persona (tranne particelle come «della» e la sigla
+  «srls») e la parte dell'email prima della @, intera e a pezzi. Valgono per invito, recupero e
+  cambio da Sicurezza.** *Alternativa:* Tagliare la password a 72 byte; vietare anche i nomi di 3
+  lettere. *Motivo:* bcrypt di Supabase Auth usa solo i primi 72 byte: meglio rifiutare con un
+  messaggio (accenti, simboli ed emoji contano per due o più) che lasciar credere che il resto conti.
+  Nomi come Ugo o Eva stanno dentro troppe parole comuni.
+- **Nei moduli, password nuova e conferma hanno `maxLength` 72 (invito, recupero e Sicurezza); la
+  password attuale resta a 128. Il controllo in byte resta sul server.** *Alternativa:* 128 anche per
+  la password nuova, come nella prima versione. *Motivo:* Il campo deve dire quello che dice il testo
+  d'aiuto, «da 12 a 72 caratteri», invece di accettare password che il server poi rifiuta (rilievo 8).
+  Il prezzo, che la prima versione voleva evitare: una password più lunga incollata nel campo il
+  browser la taglia senza dirlo. La password attuale può essere più lunga se scelta prima della regola.
+- **Blocco dopo i tentativi con prenotazione atomica. Prima di provare password o codice si apre una
+  transazione con il ruolo di servizio, si prende un lucchetto consultivo per email e fase
+  (`pg_advisory_xact_lock`), si contano i falliti dopo l'ultimo riuscito negli ultimi 15 minuti e, se
+  sono meno di 5, il tentativo si scrive subito come fallito; diventa riuscito solo se lo è. Lo stesso
+  lucchetto vale per i link di recupero (3 in 15 minuti); il limite per IP resta e viene prima. Anche
+  l'attivazione della seconda verifica, al quinto codice sbagliato, scrive `blocco_accesso` e chiude
+  la sessione.** *Alternativa:* `consuma_frequenza` anche per l'email, come proponeva C15; una riga
+  contatore con `select … for update`; transazioni serializable. *Motivo:* Nessuna tabella né
+  migrazione nuova, la stessa regola di prima («falliti dopo l'ultimo riuscito»), e funziona con il
+  pooler in modalità transazione. Il contatore a finestra fissa non si azzera dopo un accesso
+  riuscito; la riga contatore voleva una tabella nuova; serializable voleva i tentativi da ripetere.
+- **I guasti di Supabase Auth non contano come tentativi. Rete, risposte senza stato, 429 e 5xx
+  diventano un `GuastoSupabase` (`src/server/auth/supabase.ts`) nell'accesso, nella seconda
+  verifica, nell'attivazione e nel controllo della password attuale: il tentativo prenotato si toglie,
+  niente `accesso_negato` né `mfa_negata`, e la persona vede la pagina d'errore generale («Riprova tra
+  poco»). Credenziali o codici sbagliati e gli altri 4xx contano come prima.** *Alternativa:* Uno
+  stato `{ ok: false, guasto: true }` portato fino alle azioni. *Motivo:* `prova()` toglie già il
+  tentativo quando il controllo lancia: una strada sola, senza cambiare i tipi. Il 429 è un guasto
+  perché i limiti per IP di Supabase vedono gli indirizzi di Vercel, uguali per tutti: contarlo
+  bloccherebbe l'email di chi riprova (C25, rilievo 3).
+- **La prova del lucchetto registra le query della transazione e controlla che la prima sia
+  `pg_advisory_xact_lock` con la chiave giusta e la seconda il conto, per password, codice,
+  attivazione e recupero.** *Alternativa:* Due connessioni vere in `scripts/prova-db.mjs`.
+  *Motivo:* Le prove usano PGlite, che ha una connessione sola: la concorrenza vera non si prova. Così
+  la prova fallisce se il lucchetto manca, è nel posto sbagliato o ha la chiave sbagliata (rilievo 2).
+- **In produzione le connessioni sono sempre verificate. Con `NODE_ENV=production`, fuori dalla
+  modalità dimostrativa e tranne durante `next build`, servono `DATABASE_CA_CERT` (il PEM) e un
+  `NEXT_PUBLIC_SUPABASE_URL` in https. Verso il database il server si fida solo della CA di Supabase e
+  rifiuta un `DATABASE_URL` con parametri TLS (`ssl`, `sslmode`, `sslrootcert` e simili). In sviluppo,
+  senza CA, la connessione resta cifrata ma non verificata. Gli errori dicono i nomi, mai i valori.**
+  *Alternativa:* Togliere in silenzio i parametri TLS dall'indirizzo; controllare solo al momento
+  della connessione. *Motivo:* node-postgres mette i parametri dell'indirizzo sopra le opzioni del
+  codice: `sslmode=no-verify` spegnerebbe la verifica senza che nessuno se ne accorga. Meglio fermarsi
+  con un messaggio chiaro. Il build è escluso perché la CI lo fa senza segreti (C3, C22).
+- **Anche `npm run db:migra` verifica il certificato: si collega al pooler di Supabase solo con la CA
+  del progetto (`SUPABASE_CA_CERT_FILE`, il percorso del file, oppure `DATABASE_CA_CERT`, il PEM) e
+  senza certificato si ferma prima di mandare la password. La strada `DATABASE_URL`, per un Postgres
+  di prova in locale, resta com'era.** *Alternativa:* Ripiegare su una connessione non verificata,
+  con un avviso. *Motivo:* È la stessa regola del gestionale in produzione; prima lo script mandava la
+  password del database senza sapere a chi (rilievo 11).
+- **I campi dei moduli si raccolgono in un oggetto senza prototipo (`campiDa` con
+  `Object.create(null)`, scartati `__proto__`, `constructor` e `prototype`); `valoriDa` resta un
+  oggetto normale.** *Alternativa:* Una Map. *Motivo:* Azioni e schemi Zod restano come sono; i
+  valori tornano al browser e React non serializza gli oggetti senza prototipo (C16).
+
+Per chi scrive migrazioni dopo la 0031, come in D-046: ogni tabella nuova di `public` con la RLS ha
+la policy `solo_dal_server` (la riga da copiare è in testa alla 0031, e la prova dei permessi fallisce
+se manca); ogni funzione nuova eseguibile da `authenticated` ha la sua voce in `FUNZIONI` di
+`test/db/permessi.test.ts` e, senza canale, risponde null, false, nessuna riga o 42501; chi
+ridefinisce `ruolo_attivo()`, `e_admin()` o `registra_evento` parte dalla versione della 0031 e ne
+tiene il controllo del canale e i 21 eventi.
+
+## D-050 · Sicurezza: sessioni a tempo, intestazioni, chiavi e registro
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **La scadenza delle sessioni la fa valere il gestionale: nel proxy a ogni richiesta e di nuovo in
+  `utenteCorrente` (`src/server/contesto.ts`), con le stesse regole anche nella modalità
+  dimostrativa.** *Alternativa:* Time-box e timeout d'inattività di Supabase (piano Pro, K2).
+  *Motivo:* Vale con qualunque piano. Le impostazioni di Supabase restano un secondo livello
+  facoltativo (DA_FARE_LUCA, punto 4).
+- **60 minuti d'inattività e 12 ore dall'accesso, per tutti i ruoli (costanti in
+  `src/server/auth/scadenza.ts`). Da confermare: DA_FARE_LUCA, punto 21.** *Alternativa:* 30 minuti
+  d'inattività, come proponeva C4. *Motivo:* NIST SP 800-63B-4 per l'AAL2 indica un'ora d'inattività e
+  al massimo 24 ore; 12 ore sono più strette e coprono una giornata di lavoro.
+- **L'ora dell'accesso viene dal momento più vecchio di `amr` nel token verificato (nella modalità
+  dimostrativa dal cookie firmato, che ora la porta: chi aveva una sessione dimostrativa aperta deve
+  rientrare); se manca, la sessione si chiude. L'ultima attività sta nel cookie HttpOnly
+  `rg_attivita`, legato alla sessione, firmato con HMAC-SHA-256 e `GESTIONALE_SEGRETO` e riscritto al
+  massimo una volta al minuto; se manca o la firma non vale, conta come nessuna attività dopo
+  l'accesso.** *Alternativa:* `iat` del token; un cookie mancante contato come attività adesso.
+  *Motivo:* `iat` cambia a ogni rinnovo, `amr` no, e il browser non lo può cambiare. Chi toglie o
+  falsifica il cookie accorcia la sessione, non la allunga.
+- **Senza `GESTIONALE_SEGRETO` in produzione ogni sessione si chiude; la modalità dimostrativa usa
+  un segreto fisso dichiarato nel codice.** *Alternativa:* Non applicare la scadenza quando il
+  segreto manca. *Motivo:* Una firma senza segreto non si verifica: meglio chiudere che lasciare
+  aperto. Cambiare il segreto fa uscire, alla richiesta dopo, chi è entrato da più di un'ora
+  (DA_FARE_LUCA, punto 6).
+- **Alla scadenza il proxy chiude la sessione (uscita locale da Supabase, cookie tolti) e rimanda a
+  `/accesso?motivo=scaduta` con Clear-Site-Data. A una Server Action risponde 200 con
+  `x-action-redirect`, come vuole Next; a un modulo normale 303.** *Alternativa:* Un 303 anche per le
+  Server Action. *Motivo:* fetch seguirebbe il 303 in silenzio e la pagina non cambierebbe.
+- **Le pagine dei link delle email (`/accesso/invito`, `/accesso/nuova-password`, `/accesso/recupero`
+  e quelle sotto) con una sessione vecchia: su GET e HEAD il proxy chiude la sessione vecchia e lascia
+  passare la richiesta con l'indirizzo intero, `token_hash` e `type` compresi; su POST rimanda allo
+  stesso indirizzo con la query. `/accesso/verifica`, `/accesso/mfa` e i nomi solo simili vanno a
+  `/accesso?motivo=scaduta`.** *Alternativa:* Rimandare sempre allo stesso indirizzo, con un giro in
+  più; non far scadere la sessione su queste pagine. *Motivo:* Il link funziona al primo clic e la
+  sessione vecchia non sopravvive. Nella prima versione il primo clic perdeva il token e mostrava
+  «Sessione scaduta» (rilievo 1).
+- **Clear-Site-Data: "cache", "cookies", "storage" all'uscita, anche da tutti i dispositivi, e alla
+  scadenza. "cookies" vale per tutto il dominio registrabile: a ogni uscita il browser toglie i cookie
+  di ragonigroup.com e di tutti i sottodomini. Da confermare: DA_FARE_LUCA, punto 21.**
+  *Alternativa:* Togliere "cookies" e contare sulla cancellazione esplicita di `sb-*`, `rg_attivita`
+  e `rg_demo_sessione`, che il codice fa già. *Motivo:* Se Supabase non risponde, l'uscita restituisce
+  l'errore senza togliere la sessione e i cookie `sb-*` resterebbero: li toglie solo Clear-Site-Data.
+  Oggi il sito pubblico non scrive cookie (usa solo il localStorage «carattere», della sua origine,
+  che non si tocca). Da rivedere se il sito o un altro servizio sul dominio cominciano a usarli, per
+  esempio per il consenso (rilievo 9).
+- **Si esce solo con un modulo POST verso `/esci`: «Esci» dei gusci, della seconda verifica e
+  dell'attivazione (`/accesso/mfa`, dove mancava), ed «Esci da tutti i dispositivi» in Sicurezza, con
+  il campo nascosto `ovunque=1` (un altro valore vale come uscita semplice). Stesso controllo
+  d'origine del proxy, risposta 303 con Clear-Site-Data; le Server Action `esciAzione` ed
+  `esciOvunqueAzione` non ci sono più.** *Alternativa:* Server Action; una rotta `/esci/ovunque` a
+  parte. *Motivo:* Solo la risposta di un route handler porta Clear-Site-Data al dispositivo da cui si
+  esce. Un solo gestore per le uscite, che funziona anche senza JavaScript (rilievo 6).
+- **Dopo un modulo POST che non passa da una Server Action (l'uscita, l'esportazione della Privacy)
+  la Location del rimando porta solo il percorso (`rimandoInterno`, `src/server/rimando.ts`), mai un
+  indirizzo assoluto; un percorso che non comincia con una sola barra porta alla pagina iniziale.**
+  *Alternativa:* L'indirizzo assoluto costruito da `request.url`, come prima. *Motivo:* Le prove nel
+  browser hanno trovato «Esci» fermo sulla pagina: in sviluppo Next scrive «localhost» anche quando
+  la pagina è aperta su 127.0.0.1, per il browser è un'altra origine e la CSP (`form-action 'self'`,
+  che vale anche per il rimando dopo un modulo) bloccava l'invio. Con il solo percorso il rimando
+  resta sulla stessa origine.
+- **Il prefetch salta il proxy completo solo se è GET o HEAD con `next-router-prefetch`; «Purpose:
+  prefetch» non è più un'eccezione. Il proxy toglie sempre dalle richieste del browser `x-nonce`,
+  `x-percorso` e `content-security-policy`, anche nel prefetch. `/api/archivio` si aggiunge alle rotte
+  con un token proprio (`/api/mcp`, `/api/conservazione`, `/api/salute`), dove il proxy non gestisce
+  la sessione.** *Alternativa:* L'eccezione nel matcher per qualunque metodo, come prima. *Motivo:* Il
+  matcher di Next non guarda il metodo: un POST con l'intestazione del prefetch saltava controllo
+  d'origine, CSP e sessione. Le intestazioni interne non devono arrivare dal browser (C12).
+- **La CSP completa, con un nonce di 16 byte da `crypto.getRandomValues`, la scrive il proxy.
+  `next.config.ts` mette `frame-ancestors 'none'` solo dove il proxy non arriva (`/_next/static`,
+  `/_next/image`, `favicon.ico`, `icona`, `robots.txt`, `manifest.webmanifest`); al prefetch e ai 403
+  il proxy dà una CSP sua, sempre con `frame-ancestors 'none'`. Una prova confronta la regola di
+  `next.config.ts` con il matcher del proxy.** *Alternativa:* `frame-ancestors` su tutti i percorsi in
+  `next.config.ts`, come nella prima versione, controllando su Vercel quale delle due CSP vince.
+  *Motivo:* Senza sovrapposizione non conta l'ordine in cui la piattaforma applica le intestazioni: se
+  vincesse quella di `next.config.ts`, le pagine resterebbero senza `script-src` (rilievo 10). Resta
+  una conferma con curl sul dominio vero (DA_FARE_LUCA, punto 7).
+- **I 403 del proxy (origine non ammessa) finiscono in un `console.warn` con metodo e percorso, senza
+  origine né dati personali.** *Alternativa:* Un evento `origine_rifiutata` nel registro. *Motivo:* Il
+  proxy non tocca il database, e per i 403 C9 chiedeva almeno una riga nei log.
+- **Rotazione delle chiavi da Impostazioni › Chiavi di cifratura (solo amministratore con la seconda
+  verifica): la pagina conta le righe per chiave e «Ricifra con la chiave attiva» riscrive tutto in
+  una sola transazione. Si ferma se nel frattempo la chiave attiva è cambiata, scrive
+  `chiavi_ricifrate` anche con 0 righe e mostra il comando solo se c'è qualcosa da ricifrare; senza
+  chiavi configurate mostra un avviso invece di andare in errore.** *Alternativa:* Ricifrare a
+  blocchi, una transazione per gruppo di righe. *Motivo:* Tutto o niente: se qualcosa va storto non
+  restano righe a metà, e le righe sono poche (solo `contatti_riservati`). Così la rotazione del
+  SICUREZZA.md §6 si completa (C6, per la parte della ricifratura).
+- **Registro: quattro eventi nuovi, `chiavi_ricifrate`, `mfa_negata` (ogni codice sbagliato della
+  seconda verifica, senza tetto: lo limita già il blocco dopo cinque), `token_rifiutato` e
+  `permesso_negato`, in una sola definizione di `registra_evento` nella 0031, con 21 eventi in tutto.**
+  *Alternativa:* Una seconda definizione in fondo alla 0031, come nella prima versione, oppure una
+  migrazione nuova. *Motivo:* Chi legge il file non deve poter modificare la definizione sbagliata
+  (rilievo 4). Resta nella 0031 perché non risulta ancora applicata da nessuna parte: si controlla
+  prima di applicarla (DA_FARE_LUCA, punto 3).
+- **`token_rifiutato` (MCP) con due conti. I token scritti bene ma sconosciuti si registrano al
+  massimo 20 volte l'ora in tutto; quelli che esistono ma sono revocati, scaduti o di una persona non
+  attiva o non interna sempre, al massimo una volta ogni 10 minuti per token. L'evento è scritto come
+  sistema, con l'inizio del token e il motivo; le intestazioni malformate non si registrano.**
+  *Alternativa:* Un tetto unico di 20 l'ora, come nella prima versione; un conto per persona.
+  *Motivo:* Chiunque può inventare token e il registro non si cancella: agli sconosciuti serve un
+  tetto comune. Con un tetto unico, 20 token inventati bastavano per usare poi un token vero revocato
+  senza lasciare traccia (rilievo 5).
+- **`permesso_negato` al massimo una volta ogni 10 minuti per persona, con il ruolo e il solo
+  percorso (niente query né frammento, al massimo 200 caratteri). Se il registro non risponde, il
+  rimando alla pagina giusta avviene lo stesso.** *Alternativa:* Il percorso con la query, come nella
+  prima versione; togliere solo alcuni parametri. *Motivo:* Il registro non si cancella, e ricerche e
+  filtri possono contenere nomi (rilievo 7). Il percorso intero serve solo per tornare alla pagina
+  dopo l'accesso.
+- **La distinta dei componenti (SBOM CycloneDX) si costruisce a ogni esecuzione di «Controlli», da
+  `package-lock.json` con `--legacy-peer-deps`, subito dopo `npm ci`: artefatto `sbom-gestionale`,
+  tenuto 90 giorni.** *Alternativa:* `--omit=dev`. *Motivo:* Con questo albero `--omit=dev` toglie
+  anche pacchetti di produzione, zod compreso. Subito dopo `npm ci` il file c'è anche se una prova
+  fallisce. Mancano 35 strumenti di sviluppo arrivati solo come dipendenze «peer».
+
+## D-051 · Sicurezza: rilievi del revisore interno e cosa resta aperto
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo. Quando la scelta è già in D-049 o D-050 la
+riga dice solo l'esito e il commit.
+
+Il primo giro di correzioni è sul ramo `gestionale-v1`: compiti A e B da 58fa00e a c9f2fb1,
+correzioni dopo la revisione da f463aff a efcdb0d, più 3e94de1, trovato poi con le prove nel browser.
+Un revisore interno ha letto tutto il diff, con prove e mutazioni, e ha trovato 12 problemi, uno
+importante e undici minori, tutti fondati. Prima dell'integrazione sono passati tipi, lint, le 2029
+prove Vitest, `db:prova` e il build.
+
+- **1, importante: con una sessione vecchia il primo clic sul link d'invito o di recupero perdeva
+  `token_hash` e mostrava «Sessione scaduta».** Corretto in f463aff: il proxy chiude la sessione
+  vecchia e lascia passare l'indirizzo intero (D-050).
+- **2: le prove «in parallelo» non provavano il lucchetto, perché PGlite fa una transazione alla
+  volta.** Corretto in 326fb98: la prova registra le query (D-049).
+- **3: rete e 5xx di Supabase contavano come tentativi falliti e potevano bloccare l'email.**
+  Corretto in 326fb98 con `GuastoSupabase`; chiude anche C25 (D-049).
+- **4: `registra_evento` era definita due volte nella 0031.** Corretto in fa66879: una definizione
+  sola con 21 eventi (D-050). Resta da controllare che la 0031 non sia già applicata (DA_FARE_LUCA,
+  punto 3).
+- **5: il tetto unico di `token_rifiutato` si esauriva con token inventati.** Corretto in fa66879:
+  due conti (D-050).
+- **6: «Esci da tutti i dispositivi» era una Server Action senza Clear-Site-Data.** Corretto in
+  1389e85: POST `/esci` con `ovunque=1` (D-050).
+- **7: `permesso_negato` scriveva nel registro anche la query.** Corretto in 1389e85: solo il
+  percorso (D-050).
+- **8: i campi della password nuova accettavano 128 caratteri, la regola ne dice 72.** Corretto in
+  1389e85: `maxLength` 72 (D-049).
+- **9: Clear-Site-Data con "cookies" toglie i cookie di tutto il dominio, e non era scritto. Lasciato
+  così, come scelta voluta, scritta in D-050 e da confermare (DA_FARE_LUCA, punto 21).**
+  *Alternativa:* Togliere "cookies", l'altra correzione proposta dal revisore. *Motivo:* Se Supabase
+  non risponde, solo Clear-Site-Data toglie i cookie della sessione; oggi sul dominio nessun altro
+  usa cookie.
+- **10: la CSP di `next.config.ts` valeva anche per le pagine, dove il proxy scrive la sua, e su
+  Vercel non si sapeva quale vince.** Corretto in f463aff: la regola vale solo dove il proxy non
+  arriva (D-050). Resta la conferma con curl sul dominio vero (DA_FARE_LUCA, punto 7).
+- **11, c'era già prima: lo script delle migrazioni mandava la password del database senza
+  verificare il certificato.** Corretto in efcdb0d (D-049).
+- **12: i documenti non erano aggiornati.** Chiuso con D-049, D-050, questa voce e gli aggiornamenti
+  di SICUREZZA.md, DA_FARE_LUCA.md e MODELLO_DATI.md.
+- **Restano per il secondo giro di correzioni: C23 (la seconda verifica di collaboratori,
+  investitori e clienti si decide con i fattori scritti nel cookie, che non sono firmati), C24
+  (password cambiata dalle pagine dell'invito e del recupero con qualunque sessione), C28 (uscita da
+  tutti i dispositivi, cambio password e azzeramento della MFA non chiudono i token MCP), C30 (CSP
+  senza `report-to`), C13 (nessun limite di frequenza su azioni, PDF, esportazioni e caricamenti) e
+  C29 (log poveri: causa degli errori persa, firma di sessione non valida senza traccia).**
+  *Alternativa:* Farle in questo giro. *Motivo:* Il primo giro aveva un perimetro fissato (i compiti
+  A e B e poi i rilievi del revisore), e queste lacune ne erano fuori. C25, che era nella stessa
+  lista, è chiusa (D-049).
+- **C31, nuova, trovata dal correttore e non corretta perché non era tra i rilievi: `esciOvunque`
+  (`src/server/auth/supabase.ts`) ignora l'errore di `signOut({ scope: "global" })`.** Se in quel
+  momento Supabase non risponde, le sessioni sugli altri dispositivi restano aperte ma la pagina dice
+  «uscito da tutti i dispositivi»; su quello in uso Clear-Site-Data toglie lo stesso i cookie.
+  Correzione proposta: `fermaSeGuasto` anche lì e, su `/esci` con `ovunque=1`, ritorno a `/sicurezza`
+  con un messaggio d'errore. Va nel secondo giro con C28, che tocca la stessa uscita.
+
+Restano aperte anche, senza un giro fissato (SICUREZZA.md, §5): C5, la seconda verifica facoltativa
+per collaboratori, investitori e clienti, che è una scelta da confermare (DA_FARE_LUCA, punto 21);
+C6 per le scansioni dei documenti d'identità e la politica delle chiavi; C8; C9 per i rifiuti del
+database (errori 42501 senza traccia); C10; C14 per il `no-store` delle pagine; C15 per la CSP di
+produzione nel browser; C18 per l'elenco delle sessioni e la chiusura da parte dell'amministratore;
+C19; C20; C21 per la scansione dei segreti e i tempi di correzione delle dipendenze; C26; C27. La
+configurazione (K1-K11) è in SICUREZZA.md §5.2, con i passi in DA_FARE_LUCA.
