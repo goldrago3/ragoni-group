@@ -4,16 +4,19 @@
 // Difese:
 // - messaggio unico per email sbagliata, password sbagliata, profilo sospeso o inesistente;
 // - blocco dopo 5 tentativi falliti in 15 minuti per la stessa email (password e codice
-//   separati), più un limite per indirizzo IP su tutti i tentativi;
+//   separati), più un limite per indirizzo IP su tutti i tentativi; il conto per email non si
+//   scavalca con le richieste in parallelo (prenotaTentativo);
 // - email e IP non si salvano: solo impronte HMAC con il segreto del server;
-// - ogni accesso, rifiuto, blocco e uscita finisce nel registro attività.
+// - ogni accesso, rifiuto, blocco e uscita finisce nel registro attività;
+// - le password nuove seguono le regole di password.ts.
 import "server-only";
 import { createHmac } from "node:crypto";
 import { headers } from "next/headers";
 import { segreto } from "../ambiente";
-import { come, servizio, sql, type IdentitaUtente } from "../db";
+import { come, servizio, sql, type IdentitaUtente, type Transazione } from "../db";
 import { casaDi, destinazioneSicura, eInterno, eRuolo, type Ruolo } from "../ruoli";
 import { servizioAccesso } from "./index";
+import { controllaPassword } from "./password";
 import type { AttivazioneMfa } from "./tipi";
 
 export const MESSAGGI = {
@@ -50,10 +53,34 @@ async function ipRichiesta(): Promise<string> {
 
 const identitaServizio = servizio("tentativi di accesso");
 
-/** Quanti tentativi falliti dopo l'ultimo riuscito, negli ultimi 15 minuti. */
-async function falliti(emailImpronta: string, fase: Fase): Promise<number> {
-  const riga = await come(identitaServizio, (tx) =>
-    tx.una<{ falliti: number }>(sql`
+/**
+ * Mette in fila, fino alla fine della transazione, chi conta e scrive tentativi per la stessa
+ * email nella stessa fase. Il conto va fatto con una query successiva: in read committed ogni
+ * query vede i tentativi scritti da chi aveva il lucchetto prima.
+ */
+async function lucchetto(tx: Transazione, emailImpronta: string, fase: Fase): Promise<void> {
+  await tx.esegui(sql`select pg_advisory_xact_lock(hashtextextended(${`tentativi:${fase}:${emailImpronta}`}, 0))`);
+}
+
+/** Un tentativo già scritto come fallito, in attesa di sapere com'è andato. */
+interface Prenotazione {
+  id: string;
+  /** I falliti contati prima di questo: con 4, questo è l'ultimo concesso. */
+  precedenti: number;
+}
+
+/**
+ * Prenota un tentativo di password o di codice, prima di provarlo: conta i falliti per l'email
+ * dopo l'ultimo riuscito, negli ultimi 15 minuti, e se sono meno di 5 scrive subito il tentativo
+ * come fallito (diventa riuscito solo se lo è). Conto e scrittura stanno nella stessa transazione,
+ * dietro il lucchetto: dieci richieste in parallelo non leggono tutte «nessun fallito» per poi
+ * provare dieci password, ognuna conta anche quelle partite prima (ASVS V6.3.1).
+ * null = già troppi tentativi: password o codice non si provano nemmeno.
+ */
+async function prenotaTentativo(emailImpronta: string, ipImpronta: string, fase: "password" | "mfa"): Promise<Prenotazione | null> {
+  return come(identitaServizio, async (tx) => {
+    await lucchetto(tx, emailImpronta, fase);
+    const conto = await tx.una<{ falliti: number }>(sql`
       select count(*)::integer as falliti from public.tentativi_accesso t
       where t.email_impronta = ${emailImpronta} and t.fase = ${fase} and not t.riuscito
         and t.quando > now() - make_interval(mins => ${FINESTRA_MINUTI})
@@ -61,18 +88,66 @@ async function falliti(emailImpronta: string, fase: Fase): Promise<number> {
           select max(r.quando) from public.tentativi_accesso r
           where r.email_impronta = ${emailImpronta} and r.fase = ${fase} and r.riuscito
         ), '-infinity'::timestamptz)
-    `),
-  );
-  return riga?.falliti ?? 0;
+    `);
+    const precedenti = conto?.falliti ?? 0;
+    if (precedenti >= MASSIMO_FALLITI) return null;
+    const riga = await tx.una<{ id: string }>(sql`
+      insert into public.tentativi_accesso (email_impronta, ip_impronta, fase, riuscito)
+      values (${emailImpronta}, ${ipImpronta}, ${fase}, false)
+      returning id::text as id
+    `);
+    if (!riga) throw new Error("Tentativo di accesso non registrato.");
+    return { id: riga.id, precedenti };
+  });
 }
 
-async function registraTentativo(emailImpronta: string, ipImpronta: string, fase: Fase, riuscito: boolean) {
+/**
+ * Prova password o codice per il tentativo prenotato. Se la prova si rompe (Supabase non
+ * risponde) il tentativo si toglie: non ha detto niente sulla password, e chi riprova dopo un
+ * guasto non deve trovarsi bloccato.
+ */
+async function prova<T>(prenotazione: Prenotazione, controllo: () => Promise<T>): Promise<T> {
+  try {
+    return await controllo();
+  } catch (errore) {
+    await come(identitaServizio, (tx) =>
+      tx.esegui(sql`delete from public.tentativi_accesso where id = ${prenotazione.id}::bigint`),
+    );
+    throw errore;
+  }
+}
+
+/** Il tentativo prenotato è riuscito: i falliti di prima non contano più. */
+async function tentativoRiuscito(prenotazione: Prenotazione): Promise<void> {
   await come(identitaServizio, (tx) =>
-    tx.esegui(sql`
-      insert into public.tentativi_accesso (email_impronta, ip_impronta, fase, riuscito)
-      values (${emailImpronta}, ${ipImpronta}, ${fase}, ${riuscito})
-    `),
+    tx.esegui(sql`update public.tentativi_accesso set riuscito = true where id = ${prenotazione.id}::bigint`),
   );
+}
+
+/** Dopo un tentativo fallito: true se era l'ultimo concesso (da adesso l'email è bloccata). */
+function ultimoConcesso(prenotazione: Prenotazione): boolean {
+  return prenotazione.precedenti + 1 >= MASSIMO_FALLITI;
+}
+
+/**
+ * Conta una richiesta del link di recupero per l'email, con lo stesso lucchetto: false = già
+ * 3 negli ultimi 15 minuti.
+ */
+async function prenotaRecupero(emailImpronta: string, ipImpronta: string): Promise<boolean> {
+  return come(identitaServizio, async (tx) => {
+    await lucchetto(tx, emailImpronta, "recupero");
+    const conto = await tx.una<{ quanti: number }>(sql`
+      select count(*)::integer as quanti from public.tentativi_accesso
+      where email_impronta = ${emailImpronta} and fase = 'recupero'
+        and quando > now() - make_interval(mins => ${FINESTRA_MINUTI})
+    `);
+    if ((conto?.quanti ?? 0) >= MASSIMO_RECUPERI) return false;
+    await tx.esegui(sql`
+      insert into public.tentativi_accesso (email_impronta, ip_impronta, fase, riuscito)
+      values (${emailImpronta}, ${ipImpronta}, 'recupero', true)
+    `);
+    return true;
+  });
 }
 
 /** Conta il tentativo per l'IP: false = troppi tentativi da qui. */
@@ -101,12 +176,14 @@ function identitaWeb(utenteId: string, aal: "aal1" | "aal2"): IdentitaUtente {
   return { tipo: "utente", utenteId, aal, canale: "web" };
 }
 
-async function profilo(utenteId: string): Promise<{ ruolo: Ruolo; attivo: boolean } | null> {
+async function profilo(utenteId: string): Promise<{ nome: string; ruolo: Ruolo; attivo: boolean } | null> {
   const riga = await come(servizio("controllo del profilo all'accesso"), (tx) =>
-    tx.una<{ ruolo: string; attivo: boolean }>(sql`select ruolo, attivo from public.profili where id = ${utenteId}`),
+    tx.una<{ nome: string; ruolo: string; attivo: boolean }>(
+      sql`select nome, ruolo, attivo from public.profili where id = ${utenteId}`,
+    ),
   );
   if (!riga || !eRuolo(riga.ruolo)) return null;
-  return { ruolo: riga.ruolo, attivo: riga.attivo };
+  return { nome: riga.nome, ruolo: riga.ruolo, attivo: riga.attivo };
 }
 
 function conDa(percorso: string, da: string | null | undefined): string {
@@ -126,27 +203,25 @@ export async function accediConPassword(emailGrezza: string, password: string, d
   const emailImpronta = improntaDi("email", email);
   const ipImpronta = improntaDi("ip", await ipRichiesta());
 
-  if (!(await entroLimiteIp(ipImpronta)) || (await falliti(emailImpronta, "password")) >= MASSIMO_FALLITI) {
-    return { ok: false, messaggio: MESSAGGI.troppi };
-  }
+  const prenotazione = (await entroLimiteIp(ipImpronta)) ? await prenotaTentativo(emailImpronta, ipImpronta, "password") : null;
+  if (!prenotazione) return { ok: false, messaggio: MESSAGGI.troppi };
 
   const accesso = servizioAccesso();
-  const esito = await accesso.accedi(email, password);
+  const esito = await prova(prenotazione, () => accesso.accedi(email, password));
   const persona = esito.ok ? await profilo(esito.utenteId) : null;
 
   if (!esito.ok || !persona?.attivo) {
     // Profilo sospeso o mancante: la sessione appena aperta si chiude, con lo stesso messaggio.
     if (esito.ok) await accesso.esci();
-    await registraTentativo(emailImpronta, ipImpronta, "password", false);
     await evento("accesso_negato", traccia(emailImpronta));
-    if ((await falliti(emailImpronta, "password")) >= MASSIMO_FALLITI) {
+    if (ultimoConcesso(prenotazione)) {
       await evento("blocco_accesso", { ...traccia(emailImpronta), fase: "password" });
       return { ok: false, messaggio: MESSAGGI.troppi };
     }
     return { ok: false, messaggio: MESSAGGI.credenziali };
   }
 
-  await registraTentativo(emailImpronta, ipImpronta, "password", true);
+  await tentativoRiuscito(prenotazione);
   await evento("accesso", null, identitaWeb(esito.utenteId, "aal1"));
   return { ok: true, destinazione: dopoPassword(persona.ruolo, esito.serveMfa, da) };
 }
@@ -163,22 +238,23 @@ export async function verificaSecondoPasso(codice: string, da?: string | null): 
 
   const emailImpronta = improntaDi("email", sessione.email);
   const ipImpronta = improntaDi("ip", await ipRichiesta());
-  if (!(await entroLimiteIp(ipImpronta)) || (await falliti(emailImpronta, "mfa")) >= MASSIMO_FALLITI) {
+  const prenotazione = (await entroLimiteIp(ipImpronta)) ? await prenotaTentativo(emailImpronta, ipImpronta, "mfa") : null;
+  if (!prenotazione) {
     await accesso.esci();
     return { ok: false, messaggio: MESSAGGI.troppi };
   }
 
   const pulito = codice.replace(/\s/g, "");
-  const ok = /^\d{6}$/.test(pulito) && (await accesso.verificaMfa(pulito));
-  await registraTentativo(emailImpronta, ipImpronta, "mfa", ok);
+  const ok = /^\d{6}$/.test(pulito) && (await prova(prenotazione, () => accesso.verificaMfa(pulito)));
   if (!ok) {
-    if ((await falliti(emailImpronta, "mfa")) >= MASSIMO_FALLITI) {
+    if (ultimoConcesso(prenotazione)) {
       await evento("blocco_accesso", { ...traccia(emailImpronta), fase: "mfa" });
       await accesso.esci();
       return { ok: false, messaggio: MESSAGGI.troppi };
     }
     return { ok: false, messaggio: MESSAGGI.codice };
   }
+  await tentativoRiuscito(prenotazione);
   await evento("mfa_verificata", null, identitaWeb(sessione.utenteId, "aal2"));
   return { ok: true, destinazione: destinazioneSicura(da, casaDi(persona.ruolo)) };
 }
@@ -199,14 +275,23 @@ export async function confermaAttivazione(fattoreId: string, codice: string, da?
 
   const emailImpronta = improntaDi("email", sessione.email);
   const ipImpronta = improntaDi("ip", await ipRichiesta());
-  if ((await falliti(emailImpronta, "mfa")) >= MASSIMO_FALLITI) {
+  const prenotazione = await prenotaTentativo(emailImpronta, ipImpronta, "mfa");
+  if (!prenotazione) {
     await accesso.esci();
     return { ok: false, messaggio: MESSAGGI.troppi };
   }
   const pulito = codice.replace(/\s/g, "");
-  const ok = /^\d{6}$/.test(pulito) && (await accesso.confermaAttivazioneMfa(fattoreId, pulito));
-  await registraTentativo(emailImpronta, ipImpronta, "mfa", ok);
-  if (!ok) return { ok: false, messaggio: MESSAGGI.codice };
+  const ok = /^\d{6}$/.test(pulito) && (await prova(prenotazione, () => accesso.confermaAttivazioneMfa(fattoreId, pulito)));
+  if (!ok) {
+    // Come per il codice all'accesso: il quinto sbagliato blocca, finisce nel registro e chiude la sessione.
+    if (ultimoConcesso(prenotazione)) {
+      await evento("blocco_accesso", { ...traccia(emailImpronta), fase: "mfa" });
+      await accesso.esci();
+      return { ok: false, messaggio: MESSAGGI.troppi };
+    }
+    return { ok: false, messaggio: MESSAGGI.codice };
+  }
+  await tentativoRiuscito(prenotazione);
   await evento("mfa_attivata", null, identitaWeb(sessione.utenteId, "aal2"));
   return { ok: true, destinazione: destinazioneSicura(da, casaDi(persona.ruolo)) };
 }
@@ -232,17 +317,9 @@ export async function chiediRecupero(emailGrezza: string): Promise<{ messaggio: 
   const ipImpronta = improntaDi("ip", await ipRichiesta());
   const messaggio = "Se l'indirizzo ha un accesso, arriverà un'email con il link per scegliere una password nuova.";
 
-  const giaChiesti = await come(identitaServizio, (tx) =>
-    tx.una<{ quanti: number }>(sql`
-      select count(*)::integer as quanti from public.tentativi_accesso
-      where email_impronta = ${emailImpronta} and fase = 'recupero'
-        and quando > now() - make_interval(mins => ${FINESTRA_MINUTI})
-    `),
-  );
-  if (!(await entroLimiteIp(ipImpronta, "recupero", 10)) || (giaChiesti?.quanti ?? 0) >= MASSIMO_RECUPERI) {
+  if (!(await entroLimiteIp(ipImpronta, "recupero", 10)) || !(await prenotaRecupero(emailImpronta, ipImpronta))) {
     return { messaggio };
   }
-  await registraTentativo(emailImpronta, ipImpronta, "recupero", true);
   const { link } = await servizioAccesso().recuperaPassword(email);
   return link ? { messaggio, linkDimostrativo: link } : { messaggio };
 }
@@ -253,25 +330,14 @@ export async function apriDaLink(token: string, tipo: "invito" | "recupero"): Pr
   return servizioAccesso().confermaLink(token, tipo);
 }
 
-/**
- * Regole della password: almeno 12 caratteri, non tutta uguale, non l'email. Niente obblighi
- * di simboli (ASVS 2.1.9): conta la lunghezza.
- */
-export function controllaPassword(password: string, email: string): string | null {
-  if (password.length < 12) return "La password deve avere almeno 12 caratteri.";
-  if (password.length > 128) return "La password può avere al massimo 128 caratteri.";
-  if (/^(.)\1+$/.test(password)) return "La password non può essere un solo carattere ripetuto.";
-  const locale = email.split("@")[0]?.toLowerCase() ?? "";
-  if (locale.length >= 4 && password.toLowerCase().includes(locale)) return "La password non può contenere la tua email.";
-  return null;
-}
-
 /** Password nuova dopo il link di recupero (o dalle impostazioni): chiude le altre sessioni. */
 export async function scegliPassword(password: string): Promise<Esito> {
   const accesso = servizioAccesso();
   const sessione = await accesso.leggiSessione();
   if (!sessione) return { ok: false, messaggio: MESSAGGI.sessione };
-  const errore = controllaPassword(password, sessione.email);
+  // Il profilo serve prima del controllo: la password non può contenere il nome della persona.
+  const persona = await profilo(sessione.utenteId);
+  const errore = controllaPassword(password, { email: sessione.email, nome: persona?.nome });
   if (errore) return { ok: false, messaggio: errore };
   // Con l'app di autenticazione attiva la password si cambia solo dopo il codice (come in Supabase):
   // il link dell'email da solo non basta a scavalcare la seconda verifica.
@@ -281,7 +347,6 @@ export async function scegliPassword(password: string): Promise<Esito> {
   if (!(await accesso.cambiaPassword(password))) return { ok: false, messaggio: MESSAGGI.password };
   await accesso.esciAltrove();
   await evento("password_cambiata", null, identitaWeb(sessione.utenteId, sessione.aal));
-  const persona = await profilo(sessione.utenteId);
   if (!persona?.attivo) {
     await accesso.esci();
     return { ok: false, messaggio: MESSAGGI.sessione };
@@ -300,22 +365,21 @@ export async function cambiaPasswordDaDentro(attuale: string, nuova: string): Pr
   if (!sessione || (sessione.mfaAttiva && sessione.aal !== "aal2")) return { ok: false, messaggio: MESSAGGI.sessione };
   const emailImpronta = improntaDi("email", sessione.email);
   const ipImpronta = improntaDi("ip", await ipRichiesta());
-  if (!(await entroLimiteIp(ipImpronta)) || (await falliti(emailImpronta, "password")) >= MASSIMO_FALLITI) {
-    return { ok: false, messaggio: MESSAGGI.troppi };
-  }
+  const prenotazione = (await entroLimiteIp(ipImpronta)) ? await prenotaTentativo(emailImpronta, ipImpronta, "password") : null;
+  if (!prenotazione) return { ok: false, messaggio: MESSAGGI.troppi };
   const identita = identitaWeb(sessione.utenteId, sessione.aal);
-  if (!(await accesso.verificaPassword(sessione.email, attuale))) {
-    await registraTentativo(emailImpronta, ipImpronta, "password", false);
+  if (!(await prova(prenotazione, () => accesso.verificaPassword(sessione.email, attuale)))) {
     await evento("accesso_negato", { ...traccia(emailImpronta), motivo: "password attuale" }, identita);
-    if ((await falliti(emailImpronta, "password")) >= MASSIMO_FALLITI) {
+    if (ultimoConcesso(prenotazione)) {
       await evento("blocco_accesso", { ...traccia(emailImpronta), fase: "password" }, identita);
       return { ok: false, messaggio: MESSAGGI.troppi };
     }
     return { ok: false, messaggio: "La password attuale non è corretta." };
   }
-  await registraTentativo(emailImpronta, ipImpronta, "password", true);
+  await tentativoRiuscito(prenotazione);
   if (nuova === attuale) return { ok: false, messaggio: "La password nuova deve essere diversa da quella attuale." };
-  const errore = controllaPassword(nuova, sessione.email);
+  const persona = await profilo(sessione.utenteId);
+  const errore = controllaPassword(nuova, { email: sessione.email, nome: persona?.nome });
   if (errore) return { ok: false, messaggio: errore };
   if (!(await accesso.cambiaPassword(nuova))) return { ok: false, messaggio: MESSAGGI.password };
   await accesso.esciAltrove();
@@ -347,13 +411,11 @@ export async function accettaInvito(password: string): Promise<Esito> {
   const accesso = servizioAccesso();
   const sessione = await accesso.leggiSessione();
   if (!sessione) return { ok: false, messaggio: MESSAGGI.invito };
-  const errore = controllaPassword(password, sessione.email);
-  if (errore) return { ok: false, messaggio: errore };
 
   const identitaInviti = servizio("accettazione dell'invito");
   const invito = await come(identitaInviti, (tx) =>
-    tx.una<{ id: string; ruolo: string }>(sql`
-      select id, ruolo from public.inviti
+    tx.una<{ id: string; nome: string }>(sql`
+      select id, nome from public.inviti
       where email = ${sessione.email.toLowerCase()} and accettato_il is null and revocato_il is null and scade_il > now()
       order by creato_il desc limit 1
     `),
@@ -363,6 +425,9 @@ export async function accettaInvito(password: string): Promise<Esito> {
     await accesso.esci();
     return { ok: false, messaggio: MESSAGGI.invito };
   }
+  // Il nome è quello scritto dall'amministratore nell'invito (o nel profilo, se esiste già).
+  const errore = controllaPassword(password, { email: sessione.email, nome: invito?.nome ?? esistente?.nome });
+  if (errore) return { ok: false, messaggio: errore };
   if (!(await accesso.cambiaPassword(password))) return { ok: false, messaggio: MESSAGGI.password };
 
   if (invito) {

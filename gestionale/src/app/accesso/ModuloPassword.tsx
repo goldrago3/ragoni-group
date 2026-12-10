@@ -27,7 +27,7 @@ export function ModuloPassword({ azione, pulsante, email }: ModuloPasswordProps)
         autoComplete="new-password"
         minLength={12}
         maxLength={128}
-        aiuto="Almeno 12 caratteri. Meglio una frase lunga che una parola complicata."
+        aiuto="Da 12 a 72 caratteri: meglio una frase lunga che una parola complicata. Niente password comuni, né il tuo nome, la tua email o il nome dell'azienda."
         required
         autoFocus
       />
