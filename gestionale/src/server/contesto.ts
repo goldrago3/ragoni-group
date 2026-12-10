@@ -3,9 +3,11 @@
 // controlli servono a mandare ognuno nel posto giusto e a fermare prima chi non c'entra.
 import "server-only";
 import { cache } from "react";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { servizioAccesso } from "./auth";
+import { segreto } from "./ambiente";
+import { servizioAccesso, type SessioneAccesso } from "./auth";
+import { controllaSessione, COOKIE_ATTIVITA } from "./auth/scadenza";
 import { come, sql, type IdentitaUtente, type Transazione } from "./db";
 import { casaDi, eInterno, eRuolo, type Ruolo } from "./ruoli";
 
@@ -24,10 +26,22 @@ export interface Utente {
   eAdmin: boolean;
 }
 
+/**
+ * La scadenza delle sessioni (60 minuti d'inattività, 12 ore al massimo) la fa valere il proxy, che
+ * chiude la sessione e manda all'accesso. Qui si ricontrolla senza scrivere niente, per le richieste
+ * che il proxy lascia passare senza guardarle (il prefetch dei collegamenti): una sessione scaduta
+ * non vede dati nemmeno lì.
+ */
+async function scaduta(sessione: SessioneAccesso): Promise<boolean> {
+  const attivita = (await cookies()).get(COOKIE_ATTIVITA)?.value;
+  const esito = await controllaSessione(segreto(), { id: sessione.sessioneId, accessoIl: sessione.accessoIl }, attivita);
+  return esito.scaduta;
+}
+
 /** L'utente della richiesta, letto una volta sola per richiesta. null = nessuna sessione valida. */
 export const utenteCorrente = cache(async (): Promise<Utente | null> => {
   const sessione = await servizioAccesso().leggiSessione();
-  if (!sessione) return null;
+  if (!sessione || (await scaduta(sessione))) return null;
   const identita: IdentitaUtente = {
     tipo: "utente",
     utenteId: sessione.utenteId,

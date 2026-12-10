@@ -3,7 +3,8 @@
 // - La modalità dimostrativa (GESTIONALE_DEMO=1: PGlite e accesso finto) esiste solo in sviluppo:
 //   se è accesa, `next build` e `next start` si fermano con un errore.
 // - Le intestazioni di sicurezza fisse stanno qui; la CSP con il nonce, che cambia a ogni
-//   richiesta, la scrive src/proxy.ts.
+//   richiesta, la scrive src/proxy.ts. Qui ce n'è una seconda con il solo frame-ancestors, per le
+//   risposte che il proxy non tocca (file statici, prefetch).
 import path from "node:path";
 import type { NextConfig } from "next";
 import { PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants";
@@ -17,6 +18,11 @@ const INTESTAZIONI = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
+  // Il gestionale non si mostra dentro le pagine di altri siti, nemmeno i file statici (V3.4.6).
+  // Solo frame-ancestors: se una risposta ha anche la CSP del proxy, il browser le applica tutte e
+  // due (ognuna può solo restringere), quindi qui non va nient'altro o toglierebbe il nonce agli
+  // script. Con `next start` la CSP del proxy, scritta dopo, sostituisce questa.
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   { key: "Referrer-Policy", value: "same-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },

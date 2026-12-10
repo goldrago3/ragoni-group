@@ -1,0 +1,297 @@
+// Il proxy (src/proxy.ts) chiamato come lo chiama Next, senza server acceso: controllo dell'origine,
+// CSP con il nonce, eccezione del prefetch solo in lettura, scadenza delle sessioni (modalità
+// dimostrativa e Supabase finto) anche per le Server Actions.
+import { NextRequest, type NextResponse } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import {
+  adesso,
+  COOKIE_ATTIVITA,
+  COOKIE_DEMO,
+  DURATA_MASSIMA_SECONDI,
+  leggiCookieAttivita,
+  valoreCookieAttivita,
+  valoreCookieDemo,
+} from "@/server/auth/scadenza";
+import { config, proxy } from "./proxy";
+
+// Supabase Auth finto: i claims del token li decide la prova; l'uscita locale toglie il cookie
+// della sessione come fa @supabase/ssr (setAll con valore vuoto e maxAge 0).
+const supabase = vi.hoisted(() => ({ claims: null as Record<string, unknown> | null, uscite: [] as string[] }));
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: (
+    _url: string,
+    _chiave: string,
+    opzioni: { cookies: { setAll: (c: { name: string; value: string; options: object }[], h: Record<string, string>) => void } },
+  ) => ({
+    auth: {
+      getClaims: async () => ({ data: supabase.claims ? { claims: supabase.claims } : null, error: null }),
+      signOut: async ({ scope }: { scope: string }) => {
+        supabase.uscite.push(scope);
+        opzioni.cookies.setAll([{ name: "sb-prova-auth-token", value: "", options: { maxAge: 0 } }], { "Cache-Control": "private, no-store" });
+        return { error: null };
+      },
+    },
+  }),
+}));
+
+const SEGRETO = "segreto-di-prova-inventato-lungo-almeno-32";
+const SESSIONE = "5b0e8f3e-1111-4222-8333-444444444444";
+const ALTRA = "5b0e8f3e-9999-4222-8333-444444444444";
+const SITO = "http://localhost:3000";
+const MINUTO = 60;
+
+function richiesta(
+  percorso: string,
+  opzioni: { metodo?: string; intestazioni?: Record<string, string>; cookie?: Record<string, string> } = {},
+): NextRequest {
+  const intestazioni = new Headers(opzioni.intestazioni);
+  const cookie = Object.entries(opzioni.cookie ?? {}).map(([nome, valore]) => `${nome}=${valore}`);
+  if (cookie.length > 0) intestazioni.set("cookie", cookie.join("; "));
+  return new NextRequest(`${SITO}${percorso}`, { method: opzioni.metodo ?? "GET", headers: intestazioni });
+}
+
+/** I cookie della sessione dimostrativa: accesso e ultima attività, in minuti fa. */
+async function cookieDemo(accessoMinutiFa: number, attivitaMinutiFa?: number, sessioneAttivita = SESSIONE): Promise<Record<string, string>> {
+  const ora = adesso();
+  const cookie: Record<string, string> = { [COOKIE_DEMO]: await valoreCookieDemo(SEGRETO, SESSIONE, ora - accessoMinutiFa * MINUTO) };
+  if (attivitaMinutiFa !== undefined) {
+    cookie[COOKIE_ATTIVITA] = await valoreCookieAttivita(SEGRETO, sessioneAttivita, ora - attivitaMinutiFa * MINUTO);
+  }
+  return cookie;
+}
+
+/** La richiesta che la pagina riceve dal proxy (NextResponse.next con le intestazioni cambiate). */
+const inoltrata = (risposta: NextResponse, nome: string) => risposta.headers.get(`x-middleware-request-${nome}`);
+const tolto = (risposta: NextResponse, nome: string) => risposta.cookies.get(nome)?.value === "" && risposta.cookies.get(nome)?.maxAge === 0;
+
+let avvisi: MockInstance<typeof console.warn>;
+
+beforeEach(() => {
+  avvisi = vi.spyOn(console, "warn").mockImplementation(() => {});
+  supabase.claims = null;
+  supabase.uscite = [];
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  avvisi.mockRestore();
+});
+
+describe("controllo dell'origine", () => {
+  it("una richiesta che scrive da un'altra origine, o senza origine, riceve 403 e lascia una riga nei log", async () => {
+    const risposta = await proxy(richiesta("/impostazioni/token", { metodo: "POST", intestazioni: { origin: "https://altro.esempio.test" } }));
+    expect(risposta.status).toBe(403);
+    expect(risposta.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(avvisi).toHaveBeenCalledTimes(1);
+    const riga = String(avvisi.mock.calls[0]?.[0]);
+    expect(riga).toContain("POST /impostazioni/token");
+    // Niente di quello che manda il browser: né l'origine né altro.
+    expect(riga).not.toContain("altro.esempio");
+
+    expect((await proxy(richiesta("/impostazioni/token", { metodo: "POST" }))).status).toBe(403);
+    expect((await proxy(richiesta("/impostazioni/token", { metodo: "DELETE", intestazioni: { origin: "null" } }))).status).toBe(403);
+  });
+
+  it("dalla stessa origine passa (e senza sessione va all'accesso)", async () => {
+    const risposta = await proxy(richiesta("/impostazioni/token", { metodo: "POST", intestazioni: { origin: SITO } }));
+    expect(risposta.status).toBe(303);
+    expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?da=%2Fimpostazioni%2Ftoken`);
+  });
+
+  it("il server MCP, che usa un token e non i cookie, non ha il controllo; un percorso che gli somiglia sì", async () => {
+    expect((await proxy(richiesta("/api/mcp", { metodo: "POST", intestazioni: { origin: "https://altro.esempio.test" } }))).status).not.toBe(403);
+    expect((await proxy(richiesta("/api/mcpx", { metodo: "POST", intestazioni: { origin: "https://altro.esempio.test" } }))).status).toBe(403);
+  });
+});
+
+describe("eccezione del prefetch", () => {
+  it("una POST con l'intestazione di prefetch passa dai controlli", async () => {
+    const prefetch: Record<string, string>[] = [{ "next-router-prefetch": "1" }, { purpose: "prefetch" }];
+    for (const intestazioni of prefetch) {
+      const risposta = await proxy(richiesta("/impostazioni/token", { metodo: "POST", intestazioni: { ...intestazioni, origin: "https://altro.esempio.test" } }));
+      expect(risposta.status).toBe(403);
+    }
+  });
+
+  it("il matcher non esclude più il prefetch: il metodo lo guarda il proxy (il matcher non lo conosce)", () => {
+    expect(JSON.stringify(config.matcher)).not.toContain("missing");
+    const sorgente = new RegExp(`^${config.matcher[0]?.source ?? ""}$`);
+    expect(sorgente.test("/impostazioni/token")).toBe(true);
+    expect(sorgente.test("/_next/static/chunks/app.js")).toBe(false);
+  });
+
+  it("il prefetch in lettura salta CSP e sessione, ma le intestazioni interne mandate dal browser non passano", async () => {
+    const risposta = await proxy(
+      richiesta("/impostazioni", { intestazioni: { "next-router-prefetch": "1", "x-nonce": "finto", "x-percorso": "//altrove" } }),
+    );
+    expect(risposta.headers.get("x-middleware-next")).toBe("1");
+    expect(risposta.headers.get("location")).toBeNull();
+    expect(risposta.headers.get("content-security-policy")).toBeNull();
+    expect(inoltrata(risposta, "x-nonce")).toBeNull();
+    expect(inoltrata(risposta, "x-percorso")).toBeNull();
+  });
+});
+
+describe("Content Security Policy", () => {
+  it("in produzione: script solo con il nonce, niente unsafe-inline né unsafe-eval", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const risposta = await proxy(richiesta("/accesso"));
+    const csp = risposta.headers.get("content-security-policy") ?? "";
+    const direttiva = (nome: string) => csp.split("; ").find((d) => d.startsWith(`${nome} `)) ?? "";
+    const nonce = inoltrata(risposta, "x-nonce") ?? "";
+    expect(direttiva("script-src")).toBe(`script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`);
+    expect(direttiva("style-src")).toBe(`style-src 'self' 'nonce-${nonce}'`);
+    expect(csp).not.toContain("unsafe-");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("upgrade-insecure-requests");
+    // La pagina riceve la stessa CSP, da cui Next prende il nonce per i suoi script.
+    expect(inoltrata(risposta, "content-security-policy")).toBe(csp);
+  });
+
+  it("il nonce: 16 byte casuali in base64, nuovo a ogni richiesta", async () => {
+    const nonce = async () => inoltrata(await proxy(richiesta("/accesso")), "x-nonce") ?? "";
+    const primo = await nonce();
+    expect(primo).toMatch(/^[A-Za-z0-9+/]{22}==$/);
+    expect(Buffer.from(primo, "base64")).toHaveLength(16);
+    expect(await nonce()).not.toBe(primo);
+  });
+
+  it("x-nonce e x-percorso li scrive solo il proxy", async () => {
+    const risposta = await proxy(richiesta("/accesso?da=%2Fimmobili", { intestazioni: { "x-nonce": "finto", "x-percorso": "//altrove" } }));
+    expect(inoltrata(risposta, "x-nonce")).not.toBe("finto");
+    expect(inoltrata(risposta, "x-percorso")).toBe("/accesso?da=%2Fimmobili");
+  });
+});
+
+describe("scadenza delle sessioni, modalità dimostrativa", () => {
+  beforeEach(() => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("GESTIONALE_DEMO", "1");
+    vi.stubEnv("GESTIONALE_SEGRETO", SEGRETO);
+  });
+
+  it("sessione attiva: si entra, e il cookie dell'attività si riscrive solo se ha più di un minuto", async () => {
+    const recente = await proxy(richiesta("/immobili", { cookie: await cookieDemo(120, 0.5) }));
+    expect(recente.headers.get("x-middleware-next")).toBe("1");
+    expect(recente.cookies.get(COOKIE_ATTIVITA)).toBeUndefined();
+
+    const vecchio = await proxy(richiesta("/immobili", { cookie: await cookieDemo(120, 2) }));
+    expect(vecchio.headers.get("x-middleware-next")).toBe("1");
+    const scritto = vecchio.cookies.get(COOKIE_ATTIVITA);
+    expect(scritto).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/", maxAge: DURATA_MASSIMA_SECONDI });
+    const istante = await leggiCookieAttivita(SEGRETO, SESSIONE, scritto?.value);
+    expect(Math.abs((istante ?? 0) - adesso())).toBeLessThanOrEqual(2);
+    // La risposta che scrive il cookie non si conserva in nessuna cache.
+    expect(vecchio.headers.get("cache-control")).toContain("no-store");
+    // La pagina vede già il cookie nuovo.
+    expect(inoltrata(vecchio, "cookie")).toContain(`${COOKIE_ATTIVITA}=${scritto?.value}`);
+  });
+
+  it("dopo 60 minuti senza attività: cookie tolti, browser pulito, accesso con il motivo e la pagina di prima", async () => {
+    const risposta = await proxy(richiesta("/impostazioni/token", { cookie: await cookieDemo(120, 61) }));
+    expect(risposta.status).toBe(303);
+    expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?motivo=scaduta&da=%2Fimpostazioni%2Ftoken`);
+    expect(tolto(risposta, COOKIE_DEMO)).toBe(true);
+    expect(tolto(risposta, COOKIE_ATTIVITA)).toBe(true);
+    expect(risposta.headers.get("clear-site-data")).toBe('"cache", "cookies", "storage"');
+  });
+
+  it("dopo 12 ore dall'accesso, anche con attività di un attimo fa", async () => {
+    const risposta = await proxy(richiesta("/immobili", { cookie: await cookieDemo(12 * 60 + 1, 0) }));
+    expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?motivo=scaduta&da=%2Fimmobili`);
+  });
+
+  it("il cookie dell'attività di un'altra sessione non tiene aperta questa", async () => {
+    const risposta = await proxy(richiesta("/immobili", { cookie: await cookieDemo(90, 0, ALTRA) }));
+    expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?motivo=scaduta&da=%2Fimmobili`);
+  });
+
+  it("una Server Action con la sessione scaduta riceve il rimando come lo aspetta Next", async () => {
+    const risposta = await proxy(
+      richiesta("/impostazioni/token", { metodo: "POST", intestazioni: { origin: SITO, "next-action": "abc123" }, cookie: await cookieDemo(120, 61) }),
+    );
+    expect(risposta.status).toBe(200);
+    expect(risposta.headers.get("location")).toBeNull();
+    expect(risposta.headers.get("x-action-redirect")).toBe("/accesso?motivo=scaduta&da=%2Fimpostazioni%2Ftoken;replace");
+    expect(tolto(risposta, COOKIE_DEMO)).toBe(true);
+  });
+
+  it("un modulo mandato senza JavaScript (POST senza next-action) riceve un 303", async () => {
+    const risposta = await proxy(richiesta("/impostazioni/token", { metodo: "POST", intestazioni: { origin: SITO }, cookie: await cookieDemo(120, 61) }));
+    expect(risposta.status).toBe(303);
+  });
+
+  it("le rotte con un token loro restano fuori", async () => {
+    for (const percorso of ["/api/mcp", "/api/conservazione", "/api/salute"]) {
+      const risposta = await proxy(richiesta(percorso, { cookie: await cookieDemo(120, 61) }));
+      expect(risposta.headers.get("location")).toBeNull();
+      expect(risposta.cookies.get(COOKIE_DEMO)).toBeUndefined();
+    }
+  });
+
+  it("sulla pagina dell'accesso con il motivo non si rimanda di nuovo: la pagina si apre senza la sessione", async () => {
+    const risposta = await proxy(richiesta("/accesso?motivo=scaduta", { cookie: await cookieDemo(120, 61) }));
+    expect(risposta.headers.get("x-middleware-next")).toBe("1");
+    expect(tolto(risposta, COOKIE_DEMO)).toBe(true);
+    expect(inoltrata(risposta, "cookie") ?? "").not.toContain(COOKIE_DEMO);
+  });
+
+  it("un cookie di sessione con la firma sbagliata non è una sessione", async () => {
+    const cookie = await cookieDemo(5, 1);
+    const falso = { ...cookie, [COOKIE_DEMO]: (cookie[COOKIE_DEMO] ?? "").replace(/.$/, (c) => (c === "A" ? "B" : "A")) };
+    const risposta = await proxy(richiesta("/immobili", { cookie: falso }));
+    expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?da=%2Fimmobili`);
+  });
+});
+
+describe("scadenza delle sessioni, Supabase", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://progetto-finto.supabase.test");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "chiave-pubblica-finta");
+    vi.stubEnv("GESTIONALE_SEGRETO", SEGRETO);
+    vi.stubEnv("GESTIONALE_DEMO", "0");
+  });
+
+  const claims = (accessoMinutiFa: number) => ({
+    sub: "00000000-0000-4000-8000-000000000002",
+    session_id: SESSIONE,
+    amr: [
+      { method: "totp", timestamp: adesso() - (accessoMinutiFa - 1) * MINUTO },
+      { method: "password", timestamp: adesso() - accessoMinutiFa * MINUTO },
+    ],
+  });
+
+  it("l'ora dell'accesso viene da amr: dopo 12 ore uscita locale da Supabase e cookie tolti", async () => {
+    supabase.claims = claims(12 * 60 + 5);
+    const attivita = await valoreCookieAttivita(SEGRETO, SESSIONE, adesso() - 10);
+    const risposta = await proxy(
+      richiesta("/immobili", { cookie: { "sb-prova-auth-token": "a", "sb-prova-auth-token.1": "b", [COOKIE_ATTIVITA]: attivita } }),
+    );
+    expect(supabase.uscite).toEqual(["local"]);
+    expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?motivo=scaduta&da=%2Fimmobili`);
+    for (const nome of ["sb-prova-auth-token", "sb-prova-auth-token.1", COOKIE_ATTIVITA]) expect(tolto(risposta, nome)).toBe(true);
+    expect(risposta.cookies.get("sb-prova-auth-token")).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/" });
+  });
+
+  it("sessione attiva: nessuna uscita, cookie dell'attività scritto", async () => {
+    supabase.claims = claims(30);
+    const risposta = await proxy(richiesta("/immobili", { cookie: { "sb-prova-auth-token": "a" } }));
+    expect(supabase.uscite).toEqual([]);
+    expect(risposta.headers.get("x-middleware-next")).toBe("1");
+    expect(await leggiCookieAttivita(SEGRETO, SESSIONE, risposta.cookies.get(COOKIE_ATTIVITA)?.value)).not.toBeNull();
+  });
+
+  it("un token senza amr o senza session_id chiude la sessione", async () => {
+    supabase.claims = { sub: "00000000-0000-4000-8000-000000000002", session_id: SESSIONE };
+    expect((await proxy(richiesta("/immobili", { cookie: { "sb-prova-auth-token": "a" } }))).headers.get("location")).toContain("motivo=scaduta");
+    supabase.claims = { ...claims(5), session_id: undefined };
+    expect((await proxy(richiesta("/immobili", { cookie: { "sb-prova-auth-token": "a" } }))).headers.get("location")).toContain("motivo=scaduta");
+  });
+
+  it("senza GESTIONALE_SEGRETO il cookie dell'attività non si verifica e la sessione si chiude", async () => {
+    vi.stubEnv("GESTIONALE_SEGRETO", "");
+    supabase.claims = claims(5);
+    const risposta = await proxy(richiesta("/immobili", { cookie: { "sb-prova-auth-token": "a" } }));
+    expect(risposta.headers.get("location")).toContain("motivo=scaduta");
+  });
+});

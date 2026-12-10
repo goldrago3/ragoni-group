@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { Avviso, parametro, Pulsante, type Parametri } from "@/ui";
 import { modalitaDemo } from "@/server/ambiente";
 import { MESSAGGI } from "@/server/auth/accesso";
+import { MOTIVO_SCADUTA } from "@/server/auth/scadenza";
 import { utenteCorrente } from "@/server/contesto";
 import { ELENCO_UTENTI_DEMO, PASSWORD_DEMO } from "@/server/demo/utenti";
 import { casaDi, destinazioneSicura, eInterno, NOMI_RUOLI } from "@/server/ruoli";
@@ -35,6 +36,8 @@ export default async function PaginaAccesso({ searchParams }: { searchParams: Pr
 
   const esito = ESITI[parametro(parametri, "esito") ?? ""];
   const errore = ERRORI[parametro(parametri, "errore") ?? ""];
+  // Il proxy chiude le sessioni scadute (60 minuti senza attività o 12 ore) e manda qui con il motivo.
+  const scaduta = parametro(parametri, "motivo") === MOTIVO_SCADUTA;
   const demo = modalitaDemo();
 
   return (
@@ -45,6 +48,11 @@ export default async function PaginaAccesso({ searchParams }: { searchParams: Pr
       </div>
       {esito ? <Avviso tipo={esito.tipo} ruolo="status" titolo={esito.testo} /> : null}
       {errore ? <Avviso tipo="errore" ruolo="alert" titolo={errore} /> : null}
+      {scaduta && !errore ? (
+        <Avviso tipo="attenzione" ruolo="status" titolo="Sessione scaduta: entra di nuovo">
+          Si esce da soli dopo un&apos;ora senza attività e comunque dopo 12 ore dall&apos;accesso.
+        </Avviso>
+      ) : null}
       <ModuloAccesso da={da || undefined} />
 
       {demo ? (

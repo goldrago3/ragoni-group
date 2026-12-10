@@ -1,18 +1,18 @@
 // Accesso della modalità dimostrativa: gli stessi passi di produzione (password, poi codice a
 // tempo; inviti e recupero con un link), ma password e segreti TOTP stanno nello schema `demo`
 // del PGlite locale (src/server/demo/avvio.ts) e la sessione è una riga di demo.sessioni con
-// il suo id in un cookie HttpOnly firmato. Esiste solo con GESTIONALE_DEMO=1 in sviluppo.
+// il suo id e l'ora dell'accesso in un cookie HttpOnly firmato (lo legge anche il proxy, per la
+// scadenza: src/server/auth/scadenza.ts). Esiste solo con GESTIONALE_DEMO=1 in sviluppo.
 import "server-only";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { segreto } from "../ambiente";
 import { come, servizio, sql } from "../db";
 import { impronta, verifica } from "../demo/password";
+import { adesso, COOKIE_DEMO, DURATA_MASSIMA_SECONDI, leggiCookieDemo, valoreCookieDemo } from "./scadenza";
 import { codicePerPasso, indirizzoOtpauth, nuovoSegreto, passoAttuale, verificaCodice } from "./totp";
 import type { AttivazioneMfa, ServizioAccesso, SessioneAccesso } from "./tipi";
 
-export const COOKIE_DEMO = "rg_demo_sessione";
-const DURATA_SESSIONE_ORE = 12;
 const DURATA_LINK_ORE = 24;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -28,22 +28,23 @@ function firmaValida(scopo: string, valore: string, ricevuta: string): boolean {
   return attesa.length === data.length && timingSafeEqual(attesa, data);
 }
 
-async function idSessione(): Promise<string | null> {
-  const valore = (await cookies()).get(COOKIE_DEMO)?.value;
-  if (!valore) return null;
-  const [id, firmaRicevuta] = valore.split(".");
-  if (!id || !firmaRicevuta || !ID.test(id) || !firmaValida("sessione", id, firmaRicevuta)) return null;
-  return id;
+/** Id e ora dell'accesso della sessione, dal cookie firmato. */
+async function cookieSessione(): Promise<{ id: string; accessoIl: number } | null> {
+  return leggiCookieDemo(segreto(), (await cookies()).get(COOKIE_DEMO)?.value);
 }
 
-async function scriviCookie(id: string): Promise<void> {
-  (await cookies()).set(COOKIE_DEMO, `${id}.${firma("sessione", id)}`, {
+async function idSessione(): Promise<string | null> {
+  return (await cookieSessione())?.id ?? null;
+}
+
+async function scriviCookie(id: string, accessoIl: number): Promise<void> {
+  (await cookies()).set(COOKIE_DEMO, await valoreCookieDemo(segreto(), id, accessoIl), {
     httpOnly: true,
     sameSite: "lax",
     // Solo in sviluppo: anche via http dal telefono sulla rete di casa.
     secure: false,
     path: "/",
-    maxAge: DURATA_SESSIONE_ORE * 3600,
+    maxAge: DURATA_MASSIMA_SECONDI,
   });
 }
 
@@ -73,13 +74,15 @@ async function sessioneValida(id: string): Promise<RigaSessione | null> {
 
 async function apriSessione(utenteId: string): Promise<void> {
   const id = randomUUID();
+  // La stessa ora nella riga e nel cookie: la durata massima vale nel database e nel proxy.
+  const accessoIl = adesso();
   await come(identitaServizio, (tx) =>
     tx.esegui(sql`
-      insert into demo.sessioni (id, utente_id, scade_il)
-      values (${id}, ${utenteId}, now() + make_interval(hours => ${DURATA_SESSIONE_ORE}))
+      insert into demo.sessioni (id, utente_id, creata_il, scade_il)
+      values (${id}, ${utenteId}, to_timestamp(${accessoIl}), to_timestamp(${accessoIl + DURATA_MASSIMA_SECONDI}))
     `),
   );
-  await scriviCookie(id);
+  await scriviCookie(id, accessoIl);
 }
 
 /**
@@ -109,11 +112,18 @@ async function leggiTokenLink(token: string, tipo: "invito" | "recupero"): Promi
 export function accessoDemo(): ServizioAccesso {
   return {
     async leggiSessione(): Promise<SessioneAccesso | null> {
-      const id = await idSessione();
-      if (!id) return null;
-      const riga = await sessioneValida(id);
+      const cookie = await cookieSessione();
+      if (!cookie) return null;
+      const riga = await sessioneValida(cookie.id);
       if (!riga) return null;
-      return { utenteId: riga.utente_id, email: riga.email, aal: riga.aal, sessioneId: id, mfaAttiva: riga.mfa_attiva };
+      return {
+        utenteId: riga.utente_id,
+        email: riga.email,
+        aal: riga.aal,
+        sessioneId: cookie.id,
+        mfaAttiva: riga.mfa_attiva,
+        accessoIl: cookie.accessoIl,
+      };
     },
 
     async accedi(email, password) {

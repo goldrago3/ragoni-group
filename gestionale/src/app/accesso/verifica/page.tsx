@@ -6,7 +6,6 @@ import { modalitaDemo } from "@/server/ambiente";
 import { codiceDimostrativo } from "@/server/auth/demo";
 import { utenteCorrente } from "@/server/contesto";
 import { casaDi, destinazioneSicura, eInterno } from "@/server/ruoli";
-import { esciAzione } from "../azioni";
 import { ModuloCodice } from "../ModuloCodice";
 import stili from "../accesso.module.css";
 
@@ -36,7 +35,8 @@ export default async function PaginaVerifica({ searchParams }: { searchParams: P
         </Avviso>
       ) : null}
       <ModuloCodice da={da || undefined} />
-      <form action={esciAzione} className={stili.collegamenti}>
+      {/* Come «Esci» del guscio: un modulo POST verso /esci, che chiude la sessione e pulisce il browser. */}
+      <form action="/esci" method="post" className={stili.collegamenti}>
         <span className="piccolo grigio">Non sei tu, o non hai il telefono?</span>
         <Pulsante type="submit" variante="filo" dimensione="piccolo">
           Esci

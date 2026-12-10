@@ -2,6 +2,7 @@
 // .env.example; i valori veri stanno solo su Vercel (mai nel repository).
 import "server-only";
 import { z } from "zod";
+import { SEGRETO_DIMOSTRATIVO } from "./auth/scadenza";
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -80,7 +81,7 @@ export function modalitaDemo(): boolean {
 export function segreto(): string {
   const a = ambiente();
   if (a.GESTIONALE_SEGRETO) return a.GESTIONALE_SEGRETO;
-  if (modalitaDemo()) return "segreto-solo-per-la-modalita-dimostrativa-0000";
+  if (modalitaDemo()) return SEGRETO_DIMOSTRATIVO;
   throw new Error("Manca GESTIONALE_SEGRETO.");
 }
 

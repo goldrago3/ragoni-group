@@ -10,6 +10,11 @@ export interface SessioneAccesso {
   sessioneId: string;
   /** L'utente ha una seconda verifica (app di autenticazione) attiva. */
   mfaAttiva: boolean;
+  /**
+   * L'ora dell'accesso, in secondi dal 1970, presa dalla sessione (il browser non la può cambiare):
+   * serve alla scadenza delle sessioni (src/server/auth/scadenza.ts). null se la sessione non la dice.
+   */
+  accessoIl: number | null;
 }
 
 export interface AttivazioneMfa {

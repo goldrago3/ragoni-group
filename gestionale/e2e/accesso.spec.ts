@@ -55,9 +55,10 @@ test("socio al primo accesso: deve attivare la seconda verifica prima di entrare
   await scriviCredenziali(page, nuovo.email, PASSWORD_DEMO);
   await expect(page).toHaveURL(/\/accesso\/mfa/);
 
-  // Senza la seconda verifica le pagine interne non si aprono.
+  // Senza la seconda verifica le pagine interne non si aprono; uscire invece si può già da qui.
   await page.goto("/sicurezza");
   await expect(page).toHaveURL(/\/accesso\/mfa/);
+  await expect(page.getByRole("button", { name: "Esci", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Inizia" }).click();
   const chiave = (await page.locator("p", { hasText: /^[A-Z2-7]{4}( [A-Z2-7]{1,4})+$/ }).first().innerText()).replace(/\s+/g, "");
@@ -77,4 +78,21 @@ test("«Esci da tutti i dispositivi» chiude la sessione", async ({ page }) => {
 
   await page.goto("/sicurezza");
   await expect(page).toHaveURL(/\/accesso\?da=%2Fsicurezza$/);
+});
+
+test("«Esci» dalla seconda verifica chiude la sessione", async ({ page }) => {
+  await page.goto("/accesso");
+  await scriviCredenziali(page, UTENTI_DEMO.amministratore.email, PASSWORD_DEMO);
+  await expect(page.getByRole("heading", { name: "Seconda verifica" })).toBeVisible();
+  await page.getByRole("button", { name: "Esci", exact: true }).click();
+  await expect(page).toHaveURL(/\/accesso\?esito=uscito$/);
+  await expect(page.getByText("Sei uscito dal gestionale.")).toBeVisible();
+
+  await page.goto("/sicurezza");
+  await expect(page).toHaveURL(/\/accesso\?da=%2Fsicurezza$/);
+});
+
+test("dopo una sessione scaduta la pagina d'accesso lo dice", async ({ page }) => {
+  await page.goto("/accesso?motivo=scaduta");
+  await expect(page.getByText("Sessione scaduta: entra di nuovo")).toBeVisible();
 });

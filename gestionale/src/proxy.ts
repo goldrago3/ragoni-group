@@ -1,16 +1,66 @@
 // Prima di ogni pagina: Content Security Policy con un nonce nuovo per richiesta, controllo
 // dell'origine sulle richieste che scrivono (difesa dal CSRF, oltre a quella delle Server
-// Actions di Next) e rinnovo della sessione di Supabase Auth nei cookie.
+// Actions di Next), rinnovo della sessione di Supabase Auth nei cookie e scadenza delle sessioni:
+// 60 minuti senza attività, 12 ore al massimo (le regole in src/server/auth/scadenza.ts).
 //
 // Il proxy non decide chi può vedere cosa: lo fanno le pagine, le azioni e le policy del
-// database. Qui si manda al login solo chi non ha proprio una sessione.
+// database. Qui si manda al login chi non ha una sessione o ce l'ha scaduta.
 import { NextResponse, type NextRequest } from "next/server";
-import { createServerClient } from "@supabase/ssr";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import {
+  adesso,
+  controllaSessione,
+  COOKIE_ATTIVITA,
+  COOKIE_DEMO,
+  DURATA_MASSIMA_SECONDI,
+  leggiCookieDemo,
+  MOTIVO_SCADUTA,
+  oraAccessoDaAmr,
+  SEGRETO_DIMOSTRATIVO,
+  valoreCookieAttivita,
+} from "@/server/auth/scadenza";
 
 // «/accedi» è l'indirizzo del bottone «Accedi» del sito pubblico: rimanda ad /accesso.
 const PUBBLICHE = ["/accesso", "/accedi", "/api/salute"];
+/**
+ * Le rotte con un token loro (intestazione del server MCP, segreto del cron, link firmati
+ * dell'archivio dimostrativo; il controllo di salute non ne vuole): la sessione del browser non
+ * c'entra, quindi né rinnovo né scadenza.
+ */
+const CON_TOKEN_PROPRIO = ["/api/mcp", "/api/conservazione", "/api/salute", "/api/archivio"];
 const SENZA_CONTROLLO_ORIGINE = ["/api/mcp"];
-const COOKIE_DEMO = "rg_demo_sessione";
+/** Le intestazioni che il proxy scrive per le pagine: quelle mandate dal browser non passano mai. */
+const INTESTAZIONI_INTERNE = ["x-nonce", "x-percorso", "content-security-policy"];
+/** Alla chiusura della sessione il browser butta cache, cookie e memoria del sito (V14.3.1). */
+const DATI_DEL_SITO = '"cache", "cookies", "storage"';
+/** Le risposte che scrivono cookie di sessione non si conservano in nessuna cache (come vuole @supabase/ssr). */
+const SENZA_CACHE: Record<string, string> = {
+  "cache-control": "private, no-cache, no-store, must-revalidate, max-age=0",
+  expires: "0",
+  pragma: "no-cache",
+};
+/** Come OPZIONI_COOKIE di src/server/auth/supabase.ts: mai leggibili da JavaScript, HTTPS in produzione. */
+const OPZIONI_COOKIE = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/",
+} as const;
+
+interface Scrittura {
+  nome: string;
+  /** "" con maxAge 0 toglie il cookie. */
+  valore: string;
+  opzioni: CookieOptions;
+}
+
+interface SessioneProxy {
+  id: string;
+  /** L'ora dell'accesso, in secondi; null se la sessione non lo dice. */
+  accessoIl: number | null;
+  /** L'uscita da Supabase (revoca del refresh token); i cookie li toglie comunque il proxy. */
+  esci(): Promise<void>;
+}
 
 function costruisciCsp(nonce: string): string {
   const sviluppo = process.env.NODE_ENV === "development";
@@ -35,94 +85,221 @@ function costruisciCsp(nonce: string): string {
   ].join("; ");
 }
 
+/** Il nonce della CSP: 16 byte (128 bit) da un generatore sicuro, in base64 (V11.5.1). */
+function nuovoNonce(): string {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+}
+
 /** L'origine ammessa: quella configurata, altrimenti quella della richiesta stessa. */
 function origineAmmessa(request: NextRequest): string {
   if (process.env.GESTIONALE_URL) return new URL(process.env.GESTIONALE_URL).origin;
   return request.nextUrl.origin;
 }
 
-function rifiuta(stato: number, testo: string): NextResponse {
-  return new NextResponse(testo, { status: stato, headers: { "content-type": "text/plain; charset=utf-8" } });
+/** Il percorso è `base` o sta sotto (`/api/mcp` sì, `/api/mcpx` no). */
+function sotto(percorso: string, base: string): boolean {
+  return percorso === base || percorso.startsWith(`${base}/`);
 }
 
-export async function proxy(request: NextRequest) {
+function demo(): boolean {
+  return process.env.GESTIONALE_DEMO === "1" && process.env.NODE_ENV !== "production";
+}
+
+/** Lo stesso segreto di segreto() in src/server/ambiente.ts (il proxy legge da process.env). */
+function segretoFirme(): string | null {
+  return process.env.GESTIONALE_SEGRETO || (demo() ? SEGRETO_DIMOSTRATIVO : null);
+}
+
+/** Le intestazioni della richiesta senza quelle che solo il proxy può scrivere. */
+function senzaInterne(origine: Headers): Headers {
+  const intestazioni = new Headers(origine);
+  for (const nome of INTESTAZIONI_INTERNE) intestazioni.delete(nome);
+  return intestazioni;
+}
+
+function rifiuta(stato: number, testo: string): NextResponse {
+  return new NextResponse(testo, {
+    status: stato,
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      // Anche il rifiuto non si mostra dentro le pagine di altri siti (V3.4.6).
+      "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+    },
+  });
+}
+
+/**
+ * Manda a un'altra pagina. Una Server Action chiamata dal browser (intestazione next-action) aspetta
+ * il rimando in x-action-redirect, come lo scrive Next: con un 303 fetch lo seguirebbe e riceverebbe
+ * una pagina al posto della risposta dell'azione. Le altre richieste, anche i moduli mandati senza
+ * JavaScript, ricevono un 303: dopo una POST si arriva con una GET.
+ */
+function rimando(request: NextRequest, destinazione: string): NextResponse {
+  if (request.method === "POST" && request.headers.has("next-action")) {
+    return new NextResponse(null, {
+      status: 200,
+      headers: { "x-action-redirect": `${destinazione};replace`, "content-type": "text/plain; charset=utf-8" },
+    });
+  }
+  return NextResponse.redirect(new URL(destinazione, request.nextUrl.origin), 303);
+}
+
+/**
+ * Dove va chi ha la sessione scaduta: /accesso con il motivo (la pagina lo spiega) e la pagina da
+ * cui veniva, per tornarci dopo. null se è già lì: la pagina si apre, senza la sessione.
+ */
+function indirizzoScaduta(request: NextRequest): string | null {
   const percorso = request.nextUrl.pathname;
+  if (percorso === "/accesso" && request.nextUrl.searchParams.get("motivo") === MOTIVO_SCADUTA) return null;
+  const da = sotto(percorso, "/accesso")
+    ? request.nextUrl.searchParams.get("da")
+    : percorso === "/" || percorso === "/esci" || percorso.startsWith("/api/")
+      ? null
+      : percorso;
+  return `/accesso?motivo=${MOTIVO_SCADUTA}${da ? `&da=${encodeURIComponent(da.slice(0, 300))}` : ""}`;
+}
+
+/** La sessione di Supabase Auth: getClaims verifica il token e, se serve, lo rinnova nei cookie. */
+async function sessioneSupabase(
+  request: NextRequest,
+  url: string,
+  chiave: string,
+  scritture: Scrittura[],
+  cache: Record<string, string>,
+): Promise<SessioneProxy | null> {
+  const supabase = createServerClient(url, chiave, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (daImpostare, intestazioni) => {
+        for (const { name, value, options } of daImpostare) {
+          // Anche nella richiesta: la pagina deve vedere i token rinnovati (o tolti).
+          if (value) request.cookies.set(name, value);
+          else request.cookies.delete(name);
+          scritture.push({ nome: name, valore: value, opzioni: options });
+        }
+        Object.assign(cache, intestazioni);
+      },
+    },
+  });
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims as Record<string, unknown> | undefined;
+  if (!claims?.sub) return null;
+  return {
+    id: typeof claims.session_id === "string" ? claims.session_id : "",
+    accessoIl: oraAccessoDaAmr(claims.amr),
+    esci: async () => {
+      await supabase.auth.signOut({ scope: "local" });
+    },
+  };
+}
+
+async function leggiSessione(request: NextRequest, scritture: Scrittura[], cache: Record<string, string>): Promise<SessioneProxy | null> {
+  if (demo()) {
+    // La sessione dimostrativa vive nel suo cookie firmato, con l'ora dell'accesso dentro.
+    const segreto = segretoFirme();
+    const letta = segreto ? await leggiCookieDemo(segreto, request.cookies.get(COOKIE_DEMO)?.value) : null;
+    return letta ? { id: letta.id, accessoIl: letta.accessoIl, esci: async () => {} } : null;
+  }
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const chiave = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  return url && chiave ? sessioneSupabase(request, url, chiave, scritture, cache) : null;
+}
+
+/** Uscita locale (solo questa sessione) e via tutti i cookie della sessione, dalla risposta e dalla richiesta. */
+async function chiudiSessione(sessione: SessioneProxy, request: NextRequest, scritture: Scrittura[]): Promise<void> {
+  try {
+    await sessione.esci();
+  } catch {
+    // Supabase non risponde: i cookie si tolgono lo stesso, e la sessione resta scaduta per le regole qui sopra.
+  }
+  for (const { name } of request.cookies.getAll()) {
+    if (name === COOKIE_ATTIVITA || name === COOKIE_DEMO || name.startsWith("sb-")) {
+      request.cookies.delete(name);
+      scritture.push({ nome: name, valore: "", opzioni: { maxAge: 0 } });
+    }
+  }
+}
+
+function concludi(risposta: NextResponse, scritture: Scrittura[], cache: Record<string, string>, csp: string): NextResponse {
+  for (const { nome, valore, opzioni } of scritture) {
+    risposta.cookies.set(nome, valore, { ...opzioni, ...OPZIONI_COOKIE });
+  }
+  if (scritture.length > 0) {
+    for (const [nome, valore] of Object.entries({ ...SENZA_CACHE, ...cache })) risposta.headers.set(nome, valore);
+  }
+  risposta.headers.set("content-security-policy", csp);
+  return risposta;
+}
+
+export async function proxy(request: NextRequest): Promise<NextResponse> {
+  const percorso = request.nextUrl.pathname;
+  const legge = request.method === "GET" || request.method === "HEAD";
+
+  // Il prefetch dei collegamenti di Next salta CSP e sessione (non è una pagina mostrata, né
+  // un'attività della persona), ma solo in lettura: una richiesta che scrive con questa
+  // intestazione passa da tutti i controlli, altrimenti l'intestazione basterebbe a saltarli. Le
+  // intestazioni interne mandate dal browser si tolgono anche qui. Una sessione scaduta non vede
+  // comunque niente: la ricontrolla utenteCorrente (src/server/contesto.ts).
+  if (legge && request.headers.has("next-router-prefetch")) {
+    return NextResponse.next({ request: { headers: senzaInterne(request.headers) } });
+  }
 
   // CSRF: chi scrive deve arrivare dalle nostre pagine. Il server MCP usa un token
   // nell'intestazione (niente cookie), quindi non è esposto a questo attacco.
-  const scrive = !["GET", "HEAD", "OPTIONS"].includes(request.method);
-  if (scrive && !SENZA_CONTROLLO_ORIGINE.some((p) => percorso.startsWith(p))) {
+  if (!legge && request.method !== "OPTIONS" && !SENZA_CONTROLLO_ORIGINE.some((p) => sotto(percorso, p))) {
     const origine = request.headers.get("origin");
     if (!origine || origine !== origineAmmessa(request)) {
+      // Una riga nei log per chi indaga: metodo e percorso, niente che arrivi dal browser (V16.3.3).
+      console.warn(`proxy: 403, origine non ammessa: ${request.method} ${percorso.slice(0, 200)}`);
       return rifiuta(403, "Richiesta non consentita.");
     }
   }
 
-  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
+  const nonce = nuovoNonce();
   const csp = costruisciCsp(nonce);
-  const intestazioni = new Headers(request.headers);
+  const scritture: Scrittura[] = [];
+  const cache: Record<string, string> = {};
+
+  let sessione = CON_TOKEN_PROPRIO.some((p) => sotto(percorso, p)) ? null : await leggiSessione(request, scritture, cache);
+  if (sessione) {
+    const segreto = segretoFirme();
+    // Senza segreto il cookie dell'attività non si verifica: la sessione si chiude (meglio fuori che dentro senza controllo).
+    const esito = segreto
+      ? await controllaSessione(segreto, sessione, request.cookies.get(COOKIE_ATTIVITA)?.value)
+      : ({ scaduta: true, motivo: "incompleta" } as const);
+    if (esito.scaduta) {
+      await chiudiSessione(sessione, request, scritture);
+      sessione = null;
+      const destinazione = indirizzoScaduta(request);
+      if (destinazione) {
+        const risposta = rimando(request, destinazione);
+        risposta.headers.set("clear-site-data", DATI_DEL_SITO);
+        return concludi(risposta, scritture, cache, csp);
+      }
+    } else if (esito.aggiornaAttivita && segreto) {
+      const valore = await valoreCookieAttivita(segreto, sessione.id, adesso());
+      request.cookies.set(COOKIE_ATTIVITA, valore);
+      scritture.push({ nome: COOKIE_ATTIVITA, valore, opzioni: { maxAge: DURATA_MASSIMA_SECONDI } });
+    }
+  }
+
+  const pubblica = PUBBLICHE.some((p) => sotto(percorso, p));
+  if (!sessione && !pubblica && !percorso.startsWith("/api/")) {
+    return concludi(rimando(request, `/accesso${percorso === "/" ? "" : `?da=${encodeURIComponent(percorso)}`}`), scritture, cache, csp);
+  }
+
+  // Le intestazioni per la pagina si copiano adesso, dopo i cookie: vede quelli rinnovati o tolti.
+  const intestazioni = senzaInterne(request.headers);
   intestazioni.set("x-nonce", nonce);
   intestazioni.set("content-security-policy", csp);
   // La pagina chiesta, per i layout (che non la conoscono): dopo l'accesso o la seconda
   // verifica si torna lì. Chi la legge la passa sempre da destinazioneSicura.
   intestazioni.set("x-percorso", `${percorso}${request.nextUrl.search}`.slice(0, 300));
-
-  let risposta = NextResponse.next({ request: { headers: intestazioni } });
-
-  // Sessione: in produzione Supabase rinnova i token scaduti e riscrive i cookie.
-  let haSessione = false;
-  const demo = process.env.GESTIONALE_DEMO === "1" && process.env.NODE_ENV !== "production";
-  if (demo) {
-    haSessione = request.cookies.has(COOKIE_DEMO);
-  } else if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
-    const supabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL,
-      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-      {
-        cookies: {
-          getAll: () => request.cookies.getAll(),
-          setAll: (daImpostare) => {
-            for (const { name, value } of daImpostare) request.cookies.set(name, value);
-            risposta = NextResponse.next({ request: { headers: intestazioni } });
-            for (const { name, value, options } of daImpostare) {
-              risposta.cookies.set(name, value, {
-                ...options,
-                httpOnly: true,
-                secure: process.env.NODE_ENV === "production",
-                sameSite: "lax",
-                path: "/",
-              });
-            }
-          },
-        },
-      },
-    );
-    const { data } = await supabase.auth.getClaims();
-    haSessione = Boolean(data?.claims?.sub);
-  }
-
-  const pubblica = PUBBLICHE.some((p) => percorso === p || percorso.startsWith(`${p}/`));
-  if (!haSessione && !pubblica && !percorso.startsWith("/api/")) {
-    const destinazione = request.nextUrl.clone();
-    destinazione.pathname = "/accesso";
-    destinazione.search = percorso === "/" ? "" : `?da=${encodeURIComponent(percorso)}`;
-    const rimando = NextResponse.redirect(destinazione);
-    rimando.headers.set("content-security-policy", csp);
-    return rimando;
-  }
-
-  risposta.headers.set("content-security-policy", csp);
-  return risposta;
+  return concludi(NextResponse.next({ request: { headers: intestazioni } }), scritture, cache, csp);
 }
 
 export const config = {
-  matcher: [
-    {
-      source: "/((?!_next/static|_next/image|favicon.ico|icona|robots.txt|manifest.webmanifest).*)",
-      missing: [
-        { type: "header", key: "next-router-prefetch" },
-        { type: "header", key: "purpose", value: "prefetch" },
-      ],
-    },
-  ],
+  // Il prefetch non si esclude più qui con «missing»: il matcher non conosce il metodo, e
+  // l'eccezione vale solo per GET e HEAD (controllo dentro proxy()).
+  matcher: [{ source: "/((?!_next/static|_next/image|favicon.ico|icona|robots.txt|manifest.webmanifest).*)" }],
 };
