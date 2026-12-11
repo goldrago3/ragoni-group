@@ -50,7 +50,7 @@ Legenda: `[x]` fatto e provato · `[~]` in corso o fatto in parte (la nota dice 
 ## Fase 3 · Insieme
 
 - [~] Dati dimostrativi: tre operazioni (un'asta, un frazionamento sul mercato libero, un cantiere Renovation) che attraversano tutti i moduli, con prove (`src/server/demo/dati.test.ts`) · da estendere alle tabelle nuove dei moduli quando sono chiusi
-- [~] Prove e2e con Playwright: accesso con MFA, Pipeline, SAL, giro di tutte le pagine dal computer e dal telefono (ogni pagina raggiungibile dal menu: 150, senza errori del browser, link annidati né scorrimento di lato), uscita con una bozza lasciata sul telefono, anche a sessione scaduta (17 prove) · da fare: investitore e cliente (con l'area)
+- [~] Prove e2e con Playwright: accesso con MFA, Pipeline, SAL, giro delle pagine dal computer e dal telefono, partendo dal menu e seguendo i link (150 pagine per giro, senza errori del browser, link annidati né scorrimento di lato; 150 è il tetto di `e2e/giro.ts` e il giro ormai lo raggiunge, quindi le pagine oltre la 150ª non si aprono), uscita con una bozza lasciata sul telefono, anche a sessione scaduta (17 prove) · da fare: investitore e cliente (con l'area)
 - [ ] Schermate da desktop e da telefono in `docs/schermate`
 - [x] CI su GitHub Actions per sito e gestionale (`.github/workflows/controlli.yml`): primo giro verde su tutti e tre i lavori
 - [x] Sito: link «Area riservata» nel piede, HSTS in `vercel.json`; `AREA_RISERVATA_URL` identica al ramo `area-riservata` (D-031)

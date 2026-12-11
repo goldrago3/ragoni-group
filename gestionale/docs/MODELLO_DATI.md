@@ -279,7 +279,7 @@ quindi l'impresa non vi trova i suoi cantieri (li ha nell'elenco /cantieri).
 
 | area | tabelle | viste, funzioni, storage |
 |---|---|---|
-| Fondamenta e impostazioni | `profili`, `amministratori`, `inviti`, `tentativi_accesso`, `contatori_frequenza`, `registro`, `parametri`, `contatori_codici`, `token_mcp` (+ `_migrazioni`, solo PGlite) | `ruolo_attivo`, `e_admin`, `e_interno`, `e_collaboratore`, `e_investitore`, `e_cliente`, `mio_contatto`, `allinea_amministratori`, `imposta_mia_lingua`, `consuma_frequenza`, `contenuto_registro`, `scrivi_registro`, `registra_modifica`, `registra_evento`, `registro_immutabile`, `verifica_registro`, `parametro`, `nuovo_codice`, `normalizza`, `tocca_aggiornato_il`, `applica_conservazione` |
+| Fondamenta e impostazioni | `profili`, `amministratori`, `inviti`, `tentativi_accesso`, `contatori_frequenza`, `registro`, `parametri`, `contatori_codici`, `token_mcp` (+ `_migrazioni`, dello strumento delle migrazioni) | `ruolo_attivo`, `e_admin`, `e_interno`, `e_collaboratore`, `e_investitore`, `e_cliente`, `mio_contatto`, `allinea_amministratori`, `imposta_mia_lingua`, `consuma_frequenza`, `contenuto_registro`, `scrivi_registro`, `registra_modifica`, `registra_evento`, `registro_immutabile`, `verifica_registro`, `parametro`, `nuovo_codice`, `normalizza`, `tocca_aggiornato_il`, `applica_conservazione` |
 | Anagrafiche e rubrica | `contatti`, `contatti_riservati`, `contatti_storico`, `collegamenti`, `note_ai` | `prepara_contatto`, `vede_contatto`, `riservati_presenti`, `esporta_dati_contatto`, `cancella_dati_contatto`; vista `ricerca_globale` |
 | Mercato libero e immobili | `beni`, `beni_riservati`, `annunci`, `checklist_voci`, `sopralluoghi` | `nome_bene`, `prepara_bene`, `proteggi_note_mie`, `propaga_nome_bene`, `prepara_annuncio`, `nuovo_codice`; vista `scadenzario` (prossime mosse) |
 | Aste | `lotti`, `esiti_asta` (+ `beni`) | parametri `aste`; vista `scadenzario` (termini, gare, visite) |
@@ -563,8 +563,12 @@ Indice `token_mcp_utente_idx` (utente_id, creato_il desc).
 
 ### `_migrazioni`
 
-Solo nel database PGlite di prove e demo, non in Supabase: la crea `src/server/db/pglite.ts` per
-sapere quali migrazioni ha già applicato. È nella matrice dei permessi (nessuno la legge).
+Le migrazioni già applicate, una riga per file. Non la crea una migrazione ma lo strumento che le
+applica, con la RLS accesa: in Supabase `npm run db:migra` (`scripts/migra.mjs` alla radice, lo
+stesso del sito; anche con `--stato`), nel database PGlite di prove e demo
+`src/server/db/pglite.ts`. DA_FARE 3 la interroga per i nomi già applicati. Nessuna policy la apre
+alle persone (dalla 0031 ha anche `solo_dal_server`): è nella matrice dei permessi (nessuno la
+legge).
 
 | colonna | tipo | obbl. / pred. | note |
 |---|---|---|---|

@@ -782,9 +782,11 @@ con `import { describe, expect, it } from "vitest";`.
 Il giro delle pagine (`e2e/giro.ts`, `e2e/giro.spec.ts`, `e2e/telefono.spec.ts`) apre nel
 browser ogni pagina raggiungibile dal menu, una per forma di indirizzo, dal computer (1280 px) e
 dal telefono: risposta sotto 400, un `h1`, nessun errore del browser o del server, nessuna
-violazione della CSP, niente scorrimento di lato. Le prove con Vitest non aprono le pagine: un
-errore che si vede solo dal server vero lo trova il giro. Lo lancia l'integrazione della coppia,
-non tu. Perché passi: ogni pagina ha `IntestazionePagina` (l'`h1`), niente `style`, tabelle
+violazione della CSP, niente scorrimento di lato. Si ferma però a 150 pagine (`massimo` di
+`giro()`), e con rubrica e sopralluogo ci arriva sia dal computer sia dal telefono: le pagine oltre
+la 150ª non si aprono. Le prove con Vitest non aprono le pagine: un errore che si vede solo dal
+server vero lo trova il giro. Lo lancia l'integrazione della coppia, non tu. Perché passi: ogni
+pagina ha `IntestazionePagina` (l'`h1`), niente `style`, tabelle
 larghe con `larga`, `notFound()` solo per id sbagliati o righe invisibili; quando il tuo modulo
 arriva, l'integrazione toglie il suo prefisso da `NON_ANCORA` in `e2e/giro.ts`.
 

@@ -1210,8 +1210,8 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   «Dove compare» potrebbe far passare SAL o preventivi a chi non vede la persona.
 - **Dati riservati: li legge e li scrive solo l'amministratore. L'amministratore vede quali ci sono,
   con le ultime 4 cifre dell'IBAN, da una join su contatti_riservati sotto la RLS della 0005: la
-  pagina non carica il dato, nemmeno cifrato. Il socio sa soltanto se ci sono: «Presente» o
-  «Assente» per codice fiscale, IBAN e documento d'identità, con riservati_presenti() della 0035
+  pagina non carica il dato, nemmeno cifrato. Il socio sa soltanto se ci sono: «Presente» o un
+  trattino per codice fiscale, IBAN e documento d'identità, con riservati_presenti() della 0035
   (D-054), e una frase che gli dice di chiederli all'amministratore.** *Alternativa:* Al socio solo
   «Se servono per un contratto o un bonifico, chiedili all'amministratore», senza dire se ci sono.
   Era la scelta del modulo, per non aggiungere una funzione eseguibile da authenticated senza la sua
