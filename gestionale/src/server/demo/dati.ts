@@ -1755,6 +1755,8 @@ async function seminaInvestitori(pg: PGlite, c: Calendario, conti: Conti, movime
   // Le stime aggiornate all'ultimo rendiconto di ogni operazione (11 e 15): l'area dell'investitore
   // mostra il risultato previsto e il prossimo incasso solo da qui, sempre con peggiore e target.
   // Le posizioni sono già firmate, quindi niente stime «all'avvio» (si scrivono in bozza).
+  // Le note le legge l'investitore così come sono: niente prezzi attesi interni delle unità, che
+  // l'area non mostra mai (lo controlla src/server/demo/area.test.ts).
   const mese = (data: string, piu = 0) => aggiungiMesi(data, piu).slice(0, 7);
   const euro = (valore: number) => valore.toFixed(2);
   const utileIvo = Math.round(((rigaIvo?.quotaUtile ?? 0) - (rigaIvo?.compensoPagato ?? 0)) * 100) / 100;
@@ -1773,7 +1775,7 @@ async function seminaInvestitori(pg: PGlite, c: Calendario, conti: Conti, movime
     stima(P.ivoPrestitoAsta, -14, "rimborso", euro(50000), euro(50000)),
     stima(P.ivoPrestitoAsta, -14, "rientro", mese(scadenzaPrestito, 2), mese(scadenzaPrestito), "Nello scenario peggiore il capitale rientra due mesi dopo la scadenza."),
     stima(P.ivoPrestitoAsta, -14, "durata", String(mesiInteri(c.g(-172), scadenzaPrestito) + 2), String(mesiInteri(c.g(-172), scadenzaPrestito))),
-    stima(P.ivoContoFrazionamento, -7, "utile", euro(Math.round((utileIvo - 5625) * 100) / 100), euro(utileIvo), "Peggiore: l'Unità D venduta a 87.500 € invece di 95.000 €."),
+    stima(P.ivoContoFrazionamento, -7, "utile", euro(Math.round((utileIvo - 5625) * 100) / 100), euro(utileIvo), "Peggiore: l'Unità D venduta a 87.500 €, sotto il listino."),
     stima(P.ivoContoFrazionamento, -7, "rimborso", euro(rigaIvo?.capitaleRestituito ?? capitaleIvo), euro(rigaIvo?.capitaleRestituito ?? capitaleIvo)),
     stima(P.ivoContoFrazionamento, -7, "rientro", mese(fineFraz, 3), mese(fineFraz)),
     stima(P.ivoContoFrazionamento, -7, "chiusura", mese(fineFraz, 3), mese(fineFraz)),

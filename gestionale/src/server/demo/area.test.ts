@@ -6,7 +6,7 @@
 // controlla anche che non cambino senza che se ne accorgano.
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { numeriPanoramica } from "@/app/area/_parti/calcoli";
+import { noteStime, numeriPanoramica } from "@/app/area/_parti/calcoli";
 import { VOCI_PER_FORMULA } from "@/app/(interno)/investitori/valori";
 import type { Utente } from "../contesto";
 import { databasePglite, preparaPglite } from "../db/pglite";
@@ -33,6 +33,11 @@ afterAll(async () => {
   delete (globalThis as ConDatabase)[CHIAVE];
   await database.chiudi();
 });
+
+/** I numeri scritti in un testo, senza separatori delle migliaia: «87.500 €» e «87,500» danno 87500. */
+function numeriNelTesto(testo: string): number[] {
+  return [...testo.matchAll(/\d{1,3}(?:[.,\u00a0\u202f]\d{3})+(?!\d)|\d+/g)].map(([n]) => Number(n.replace(/\D/g, "")));
+}
 
 /** L'Utente che il gestionale costruirebbe per la persona finta, entrata con la verifica fatta. */
 function investitore(chi: "investitore" | "investitrice"): Utente {
@@ -127,6 +132,35 @@ describe("dati dimostrativi dell'area dell'investitore", () => {
   it("entrambi hanno avvisi da leggere: il numero nel menu ha qualcosa da contare", async () => {
     expect(await contaAvvisiNonLetti(IVO)).toBeGreaterThan(1);
     expect(await contaAvvisiNonLetti(INGRID)).toBeGreaterThan(0);
+  });
+
+  it("i testi che l'investitore legge non riportano i prezzi attesi interni delle unità", async () => {
+    // L'area mostra il prezzo di vendita o quello di listino, mai il prezzo atteso interno (0036).
+    // Le note delle stime e gli aggiornamenti dal cantiere però sono testo libero scritto da noi:
+    // un prezzo interno ci finirebbe senza che il codice se ne accorga. I dati dimostrativi danno
+    // l'esempio, e questa prova lo tiene.
+    const unita = await pg.query<{ operazione_id: string; prezzo: number }>(
+      "select operazione_id, prezzo_atteso::float8 as prezzo from public.unita where prezzo_atteso is not null",
+    );
+    let confronti = 0;
+    for (const persona of [IVO, INGRID]) {
+      const dati = await datiArea(persona);
+      const operazioni = Object.values(dati?.operazioni ?? {});
+      // Un prezzo atteso uguale a uno che l'area mostra già (vendita o listino) non è un segreto.
+      const mostrati = new Set(operazioni.flatMap((o) => o.unita.map((u) => u.prezzo)));
+      const sue = new Set(operazioni.map((o) => o.id));
+      const attesi = unita.rows.filter((u) => sue.has(u.operazione_id) && !mostrati.has(u.prezzo)).map((u) => u.prezzo);
+      const testi = [
+        ...(dati?.partecipazioni ?? []).flatMap((p) => [...noteStime(p.stimeInVigore), ...noteStime(p.stimeAvvio)]),
+        ...operazioni.flatMap((o) => o.aggiornamenti.map((a) => a.testo)),
+      ];
+      for (const testo of testi) {
+        for (const numero of numeriNelTesto(testo)) expect(attesi, `${persona.nome}: «${testo}»`).not.toContain(numero);
+      }
+      confronti += attesi.length * testi.length;
+    }
+    // Non è una prova vuota: Ivo ha le unità del frazionamento e le note delle sue stime.
+    expect(confronti).toBeGreaterThan(0);
   });
 
   it("le voci del diario per gli investitori sono solo del cantiere dell'asta", async () => {

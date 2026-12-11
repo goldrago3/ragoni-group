@@ -57,9 +57,20 @@ describe("investitori di un'operazione, per dire di chi è un documento", () => 
     expect((await investitoriOperazione(admin, OPERAZIONI.o2)).map((k) => k.id)).toEqual([CONTATTI.investitore, CONTATTI.investitore2]);
   });
 
-  it("solo per gli interni: a un collaboratore o a un investitore non dice chi c'è nell'operazione", async () => {
+  it("a un collaboratore o a un investitore non dice chi c'è nell'operazione (codice e RLS insieme)", async () => {
     expect(await investitoriOperazione(utenteDiProva("tecnico"), OPERAZIONI.o1)).toEqual([]);
     expect(await investitoriOperazione(utenteDiProva("investitore"), OPERAZIONI.o1)).toEqual([]);
+  });
+
+  it("il controllo del ruolo è nel codice, non solo nella RLS: con un ruolo esterno non chiede niente al database", async () => {
+    // Per collaboratore e investitore la RLS non darebbe comunque righe, e la prova sopra non
+    // distingue. Qui l'identità nel database è dell'amministratore, che le vedrebbe tutte: se la
+    // funzione interrogasse il database tornerebbero le due persone di O1.
+    for (const ruolo of ["collaboratore", "investitore", "cliente"] as const) {
+      expect(await investitoriOperazione({ ...utenteDiProva("admin"), ruolo, eAdmin: false }, OPERAZIONI.o1), ruolo).toEqual([]);
+    }
+    // La stessa identità col suo ruolo vero: la lettura c'è.
+    expect(await investitoriOperazione(utenteDiProva("admin"), OPERAZIONI.o1)).toHaveLength(2);
   });
 
   it("un indirizzo storto non arriva al database", async () => {

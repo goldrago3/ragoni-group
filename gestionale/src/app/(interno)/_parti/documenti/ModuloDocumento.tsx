@@ -3,7 +3,8 @@
 // oltre (fino a 50 MB) va direttamente all'archivio con un link firmato e poi si conferma.
 // Nella scheda di un'operazione il modulo dice chi vedrà il documento: con la policy
 // documenti_investitore (0036) senza una persona lo vedono tutti gli investitori dell'operazione,
-// anche chi entra dopo; un contratto o una ricevuta si lega quindi a chi riguarda.
+// anche chi entra dopo; un contratto, una ricevuta o un estratto conto si lega quindi a chi
+// riguarda, e l'azione lo chiede (erroreInvestitore in valori.ts).
 import { useActionState, useRef, useState, type FormEvent } from "react";
 import { STATO_VUOTO, type StatoAzione } from "@/lib/moduli";
 import { Avviso, Campo, CampoData, CaricaFile, Casella, GrigliaCampi, Pulsante, Selezione, type Opzione } from "@/ui";
@@ -128,7 +129,7 @@ export function ModuloDocumento({ legame, tipi, tipoPredefinito, percorso, visib
           vuota="Di tutta l'operazione"
           defaultValue={(attuale.ok ? undefined : attuale.valori?.contattoId) ?? ""}
           errore={attuale.errori?.contattoId}
-          aiuto="Per un contratto o una ricevuta scegli la persona: nella sua area lo vedrà solo lei."
+          aiuto="Per un contratto, una ricevuta o un estratto conto visibile agli investitori la persona va scelta: nella sua area lo vedrà solo lei."
           facoltativo
           larghezza="due-terzi"
         />

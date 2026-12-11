@@ -39,8 +39,10 @@ test("panoramica: le sue cifre, il risultato previsto e il grafico", async ({ pa
   // 50.000 € del prestito sull'asta più 250.000 € del conto sul frazionamento.
   await expect(sintesi).toContainText("300.000");
 
-  // Con le stime dei dati dimostrativi il risultato previsto c'è, in due scenari.
-  const previsto = page.getByRole("region", { name: "Previsto" });
+  // Con le stime dei dati dimostrativi il risultato previsto c'è, in due scenari. Il nome esatto:
+  // senza, «Previsto» prende anche i due blocchi dentro («Risultato previsto…», «Prossimo incasso
+  // previsto»), e un'asserzione su più regioni insieme viola la strict mode.
+  const previsto = page.getByRole("region", { name: "Previsto", exact: true });
   await expect(previsto.getByRole("heading", { name: "Risultato previsto delle operazioni aperte" })).toBeVisible();
   await expect(previsto).not.toContainText("La stima non è ancora pronta");
 
@@ -116,16 +118,18 @@ test("avvisi: il numero accanto ad «Avvisi» nel menu, poi «Segna tutti come l
   await entra(page, "investitore", "/area/avvisi");
   await expect(page.getByRole("heading", { level: 1, name: "Avvisi" })).toBeVisible();
   const voce = menu(page).getByRole("link", { name: /^Avvisi/ });
-  const daLeggere = page.getByText(/\d+ da leggere/).first();
-  // I dati dimostrativi hanno sempre avvisi da leggere (src/server/demo/area.test.ts); su un
-  // server riusato o al secondo tentativo possono essere già stati letti da questa prova.
-  if ((await daLeggere.count()) > 0) {
-    const n = Number(/(\d+) da leggere/.exec((await daLeggere.textContent()) ?? "")?.[1]);
-    expect(n).toBeGreaterThan(0);
-    await expect(voce).toContainText(n === 1 ? "1 nuovo" : `${n} nuovi`);
-    await page.getByRole("button", { name: "Segna tutti come letti" }).click();
-    await expect(page.getByText("Avvisi segnati come letti")).toBeVisible();
-  }
+  const daLeggere = page.getByText(/\d+ da leggere/);
+  const n = (await daLeggere.count()) > 0 ? Number(/(\d+) da leggere/.exec((await daLeggere.first().textContent()) ?? "")?.[1]) : 0;
+  // I dati dimostrativi hanno sempre avvisi da leggere (src/server/demo/area.test.ts) e il database
+  // delle prove riparte da capo a ogni avvio del server (playwright.config.ts). Se sono già letti,
+  // li ha letti questa prova in un giro precedente: sul server riusato fuori dalla CI la prova si
+  // salta, e lo dice; in CI (dove il server non si riusa) fallisce, perché un secondo tentativo che
+  // guardasse solo lo stato finale passerebbe senza aver controllato il contatore.
+  test.skip(n === 0 && !process.env.CI, "Avvisi di Ivo già letti da un giro precedente: ferma il server delle prove, così .demo/e2e riparte da capo.");
+  expect(n, "Ivo deve avere avvisi da leggere: il database delle prove riparte da capo a ogni avvio del server.").toBeGreaterThan(0);
+  await expect(voce).toContainText(n === 1 ? "1 nuovo" : `${n} nuovi`);
+  await page.getByRole("button", { name: "Segna tutti come letti" }).click();
+  await expect(page.getByText("Avvisi segnati come letti")).toBeVisible();
   // Il menu si ridisegna subito: niente più numero, e nessun avviso da segnare.
   await expect(voce).not.toContainText(/nuov/);
   await expect(page.getByRole("button", { name: "Segna tutti come letti" })).toHaveCount(0);
