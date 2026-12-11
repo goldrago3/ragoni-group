@@ -1,0 +1,248 @@
+/* Scadenzario: elenco per settimane, scheda e modulo. Telefono prima: una colonna, tutto si tocca
+   col pollice (--tocco); le variabili sono quelle di src/ui/base.css. */
+
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-6);
+}
+
+.nota {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.sotto {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+/* Filtri a un tocco: che cosa mostrare e fin dove guardare. */
+.filtri {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+}
+
+.schede {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schedeTitolo {
+  margin-right: var(--spazio-1);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  padding: 0 var(--spazio-3);
+  border: var(--filo);
+  color: var(--nero);
+  font-size: var(--t-piccolo);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.chip:hover {
+  border: var(--filo-nero);
+}
+
+.chip[aria-current="page"] {
+  border: var(--filo-nero);
+  font-weight: 650;
+}
+
+/* Le scadute: il filo rosso a sinistra le separa dal resto dell'agenda. */
+.scadute {
+  padding-left: var(--spazio-4);
+  border-left: 3px solid var(--rosso);
+}
+
+.libera {
+  margin: 0;
+  padding: var(--spazio-3) 0;
+  border-top: var(--filo);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.giorni {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.giorno {
+  margin: 0 0 var(--spazio-1);
+  font-size: var(--t-piccolo);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.giorno[data-oggi] {
+  color: var(--nero);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.voci {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--filo);
+}
+
+.voce {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--spazio-1) var(--spazio-4);
+  padding: var(--spazio-3) 0;
+  border-bottom: var(--filo);
+}
+
+.voceTesta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-2);
+  grid-column: 1 / -1;
+}
+
+.voceCorpo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.voceTitolo {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.voceTitolo a {
+  display: inline-block;
+  padding: var(--spazio-1) 0;
+  color: var(--nero);
+}
+
+.legame {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.codice {
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.voceFine {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spazio-2);
+  text-align: right;
+}
+
+.importo {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ora {
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+}
+
+/* Fatte e annullate di recente: chiuse, si aprono a richiesta. */
+.chiuse {
+  border-top: var(--filo);
+  padding-top: var(--spazio-3);
+}
+
+.chiuse summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--tocco);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.elencoChiuse {
+  display: flex;
+  flex-direction: column;
+  margin: var(--spazio-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.elencoChiuse li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-1) var(--spazio-3);
+  min-height: var(--tocco);
+  border-bottom: var(--filo);
+}
+
+/* Scheda e modulo. */
+.modulo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-5);
+  max-width: 44rem;
+}
+
+.comandi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-3);
+}
+
+.collegamento {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  color: var(--nero);
+}
+
+.testo {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .scadute {
+    padding-left: var(--spazio-3);
+  }
+
+  .voce {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .voceFine {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    text-align: left;
+  }
+}

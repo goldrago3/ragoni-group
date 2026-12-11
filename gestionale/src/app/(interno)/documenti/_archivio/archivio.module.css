@@ -1,0 +1,149 @@
+/* L'archivio dei documenti: elenco, scheda, caricamento e cancellazione. Telefono prima: tutto si
+   tocca col pollice (--tocco), una colonna sotto i 700 px; le variabili sono quelle di src/ui/base.css. */
+
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-5);
+}
+
+/* Il documento nella riga: titolo e, sotto in grigio, nome del file e peso. */
+.documento {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 12rem;
+}
+
+.documentoTitolo {
+  font-weight: 600;
+}
+
+.sotto {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  overflow-wrap: anywhere;
+}
+
+/* I legami: codice in grassetto che porta alla scheda, nome sotto. */
+.legami {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legame {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.legameCodice {
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.legameNome {
+  font-weight: 400;
+}
+
+.etichette {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-1);
+}
+
+/* «Apri»: un collegamento alto quanto un pollice anche nella tabella. */
+.apri {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  padding: 0 var(--spazio-2);
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.comandi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-3);
+}
+
+.collegamento {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+}
+
+.nota {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.errore {
+  margin: 0 0 var(--spazio-3);
+  color: var(--rosso);
+  font-weight: 550;
+}
+
+.errore:focus-visible {
+  outline: var(--anello);
+}
+
+/* Moduli: una colonna, i gruppi uno sotto l'altro. */
+.modulo,
+.caricamento,
+.sceltaLegame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+  max-width: 48rem;
+}
+
+/* Il legame scelto per il caricamento: tipo in piccolo, nome, «Cambia». */
+.scelto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding: var(--spazio-3);
+  border: var(--filo);
+}
+
+.scelto a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  margin-left: auto;
+}
+
+/* L'elenco delle caselle della cancellazione insieme. */
+.elencoCaselle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-1);
+}
+
+.elencoSemplice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding-left: var(--spazio-4);
+}
+
+.elencoSemplice a {
+  font-weight: 550;
+}
+
+.impronta {
+  font-size: var(--t-micro);
+  overflow-wrap: anywhere;
+}

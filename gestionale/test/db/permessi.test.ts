@@ -141,11 +141,12 @@ const MATRICE: Record<string, RigaMatrice> = {
   },
   // 0020: le note dei collegamenti restano agli interni; chi lavora nel cantiere lo dice contatti_cantiere().
   collegamenti: SOLO_INTERNI,
+  // 0040: degli 8 documenti, quello d'identità lo legge e lo modifica solo l'amministratore.
   documenti: {
     lettura: interniEPoi({
-      tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1, investitore: 1, investitore2: 1, cliente: 1, cliente2: 1,
+      socio: 7, tecnico: 2, direttore: 2, impresa: 2, tecnico_b: 1, investitore: 1, investitore2: 1, cliente: 1, cliente2: 1,
     }),
-    modifica: interniEPoi(),
+    modifica: interniEPoi({ socio: 7 }),
     inserimento: "a_parte",
   },
   note_ai: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_interni" },
@@ -183,7 +184,9 @@ const MATRICE: Record<string, RigaMatrice> = {
   flussi_note: SOLO_INTERNI,
 
   // --- 0008 Renovation e cantieri ---
-  clienti_renovation: { lettura: interniEPoi({ cliente: 1, cliente2: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  // 0039: la scheda di trattativa (profilo, budget, partner, note) resta agli interni; il cliente
+  // legge le sue offerte e i suoi incarichi attraverso mio_cliente_renovation().
+  clienti_renovation: SOLO_INTERNI,
   offerte_renovation: { lettura: interniEPoi({ cliente: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
   offerte_righe: { lettura: interniEPoi({ cliente: 2 }), modifica: interniEPoi(), inserimento: "solo_interni" },
   incarichi: { lettura: interniEPoi({ cliente: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
@@ -235,6 +238,8 @@ const MATRICE: Record<string, RigaMatrice> = {
   // --- 0009 fatture ---
   fatture: { lettura: interniEPoi({ cliente: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
   fatture_righe: { lettura: interniEPoi({ cliente: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
+  // 0040: la nota interna della fattura e l'ultimo messaggio dello SDI, che il cliente non legge con la riga.
+  fatture_interne: SOLO_INTERNI,
   scadenze: SOLO_INTERNI,
   importazioni: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_interni" },
 
@@ -441,6 +446,49 @@ describe("colonne riservate: le righe sì, le note e le valutazioni no", () => {
     }
   });
 
+  it("il cliente legge la fattura che gli abbiamo emesso, non la sua nota interna (0040)", async () => {
+    const fattura = await pg.query<{ id: string }>(
+      "select id from public.fatture where direzione = 'attiva' and controparte_id = $1 and stato = 'emessa'",
+      [CONTATTI.cliente],
+    );
+    const id = fattura.rows[0]?.id ?? "";
+    await pg.query(
+      "insert into public.fatture_interne (id, note, sdi_messaggio) values ($1, 'Nota finta: sollecitare il pagamento.', '[Simulazione] Consegnata.')",
+      [id],
+    );
+    try {
+      expect((await come<{ id: string }>(pg, "cliente", "select id from public.fatture")).righe.map((r) => r.id)).toEqual([id]);
+      const nota = "select note, sdi_messaggio from public.fatture_interne where id = $1";
+      expect((await come(pg, "admin", nota, [id])).righe).toHaveLength(1);
+      const r = await come(pg, "cliente", nota, [id]);
+      expect(r.errore).toBeNull();
+      expect(r.righe).toEqual([]);
+      // Nella riga che legge, la colonna delle note non c'è più.
+      expect((await come(pg, "cliente", "select note from public.fatture")).codice).toBe("42703");
+    } finally {
+      await pg.query("delete from public.fatture_interne where id = $1", [id]);
+    }
+  });
+
+  it("i documenti d'identità li legge, carica e cancella solo l'amministratore; un documento lo cancella solo lui (0040)", async () => {
+    const identita = "select id from public.documenti where tipo = 'identita'";
+    expect((await come(pg, "admin", identita)).righe).toHaveLength(1);
+    for (const chi of ["socio", "tecnico", "investitore", "cliente"] as const) {
+      const r = await come(pg, chi, identita);
+      expect(r.errore, chi).toBeNull();
+      expect(r.righe, chi).toEqual([]);
+    }
+    // Il socio non ne carica e non trasforma in documento d'identità un altro documento.
+    const nuovo = `insert into public.documenti (titolo, tipo, percorso, nome_file, mime, dimensione, impronta, contatto_id)
+      values ('Carta d''identità finta', 'identita', 'contatti/prova/identita.pdf', 'identita.pdf', 'application/pdf', 100, repeat('9', 64), $1)`;
+    expect((await come(pg, "socio", nuovo, [CONTATTI.investitore2])).codice).toBe("42501");
+    expect((await come(pg, "admin", nuovo, [CONTATTI.investitore2])).errore).toBeNull();
+    expect((await come(pg, "socio", "update public.documenti set tipo = 'identita' where tipo = 'visura'")).codice).toBe("42501");
+    // Cancellare: il socio non tocca nessuna riga, l'amministratore sì (come() annulla tutto dopo).
+    expect((await come(pg, "socio", "delete from public.documenti where tipo = 'visura'")).toccate).toBe(0);
+    expect((await come(pg, "admin", "delete from public.documenti where tipo = 'visura'")).toccate).toBe(1);
+  });
+
   it("collaboratori e cliente leggono il bene del loro cantiere, non offerta max, prezzo limite e Note mie", async () => {
     for (const chi of ["tecnico", "direttore", "impresa", "cliente"] as const) {
       const bene = await come(pg, chi, "select id from public.beni where id = $1", [BENI.clienteA]);
@@ -511,6 +559,22 @@ describe("colonne riservate: le righe sì, le note e le valutazioni no", () => {
     // I collaboratori del cantiere le leggono tutte, note comprese: le scrivono anche loro.
     expect((await come(pg, "impresa", "select note from public.attivita where cantiere_id = $1", [CANTIERI.a])).righe).toHaveLength(2);
   });
+
+  it("il cliente legge le sue offerte e i suoi incarichi, non la sua scheda di trattativa (0039)", async () => {
+    const scheda = "select profilo, cosa_cerca, note, come_ci_ha_conosciuti, budget, partner_id from public.clienti_renovation";
+    expect((await come(pg, "admin", scheda)).righe).toHaveLength(2);
+    for (const chi of ["cliente", "cliente2"] as const) {
+      const r = await come(pg, chi, scheda);
+      expect(r.errore, chi).toBeNull();
+      expect(r.righe, chi).toEqual([]);
+    }
+    // Le sue offerte non in bozza e il suo incarico sì; quelle dell'altro cliente (in bozza) no.
+    const offerte = await come<{ numero: string }>(pg, "cliente", "select numero from public.offerte_renovation");
+    expect(offerte.righe.map((r) => r.numero)).toEqual(["2026-001"]);
+    expect((await come(pg, "cliente", "select id from public.incarichi")).righe).toHaveLength(1);
+    expect((await come(pg, "cliente2", "select id from public.offerte_renovation")).righe).toEqual([]);
+    expect((await come(pg, "cliente2", "select id from public.incarichi")).righe).toEqual([]);
+  });
 });
 
 // Le funzioni che authenticated può eseguire si chiamano anche direttamente, con il token di
@@ -556,6 +620,7 @@ describe("funzioni eseguibili da authenticated: niente senza il canale del serve
     mia_operazione: { tipo: "valore", chi: "investitore", sql: "select public.mia_operazione($1) as valore", parametri: [OPERAZIONI.o1] },
     mia_posizione: { tipo: "valore", chi: "investitore", sql: "select public.mia_posizione($1) as valore", parametri: [POSIZIONI.investitoreO1] },
     bene_dei_miei_cantieri: { tipo: "valore", chi: "tecnico", sql: "select public.bene_dei_miei_cantieri($1) as valore", parametri: [BENI.clienteA] },
+    mio_cliente_renovation: { tipo: "valore", chi: "cliente", sql: "select public.mio_cliente_renovation() as valore" },
     // Security invoker: legge con la RLS di chi chiama.
     parametro: { tipo: "valore", chi: "admin", sql: "select public.parametro('prova') as valore" },
 
@@ -592,6 +657,8 @@ describe("funzioni eseguibili da authenticated: niente senza il canale del serve
     riapri_sal: { tipo: "rifiuto", chi: "admin", sql: "select public.riapri_sal($1)", parametri: [SAL.aImpresa] },
     cancella_dati_contatto: { tipo: "rifiuto", chi: "admin", sql: "select public.cancella_dati_contatto($1)", parametri: [CONTATTI.agente] },
     cancella_dati_sito: { tipo: "rifiuto", chi: "admin", sql: "select public.cancella_dati_sito('iscritto@esempio.test')" },
+    // 0040: il progressivo del file FatturaPA, dalla sequenza; solo interni.
+    prossimo_progressivo_sdi: { tipo: "rifiuto", chi: "socio", sql: "select public.prossimo_progressivo_sdi() as valore" },
     applica_conservazione: { tipo: "rifiuto", chi: "admin", sql: "select public.applica_conservazione()" },
 
     // --- calcoli sui soli argomenti ---

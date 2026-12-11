@@ -1,0 +1,244 @@
+/* Fatture: elenco, scheda e modulo. Telefono prima: tutto si tocca col pollice (--tocco), una
+   colonna sotto i 700 px; le variabili sono quelle di src/ui/base.css. */
+
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-5);
+}
+
+/* Una cella con una riga in grassetto e una sotto in grigio. */
+.cella {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cellaNumero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.forte {
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.sotto {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.nota {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.testo {
+  margin: 0;
+}
+
+.errore {
+  margin: 0;
+  color: var(--rosso);
+  font-weight: 550;
+}
+
+.errore:focus-visible {
+  outline: var(--anello);
+}
+
+.preformattato {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.messaggioSdi {
+  display: block;
+  margin-top: var(--spazio-2);
+  font-size: var(--t-piccolo);
+}
+
+.elenco {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-1);
+  margin: 0;
+  padding-left: var(--spazio-4);
+}
+
+/* Emesse o ricevute: un tocco. */
+.schede {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  padding: 0 var(--spazio-3);
+  border: var(--filo);
+  color: var(--nero);
+  font-size: var(--t-piccolo);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.chip:hover {
+  border: var(--filo-nero);
+}
+
+.chip[aria-current="page"] {
+  border: var(--filo-nero);
+  font-weight: 650;
+}
+
+.comandi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-3);
+}
+
+.comando {
+  display: inline-flex;
+}
+
+/* «Scarica il file XML»: un collegamento vero (download), con l'aspetto di un pulsante secondario. */
+.scarica {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid var(--nero);
+  background: var(--bianco);
+  color: var(--nero);
+  font-size: var(--t-base);
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .scarica:hover {
+    background: var(--nero);
+    color: var(--bianco);
+  }
+}
+
+@media (pointer: coarse) {
+  .scarica {
+    min-height: var(--tocco);
+  }
+}
+
+.collegamento {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tocco);
+  padding: 0 var(--spazio-2);
+}
+
+/* La scelta del verso di una fattura nuova: due riquadri grandi da toccare. */
+.versi {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--spazio-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.verso {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+  min-height: 7rem;
+  padding: var(--spazio-4);
+  border: var(--filo-nero);
+  color: var(--nero);
+  text-decoration: none;
+}
+
+.verso:hover {
+  background: var(--carta);
+}
+
+.versoTitolo {
+  font-size: var(--t-medio);
+  font-weight: 650;
+}
+
+/* Il modulo: una colonna, i gruppi uno sotto l'altro. */
+.modulo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-5);
+  max-width: 56rem;
+}
+
+.notaControparte {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-1);
+  margin-top: var(--spazio-2);
+}
+
+.numero {
+  align-self: end;
+  padding-bottom: var(--spazio-2);
+}
+
+.righe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.riga {
+  border-top: var(--filo-nero);
+  padding-top: var(--spazio-3);
+}
+
+.rigaCampi {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.rigaTitolo {
+  padding: 0;
+  font-weight: 650;
+}
+
+.rigaPiede {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.totali {
+  max-width: 32rem;
+  padding: var(--spazio-4);
+  background: var(--carta);
+}

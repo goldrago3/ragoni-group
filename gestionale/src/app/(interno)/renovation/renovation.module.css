@@ -1,0 +1,268 @@
+/* Le pagine di Ragoni Renovation: clienti, offerte, incarichi con le tranche, listino e
+   calcolatore, e la versione da stampare dell'offerta. Prima il telefono (una colonna, comandi
+   da 44 px), poi lo schermo largo. Solo le variabili di src/ui/base.css: niente colori a mano. */
+
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-7);
+  min-width: 0;
+}
+
+.elenco {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+  min-width: 0;
+}
+
+/* ---------- Nomi e testi piccoli sotto un nome ---------- */
+
+.persona {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 9rem;
+}
+
+.persona a {
+  font-weight: 600;
+}
+
+.dettagli {
+  display: block;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+}
+
+.nota {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.legenda {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-1);
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.legenda p {
+  margin: 0;
+}
+
+.consulente {
+  margin: 0;
+  padding: var(--spazio-3) var(--spazio-4);
+  border-left: var(--filo-nero);
+  font-size: var(--t-piccolo);
+}
+
+/* ---------- Comandi in una riga di tabella o sotto una sezione ---------- */
+
+.comandi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  align-items: center;
+}
+
+.comandi form {
+  display: contents;
+}
+
+.modulo {
+  max-width: 60rem;
+}
+
+.moduloStretto {
+  max-width: 40rem;
+}
+
+/* ---------- Le voci del listino da scegliere (offerta nuova) ---------- */
+
+.voci {
+  display: grid;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- Calcolatore del listino ---------- */
+
+.calcolatore {
+  display: grid;
+  gap: var(--spazio-5);
+}
+
+@media (min-width: 56rem) {
+  .calcolatore {
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.risultato {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-5);
+  min-width: 0;
+}
+
+/* ---------- L'offerta da stampare ---------- */
+
+.foglio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-5);
+  max-width: 48rem;
+  padding: var(--spazio-5) var(--spazio-4);
+  border: var(--filo);
+  background: var(--bianco);
+}
+
+@media (min-width: 48rem) {
+  .foglio {
+    padding: var(--spazio-7) var(--spazio-7);
+  }
+}
+
+.testata {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+  padding-bottom: var(--spazio-4);
+  border-bottom: var(--filo-nero);
+}
+
+@media (min-width: 40rem) {
+  .testata {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+}
+
+.marchio {
+  margin: 0;
+  font-family: var(--marchio);
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+
+.societa {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-style: normal;
+  line-height: 1.5;
+}
+
+.riferimenti {
+  margin: 0;
+  font-size: var(--t-piccolo);
+  line-height: 1.6;
+}
+
+@media (min-width: 40rem) {
+  .riferimenti {
+    text-align: right;
+  }
+}
+
+.riferimenti p {
+  margin: 0;
+}
+
+.titoletto {
+  margin: 0 0 var(--spazio-1);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+}
+
+.titoloDocumento {
+  margin: 0;
+  font-family: var(--titoli);
+  font-weight: var(--peso-titoli);
+  font-size: 1.5rem;
+}
+
+.voceDocumento {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-tabella);
+}
+
+.voceDocumento th,
+.voceDocumento td {
+  padding: var(--spazio-2) 0;
+  border-bottom: var(--filo);
+  text-align: left;
+  vertical-align: top;
+}
+
+.voceDocumento th {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+}
+
+.voceDocumento .importoDocumento {
+  padding-left: var(--spazio-4);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.voceDocumento tfoot th,
+.voceDocumento tfoot td {
+  color: var(--nero);
+  font-size: var(--t-tabella);
+  font-weight: 400;
+}
+
+.voceDocumento tfoot tr:last-child th,
+.voceDocumento tfoot tr:last-child td {
+  border-bottom: var(--filo-nero);
+  font-weight: 700;
+}
+
+.piccolo {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+@media print {
+  .foglio {
+    max-width: none;
+    padding: 0;
+    border: 0;
+  }
+
+  .marchio {
+    font-size: 20pt;
+  }
+
+  .titoloDocumento {
+    font-size: 14pt;
+  }
+
+  .voceDocumento {
+    font-size: 9.5pt;
+  }
+
+  .voceDocumento tr {
+    break-inside: avoid;
+  }
+
+  .consulente {
+    break-inside: avoid;
+  }
+}
