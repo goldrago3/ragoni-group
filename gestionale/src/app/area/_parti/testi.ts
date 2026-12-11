@@ -16,6 +16,8 @@ const IT = {
     avvisi: "Avvisi",
     profilo: "Profilo e sicurezza",
     nuovi: "{n} nuovo",
+    // La specifica scrive solo il singolare («1 nuovo»): con più avvisi i lettori di schermo leggono questo.
+    nuoviPiu: "{n} nuovi",
   },
   piede: {
     domande: "Hai un dubbio sui numeri? Scrivici",
@@ -407,6 +409,13 @@ const IT = {
     didascalia: "Avvisi, dal più recente",
     emailNota: "Per ora gli avvisi arrivano solo qui: le email partono appena attiviamo il servizio. La tua scelta resta salvata.",
   },
+  // La pagina che non c'è o non è della persona: lo stesso messaggio per i due casi, così non
+  // dice se un'operazione o un documento di altri esiste.
+  nonTrovata: {
+    titolo: "Pagina non trovata",
+    testo: "L’indirizzo è sbagliato, oppure la pagina non è tra le tue.",
+    torna: "Torna alla panoramica",
+  },
   stati: {
     vuoto: {
       titoloPagina: "Panoramica",
@@ -448,6 +457,7 @@ const EN: TestiArea = {
     avvisi: "Notifications",
     profilo: "Profile and security",
     nuovi: "{n} new",
+    nuoviPiu: "{n} new",
   },
   piede: {
     domande: "A question about the figures? Write to us",
@@ -838,6 +848,11 @@ const EN: TestiArea = {
     emailSalvate: "Preferences saved",
     didascalia: "Notifications, most recent first",
     emailNota: "For now notifications only appear here: emails start as soon as we switch the service on. Your choice is saved.",
+  },
+  nonTrovata: {
+    titolo: "Page not found",
+    testo: "The address is wrong, or the page is not one of yours.",
+    torna: "Back to the overview",
   },
   stati: {
     vuoto: {

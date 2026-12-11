@@ -1417,6 +1417,8 @@ export type VoceDiario = {
   meteo: string | null;
   presenze: string | null;
   visibile_cliente: boolean;
+  /** La leggono gli investitori dell'operazione del cantiere, nella loro area («Dal cantiere»). */
+  visibile_investitori: boolean;
   autore_id: string | null;
   autore_nome: string | null;
   creato_il: string;
@@ -1429,7 +1431,7 @@ function selezioneDiario(cantiereId: string): Frammento {
     with persone as (
       select distinct on (utente_id) utente_id, nome from public.persone_cantiere(${cantiereId}::uuid) order by utente_id
     )
-    select d.id, d.data::text as data, d.testo, d.meteo, d.presenze, d.visibile_cliente, d.autore_id,
+    select d.id, d.data::text as data, d.testo, d.meteo, d.presenze, d.visibile_cliente, d.visibile_investitori, d.autore_id,
       coalesce(p.nome, pe.nome) as autore_nome, d.creato_il::text as creato_il, d.aggiornato_il::text as aggiornato_il,
       (select count(*)::int from public.documenti f where f.diario_id = d.id and f.cantiere_id = d.cantiere_id) as foto
     from public.diario d
@@ -1496,15 +1498,26 @@ export interface DatiVoceDiarioDb {
   presenze?: string;
   /** Lo decide solo un interno: per i collaboratori resta no (policy diario_scrittura_collaboratori). */
   visibileCliente: boolean;
+  /**
+   * Anche questo lo decide solo un interno (stesse policy, 0036): gli investitori dell'operazione
+   * leggono giorno e testo della voce nella loro area. Senza, la voce nuova resta interna e una
+   * voce corretta resta com'era.
+   */
+  visibileInvestitori?: boolean;
 }
 
 export async function salvaVoceDiario(utente: Utente, cantiereId: string, diarioId: string | undefined, d: DatiVoceDiarioDb, interno: boolean): Promise<string> {
   const visibile = interno && d.visibileCliente;
+  // Un collaboratore non cambia mai la scelta per gli investitori: il server la ignora, e se
+  // arrivasse al database lo fermerebbero le policy.
+  const decideInvestitori = interno && d.visibileInvestitori !== undefined;
+  const perInvestitori = decideInvestitori && d.visibileInvestitori === true;
   return comeUtente(utente, async (tx) => {
     if (diarioId) {
       const toccate = await tx.esegui(sql`
         update public.diario set data = ${d.data}, testo = ${d.testo}, meteo = ${d.meteo ?? null}, presenze = ${d.presenze ?? null},
-          visibile_cliente = case when ${interno}::boolean then ${visibile}::boolean else visibile_cliente end
+          visibile_cliente = case when ${interno}::boolean then ${visibile}::boolean else visibile_cliente end,
+          visibile_investitori = case when ${decideInvestitori}::boolean then ${perInvestitori}::boolean else visibile_investitori end
         where id = ${diarioId} and cantiere_id = ${cantiereId}
       `);
       if (toccate === 0) {
@@ -1520,8 +1533,8 @@ export async function salvaVoceDiario(utente: Utente, cantiereId: string, diario
       return diarioId;
     }
     const riga = await tx.una<{ id: string }>(sql`
-      insert into public.diario (cantiere_id, data, testo, meteo, presenze, visibile_cliente)
-      values (${cantiereId}, ${d.data}, ${d.testo}, ${d.meteo ?? null}, ${d.presenze ?? null}, ${visibile})
+      insert into public.diario (cantiere_id, data, testo, meteo, presenze, visibile_cliente, visibile_investitori)
+      values (${cantiereId}, ${d.data}, ${d.testo}, ${d.meteo ?? null}, ${d.presenze ?? null}, ${visibile}, ${perInvestitori})
       returning id
     `);
     return richiedi(riga).id;

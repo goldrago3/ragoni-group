@@ -81,7 +81,11 @@ export const NOMI_TABELLE: Readonly<Record<string, string>> = {
   eventi: "Eventi",
 };
 
-/** Gli eventi che registra_evento accetta (migrazioni 0004 e 0012). */
+/**
+ * Gli eventi che registra_evento accetta, con il nome da leggere. Un evento senza nome qui non si
+ * può filtrare nel registro (il filtro accetta solo queste chiavi): una prova confronta l'elenco
+ * con l'ultima versione di registra_evento nelle migrazioni.
+ */
 export const NOMI_EVENTI: Readonly<Record<string, string>> = {
   accesso: "Accesso",
   accesso_negato: "Accesso negato",
@@ -104,7 +108,11 @@ export const NOMI_EVENTI: Readonly<Record<string, string>> = {
   token_rifiutato: "Token MCP rifiutato",
   permesso_negato: "Pagina o comando non permesso",
   chiavi_ricifrate: "Dati riservati ricifrati con la chiave attiva",
+  richiesta_dati: "Richiesta dei propri dati",
 };
+
+/** L'evento della richiesta dei propri dati dall'area riservata (0036): il filtro rapido dell'amministratore. */
+export const EVENTO_RICHIESTA_DATI = "richiesta_dati";
 
 export const NOMI_CANALI: Readonly<Record<string, string>> = { web: "Web", mcp: "Claude (MCP)", sistema: "Sistema" };
 

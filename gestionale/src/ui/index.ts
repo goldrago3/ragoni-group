@@ -44,6 +44,8 @@ export {
   type VoceVisibile,
 } from "./navigazione";
 export { AreaGuscio, type AreaGuscioProps, type PersonaArea } from "./area/AreaGuscio";
+export type { ContatoreArea, ContatoriArea } from "./area/NavArea";
+export { FornitoreLinguaArea, useLinguaArea } from "./area/LinguaArea";
 export { DIZIONARIO_AREA, NOMI_LINGUE, paroleArea, type ChiaveArea } from "./area/dizionario";
 export { PERCORSI_AREA, vociArea, type RuoloArea, type VoceArea } from "./area/navigazione";
 

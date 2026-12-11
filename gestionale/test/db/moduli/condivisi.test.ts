@@ -1,9 +1,9 @@
 // Le parti condivise delle schede: documenti, storico e note AI, con i permessi di chi guarda.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import { documentiDi } from "@/server/moduli/documenti";
+import { documentiDi, investitoriOperazione } from "@/server/moduli/documenti";
 import { cambiTra, noteAiDi, storicoDi } from "@/server/moduli/storico";
-import { BENI, CANTIERI, comeEConferma } from "../aiuto";
+import { BENI, CANTIERI, comeEConferma, CONTATTI, OPERAZIONI } from "../aiuto";
 import { chiudiModuli, preparaModuli, utenteDiProva } from "./aiuto-moduli";
 
 let pg: PGlite;
@@ -43,6 +43,39 @@ describe("documenti di una scheda", () => {
 
   it("un investitore non vede i documenti di un cantiere", async () => {
     expect(await documentiDi(utenteDiProva("investitore"), { cantiereId: CANTIERI.a })).toEqual([]);
+  });
+});
+
+describe("investitori di un'operazione, per dire di chi è un documento", () => {
+  it("tutte le persone con una posizione, anche in bozza (il contratto si carica prima della firma)", async () => {
+    const admin = utenteDiProva("admin");
+    expect(await investitoriOperazione(admin, OPERAZIONI.o1)).toEqual([
+      { id: CONTATTI.investitore, nome: "Investitore Uno Esempio" },
+      { id: CONTATTI.socio, nome: "Socio Esempio" },
+    ]);
+    // In o2 l'investitore uno ha solo una bozza: c'è lo stesso.
+    expect((await investitoriOperazione(admin, OPERAZIONI.o2)).map((k) => k.id)).toEqual([CONTATTI.investitore, CONTATTI.investitore2]);
+  });
+
+  it("solo per gli interni: a un collaboratore o a un investitore non dice chi c'è nell'operazione", async () => {
+    expect(await investitoriOperazione(utenteDiProva("tecnico"), OPERAZIONI.o1)).toEqual([]);
+    expect(await investitoriOperazione(utenteDiProva("investitore"), OPERAZIONI.o1)).toEqual([]);
+  });
+
+  it("un indirizzo storto non arriva al database", async () => {
+    expect(await investitoriOperazione(utenteDiProva("admin"), "non-un-id")).toEqual([]);
+  });
+
+  it("l'elenco dei documenti porta la persona a cui appartiene ciascuno", async () => {
+    await comeEConferma(
+      pg,
+      "admin",
+      `insert into public.documenti (titolo, tipo, percorso, nome_file, mime, dimensione, impronta, operazione_id, contatto_id, visibile_investitori)
+       values ('Contratto di prova di Uno', 'contratto', 'operazioni/x/contratto.pdf', 'contratto.pdf', 'application/pdf', 1000, repeat('c', 64), $1, $2, true)`,
+      [OPERAZIONI.o1, CONTATTI.investitore],
+    );
+    const documenti = await documentiDi(utenteDiProva("admin"), { operazioneId: OPERAZIONI.o1 });
+    expect(documenti.find((d) => d.titolo === "Contratto di prova di Uno")?.contatto_id).toBe(CONTATTI.investitore);
   });
 });
 

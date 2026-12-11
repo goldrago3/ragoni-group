@@ -2,8 +2,10 @@
 // versato e ricevuto in ciascuna, e la somma delle sue posizioni. Non è un fondo: nessun paniere,
 // nessun rendimento percentuale su più operazioni insieme (quello di ognuna sta nella sua riga).
 // Sotto: le bozze da firmare, i prossimi pagamenti, il riepilogo annuale in PDF e i contratti.
+// In testa, solo se non torna, la verifica incrociata delle cifre che la persona legge nella sua area.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { numeriPanoramica } from "@/app/area/_parti/calcoli";
 import { adesso, dataIso, formatoData } from "@/lib/formato";
 import { richiediInterno } from "@/server/contesto";
 import { vistaDiGruppo, type PosizioneConConti } from "@/server/moduli/investitori";
@@ -28,6 +30,7 @@ import {
 import { MessaggioFlash } from "@/ui/server";
 import { SezioneDocumenti } from "../../_parti/documenti/SezioneDocumenti";
 import { ComandiFlusso, EtichettaFlusso, EtichettaPosizione, NomeOperazione, RendimentoCella } from "../parti";
+import { VerificaArea } from "../VerificaArea";
 import {
   anniDelRiepilogo,
   categorieDaMostrare,
@@ -223,6 +226,7 @@ export default async function PaginaPersona({ params, searchParams }: { params: 
 
       <div className={stili.pagina}>
         <MessaggioFlash parametri={parametri} />
+        <VerificaArea numeri={numeriPanoramica(firmate)} />
 
         <Sezione
           titolo="Le sue operazioni"

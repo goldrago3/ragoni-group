@@ -70,11 +70,16 @@ export interface ModuloDiarioProps {
   diarioId?: string;
   /** Solo un interno decide che cosa vede il cliente. */
   interno: boolean;
+  /**
+   * Il cantiere è di un'operazione con investitori: un interno decide anche se loro leggono la
+   * voce nella loro area. Senza operazione la casella non c'è (non avrebbe nessuno a cui mostrarla).
+   */
+  perInvestitori?: boolean;
   iniziali: Readonly<Record<string, string>>;
   annulla: string;
 }
 
-export function ModuloDiario({ cantiereId, diarioId, interno, iniziali, annulla }: ModuloDiarioProps) {
+export function ModuloDiario({ cantiereId, diarioId, interno, perInvestitori = false, iniziali, annulla }: ModuloDiarioProps) {
   const [stato, setStato] = useState<StatoAzione>(STATO_VUOTO);
   const [passo, setPasso] = useState<string | null>(null);
   const [inAttesa, avvia] = useTransition();
@@ -172,6 +177,15 @@ export function ModuloDiario({ cantiereId, diarioId, interno, iniziali, annulla 
             aiuto="Il cliente vede la voce e le sue foto nella sua area."
           />
         ) : null}
+        {interno && perInvestitori ? (
+          <Casella
+            id={idCampo("visibileInvestitori")}
+            etichetta="Visibile agli investitori"
+            nome="visibileInvestitori"
+            defaultChecked={v.visibileInvestitori === "1"}
+            aiuto="Gli investitori dell'operazione leggono giorno e testo nella loro area, in «Dal cantiere». Foto e presenze restano qui."
+          />
+        ) : null}
       </GrigliaCampi>
       <div id={idCampo("foto")} className={stili.foto}>
         <CaricaFile nome="scatti" etichetta="Scatta una foto" accetta="image/*" fotocamera multiplo facoltativo errore={e.foto} />
@@ -187,7 +201,7 @@ export function ModuloDiario({ cantiereId, diarioId, interno, iniziali, annulla 
           {passo}
         </p>
       ) : null}
-      <BarraAzioni nota={interno ? undefined : "Il cliente non vede le voci della squadra finché Ragoni non le rende visibili."}>
+      <BarraAzioni nota={interno ? undefined : "Cliente e investitori non vedono le voci della squadra finché Ragoni non le rende visibili."}>
         <Pulsante href={annulla} variante="secondario">
           Annulla
         </Pulsante>

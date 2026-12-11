@@ -58,6 +58,15 @@ export function aggiornatoAl(t: TestiArea, lingua: Lingua, data: string): string
   return riempi(t.comune.aggiornato, { data: dataLunga(data, lingua) });
 }
 
+/**
+ * Gli avvisi da leggere accanto ad «Avvisi» nel menu: il numero si vede in un quadratino, i
+ * lettori di schermo leggono questa frase (specifica §4, nav.nuovi). Null se non ce ne sono.
+ */
+export function contatoreAvvisi(t: TestiArea, daLeggere: number): { numero: number; testo: string } | null {
+  if (!Number.isInteger(daLeggere) || daLeggere <= 0) return null;
+  return { numero: daLeggere, testo: riempi(daLeggere === 1 ? t.nav.nuovi : t.nav.nuoviPiu, { n: daLeggere }) };
+}
+
 /** Da zero a cinque in lettere («due operazioni»), oltre in cifre. */
 export function inLettere(n: number, t: TestiArea, lingua: Lingua): string {
   return t.numeri[n] ?? formatoNumero(n, { lingua });

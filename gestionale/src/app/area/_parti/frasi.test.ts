@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   aggiornatoAl,
   cifreUnaAUna,
+  contatoreAvvisi,
   cosaIncasso,
   dataBreve,
   descriviLavori,
@@ -251,5 +252,20 @@ describe("profilo e documenti", () => {
     expect(messaggioPassword("La password deve avere almeno 12 caratteri.", "en")).toBe("The password must have at least 12 characters.");
     expect(messaggioPassword("Un errore mai visto.", "en")).toBe("The password could not be changed. Try again.");
     expect(messaggioPassword("La password attuale non è corretta.", "it")).toBe("La password attuale non è corretta.");
+  });
+});
+
+describe("avvisi da leggere nel menu", () => {
+  it("la frase per i lettori di schermo: «1 nuovo» della specifica, il plurale per gli altri", () => {
+    expect(contatoreAvvisi(testiArea("it"), 1)).toEqual({ numero: 1, testo: "1 nuovo" });
+    expect(contatoreAvvisi(testiArea("it"), 4)).toEqual({ numero: 4, testo: "4 nuovi" });
+    expect(contatoreAvvisi(testiArea("en"), 1)).toEqual({ numero: 1, testo: "1 new" });
+    expect(contatoreAvvisi(testiArea("en"), 12)).toEqual({ numero: 12, testo: "12 new" });
+  });
+
+  it("senza avvisi da leggere niente quadratino", () => {
+    expect(contatoreAvvisi(testiArea("it"), 0)).toBeNull();
+    expect(contatoreAvvisi(testiArea("it"), -1)).toBeNull();
+    expect(contatoreAvvisi(testiArea("en"), Number.NaN)).toBeNull();
   });
 });

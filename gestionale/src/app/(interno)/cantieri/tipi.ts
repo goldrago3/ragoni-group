@@ -90,6 +90,7 @@ export const NOMI_CAMPI_DIARIO = {
   meteo: "Meteo",
   presenze: "Chi c'era",
   visibileCliente: "Visibile al cliente",
+  visibileInvestitori: "Visibile agli investitori",
   foto: "Foto",
 } as const;
 

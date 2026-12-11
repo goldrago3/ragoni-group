@@ -1,5 +1,6 @@
 // Le piccole regole delle Impostazioni: schede, nomi del registro, campi prima e dopo, valori
 // leggibili, collegamenti dei dettagli, istruzioni per collegare Claude con un token.
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ASSENTE } from "@/lib/formato";
 import {
@@ -9,12 +10,28 @@ import {
   cosaESuccesso,
   etichettaCampo,
   eStruttura,
+  EVENTO_RICHIESTA_DATI,
   istruzioniMcp,
+  NOMI_EVENTI,
   nomeEvento,
   nomeTabella,
   schedeImpostazioni,
   testoValore,
 } from "./valori";
+
+const MIGRAZIONI = new URL("../../../../../../supabase/migrations/", import.meta.url);
+
+/** Gli eventi dell'ultima versione di registra_evento nelle migrazioni, in ordine di nome. */
+function eventiDelDatabase(): string[] {
+  const ultima = readdirSync(MIGRAZIONI)
+    .filter((nome) => nome.endsWith(".sql"))
+    .sort()
+    .map((nome) => readFileSync(new URL(nome, MIGRAZIONI), "utf8"))
+    .filter((testo) => testo.includes("function public.registra_evento("))
+    .at(-1);
+  const elenco = /p_evento not in \(([^)]*)\)/.exec(ultima ?? "")?.[1] ?? "";
+  return [...elenco.matchAll(/'([a-z_]+)'/g)].map((m) => m[1] ?? "");
+}
 
 const ID = "11111111-2222-4333-8444-555555555555";
 
@@ -40,6 +57,14 @@ describe("nomi del registro", () => {
     expect(nomeEvento("token_creato")).toBe("Token MCP creato");
     expect(nomeEvento("evento_nuovo")).toBe("Evento nuovo");
     expect(nomeEvento(null)).toBe("Evento");
+  });
+
+  it("ogni evento che il database accetta ha il suo nome, e quindi il suo filtro nel registro", () => {
+    const eventi = eventiDelDatabase();
+    expect(eventi.length).toBeGreaterThan(20);
+    expect(eventi).toContain(EVENTO_RICHIESTA_DATI);
+    expect(eventi.filter((evento) => !(evento in NOMI_EVENTI))).toEqual([]);
+    expect(nomeEvento(EVENTO_RICHIESTA_DATI)).toBe("Richiesta dei propri dati");
   });
 
   it("che cosa è successo: l'evento per nome, le modifiche con azione e tabella", () => {

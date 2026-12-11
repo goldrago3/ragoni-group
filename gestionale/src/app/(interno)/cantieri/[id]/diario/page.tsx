@@ -87,6 +87,12 @@ export default async function PaginaDiario({ params, searchParams }: { params: P
                           <EtichettaStato tono="neutro">Visibile al cliente</EtichettaStato>
                         </>
                       ) : null}
+                      {interno && v.visibile_investitori ? (
+                        <>
+                          {" "}
+                          <EtichettaStato tono="neutro">Visibile agli investitori</EtichettaStato>
+                        </>
+                      ) : null}
                     </span>
                   </div>
                   <p className={stili.voceTesto}>{v.testo}</p>

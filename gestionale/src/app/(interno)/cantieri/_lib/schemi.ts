@@ -354,6 +354,7 @@ export const schemaVoceDiario = z.object({
   meteo: campo.testo({ massimo: 60 }),
   presenze: campo.testo({ massimo: 500 }),
   visibileCliente: campo.casella(),
+  visibileInvestitori: campo.casella(),
 });
 export type DatiVoceDiario = z.output<typeof schemaVoceDiario>;
 

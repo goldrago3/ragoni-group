@@ -27,6 +27,7 @@ import {
   PARAMETRI_ESEMPIO,
   pianoPrestito,
   ripartisciOperazione,
+  scomponiData,
   tranche,
   type InputCalcoloRoi,
   type InputMaxVeloce,
@@ -149,6 +150,16 @@ export const ID_DEMO = {
   quadrature: [id("ef", 2), id("ef", 3)],
   importazione: id("ef", 4),
   sito: { immobile: id("f0", 1), progetto: id("f0", 2) },
+  // I documenti dell'area dell'investitore che le prove cercano per id (anche quelle nel
+  // browser, che li scrivono per esteso: e2e/investitore*.spec.ts).
+  documenti: {
+    contrattoIvo: id("dc", 12),
+    accordoIngrid: id("dc", 13),
+    mandatoIvo: id("dc", 16),
+    ricevutaIvo: id("dc", 46),
+    fotoPrima: id("dc", 47),
+    fotoDurante: id("dc", 48),
+  },
 } as const;
 
 // Le persone che entrano: utenti (UTENTI_DEMO) e le loro schede in rubrica.
@@ -191,6 +202,15 @@ const MOV = (n: number) => id("dd", n);
 const COMPUTO = (n: number) => id("e3", n);
 
 // ─── Dati finti nel formato giusto ─────────────────────────────────────────────────────────
+
+/** I mesi da una data all'altra ('AAAA-MM-GG'), contando intero il mese iniziato: la durata delle stime. */
+function mesiInteri(da: string, a: string): number {
+  const inizio = scomponiData(da);
+  const fine = scomponiData(a);
+  if (!inizio || !fine) throw new RangeError(`Date non valide: ${da}, ${a}`);
+  const mesi = (fine.anno - inizio.anno) * 12 + (fine.mese - inizio.mese) + (fine.giorno > inizio.giorno ? 1 : 0);
+  return Math.max(1, mesi);
+}
 
 /** Partita IVA finta ma formalmente valida: 890 non è un codice d'ufficio delle Entrate. */
 function partitaIva(numero: number): string {
@@ -392,14 +412,25 @@ const DOCUMENTI: readonly DocumentoDemo[] = [
   },
   {
     id: DOC(12), ambito: "operazioni", idAmbito: O.asta, titolo: "Contratto di prestito – Ivo Investitore Esempio", tipo: "contratto",
-    nomeFile: "contratto-prestito.pdf", giorni: -176, operazione: O.asta, collaboratori: false, caricatoDa: U.aldo,
+    // Il contratto è di una persona: col contatto lo vede solo lei tra gli investitori
+    // dell'operazione (policy documenti_investitore, 0036), non gli altri.
+    nomeFile: "contratto-prestito.pdf", giorni: -176, operazione: O.asta, contatto: K.ivo, investitori: true, collaboratori: false, caricatoDa: U.aldo,
     pdf: ["Prestito di 50.000 € all'operazione di Via delle Prove 14, Cagliari.", "Interesse semplice dell'8% annuo, pagato ogni sei mesi; capitale restituito dopo dodici mesi."],
   },
   {
     id: DOC(13), ambito: "operazioni", idAmbito: O.asta, titolo: "Accordo di partecipazione all'utile – Ingrid Investor Example", tipo: "contratto",
-    nomeFile: "accordo-partecipazione.pdf", giorni: -176, operazione: O.asta, collaboratori: false, caricatoDa: U.aldo,
+    nomeFile: "accordo-partecipazione.pdf", giorni: -176, operazione: O.asta, contatto: K.ingrid, investitori: true, collaboratori: false, caricatoDa: U.aldo,
     pdf: ["Capitale di 60.000 € nell'operazione di Via delle Prove 14, Cagliari.", "Quota dell'utile: 40%, dopo la restituzione dei capitali. Versione in inglese allegata."],
   },
+  {
+    id: DOC(46), ambito: "operazioni", idAmbito: O.asta, titolo: "Ricevuta del versamento – Ivo Investitore Esempio", tipo: "ricevuta",
+    nomeFile: "ricevuta-versamento.pdf", giorni: -172, operazione: O.asta, contatto: K.ivo, investitori: true, collaboratori: false, caricatoDa: U.aldo,
+    pdf: ["Ricevuti da Ivo Investitore Esempio 50.000 € per il prestito all'operazione di Via delle Prove 14, Cagliari.", "Bonifico accreditato sul conto dell'operazione."],
+  },
+  // Le foto dell'operazione per gli investitori: una prima dei lavori, una durante (l'area le
+  // divide così, con le date del cantiere).
+  { id: DOC(47), ambito: "operazioni", idAmbito: O.asta, titolo: "Foto: il soggiorno prima dei lavori", tipo: "foto", nomeFile: "soggiorno-prima.png", giorni: -118, operazione: O.asta, investitori: true, collaboratori: false, caricatoDa: U.sara, png: [168, 150, 128] },
+  { id: DOC(48), ambito: "operazioni", idAmbito: O.asta, titolo: "Foto: pavimenti e bagno a due terzi dei lavori", tipo: "foto", nomeFile: "lavori-in-corso.png", giorni: -3, operazione: O.asta, investitori: true, collaboratori: false, caricatoDa: U.tito, png: [182, 168, 146] },
   // Operazione del frazionamento
   {
     id: DOC(14), ambito: "operazioni", idAmbito: O.frazionamento, titolo: "Rogito d'acquisto", tipo: "rogito",
@@ -413,7 +444,7 @@ const DOCUMENTI: readonly DocumentoDemo[] = [
   },
   {
     id: DOC(16), ambito: "operazioni", idAmbito: O.frazionamento, titolo: "Mandato di gestione per conto dell'investitore", tipo: "contratto",
-    nomeFile: "mandato-di-gestione.pdf", giorni: -432, operazione: O.frazionamento, collaboratori: false, caricatoDa: U.aldo,
+    nomeFile: "mandato-di-gestione.pdf", giorni: -432, operazione: O.frazionamento, contatto: K.ivo, investitori: true, collaboratori: false, caricatoDa: U.aldo,
     pdf: ["Operazione condotta per conto di Ivo Investitore Esempio, che mette tutto il capitale.", "Compenso di gestione: 25% dell'utile, a Ragoni Group Esempio Srl."],
   },
   {
@@ -1387,12 +1418,15 @@ async function seminaOperazioni(pg: PGlite, c: Calendario): Promise<void> {
     [C.renovation, U.dora, -2, "Screed drying. Bathroom tiles delivered; underfloor heating test next week.", "Sereno", true, "Costruzioni Prova Srl (4 persone)", null],
     [C.frazionamento, U.aldo, -125, "Fine lavori: consegnate le quattro unità, agibilità depositata.", "Sereno", false, null, "Chiuso il cantiere."],
   ];
+  // Le voci del cantiere dell'asta che Ragoni rende visibili agli investitori dell'operazione:
+  // l'inizio, la posa dei pavimenti e l'ultima (la scheda dell'area le mostra in «Dal cantiere»).
+  const perInvestitori = new Set([0, 3, 4]);
   await inserisci(
     pg,
     "diario",
     diario.map(([cantiere, autore, giorni, testo, meteo, visibile, presenze], i) => ({
-      id: DIARIO[i], cantiere_id: cantiere, data: c.g(giorni), testo, meteo, presenze, visibile_cliente: visibile, autore_id: autore,
-      creato_il: c.t(giorni, "18:00"),
+      id: DIARIO[i], cantiere_id: cantiere, data: c.g(giorni), testo, meteo, presenze, visibile_cliente: visibile,
+      visibile_investitori: perInvestitori.has(i), autore_id: autore, creato_il: c.t(giorni, "18:00"),
     })),
   );
 }
@@ -1717,6 +1751,39 @@ async function seminaInvestitori(pg: PGlite, c: Calendario, conti: Conti, movime
   );
   await inserisci(pg, "flussi", flussi);
   await inserisci(pg, "flussi_note", noteFlussi);
+
+  // Le stime aggiornate all'ultimo rendiconto di ogni operazione (11 e 15): l'area dell'investitore
+  // mostra il risultato previsto e il prossimo incasso solo da qui, sempre con peggiore e target.
+  // Le posizioni sono già firmate, quindi niente stime «all'avvio» (si scrivono in bozza).
+  const mese = (data: string, piu = 0) => aggiungiMesi(data, piu).slice(0, 7);
+  const euro = (valore: number) => valore.toFixed(2);
+  const utileIvo = Math.round(((rigaIvo?.quotaUtile ?? 0) - (rigaIvo?.compensoPagato ?? 0)) * 100) / 100;
+  const utileIngrid = Math.round(utileAsta * 0.4);
+  const utileIngridPeggiore = Math.min(utileIngrid, Math.round((conti.astaDefinitivo.scenari.peggiore.utile ?? 0) * 0.4));
+  // Il prestito di prova ha sempre una scadenza: rientro e durata delle stime si contano da lì.
+  const scadenzaPrestito = prestito.dataScadenza;
+  if (!scadenzaPrestito) throw new Error("Il prestito di prova deve avere una scadenza.");
+  let numeroStima = 1;
+  const stima = (posizione: string, giorni: number, voce: string, peggiore: string, target: string, nota: string | null = null): Riga => ({
+    id: id("f1", numeroStima++), posizione_id: posizione, voce, valore_peggiore: peggiore, valore_target: target,
+    avvio: false, valida_dal: c.g(giorni), nota, scritta_da: U.aldo,
+  });
+  await inserisci(pg, "stime_posizioni", [
+    stima(P.ivoPrestitoAsta, -14, "interessi_da_ricevere", euro(4000), euro(4000), "Interessi come da contratto: l'8% annuo per dodici mesi."),
+    stima(P.ivoPrestitoAsta, -14, "rimborso", euro(50000), euro(50000)),
+    stima(P.ivoPrestitoAsta, -14, "rientro", mese(scadenzaPrestito, 2), mese(scadenzaPrestito), "Nello scenario peggiore il capitale rientra due mesi dopo la scadenza."),
+    stima(P.ivoPrestitoAsta, -14, "durata", String(mesiInteri(c.g(-172), scadenzaPrestito) + 2), String(mesiInteri(c.g(-172), scadenzaPrestito))),
+    stima(P.ivoContoFrazionamento, -7, "utile", euro(Math.round((utileIvo - 5625) * 100) / 100), euro(utileIvo), "Peggiore: l'Unità D venduta a 87.500 € invece di 95.000 €."),
+    stima(P.ivoContoFrazionamento, -7, "rimborso", euro(rigaIvo?.capitaleRestituito ?? capitaleIvo), euro(rigaIvo?.capitaleRestituito ?? capitaleIvo)),
+    stima(P.ivoContoFrazionamento, -7, "rientro", mese(fineFraz, 3), mese(fineFraz)),
+    stima(P.ivoContoFrazionamento, -7, "chiusura", mese(fineFraz, 3), mese(fineFraz)),
+    stima(P.ivoContoFrazionamento, -7, "durata", String(mesiInteri(c.g(-430), fineFraz) + 3), String(mesiInteri(c.g(-430), fineFraz))),
+    stima(P.ingridAsta, -14, "utile", euro(utileIngridPeggiore), euro(utileIngrid), "Peggiore e target dal Calcolo ROI definitivo dell'operazione."),
+    stima(P.ingridAsta, -14, "rimborso", euro(60000), euro(60000)),
+    stima(P.ingridAsta, -14, "rientro", mese(fineAsta, 3), mese(fineAsta)),
+    stima(P.ingridAsta, -14, "chiusura", mese(fineAsta, 3), mese(fineAsta)),
+    stima(P.ingridAsta, -14, "durata", String(mesiInteri(c.g(-175), fineAsta) + 3), String(mesiInteri(c.g(-175), fineAsta))),
+  ]);
 
   await inserisci(pg, "ripartizioni", [
     {

@@ -1,9 +1,16 @@
 // Il giro delle pagine: parte da alcune pagine, segue i link interni e apre una pagina per forma
-// di indirizzo (gli uuid diventano «:id», i codici «:codice»). Per ognuna controlla che si apra
-// davvero: risposta sotto 400, nessuna pagina «non trovata» o d'errore, nessun errore nel browser
-// né del server (in sviluppo Next li mostra nella sua sovrapposizione), niente scorrimento
-// orizzontale. Le prove fatte con Vitest non aprono le pagine: questo sì.
+// di indirizzo (gli uuid diventano «:id», i codici «:codice», i numeri «:n»). Per ognuna controlla
+// che si apra davvero: risposta sotto 400, nessuna pagina «non trovata» o d'errore, nessun errore
+// nel browser né del server (in sviluppo Next li mostra nella sua sovrapposizione), niente
+// scorrimento orizzontale. Le prove fatte con Vitest non aprono le pagine: questo sì.
+//
+// Il giro interno parte dalla pagina d'inizio di ogni modulo del menu (partenzeInterne), così
+// arriva a tutti anche se un modulo ha centinaia di pagine sorelle; quello dell'area parte dalle
+// voci del menu dell'area e lo fa chi la usa (e2e/investitore*.spec.ts): gli interni da /area
+// vengono rimandati al gestionale.
 import type { Page } from "@playwright/test";
+import { vociPerRuolo } from "../src/ui/navigazione";
+import { vociArea } from "../src/ui/area/navigazione";
 
 /** Indirizzi da non aprire: cambiano lo stato (uscita, lingua), scaricano file o sono di servizio. */
 const ESCLUSI: readonly RegExp[] = [
@@ -20,21 +27,45 @@ const ESCLUSI: readonly RegExp[] = [
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
+/**
+ * La forma di un indirizzo: una pagina per forma basta. I numeri contano come gli uuid: le voci
+ * del registro attività (/impostazioni/registro/726) sono centinaia di pagine uguali, e prima
+ * riempivano da sole metà del giro.
+ */
 export function forma(percorso: string): string {
-  return percorso.replace(UUID, ":id").replace(/\/[A-Z]{2,3}-\d{2,}(?=\/|$)/g, "/:codice");
+  return percorso
+    .replace(UUID, ":id")
+    .replace(/\/[A-Z]{2,3}-\d{2,}(?=\/|$)/g, "/:codice")
+    .replace(/\/\d+(?=\/|$)/g, "/:n");
 }
 
 export interface EsitoGiro {
   aperte: string[];
   problemi: string[];
+  /** Le forme trovate e non aperte perché il giro è arrivato al massimo: devono essere zero. */
+  rimaste: string[];
+}
+
+/** Le pagine d'inizio di ogni modulo del menu dell'amministratore, più quelle fuori dal menu. */
+export function partenzeInterne(): string[] {
+  const menu = vociPerRuolo("amministratore").flatMap((sezione) => sezione.voci.map((voce) => voce.href));
+  return [...menu, "/cerca?q=esempio", "/sicurezza"];
+}
+
+/** Le voci del menu dell'area di un investitore (le stesse in ogni lingua). */
+export function partenzeArea(): string[] {
+  return vociArea("investitore", "it").map((voce) => voce.href);
 }
 
 /**
  * `saltare`: prefissi dei moduli non ancora costruiti, i cui link ci sono già (per esempio i
  * codici OP- che portano alle Operazioni). Si svuota man mano che i moduli arrivano.
+ * `massimo`: le pagine oltre cui il giro si ferma, per non girare all'infinito se una forma
+ * nuova di indirizzo moltiplica le pagine; quelle trovate e non aperte tornano in `rimaste`.
  */
 export async function giro(page: Page, partenze: readonly string[], opzioni: { saltare?: readonly string[]; massimo?: number } = {}): Promise<EsitoGiro> {
-  const { saltare = [], massimo = 150 } = opzioni;
+  const { saltare = [], massimo = 400 } = opzioni;
+  const daSaltare = (percorso: string) => saltare.some((prefisso) => percorso === prefisso || percorso.startsWith(`${prefisso}/`));
   const viste = new Set<string>();
   const coda = [...partenze];
   const aperte: string[] = [];
@@ -74,7 +105,7 @@ export async function giro(page: Page, partenze: readonly string[], opzioni: { s
     const chiave = forma(percorso);
     if (viste.has(chiave)) continue;
     viste.add(chiave);
-    if (saltare.some((prefisso) => percorso === prefisso || percorso.startsWith(`${prefisso}/`))) continue;
+    if (daSaltare(percorso)) continue;
     erroriInRitardo();
     erroriPagina = [];
     const risposta = await page.goto(percorso, { waitUntil: "load" });
@@ -85,7 +116,8 @@ export async function giro(page: Page, partenze: readonly string[], opzioni: { s
     const titolo = page.getByRole("heading", { level: 1 }).first();
     const testoTitolo = (await titolo.count()) > 0 ? ((await titolo.textContent()) ?? "").trim() : "";
     if (!testoTitolo) segnala("nessun titolo h1");
-    if (/^(Pagina non trovata|Qualcosa non ha funzionato)$/.test(testoTitolo)) segnala(`pagina «${testoTitolo}»`);
+    // Anche in inglese: l'area parla la lingua di chi la usa.
+    if (/^(Pagina non trovata|Qualcosa non ha funzionato|Page not found)$/.test(testoTitolo)) segnala(`pagina «${testoTitolo}»`);
     // La sovrapposizione di Next (solo in sviluppo): errori del server e del browser.
     const problemiNext = await page.locator("nextjs-portal").getByText(/^\d+ Issues?$/).count();
     if (problemiNext > 0) segnala("Next segnala errori (sovrapposizione di sviluppo)");
@@ -109,18 +141,11 @@ export async function giro(page: Page, partenze: readonly string[], opzioni: { s
   }
   await page.waitForTimeout(1000);
   erroriInRitardo();
-  return { aperte, problemi };
+  const rimaste = [...new Set(coda.filter((percorso) => !daSaltare(percorso)).map(forma))].filter((f) => !viste.has(f));
+  return { aperte, problemi, rimaste };
 }
 
 // Moduli non ancora costruiti o in costruzione: i loro link ci sono già. Si toglie una voce
-// quando il modulo arriva (docs/PROGRESSO.md).
-export const NON_ANCORA: readonly string[] = [
-  "/",
-  "/renovation",
-  "/documenti",
-  "/fatture",
-  "/scadenze",
-  "/importa",
-  "/sito",
-  "/area",
-];
+// quando il modulo arriva (docs/PROGRESSO.md). Il cruscotto («/») e l'area sono arrivati; i
+// link del cruscotto a /scadenze e /fatture/<id> restano, verso moduli che arriveranno.
+export const NON_ANCORA: readonly string[] = ["/renovation", "/documenti", "/fatture", "/scadenze", "/importa", "/sito"];

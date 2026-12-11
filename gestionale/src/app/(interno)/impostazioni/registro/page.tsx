@@ -2,6 +2,8 @@
 // dalla voce più recente. In sola lettura: il database non lascia modificare né cancellare niente,
 // nemmeno all'amministratore. Filtri e pagina stanno nell'indirizzo, così una vista si salva e si
 // manda a un socio; «Verifica integrità» (solo l'amministratore) ricalcola la catena delle impronte.
+// L'amministratore ha anche un filtro rapido per le richieste dei propri dati dall'area riservata,
+// che vanno evase entro 30 giorni.
 import type { Metadata } from "next";
 import { eDataIso } from "@/conti";
 import { richiediInterno } from "@/server/contesto";
@@ -38,6 +40,7 @@ import {
 } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import { PulsanteAttesa } from "../_parti/PulsanteAttesa";
+import { RichiesteDati } from "../_parti/RichiesteDati";
 import { SchedeImpostazioni } from "../_parti/SchedeImpostazioni";
 import { cosaESuccesso, NOMI_AZIONI, NOMI_CANALI, NOMI_EVENTI, nomeEvento, nomeTabella } from "../_parti/valori";
 import { verificaRegistroAzione } from "./azioni";
@@ -167,6 +170,7 @@ export default async function PaginaRegistro({ searchParams }: { searchParams: P
       </IntestazionePagina>
       <div className={stili.pagina}>
         <MessaggioFlash parametri={parametri} />
+        <RichiesteDati eAdmin={utente.eAdmin} evento={filtri.evento} percorso={PERCORSO} />
         <Filtri
           azione={PERCORSO}
           etichetta="Filtra il registro"

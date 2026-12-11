@@ -26,6 +26,10 @@ const IT = {
   bozza: "BOZZA",
   nonDisponibile: "non disponibile",
   contatti: "Per domande scrivi a info@ragonigroup.com",
+  // La pagina d'errore dell'area (app/area/error.tsx): gira nel browser, le servono poche parole.
+  paginaNonAperta: "La pagina non si è aperta.",
+  riprovaTraPoco: "Riprova tra poco.",
+  riprova: "Riprova",
 } as const;
 
 export type ChiaveArea = keyof typeof IT;
@@ -53,6 +57,9 @@ export const DIZIONARIO_AREA = {
     bozza: "DRAFT",
     nonDisponibile: "not available",
     contatti: "Questions? Write to info@ragonigroup.com",
+    paginaNonAperta: "The page did not load.",
+    riprovaTraPoco: "Please try again shortly.",
+    riprova: "Try again",
   },
 } as const satisfies Record<Lingua, Record<ChiaveArea, string>>;
 

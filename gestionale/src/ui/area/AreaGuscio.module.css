@@ -233,6 +233,33 @@
   }
 }
 
+/* ---------- Numero accanto a una voce (avvisi da leggere) ---------- */
+
+/* Un quadratino nero col numero, niente colori né angoli tondi (specifica §2 e §4). */
+.contatore {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: var(--spazio-2);
+  padding: 0 5px;
+  background: var(--nero);
+  color: var(--bianco);
+  font-size: var(--t-micro);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1;
+}
+
+/* Sul telefono sta sull'angolo dell'icona: l'etichetta sotto resta sulla sua riga. */
+.barra .contatore {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 4px);
+  margin-left: 0;
+}
+
 /* ---------- Contenuto e piede ---------- */
 
 .avvisi {

@@ -1,13 +1,15 @@
 // La sezione «Documenti» di una scheda: l'elenco dei documenti legati (con i permessi di chi
 // guarda) e, se può caricare, il modulo per aggiungerne. Ogni documento si apre con un link
 // firmato di breve durata (/documenti/[id]/apri), e l'apertura finisce nel registro attività.
+// Nella scheda di un'operazione gli interni scelgono anche a quale investitore appartiene un
+// documento: senza, lo vedono tutti gli investitori dell'operazione (policy documenti_investitore).
 //
 //   <SezioneDocumenti utente={utente} legame={{ beneId: bene.id }} percorso={`/immobili/${bene.id}`} />
 import Link from "next/link";
 import { formatoData, formatoNumero } from "@/lib/formato";
 import type { Utente } from "@/server/contesto";
 import { NOMI_TIPI_DOCUMENTO, TIPI_DOCUMENTO, type TipoDocumento } from "@/server/documenti";
-import { documentiDi, type Legame } from "@/server/moduli/documenti";
+import { documentiDi, investitoriOperazione, type Legame } from "@/server/moduli/documenti";
 import { eInterno } from "@/server/ruoli";
 import { EtichettaStato, Sezione, Vuoto } from "@/ui";
 import { ModuloDocumento } from "./ModuloDocumento";
@@ -43,8 +45,12 @@ export async function SezioneDocumenti({
   carica = true,
   visibilita,
 }: SezioneDocumentiProps) {
-  const documenti = await documentiDi(utente, legame);
   const interno = eInterno(utente.ruolo);
+  const [documenti, investitori] = await Promise.all([
+    documentiDi(utente, legame),
+    interno && visibilita?.investitori && "operazioneId" in legame ? investitoriOperazione(utente, legame.operazioneId) : null,
+  ]);
+  const nomi = new Map((investitori ?? []).map((k) => [k.id, k.nome]));
   const campoLegame = Object.fromEntries(Object.entries(legame)) as Record<string, string>;
 
   return (
@@ -66,7 +72,11 @@ export async function SezioneDocumenti({
               {interno && (d.visibile_cliente || d.visibile_investitori) ? (
                 <span className={stili.etichette}>
                   {d.visibile_cliente ? <EtichettaStato tono="neutro">Cliente</EtichettaStato> : null}
-                  {d.visibile_investitori ? <EtichettaStato tono="neutro">Investitori</EtichettaStato> : null}
+                  {d.visibile_investitori ? (
+                    <EtichettaStato tono="neutro">
+                      {investitori && d.contatto_id ? `Solo per ${nomi.get(d.contatto_id) ?? "una persona"}` : "Investitori"}
+                    </EtichettaStato>
+                  ) : null}
                 </span>
               ) : null}
             </li>
@@ -82,6 +92,7 @@ export async function SezioneDocumenti({
             tipoPredefinito={tipoPredefinito}
             percorso={percorso}
             visibilita={interno ? visibilita : undefined}
+            investitori={investitori?.map((k) => ({ valore: k.id, etichetta: k.nome }))}
           />
         </details>
       ) : null}

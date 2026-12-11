@@ -75,7 +75,8 @@ import {
   type DatiAttivitaDb,
   type FiltriCantieri,
 } from "@/server/moduli/cantieri";
-import { BENI, CANTIERI, CONTATTI, SAL, UTENTI, come, comeEConferma } from "../aiuto";
+import { operazioniArea } from "@/server/moduli/area";
+import { BENI, CANTIERI, CONTATTI, OPERAZIONI, SAL, UTENTI, come, comeEConferma } from "../aiuto";
 import { chiudiModuli, preparaModuli, utenteDiProva, valoriAmmessi } from "./aiuto-moduli";
 
 const VOCE_DEMOLIZIONI_A = "93000000-0000-4000-8000-000000000001";
@@ -868,6 +869,47 @@ describe("diario", () => {
 
     await eliminaVoceDiario(socio(), CANTIERI.a, id);
     expect(await leggiVoceDiario(socio(), CANTIERI.a, id)).toBeNull();
+  });
+
+  it("il collaboratore non rende una voce visibile agli investitori: né dal gestionale né dal database", async () => {
+    const tecnico = utenteDiProva("tecnico");
+    const id = await salvaVoceDiario(
+      tecnico,
+      CANTIERI.a,
+      undefined,
+      { data: oggi, testo: "Prova: intonaci finti.", visibileCliente: false, visibileInvestitori: true },
+      false,
+    );
+    expect(await leggiVoceDiario(socio(), CANTIERI.a, id)).toMatchObject({ visibile_investitori: false, visibile_cliente: false });
+    // Correggendo la sua voce la casella non conta lo stesso.
+    await salvaVoceDiario(tecnico, CANTIERI.a, id, { data: oggi, testo: "Prova: intonaci finti, primo piano.", visibileCliente: false, visibileInvestitori: true }, false);
+    expect(await leggiVoceDiario(socio(), CANTIERI.a, id)).toMatchObject({ visibile_investitori: false, testo: "Prova: intonaci finti, primo piano." });
+
+    // Scrivendo direttamente nel database lo fermano le policy (diario_*_collaboratori, 0036).
+    const nuova = await come(pg, "tecnico", "insert into public.diario (cantiere_id, data, testo, visibile_investitori) values ($1, current_date, 'Prova diretta', true)", [CANTIERI.a]);
+    expect(nuova.codice).toBe("42501");
+    const cambio = await come(pg, "tecnico", "update public.diario set visibile_investitori = true where id = $1", [id]);
+    expect(cambio.codice).toBe("42501");
+    expect(await leggiVoceDiario(socio(), CANTIERI.a, id)).toMatchObject({ visibile_investitori: false });
+  });
+
+  it("Ragoni la mostra agli investitori dell'operazione del cantiere, e può toglierla", async () => {
+    const aggiornamenti = async () => (await operazioniArea(utenteDiProva("investitore"), OPERAZIONI.o1))[0]?.aggiornamenti.map((a) => a.testo) ?? [];
+    const dati = { data: oggi, testo: "Prova: tetto finto rifatto.", visibileCliente: false };
+    const id = await salvaVoceDiario(socio(), CANTIERI.c, undefined, { ...dati, visibileInvestitori: true }, true);
+    expect(await leggiVoceDiario(socio(), CANTIERI.c, id)).toMatchObject({ visibile_investitori: true, visibile_cliente: false });
+    expect(await aggiornamenti()).toContain("Prova: tetto finto rifatto.");
+    // Un investitore che non ha parte nell'operazione non la vede.
+    expect(await operazioniArea(utenteDiProva("investitore2"), OPERAZIONI.o1)).toEqual([]);
+
+    // Senza la casella (per esempio da uno strumento che non la conosce) la scelta resta com'era.
+    await salvaVoceDiario(socio(), CANTIERI.c, id, dati, true);
+    expect(await leggiVoceDiario(socio(), CANTIERI.c, id)).toMatchObject({ visibile_investitori: true });
+    // Tolta la spunta, sparisce dall'area.
+    await salvaVoceDiario(socio(), CANTIERI.c, id, { ...dati, visibileInvestitori: false }, true);
+    expect(await leggiVoceDiario(socio(), CANTIERI.c, id)).toMatchObject({ visibile_investitori: false });
+    expect(await aggiornamenti()).not.toContain("Prova: tetto finto rifatto.");
+    await eliminaVoceDiario(socio(), CANTIERI.c, id);
   });
 });
 

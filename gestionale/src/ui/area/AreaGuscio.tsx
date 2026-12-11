@@ -12,7 +12,8 @@ import { Icona } from "../icone";
 import type { AzioneEsci } from "../guscio/condivisi";
 import { CambioLingua } from "./CambioLingua";
 import { paroleArea } from "./dizionario";
-import { NavArea } from "./NavArea";
+import { FornitoreLinguaArea } from "./LinguaArea";
+import { NavArea, type ContatoriArea } from "./NavArea";
 import { PERCORSI_AREA, vociArea, type RuoloArea } from "./navigazione";
 import stili from "./AreaGuscio.module.css";
 
@@ -33,9 +34,11 @@ export interface AreaGuscioProps {
   avvisi?: ReactNode;
   /** Indirizzi da trattare come un'altra voce: { "/area/operazioni/OP-04": "/area/operazioni" }. */
   alias?: Record<string, string>;
+  /** I numeri accanto alle voci del menu: { avvisi: { numero: 3, testo: "3 nuovi" } }. */
+  contatori?: ContatoriArea;
 }
 
-export function AreaGuscio({ persona, lingua, children, esci = PERCORSI_AREA.esci, cambioLingua = PERCORSI_AREA.lingua, avvisi, alias }: AreaGuscioProps) {
+export function AreaGuscio({ persona, lingua, children, esci = PERCORSI_AREA.esci, cambioLingua = PERCORSI_AREA.lingua, avvisi, alias, contatori }: AreaGuscioProps) {
   const parole = paroleArea(lingua);
   const voci = vociArea(persona.ruolo, lingua);
   const testoEsci = (
@@ -78,7 +81,7 @@ export function AreaGuscio({ persona, lingua, children, esci = PERCORSI_AREA.esc
             <span className={stili.ruolo}>{persona.ruolo === "investitore" ? parole.investitore : parole.cliente}</span>
           </p>
         </div>
-        <NavArea voci={voci} etichetta={parole.menuArea} alias={alias} variante="schede" />
+        <NavArea voci={voci} etichetta={parole.menuArea} alias={alias} contatori={contatori} variante="schede" />
       </header>
       {avvisi ? (
         <section className={stili.avvisi} aria-label={parole.avvisi}>
@@ -86,12 +89,12 @@ export function AreaGuscio({ persona, lingua, children, esci = PERCORSI_AREA.esc
         </section>
       ) : null}
       <main id="contenuto" className={stili.contenuto} tabIndex={-1}>
-        {children}
+        <FornitoreLinguaArea lingua={lingua}>{children}</FornitoreLinguaArea>
       </main>
       <footer className={stili.piede}>
         <p>{parole.contatti}</p>
       </footer>
-      <NavArea voci={voci} etichetta={parole.menuArea} alias={alias} variante="barra" />
+      <NavArea voci={voci} etichetta={parole.menuArea} alias={alias} contatori={contatori} variante="barra" />
     </div>
   );
 }

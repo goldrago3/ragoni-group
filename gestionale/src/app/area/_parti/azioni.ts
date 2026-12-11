@@ -4,6 +4,7 @@
 // chi è e con che ruolo, che cosa manda (schema Zod), la scrittura con i suoi permessi
 // (comeUtente, nelle funzioni di src/server/moduli/area.ts), il messaggio nella sua lingua.
 // Tornano solo a indirizzi dell'area, scritti qui.
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { Lingua } from "@/lib/formato";
@@ -34,6 +35,14 @@ const schemaVuoto = z.object({});
 
 // ─── Avvisi ─────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Il layout dell'area non si ridisegna da solo quando si resta nell'area: dopo aver segnato
+ * avvisi come letti si chiede di rifarlo, così il numero nel menu cambia subito (specifica §6.11).
+ */
+function aggiornaContatoreAvvisi(): void {
+  revalidatePath(PERCORSI_AREA.riepilogo, "layout");
+}
+
 /** «Segna tutti come letti»: il contatore del menu torna a zero. */
 export async function segnaTuttiLettiAzione(dati: FormData): Promise<void> {
   const utente = await richiediUtente({ ruoli: ["investitore"] }, PERCORSI_AREA.avvisi);
@@ -49,6 +58,7 @@ export async function segnaTuttiLettiAzione(dati: FormData): Promise<void> {
     await scriviFlash({ tipo: "errore", testo: messaggioArea(errore, utente.lingua) });
     redirect(PERCORSI_AREA.avvisi);
   }
+  aggiornaContatoreAvvisi();
   await scriviFlash({ tipo: "successo", testo: t.avvisi.segnati });
   redirect(PERCORSI_AREA.avvisi);
 }
@@ -71,6 +81,7 @@ export async function apriAvvisoAzione(dati: FormData): Promise<void> {
     await scriviFlash({ tipo: "errore", testo: messaggioArea(errore, utente.lingua) });
     redirect(PERCORSI_AREA.avvisi);
   }
+  aggiornaContatoreAvvisi();
   // L'id viene dal database ed è un uuid: l'indirizzo resta dentro l'area.
   redirect(operazione ? `${PERCORSI_AREA.operazioni}/${operazione}` : PERCORSI_AREA.avvisi);
 }

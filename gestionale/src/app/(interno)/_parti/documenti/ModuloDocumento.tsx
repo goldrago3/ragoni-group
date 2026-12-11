@@ -1,6 +1,9 @@
 "use client";
 // Il modulo per caricare un documento in una scheda. Fino a 4 MB il file viaggia con il modulo;
 // oltre (fino a 50 MB) va direttamente all'archivio con un link firmato e poi si conferma.
+// Nella scheda di un'operazione il modulo dice chi vedrà il documento: con la policy
+// documenti_investitore (0036) senza una persona lo vedono tutti gli investitori dell'operazione,
+// anche chi entra dopo; un contratto o una ricevuta si lega quindi a chi riguarda.
 import { useActionState, useRef, useState, type FormEvent } from "react";
 import { STATO_VUOTO, type StatoAzione } from "@/lib/moduli";
 import { Avviso, Campo, CampoData, CaricaFile, Casella, GrigliaCampi, Pulsante, Selezione, type Opzione } from "@/ui";
@@ -19,9 +22,18 @@ export interface ModuloDocumentoProps {
   percorso: string;
   /** Mostra le caselle per renderlo visibile al cliente o agli investitori (solo interni). */
   visibilita?: { cliente?: boolean; investitori?: boolean };
+  /** Gli investitori dell'operazione, per legare il documento a uno solo di loro (solo interni). */
+  investitori?: readonly Opzione[];
 }
 
-export function ModuloDocumento({ legame, tipi, tipoPredefinito, percorso, visibilita }: ModuloDocumentoProps) {
+/** Il testo che accompagna la casella degli investitori: chi vedrà il documento. */
+function aiutoInvestitori(conScelta: boolean): string {
+  return conScelta
+    ? "Senza una persona scelta qui sotto, lo vedono tutti gli investitori dell'operazione, anche chi entra dopo."
+    : "Lo vedono tutti gli investitori con una posizione firmata nell'operazione, anche chi entra dopo.";
+}
+
+export function ModuloDocumento({ legame, tipi, tipoPredefinito, percorso, visibilita, investitori = [] }: ModuloDocumentoProps) {
   const [stato, invia, inAttesa] = useActionState(caricaDocumentoAzione, STATO_VUOTO);
   const [grande, setGrande] = useState<StatoAzione | null>(null);
   const [inviaGrande, setInviaGrande] = useState(false);
@@ -105,7 +117,22 @@ export function ModuloDocumento({ legame, tipi, tipoPredefinito, percorso, visib
       </GrigliaCampi>
       <input type="hidden" name="visibileCollaboratori" value="1" />
       {visibilita?.cliente ? <Casella etichetta="Visibile al cliente nella sua area" nome="visibileCliente" /> : null}
-      {visibilita?.investitori ? <Casella etichetta="Visibile agli investitori dell'operazione" nome="visibileInvestitori" /> : null}
+      {visibilita?.investitori ? (
+        <Casella etichetta="Visibile agli investitori dell'operazione" nome="visibileInvestitori" aiuto={aiutoInvestitori(investitori.length > 0)} />
+      ) : null}
+      {visibilita?.investitori && investitori.length > 0 ? (
+        <Selezione
+          etichetta="Di quale investitore è"
+          nome="contattoId"
+          opzioni={investitori}
+          vuota="Di tutta l'operazione"
+          defaultValue={(attuale.ok ? undefined : attuale.valori?.contattoId) ?? ""}
+          errore={attuale.errori?.contattoId}
+          aiuto="Per un contratto o una ricevuta scegli la persona: nella sua area lo vedrà solo lei."
+          facoltativo
+          larghezza="due-terzi"
+        />
+      ) : null}
       <div>
         <Pulsante type="submit" variante="secondario" disabled={occupato}>
           {occupato ? "Caricamento…" : "Carica"}

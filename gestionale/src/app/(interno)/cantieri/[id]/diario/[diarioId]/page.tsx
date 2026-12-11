@@ -1,7 +1,7 @@
 // Una voce del diario: nuova (indirizzo «nuova») o da correggere. Dal telefono si scrive il
 // giorno, si scattano le foto con la fotocamera e si salvano tra i documenti del cantiere
 // (legate alla voce). La corregge chi l'ha scritta, o un interno; solo un interno decide se la
-// vede il cliente.
+// vede il cliente e, se il cantiere è di un'operazione, se la leggono i suoi investitori.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { formatoData } from "@/lib/formato";
@@ -38,7 +38,7 @@ export default async function PaginaVoceDiario({
         <TestaParte aperto={aperto} parte="diario" titolo="Nuova voce del diario" />
         <div className={stili.pagina}>
           <MessaggioFlash parametri={parametri} />
-          <ModuloDiario cantiereId={c.id} interno={interno} iniziali={{ data: oggi() }} annulla={diario} />
+          <ModuloDiario cantiereId={c.id} interno={interno} perInvestitori={c.operazione_id !== null} iniziali={{ data: oggi() }} annulla={diario} />
         </div>
       </>
     );
@@ -68,12 +68,14 @@ export default async function PaginaVoceDiario({
           cantiereId={c.id}
           diarioId={voce.id}
           interno={interno}
+          perInvestitori={c.operazione_id !== null}
           iniziali={{
             data: voce.data,
             meteo: voce.meteo ?? "",
             testo: voce.testo,
             presenze: voce.presenze ?? "",
             visibileCliente: voce.visibile_cliente ? "1" : "",
+            visibileInvestitori: voce.visibile_investitori ? "1" : "",
           }}
           annulla={`${diario}#voce-${voce.id}`}
         />
