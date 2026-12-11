@@ -774,6 +774,9 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   i numeri si possono ancora scegliere.
 - **Dopo:** la 0037 del cruscotto e la 0038 dell'integrazione di area e cruscotto non sono servite e
   restano vuote; i numeri che seguono non cambiano (D-057).
+- **Dopo:** la 0039 (Renovation), la 0040 (documenti e fatture) e la 0041 (integrazione della coppia
+  7) hanno usato i numeri tenuti qui (D-058, D-059, D-060). Per le integrazioni restano la 0044 e la
+  0046.
 
 ## D-047 · Operazioni: scelte del modulo
 

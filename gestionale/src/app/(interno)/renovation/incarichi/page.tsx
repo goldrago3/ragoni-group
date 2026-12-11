@@ -171,7 +171,11 @@ export default async function PaginaIncarichi({ searchParams }: { searchParams: 
             ]}
           />
 
+          {/* Otto colonne: a 1280 px con il menu accanto la tabella non ci sta (il giro delle pagine
+              la trovava 60 px più larga dello schermo). Scorre di lato come quella delle operazioni,
+              invece di perdere una colonna: fee, incassato e da incassare servono insieme. */}
           <Tabella
+            larga
             didascalia={`Incarichi Renovation: ${elenco.totale} ${cosa}, pagina ${pagina}`}
             colonne={colonne(oggi)}
             righe={elenco.righe}

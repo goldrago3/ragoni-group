@@ -88,5 +88,6 @@ test("una fattura ricevuta e scaduta sta tra le scadute dello scadenzario e port
   await voce.click();
   await expect(page).toHaveURL(new RegExp(`/fatture/${IMPIANTI_SCADUTA}$`));
   await expect(page.getByRole("heading", { level: 1, name: /^Fattura 45\/\d{4}$/ })).toBeVisible();
-  await expect(page.getByText(/^Scaduta da \d+ giorni$/)).toBeVisible();
+  // L'avviso ha davanti «Attenzione:» per chi usa un lettore di schermo (src/ui/avvisi.tsx).
+  await expect(page.getByRole("paragraph").filter({ hasText: /^Attenzione: Scaduta da \d+ giorni$/ })).toBeVisible();
 });

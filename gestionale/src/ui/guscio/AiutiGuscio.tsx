@@ -4,7 +4,7 @@
 // - Le tendine (<details data-tendina>: menu dell'utente, MenuAzioni) si chiudono con Esc,
 //   con un clic fuori e quando si cambia pagina. Senza JavaScript si aprono e chiudono lo stesso.
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 const TENDINE_APERTE = "details[data-tendina][open]";
 
@@ -20,8 +20,15 @@ function chiudiTendine(tranne?: Node | null) {
 
 export function AiutiGuscio({ idRicerca }: { idRicerca: string }) {
   const percorso = usePathname();
+  // Il percorso della pagina già vista: le tendine si chiudono solo quando cambia. Al primo
+  // montaggio non si chiude niente, perché una tendina aperta prima che React sia pronto (un clic
+  // appena arrivata la pagina) è una scelta della persona: chiuderla adesso la farebbe sparire
+  // sotto il dito (l'ha trovato la prova di Renovation nel browser, clic subito dopo l'apertura).
+  const percorsoVisto = useRef(percorso);
 
   useEffect(() => {
+    if (percorsoVisto.current === percorso) return;
+    percorsoVisto.current = percorso;
     chiudiTendine();
   }, [percorso]);
 
