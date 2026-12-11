@@ -7,6 +7,7 @@
 // - le note AI si aggiungono in coda, con data e autore, e non si modificano;
 // - un token di sola lettura non scrive niente.
 import { z } from "zod";
+import { indirizzoVoce, type GruppoScadenzario } from "@/app/(interno)/scadenze/tipi";
 import {
   calcolaMaxVeloce,
   calcolaRoi,
@@ -16,6 +17,7 @@ import {
   type RisultatoCalcoloRoi,
   type VoceAltriCosti,
 } from "@/conti";
+import { adesso, dataIso } from "@/lib/formato";
 import { normalizzaLink } from "@/lib/link";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
 import { inserisciAnnuncio, trovaOCreaContatto, type ContattoUsato } from "@/server/annunci";
@@ -24,6 +26,7 @@ import { ErroreDati } from "@/server/db/errori";
 import { sql, type Frammento } from "@/server/db/sql";
 import type { Database, Transazione } from "@/server/db/tipi";
 import { parametriInVigore } from "@/server/parametri";
+import { leggiScadenzario } from "@/server/scadenzario";
 import type { ContestoMcp } from "./token";
 
 export interface Strumento<Forma extends z.ZodRawShape = z.ZodRawShape> {
@@ -647,25 +650,45 @@ const registraMovimento = strumento({
   },
 });
 
+// Gli stessi gruppi della pagina Scadenze (?mostra=): soldi, aste, lavori.
+const GRUPPI_SCADENZE = ["soldi", "aste", "lavori"] as const satisfies readonly GruppoScadenzario[];
+
 const scadenzeSettimana = strumento({
   nome: "scadenze_settimana",
   titolo: "Scadenze della settimana",
   descrizione:
-    "Le scadenze dei prossimi giorni da tutti i moduli: termini delle offerte e aste, visite, Quando della Pipeline, fatture da incassare o pagare, rimborsi e distribuzioni agli investitori, attività dei cantieri. Comprende quelle già scadute e non chiuse degli ultimi 30 giorni.",
+    "Le scadenze di questa settimana, da oggi a domenica, da tutti i moduli: termini delle offerte e aste, visite, Quando della Pipeline, fatture da incassare o pagare, tranche e prossimi passi di Renovation, rimborsi e distribuzioni agli investitori, attività dei cantieri, scadenze scritte a mano. Sono le stesse voci della pagina Scadenze del gestionale: prima le scadute ancora aperte (tutte, dalla più vecchia), poi quelle della settimana. Con «settimane» guarda più avanti, fino alla domenica di quella settimana; con «gruppo» solo soldi (pagamenti, incassi e fisco), aste (aste e visite) o lavori.",
   scrive: false,
-  input: { giorni: z.number().int().min(1).max(60).default(7), conScadute: z.boolean().default(true) },
-  async esegui({ giorni, conScadute }, { db, contesto }) {
-    const righe = await db.come(contesto.identita, (tx) =>
-      tx.righe(sql`
-        select data, ora, tipo, titolo, importo, codice, riferimento
-        from public.scadenzario
-        where data <= current_date + ${giorni}::int
-          and data >= current_date - ${conScadute ? 30 : 0}::int
-        order by data, ora nulls last, titolo
-        limit 200
-      `),
-    );
-    return { dal: conScadute ? "ultimi 30 giorni" : "oggi", giorni, scadenze: righe };
+  input: {
+    settimane: z.number().int().min(1).max(26).default(1),
+    gruppo: z.enum(GRUPPI_SCADENZE).optional(),
+    conScadute: z.boolean().default(true),
+  },
+  async esegui({ settimane, gruppo, conScadute }, { db, contesto }) {
+    // Oggi a Roma, come la pagina: la settimana va da lunedì a domenica, non «oggi più sette giorni».
+    const oggi = dataIso(adesso());
+    const elenco = await db.come(contesto.identita, (tx) => leggiScadenzario(tx, { oggi, settimane, gruppo }));
+    const voci = conScadute ? elenco.voci : elenco.voci.filter((v) => v.data >= oggi);
+    return {
+      oggi,
+      fino: elenco.fine,
+      scaduteAperte: elenco.scadute,
+      daPagare: elenco.somme.daPagare,
+      daIncassare: elenco.somme.daIncassare,
+      scadenze: voci.map((v) => ({
+        data: v.data,
+        ora: v.ora,
+        tipo: v.tipo,
+        titolo: v.titolo,
+        importo: v.importo,
+        codice: v.codice,
+        nome: v.nome,
+        riferimento: v.riferimento,
+        scaduta: v.data < oggi,
+        // La pagina del gestionale dove la voce si guarda o si chiude, come nello scadenzario.
+        pagina: indirizzoVoce(v),
+      })),
+    };
   },
 });
 

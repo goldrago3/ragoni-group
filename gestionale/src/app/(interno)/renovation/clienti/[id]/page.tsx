@@ -285,7 +285,7 @@ export default async function PaginaCliente({ params, searchParams }: { params: 
               titolo="Nessun cantiere"
               compatto
               azione={
-                <Pulsante href="/cantieri/nuovo" variante="secondario" icona="cantieri">
+                <Pulsante href={`/cantieri/nuovo?cliente=${c.contatto_id}`} variante="secondario" icona="cantieri">
                   Apri un cantiere
                 </Pulsante>
               }

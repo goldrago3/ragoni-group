@@ -7,7 +7,7 @@ import { richiediUtente, type Utente } from "@/server/contesto";
 import { caricaDocumento, preparaCaricamento } from "@/server/documenti";
 import { investitoriOperazione } from "@/server/moduli/documenti";
 import { caricaDocumentoAzione, preparaCaricamentoAzione } from "./azioni";
-import { ERRORI_PERSONA } from "./valori";
+import { ERRORE_IDENTITA, ERRORI_PERSONA } from "./valori";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/server/contesto", () => ({ richiediUtente: vi.fn() }));
@@ -114,5 +114,35 @@ describe("fuori dalla scheda di un'operazione", () => {
     );
     expect(stato.ok).toBe(true);
     expect(investitoriOperazione).not.toHaveBeenCalled();
+  });
+});
+
+describe("documenti d'identità (solo l'amministratore, policy 0040)", () => {
+  const IDENTITA = { titolo: "Carta d'identità di prova", tipo: "identita", contattoId: UNO, visibileCollaboratori: "1", percorso: `/rubrica/${UNO}` };
+
+  it("chi non è amministratore non li carica: errore sul tipo, i valori restano, niente file", async () => {
+    const stato = await caricaDocumentoAzione(STATO_VUOTO, modulo(IDENTITA));
+    expect(stato.ok).toBeFalsy();
+    expect(stato.messaggio).toBe(ERRORE_IDENTITA);
+    expect(stato.errori).toEqual({ tipo: ERRORE_IDENTITA });
+    expect(stato.valori?.titolo).toBe(IDENTITA.titolo);
+    expect(caricaDocumento).not.toHaveBeenCalled();
+  });
+
+  it("nemmeno con i file grandi: il rifiuto viene prima del link firmato", async () => {
+    const dati = modulo(IDENTITA, false);
+    dati.set("nomeFile", "carta.pdf");
+    dati.set("dimensione", String(6 * 1024 * 1024));
+    dati.set("mime", "application/pdf");
+    const esito = await preparaCaricamentoAzione(dati);
+    expect(esito).toMatchObject({ ok: false, stato: { messaggio: ERRORE_IDENTITA, errori: { tipo: ERRORE_IDENTITA } } });
+    expect(preparaCaricamento).not.toHaveBeenCalled();
+  });
+
+  it("l'amministratore li carica", async () => {
+    vi.mocked(richiediUtente).mockResolvedValue({ ...SOCIO, ruolo: "amministratore", eAdmin: true });
+    const stato = await caricaDocumentoAzione(STATO_VUOTO, modulo(IDENTITA));
+    expect(stato.ok).toBe(true);
+    expect(caricaDocumento).toHaveBeenCalledWith(expect.objectContaining({ eAdmin: true }), expect.any(File), expect.objectContaining({ tipo: "identita" }));
   });
 });

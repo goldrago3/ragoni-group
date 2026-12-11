@@ -22,18 +22,18 @@ import {
   calcolaMaxVeloce,
   calcolaRoi,
   compensoPartner,
-  feeNetta,
-  feeProjectManagement,
   PARAMETRI_ESEMPIO,
   pianoPrestito,
   ripartisciOperazione,
   scomponiData,
-  tranche,
   type InputCalcoloRoi,
   type InputMaxVeloce,
   type RisultatoCalcoloRoi,
   type RisultatoMaxVeloce,
 } from "@/conti";
+import { numeroBozza } from "@/app/(interno)/fatture/_lib/numerazione";
+import { imponibileDi, incaricoDaOfferta, NESSUN_ACQUISTO, righeDiListino, type Acquistati } from "@/app/(interno)/renovation/_lib/conti";
+import type { VoceOfferta } from "@/app/(interno)/renovation/valori";
 import { nomeFileSicuro } from "../archivio/riconosci";
 import { CHIAVE_DEMO, contestoContatto, creaCifratore, leggiChiavi } from "../cifratura";
 import { carattereControlloCodiceFiscale, cifraControlloPartitaIva } from "../fatturapa/identificativi";
@@ -131,9 +131,16 @@ export const ID_DEMO = {
     delegata: id("db", 8),
     direttrice: id("db", 9),
     materiali: id("db", 10),
+    tranche2Chloe: id("db", 11),
+    notaioFrazionamento: id("db", 12),
+    geometraFrazionamento: id("db", 13),
+    provvigioneScaduta: id("db", 14),
+    bozzaGestione: id("db", 15),
   },
   clientiRenovation: { chloe: id("e0", 1), diego: id("e0", 2), emma: id("e0", 3), franco: id("e0", 4), greta: id("e0", 5) },
-  offerte: { chloe: id("e1", 1), franco: id("e1", 2), diego: id("e1", 3) },
+  // Chloe e Franco hanno comprato l'advisory (e Chloe il pacchetto) con un'offerta a parte, prima
+  // di quella del project management: è quello che il project management scala (acquistatiPrima).
+  offerte: { chloe: id("e1", 1), franco: id("e1", 2), diego: id("e1", 3), chloeAdvisory: id("e1", 4), francoAdvisory: id("e1", 5) },
   incarichi: { chloe: id("e2", 1) },
   preventivi: {
     astaScelto: id("e4", 1),
@@ -159,6 +166,13 @@ export const ID_DEMO = {
     ricevutaIvo: id("dc", 46),
     fotoPrima: id("dc", 47),
     fotoDurante: id("dc", 48),
+    // L'archivio visto da un collaboratore (e2e/archivio.spec.ts): il progetto del cantiere
+    // dell'asta, dove il tecnico dimostrativo lavora, e la planimetria del cantiere di Chloe, dove no.
+    progettoAsta: id("dc", 23),
+    planimetriaRenovation: id("dc", 24),
+    // Documenti di persone che non sono d'identità: li vedono anche i soci.
+    visuraImpianti: id("dc", 49),
+    richiestaDiego: id("dc", 50),
   },
 } as const;
 
@@ -560,6 +574,18 @@ const DOCUMENTI: readonly DocumentoDemo[] = [
     id: DOC(45), ambito: "fatture", idAmbito: F.impiantiScaduta, titolo: "Fattura Impianti Finti Srl – acconto impianti", tipo: "fattura",
     nomeFile: "fattura-acconto-impianti.pdf", giorni: -36, operazione: O.asta, collaboratori: false, caricatoDa: U.aldo,
     pdf: ["Impianti Finti Srl a Ragoni Group Esempio Srl: acconto per impianto elettrico e idrico.", "Imponibile 4.200,00 €, IVA 10% 420,00 €, totale 4.620,00 €."],
+  },
+  // Documenti di persone che non sono d'identità: quelli d'identità li vede solo l'amministratore
+  // (0040), così la scheda di una persona mostra qualcosa anche alla socia.
+  {
+    id: DOC(49), ambito: "contatti", idAmbito: K.impianti, titolo: "Visura camerale di Impianti Finti Srl", tipo: "visura",
+    nomeFile: "visura-impianti-finti.pdf", giorni: -60, contatto: K.impianti, collaboratori: false, caricatoDa: U.sara,
+    pdf: ["Visura camerale inventata di Impianti Finti Srl, Selargius.", "Attività: installazione di impianti elettrici e idraulici. Nessuna procedura in corso."],
+  },
+  {
+    id: DOC(50), ambito: "contatti", idAmbito: K.clienteDiego, titolo: "Richiesta di Diego per la ristrutturazione", tipo: "corrispondenza",
+    nomeFile: "richiesta-ristrutturazione.pdf", giorni: -20, contatto: K.clienteDiego, collaboratori: false, caricatoDa: U.sara,
+    pdf: ["Diego Cliente Prova chiede un preventivo per rifare bagno e cucina a Quartu Sant'Elena.", "Budget indicativo 60.000 €: preferisce essere richiamato la sera."],
   },
 ];
 
@@ -1977,17 +2003,30 @@ async function seminaRenovation(pg: PGlite, c: Calendario): Promise<void> {
     },
   ]);
 
-  // Offerte dal listino dei parametri (valori di esempio): advisory e pacchetto si scalano.
-  const fee = feeProjectManagement(140000, PARAMETRI_RENOVATION);
-  const netta = feeNetta(fee.fee, { advisory: PARAMETRI_RENOVATION.advisoryPreliminare, pacchetto: PARAMETRI_RENOVATION.pacchettoPreventiviComputo });
-  const feeFranco = feeProjectManagement(70000, PARAMETRI_RENOVATION);
-  const nettaFranco = feeNetta(feeFranco.fee, { advisory: PARAMETRI_RENOVATION.advisoryPreliminare });
+  // Offerte fatte con le voci del listino dei parametri (valori di esempio), con le stesse funzioni
+  // del modulo (righeDiListino, incaricoDaOfferta): i numeri sono quelli che il gestionale
+  // calcolerebbe. Chloe e Franco comprano prima l'advisory (Chloe anche il pacchetto) con
+  // un'offerta a parte; l'offerta del project management poi li scala.
+  const P = PARAMETRI_RENOVATION;
+  const acquistiChloe = { advisory: P.advisoryPreliminare, pacchetto: P.pacchettoPreventiviComputo };
+  const acquistiFranco = { advisory: P.advisoryPreliminare, pacchetto: 0 };
+  const dalListino = (voci: VoceOfferta[], budgetLavori: number | null, acquistati: Acquistati) =>
+    righeDiListino(voci, { budgetLavori, prezzoVendita: null, acquistati }, P).righe;
+  const vociChloePrima = dalListino(["advisory", "pacchetto"], null, NESSUN_ACQUISTO);
+  const vociChloe = dalListino(["project_management"], 140000, acquistiChloe);
+  const vociFrancoPrima = dalListino(["advisory"], null, NESSUN_ACQUISTO);
+  const vociFranco = dalListino(["project_management"], 70000, acquistiFranco);
+  const vociDiego = dalListino(["advisory", "pacchetto"], null, NESSUN_ACQUISTO);
+  const incarico = incaricoDaOfferta(vociChloe, { budgetLavori: 140000, acquistati: acquistiChloe }, P);
+  if (incarico.servizio === null) throw new Error("Dati dimostrativi: l'incarico di Chloe non torna con il listino di esempio.");
   const numeroOfferta = (giorni: number, progressivo: number) => `${c.anno(giorni)}-${String(progressivo).padStart(3, "0")}`;
   // Il progressivo riparte ogni anno: si conta nell'ordine delle date.
   const offerte = [
-    { id: ID_DEMO.offerte.chloe, giorni: -120 },
-    { id: ID_DEMO.offerte.franco, giorni: -80 },
-    { id: ID_DEMO.offerte.diego, giorni: -10 },
+    { id: ID_DEMO.offerte.chloeAdvisory, cliente_id: CR.chloe, giorni: -146, valida: 30, stato: "accettata", budget_lavori: null, voci: vociChloePrima, note: "Advisory e pacchetto prima di decidere sul project management." },
+    { id: ID_DEMO.offerte.chloe, cliente_id: CR.chloe, giorni: -120, valida: 30, stato: "accettata", budget_lavori: 140000, voci: vociChloe, note: "Accettata dopo la call del confronto preventivi." },
+    { id: ID_DEMO.offerte.francoAdvisory, cliente_id: CR.franco, giorni: -95, valida: 30, stato: "accettata", budget_lavori: null, voci: vociFrancoPrima, note: null },
+    { id: ID_DEMO.offerte.franco, cliente_id: CR.franco, giorni: -80, valida: 30, stato: "rifiutata", budget_lavori: 70000, voci: vociFranco, note: "Sotto il budget minimo: si applica la fee minima." },
+    { id: ID_DEMO.offerte.diego, cliente_id: CR.diego, giorni: -10, valida: 30, stato: "inviata", budget_lavori: 60000, voci: vociDiego, note: null },
   ];
   const progressivi = new Map<string, string>();
   const perAnno = new Map<number, number>();
@@ -1997,50 +2036,57 @@ async function seminaRenovation(pg: PGlite, c: Calendario): Promise<void> {
     perAnno.set(anno, n);
     progressivi.set(o.id, numeroOfferta(o.giorni, n));
   }
-  await inserisci(pg, "offerte_renovation", [
-    { id: ID_DEMO.offerte.chloe, cliente_id: CR.chloe, numero: progressivi.get(ID_DEMO.offerte.chloe), data: c.g(-120), valida_fino: c.g(-90), stato: "accettata", budget_lavori: 140000, imponibile: fee.fee, note: "Accettata dopo la call del confronto preventivi." },
-    { id: ID_DEMO.offerte.franco, cliente_id: CR.franco, numero: progressivi.get(ID_DEMO.offerte.franco), data: c.g(-80), valida_fino: c.g(-50), stato: "rifiutata", budget_lavori: 70000, imponibile: feeFranco.fee, note: "Sotto il budget minimo: si applica la fee minima." },
-    { id: ID_DEMO.offerte.diego, cliente_id: CR.diego, numero: progressivi.get(ID_DEMO.offerte.diego), data: c.g(-10), valida_fino: c.g(20), stato: "inviata", budget_lavori: 60000, imponibile: PARAMETRI_RENOVATION.advisoryPreliminare + PARAMETRI_RENOVATION.pacchettoPreventiviComputo },
-  ]);
-  await inserisci(pg, "offerte_righe", [
-    { offerta_id: ID_DEMO.offerte.chloe, servizio: "advisory", descrizione: "Advisory preliminare (già pagata: si scala dalla fee)", importo: PARAMETRI_RENOVATION.advisoryPreliminare, scalabile: true, posizione: 1 },
-    { offerta_id: ID_DEMO.offerte.chloe, servizio: "pacchetto_preventivi", descrizione: "Pacchetto preventivi e computo (già pagato: si scala dalla fee)", importo: PARAMETRI_RENOVATION.pacchettoPreventiviComputo, scalabile: true, posizione: 2 },
-    { offerta_id: ID_DEMO.offerte.chloe, servizio: "project_management", descrizione: `Project management a scaglioni su un budget lavori di 140.000 € (fee ${fee.fee} €), meno advisory e pacchetto`, importo: netta.feeNetta, posizione: 3 },
-    { offerta_id: ID_DEMO.offerte.franco, servizio: "advisory", descrizione: "Advisory preliminare (già pagata: si scala dalla fee)", importo: PARAMETRI_RENOVATION.advisoryPreliminare, scalabile: true, posizione: 1 },
-    { offerta_id: ID_DEMO.offerte.franco, servizio: "project_management", descrizione: "Project management: fee minima, meno l'advisory", importo: nettaFranco.feeNetta, posizione: 2 },
-    { offerta_id: ID_DEMO.offerte.diego, servizio: "advisory", descrizione: "Advisory preliminare", importo: PARAMETRI_RENOVATION.advisoryPreliminare, scalabile: true, posizione: 1 },
-    { offerta_id: ID_DEMO.offerte.diego, servizio: "pacchetto_preventivi", descrizione: "Pacchetto preventivi e computo", importo: PARAMETRI_RENOVATION.pacchettoPreventiviComputo, scalabile: true, posizione: 2 },
-  ]);
+  await inserisci(
+    pg,
+    "offerte_renovation",
+    offerte.map((o) => ({
+      id: o.id, cliente_id: o.cliente_id, numero: progressivi.get(o.id), data: c.g(o.giorni), valida_fino: c.g(o.giorni + o.valida), stato: o.stato,
+      budget_lavori: o.budget_lavori, imponibile: imponibileDi(o.voci), note: o.note,
+    })),
+  );
+  await inserisci(
+    pg,
+    "offerte_righe",
+    offerte.flatMap((o) =>
+      o.voci.map((r, i) => ({ offerta_id: o.id, servizio: r.servizio, descrizione: r.descrizione, importo: r.importo, scalabile: r.scalabile, posizione: i + 1 })),
+    ),
+  );
   await inserisci(pg, "incarichi", [
     {
-      id: ID_DEMO.incarichi.chloe, cliente_id: CR.chloe, offerta_id: ID_DEMO.offerte.chloe, cantiere_id: C.renovation, servizio: "project_management",
-      data_firma: c.g(-110), budget_lavori: 140000, fee_calcolata: fee.fee, scomputo: netta.advisoryScalato + netta.pacchettoScalato,
-      fee_concordata: netta.feeNetta, stato: "attivo", contratto_id: DOC(29), note: "Fee a scaglioni sul budget approvato; tranche 30/40/30.",
+      id: ID_DEMO.incarichi.chloe, cliente_id: CR.chloe, offerta_id: ID_DEMO.offerte.chloe, cantiere_id: C.renovation, servizio: incarico.servizio,
+      data_firma: c.g(-110), budget_lavori: 140000, fee_calcolata: incarico.feeCalcolata, scomputo: incarico.scomputo,
+      fee_concordata: incarico.feeConcordata, stato: "attivo", contratto_id: DOC(29), note: "Fee a scaglioni sul budget approvato; tranche 30/40/30.",
     },
   ]);
 
-  // Fatture: le attive di Renovation (la fee), le passive del cantiere dell'asta.
+  // Fatture: le attive di Renovation (advisory, pacchetto e le tranche della fee), le passive dei
+  // cantieri e delle due operazioni; una scaduta per operazione, una bozza ancora da emettere.
   const R = (n: number, giorni: number) => `R${n}/${c.anno(giorni)}`;
-  const parti = tranche(netta.feeNetta, PARAMETRI_RENOVATION.tranche).importi;
+  const parti = incarico.tranche.map((t) => t.importo);
   const primaTranche = parti[0] ?? 0;
   const iva = (imponibile: number, aliquota: number) => Math.round(imponibile * aliquota) / 100;
-  type RigaFattura = [string, number, number, number, string | null, string | null];
-  const fatture: Array<{ fattura: Riga; righe: RigaFattura[] }> = [
+  // descrizione, quantità, prezzo, aliquota, natura, unità di misura, riferimento normativo
+  type RigaFattura = [string, number, number, number, string | null, string | null, string?];
+  const fatture: Array<{ fattura: Riga; righe: RigaFattura[]; nota?: string }> = [
     {
       fattura: { id: F.advisoryChloe, direzione: "attiva", societa: "renovation", numero: R(1, -140), data: c.g(-140), controparte_id: K.chloe, descrizione: "Advisory preliminare", scadenza: c.g(-140), stato: "pagata", pagata_il: c.g(-138), sdi_identificativo: "SDI-DEMO-0001", sdi_stato: "consegnata", sdi_aggiornato_il: c.t(-140, "12:00") },
-      righe: [["Advisory preliminare", 1, PARAMETRI_RENOVATION.advisoryPreliminare, 22, null, null]],
+      righe: [["Advisory preliminare", 1, P.advisoryPreliminare, 22, null, null]],
     },
     {
       fattura: { id: F.pacchettoChloe, direzione: "attiva", societa: "renovation", numero: R(2, -126), data: c.g(-126), controparte_id: K.chloe, descrizione: "Pacchetto preventivi e computo", scadenza: c.g(-116), stato: "pagata", pagata_il: c.g(-121), sdi_identificativo: "SDI-DEMO-0002", sdi_stato: "consegnata", sdi_aggiornato_il: c.t(-126, "12:00") },
-      righe: [["Pacchetto preventivi e computo metrico", 1, PARAMETRI_RENOVATION.pacchettoPreventiviComputo, 22, null, null]],
+      righe: [["Pacchetto preventivi e computo metrico", 1, P.pacchettoPreventiviComputo, 22, null, null]],
     },
     {
       fattura: { id: F.advisoryFranco, direzione: "attiva", societa: "renovation", numero: R(3, -85), data: c.g(-85), controparte_id: K.clienteFranco, descrizione: "Advisory preliminare", scadenza: c.g(-85), stato: "pagata", pagata_il: c.g(-84), sdi_identificativo: "SDI-DEMO-0003", sdi_stato: "consegnata", sdi_aggiornato_il: c.t(-85, "12:00") },
-      righe: [["Advisory preliminare", 1, PARAMETRI_RENOVATION.advisoryPreliminare, 22, null, null]],
+      righe: [["Advisory preliminare", 1, P.advisoryPreliminare, 22, null, null]],
     },
     {
-      fattura: { id: F.tranche1Chloe, direzione: "attiva", societa: "renovation", numero: R(4, -15), data: c.g(-15), controparte_id: K.chloe, cantiere_id: C.renovation, incarico_id: ID_DEMO.incarichi.chloe, descrizione: "Project management: prima tranche", scadenza: c.g(15), stato: "consegnata", sdi_identificativo: "SDI-DEMO-0004", sdi_stato: "consegnata", sdi_aggiornato_il: c.t(-15, "12:00"), pdf_documento_id: DOC(43) },
+      fattura: { id: F.tranche1Chloe, direzione: "attiva", societa: "renovation", numero: R(4, -15), data: c.g(-15), controparte_id: K.chloe, cantiere_id: C.renovation, incarico_id: ID_DEMO.incarichi.chloe, descrizione: "Project management: prima tranche", scadenza: c.g(15), stato: "pagata", pagata_il: c.g(-5), sdi_identificativo: "SDI-DEMO-0004", sdi_stato: "consegnata", sdi_aggiornato_il: c.t(-15, "12:00"), pdf_documento_id: DOC(43) },
       righe: [["Project management: tranche 1 di 3 (30% della fee)", 1, primaTranche, 22, null, null]],
+    },
+    {
+      fattura: { id: F.tranche2Chloe, direzione: "attiva", societa: "renovation", numero: R(5, -3), data: c.g(-3), controparte_id: K.chloe, cantiere_id: C.renovation, incarico_id: ID_DEMO.incarichi.chloe, descrizione: "Project management: seconda tranche", scadenza: c.g(27), stato: "consegnata", sdi_identificativo: "SDI-DEMO-0005", sdi_stato: "consegnata", sdi_aggiornato_il: c.t(-3, "12:00") },
+      righe: [["Project management: tranche 2 di 3 (40% della fee)", 1, parti[1] ?? 0, 22, null, null]],
     },
     {
       fattura: { id: F.sal1Impresa, direzione: "passiva", numero: `18/${c.anno(-64)}`, data: c.g(-64), controparte_id: K.edilizia, operazione_id: O.asta, cantiere_id: C.asta, descrizione: "Lavori del SAL 1", scadenza: c.g(-34), stato: "pagata", pagata_il: c.g(-55), movimento_id: MOV(45), pdf_documento_id: DOC(44) },
@@ -2059,11 +2105,13 @@ async function seminaRenovation(pg: PGlite, c: Calendario): Promise<void> {
       ],
     },
     {
-      fattura: { id: F.impiantiScaduta, direzione: "passiva", numero: `45/${c.anno(-36)}`, data: c.g(-36), controparte_id: K.impianti, operazione_id: O.asta, cantiere_id: C.asta, descrizione: "Acconto impianti", scadenza: c.g(-6), stato: "ricevuta", pdf_documento_id: DOC(45), note: "Scaduta: si paga appena arriva il SAL 2." },
+      // La nota interna sta in fatture_interne (0040): chi non è interno non la legge mai.
+      fattura: { id: F.impiantiScaduta, direzione: "passiva", numero: `45/${c.anno(-36)}`, data: c.g(-36), controparte_id: K.impianti, operazione_id: O.asta, cantiere_id: C.asta, descrizione: "Acconto impianti", scadenza: c.g(-6), stato: "ricevuta", pdf_documento_id: DOC(45) },
       righe: [
         ["Acconto impianto elettrico", 1, 2600, 10, null, null],
         ["Acconto impianto idrico", 1, 1600, 10, null, null],
       ],
+      nota: "Scaduta: si paga appena arriva il SAL 2.",
     },
     {
       fattura: { id: F.delegata, direzione: "passiva", tipo_documento: "TD06", numero: `3/${c.anno(-136)}`, data: c.g(-136), controparte_id: K.delegata, operazione_id: O.asta, descrizione: "Compenso della delegata e spese anticipate", scadenza: c.g(-106), stato: "pagata", pagata_il: c.g(-135), movimento_id: MOV(39) },
@@ -2073,7 +2121,7 @@ async function seminaRenovation(pg: PGlite, c: Calendario): Promise<void> {
       ],
     },
     {
-      fattura: { id: F.direttrice, direzione: "passiva", tipo_documento: "TD06", numero: `12/${c.anno(-10)}`, data: c.g(-10), controparte_id: K.dora, operazione_id: O.asta, cantiere_id: C.asta, descrizione: "Direzione lavori: acconto", ritenuta: 400, scadenza: c.g(20), stato: "ricevuta" },
+      fattura: { id: F.direttrice, direzione: "passiva", tipo_documento: "TD06", numero: `12/${c.anno(-10)}`, data: c.g(-10), controparte_id: K.dora, operazione_id: O.asta, descrizione: "Direzione lavori: acconto", ritenuta: 400, scadenza: c.g(20), stato: "ricevuta" },
       righe: [["Direzione lavori: acconto", 1, 2000, 22, null, null]],
     },
     {
@@ -2082,6 +2130,32 @@ async function seminaRenovation(pg: PGlite, c: Calendario): Promise<void> {
         ["Piastrelle in gres porcellanato", 90, 38, 22, null, "mq"],
         ["Sanitari e rubinetterie", 1, 2380, 22, null, null],
       ],
+    },
+    // L'operazione del frazionamento: notaio e geometra pagati, la provvigione dell'agenzia scaduta,
+    // il compenso di gestione per Ivo ancora in bozza (il numero lo prende quando si emette).
+    {
+      fattura: { id: F.notaioFrazionamento, direzione: "passiva", numero: `102/${c.anno(-365)}`, data: c.g(-365), controparte_id: K.notaio, operazione_id: O.frazionamento, descrizione: "Rogito d'acquisto: onorario e imposte anticipate", scadenza: c.g(-365), stato: "pagata", pagata_il: c.g(-365) },
+      righe: [
+        ["Onorario per il rogito d'acquisto", 1, 2100, 22, null, null],
+        ["Imposte di registro, ipotecaria e catastale anticipate", 1, 9200, 0, "N1", null, "Escluse art. 15 DPR 633/72"],
+      ],
+    },
+    {
+      fattura: { id: F.geometraFrazionamento, direzione: "passiva", tipo_documento: "TD06", numero: `21/${c.anno(-320)}`, data: c.g(-320), controparte_id: K.geometra, operazione_id: O.frazionamento, cantiere_id: C.frazionamento, descrizione: "SCIA di frazionamento e accatastamento", ritenuta: 760, scadenza: c.g(-290), stato: "pagata", pagata_il: c.g(-300) },
+      righe: [
+        ["Pratica SCIA per il frazionamento in quattro unità", 1, 2400, 22, null, null],
+        ["Accatastamento delle quattro unità", 1, 1400, 22, null, null],
+      ],
+    },
+    {
+      fattura: { id: F.provvigioneScaduta, direzione: "passiva", numero: `88/${c.anno(-40)}`, data: c.g(-40), controparte_id: K.agenteMarta, operazione_id: O.frazionamento, descrizione: "Provvigione sulla vendita dell'Unità A", scadenza: c.g(-10), stato: "ricevuta" },
+      righe: [["Provvigione sulla vendita dell'Unità A", 1, 2400, 22, null, null]],
+      nota: "D'accordo con l'agenzia: si paga dopo il rogito dell'Unità C.",
+    },
+    {
+      fattura: { id: F.bozzaGestione, direzione: "attiva", societa: "group", numero: numeroBozza(F.bozzaGestione), data: c.g(0), controparte_id: K.ivo, operazione_id: O.frazionamento, descrizione: "Compenso di gestione: acconto sulle vendite delle unità A e B", scadenza: c.g(30), stato: "bozza" },
+      righe: [["Compenso di gestione dell'operazione per conto dell'investitore: acconto", 1, 3000, 22, null, null]],
+      nota: "Da emettere quando Ivo ha visto il rendiconto delle vendite.",
     },
   ];
   await inserisci(
@@ -2100,22 +2174,31 @@ async function seminaRenovation(pg: PGlite, c: Calendario): Promise<void> {
     pg,
     "fatture_righe",
     fatture.flatMap(({ fattura, righe }) =>
-      righe.map(([descrizione, quantita, prezzo, aliquota, natura, unita], i) => ({
+      righe.map(([descrizione, quantita, prezzo, aliquota, natura, unita, riferimento], i) => ({
         fattura_id: fattura.id, numero_linea: i + 1, descrizione, quantita, unita_misura: unita, prezzo_unitario: prezzo, aliquota_iva: aliquota, natura,
+        riferimento_normativo: riferimento ?? null,
       })),
     ),
   );
+  await inserisci(
+    pg,
+    "fatture_interne",
+    fatture.flatMap(({ fattura, nota }) => (nota ? [{ id: fattura.id, note: nota }] : [])),
+  );
 
-  // Tranche della fee: la prima è fatturata (fattura attiva qui sopra), le altre da fatturare.
-  const descrizioni = ["All'avvio dei lavori", "A metà lavori (dopo il secondo SAL)", "A fine lavori"];
-  const scadenze = [-15, 45, 120];
+  // Tranche della fee, come le calcola il modulo dall'offerta: la prima incassata, la seconda
+  // fatturata e non ancora pagata, l'ultima da fatturare a fine lavori.
+  const descrizioni = ["All'avvio dei lavori", "Dopo il primo SAL", "A fine lavori"];
+  const scadenze = [-15, -3, 105];
+  const stati = ["incassata", "fatturata", "da_fatturare"];
+  const fattureTranche = [F.tranche1Chloe, F.tranche2Chloe, null];
   await inserisci(
     pg,
     "incarichi_tranche",
-    parti.map((importo, i) => ({
-      incarico_id: ID_DEMO.incarichi.chloe, numero: i + 1, descrizione: descrizioni[i] ?? `Tranche ${i + 1}`,
-      percentuale: PARAMETRI_RENOVATION.tranche[i], importo, scadenza: c.g(scadenze[i] ?? 0),
-      stato: i === 0 ? "fatturata" : "da_fatturare", fattura_id: i === 0 ? F.tranche1Chloe : null,
+    incarico.tranche.map((t, i) => ({
+      incarico_id: ID_DEMO.incarichi.chloe, numero: t.numero, descrizione: descrizioni[i] ?? t.descrizione,
+      percentuale: t.percentuale, importo: t.importo, scadenza: c.g(scadenze[i] ?? 0),
+      stato: stati[i] ?? "da_fatturare", fattura_id: fattureTranche[i] ?? null,
     })),
   );
 

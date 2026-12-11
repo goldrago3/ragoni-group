@@ -1,6 +1,7 @@
 // La ricerca globale: parole in qualsiasi ordine («roma quarto 10»), codici brevi («ml31»),
-// nomi di persone, documenti e fatture. Ognuno trova solo ciò che può vedere: la vista del
-// database gira con i permessi di chi cerca. Un codice esatto porta dritto alla sua pagina.
+// nomi di persone, documenti, fatture (numero e controparte), offerte e incarichi di Renovation
+// («2026-004»). Ognuno trova solo ciò che può vedere: la vista del database gira con i permessi
+// di chi cerca. Un codice esatto porta dritto alla sua pagina.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -12,7 +13,7 @@ import stili from "./cerca.module.css";
 
 export const metadata: Metadata = { title: "Cerca" };
 
-const ORDINE: readonly TipoRisultato[] = ["bene", "operazione", "cantiere", "contatto", "fattura", "documento"];
+const ORDINE: readonly TipoRisultato[] = ["bene", "operazione", "cantiere", "contatto", "fattura", "offerta", "incarico", "documento"];
 const LIMITE = 60;
 
 export default async function PaginaCerca({ searchParams }: { searchParams: Promise<Parametri> }) {
@@ -32,7 +33,7 @@ export default async function PaginaCerca({ searchParams }: { searchParams: Prom
     <Pila spazio="largo">
       <IntestazionePagina
         titolo="Cerca"
-        sottotitolo="Parole in qualsiasi ordine, codici brevi come ML-031, nomi, documenti e fatture."
+        sottotitolo="Parole in qualsiasi ordine, codici brevi come ML-031, nomi, documenti, fatture e offerte (2026-004)."
       />
 
       <form role="search" action="/cerca" method="get" className={stili.modulo}>

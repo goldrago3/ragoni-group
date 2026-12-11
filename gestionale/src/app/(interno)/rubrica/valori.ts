@@ -445,8 +445,9 @@ export function descriviDerivato(d: Pick<Derivato, "origine" | "dettaglio" | "qu
  * Dove porta una riga derivata quando la pagina giusta non è la scheda dell'immobile,
  * dell'operazione o del cantiere: il lotto all'asta, la posizione dell'investitore, la parte del
  * cantiere (preventivi, SAL, pagamenti, varianti), la cassa dell'operazione o il salvadanaio, il
- * prezziario filtrato sull'impresa (`contattoId`, la persona della scheda). null = la scheda del
- * riferimento (indirizzoDi), se c'è.
+ * prezziario filtrato sull'impresa (`contattoId`, la persona della scheda), la scheda del cliente di
+ * Ragoni Renovation (anche dal partner che l'ha segnalato) e quella dell'incarico. null = la scheda
+ * del riferimento (indirizzoDi), se c'è.
  */
 export function percorsoDerivato(d: Pick<Derivato, "origine" | "rif_tipo" | "rif_id" | "riga_id">, contattoId?: string): string | null {
   switch (d.origine) {
@@ -470,6 +471,14 @@ export function percorsoDerivato(d: Pick<Derivato, "origine" | "rif_tipo" | "rif
       return d.riga_id ? `/cassa/salvadanai/${d.riga_id}` : null;
     case "prezzo":
       return contattoId ? `/cantieri/prezziario?impresa=${encodeURIComponent(contattoId)}` : "/cantieri/prezziario";
+    // riga_id è la scheda del cliente (clienti_renovation.id) in tutte e due: per il partner è il
+    // cliente che ha segnalato, non la sua scheda in rubrica (che è rif_id).
+    case "cliente_renovation":
+    case "partner_renovation":
+      return d.riga_id ? `/renovation/clienti/${d.riga_id}` : null;
+    // Non il cantiere (rif_id): la riga è l'incarico, con fee e tranche.
+    case "incarico":
+      return d.riga_id ? `/renovation/incarichi/${d.riga_id}` : null;
     default:
       return null;
   }

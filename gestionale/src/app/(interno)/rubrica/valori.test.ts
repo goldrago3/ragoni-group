@@ -177,6 +177,14 @@ describe("riferimenti e righe che vengono dagli altri moduli", () => {
     expect(percorsoDerivato({ origine: "prezzo", rif_tipo: null, rif_id: null, riga_id: null }, ID)).toBe(`/cantieri/prezziario?impresa=${ID}`);
   });
 
+  it("Ragoni Renovation: il cliente e il partner portano alla scheda del cliente, l'incarico alla sua scheda (non al cantiere)", () => {
+    expect(percorsoDerivato({ origine: "cliente_renovation", rif_tipo: null, rif_id: null, riga_id: ID })).toBe(`/renovation/clienti/${ID}`);
+    expect(percorsoDerivato({ origine: "partner_renovation", rif_tipo: "contatto", rif_id: ALTRO_ID, riga_id: ID })).toBe(`/renovation/clienti/${ID}`);
+    expect(percorsoDerivato({ origine: "incarico", rif_tipo: "cantiere", rif_id: ALTRO_ID, riga_id: ID })).toBe(`/renovation/incarichi/${ID}`);
+    expect(percorsoDerivato({ origine: "incarico", rif_tipo: null, rif_id: null, riga_id: ID })).toBe(`/renovation/incarichi/${ID}`);
+    expect(percorsoDerivato({ origine: "cliente_renovation", rif_tipo: null, rif_id: null, riga_id: null })).toBeNull();
+  });
+
   it("stati del database in parole", () => {
     expect(umano("da_chiamare")).toBe("Da chiamare");
     expect(umano("aggiudicato")).toBe("Aggiudicato");

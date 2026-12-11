@@ -39,6 +39,23 @@ const INTESTAZIONI = [
  */
 const SENZA_PROXY = "/:escluso((?:_next/static|_next/image|favicon.ico|icona|robots.txt|manifest.webmanifest).*)";
 
+/**
+ * Gli schemi XSD ufficiali di FatturaPA si leggono da disco quando si valida un file, e il
+ * tracciamento dei file di Next non li vede (il percorso si costruisce a runtime): vanno aggiunti a
+ * mano al pacchetto di ogni rotta che valida. Sono la scheda della fattura (/fatture/[id]: il
+ * controllo del file e le azioni Emetti e Invia allo SDI, che passano anche dallo SDI simulato), il
+ * download (/fatture/[id]/xml) e, per non dimenticarne una quando il modulo cresce, tutte le altre
+ * rotte sotto /fatture (elenco, nuova, modifica), che importano le stesse azioni.
+ *
+ * Le chiavi sono glob confrontati con il percorso della rotta: "/fatture" per l'elenco e
+ * "/fatture/**" per tutto ciò che sta sotto. Niente segmenti dinamici scritti per esteso: in un
+ * glob «[id]» è una classe di caratteri (i oppure d), non il nome della cartella. Due chiavi e non
+ * una perché il build con webpack confronta «contiene» (picomatch con contains) e quello con
+ * Turbopack potrebbe confrontare tutto il percorso: così vale in tutti e due i casi.
+ * src/configurazione.test.ts lo controlla rotta per rotta.
+ */
+export const SCHEMA_FATTURAPA = ["./src/server/fatturapa/schema/**/*"];
+
 export default function configurazione(fase: string): NextConfig {
   const demo = process.env.GESTIONALE_DEMO === "1";
   if (demo && (fase === PHASE_PRODUCTION_BUILD || fase === PHASE_PRODUCTION_SERVER)) {
@@ -56,9 +73,8 @@ export default function configurazione(fase: string): NextConfig {
     // modalità dimostrativa, da disco): build ermetico.
     turbopack: { root: RADICE },
     outputFileTracingRoot: RADICE,
-    // Gli schemi XSD ufficiali di FatturaPA si leggono da disco al momento della validazione:
-    // vanno portati nel pacchetto delle pagine delle fatture, che li usano.
-    outputFileTracingIncludes: { "/fatture": ["./src/server/fatturapa/schema/**/*"] },
+    // Gli schemi XSD di FatturaPA nelle rotte che validano un file: vedi SCHEMA_FATTURAPA.
+    outputFileTracingIncludes: { "/fatture": SCHEMA_FATTURAPA, "/fatture/**": SCHEMA_FATTURAPA },
     poweredByHeader: false,
     reactStrictMode: true,
     // Pacchetti che usano file nativi o WebAssembly: si caricano con require di Node, non nel bundle.

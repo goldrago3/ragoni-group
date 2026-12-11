@@ -17,7 +17,7 @@ import {
   richiestePrivacy,
   riservatiInChiaro,
 } from "@/server/moduli/privacy";
-import { CONTATTI, OPERAZIONI, UTENTI, come, comeEConferma } from "../aiuto";
+import { CONTATTI, OPERAZIONI, POSIZIONI, UTENTI, come, comeEConferma } from "../aiuto";
 import { chiudiModuli, preparaModuli, utenteDiProva } from "./aiuto-moduli";
 
 let pg: PGlite;
@@ -149,6 +149,32 @@ describe("esportazione dei dati", () => {
     expect(await ultimoEvento("esportazione_dati")).toEqual({ dopo: { contatto_id: CONTATTI.investitore }, utente_id: UTENTI.admin });
   });
 
+  it("per un cliente di Renovation anche offerte e incarichi con righe e tranche; per un investitore le stime (0041)", async () => {
+    const cliente = JSON.parse((await esportaDatiContatto(admin(), CONTATTI.cliente)).contenuto) as {
+      offerte_renovation: { numero: string; stato: string; righe: { servizio: string }[] }[];
+      incarichi: { servizio: string; tranche: { numero: number; importo: number }[] }[];
+    };
+    expect(cliente.offerte_renovation.map((o) => [o.numero, o.stato, o.righe.map((r) => r.servizio).sort()])).toEqual([
+      ["2026-001", "accettata", ["advisory", "project_management"]],
+    ]);
+    expect(cliente.incarichi.map((i) => [i.servizio, i.tranche.map((t) => t.numero)])).toEqual([["project_management", [1, 2, 3]]]);
+    // Il partner che l'ha segnalato è un'altra persona: il suo nome non esce.
+    expect(JSON.stringify(cliente)).not.toContain("Partner Fittizio");
+    // Le offerte e gli incarichi dell'altro cliente nemmeno.
+    expect(JSON.stringify(cliente)).not.toContain("2026-002");
+
+    await pg.query(
+      "insert into public.stime_posizioni (posizione_id, voce, valore_peggiore, valore_target, nota) values ($1, 'utile', '1000', '1500', 'Stima di prova per l''esportazione')",
+      [POSIZIONI.investitoreO1],
+    );
+    const investitore = JSON.parse((await esportaDatiContatto(admin(), CONTATTI.investitore)).contenuto) as {
+      posizioni: { id: string; stime: { voce: string; nota: string | null }[] }[];
+    };
+    expect(investitore.posizioni.find((p) => p.id === POSIZIONI.investitoreO1)?.stime).toEqual([
+      expect.objectContaining({ voce: "utile", nota: "Stima di prova per l'esportazione" }),
+    ]);
+  });
+
   it("il socio non esporta; una persona che non c'è non lascia eventi", async () => {
     const prima = await quantiEventi("esportazione_dati");
     await expect(esportaDatiContatto(socio(), CONTATTI.agente)).rejects.toMatchObject({ codice: "permesso" });
@@ -253,6 +279,67 @@ describe("cancellazione dei dati", () => {
     expect(dopo).toMatchObject({ nome: "Prova Fatturata Esempio", email: null, telefono: null, anonimizzatoIl: null, fatture: 1 });
     expect(dopo?.accessi).toEqual([{ id: accesso, nome: "Prova Fatturata Esempio", ruolo: "cliente", attivo: false }]);
     expect(await ultimoEvento("cancellazione_dati")).toEqual({ dopo: { contatto_id: id, esito: "parziale" }, utente_id: UTENTI.admin });
+  });
+
+  it("via la nota interna delle sue fatture, i suoi avvisi, le note AI su di lei e la scelta delle email; le fatture restano (0041)", async () => {
+    const id = await personaDiProva("Prova Avvisata Esempio", "avvisata@esempio.test");
+    const fattura = randomUUID();
+    await pg.query(
+      "insert into public.fatture (id, direzione, societa, numero, data, controparte_id, imponibile, iva, stato) values ($1, 'attiva', 'renovation', 'PROVA-2', current_date - 30, $2, 1000, 220, 'emessa')",
+      [fattura, id],
+    );
+    await pg.query(
+      "insert into public.fatture_interne (id, note, sdi_messaggio) values ($1, 'Paga sempre in ritardo: nota di prova', 'Consegnata al destinatario.')",
+      [fattura],
+    );
+    await pg.query("insert into public.note_ai (contatto_id, testo, autore) values ($1, 'Nota AI di prova sulla persona', 'Routine di prova')", [id]);
+    await pg.query(
+      "insert into public.avvisi (contatto_id, operazione_id, tipo, dettagli) values ($1, $2, 'lavori', '{\"realizzato\": 40, \"previsto\": 50}')",
+      [id, OPERAZIONI.o1],
+    );
+    const accesso = randomUUID();
+    await pg.query("insert into auth.users (id, email) values ($1, 'avvisata.accesso@esempio.test')", [accesso]);
+    await pg.query(
+      "insert into public.profili (id, nome, email, ruolo, lingua, attivo, contatto_id, avvisi_email) values ($1, 'Prova Avvisata Esempio', 'avvisata.accesso@esempio.test', 'investitore', 'it', true, $2, '{lavori,pagamento}')",
+      [accesso, id],
+    );
+    type File = {
+      fatture: { numero: string; note: string | null }[];
+      avvisi: { tipo: string }[];
+      note_ai: { testo: string }[];
+      profilo: { avvisi_email: string[] };
+    };
+    const leggi = async () => JSON.parse((await esportaDatiContatto(admin(), id)).contenuto) as File;
+
+    // Prima della cancellazione l'esportazione ha tutto.
+    const prima = await leggi();
+    expect(prima.fatture.map((f) => [f.numero, f.note])).toEqual([["PROVA-2", "Paga sempre in ritardo: nota di prova"]]);
+    expect(prima.avvisi.map((a) => a.tipo)).toEqual(["lavori"]);
+    expect(prima.note_ai.map((n) => n.testo)).toEqual(["Nota AI di prova sulla persona"]);
+    expect(prima.profilo.avvisi_email).toEqual(["lavori", "pagamento"]);
+
+    // Con la fattura recente la cancellazione è parziale: la fattura resta, la nota no.
+    expect((await cancellaDatiContatto(admin(), id)).esito).toBe("parziale");
+    expect((await pg.query("select note, sdi_messaggio from public.fatture_interne where id = $1", [fattura])).rows).toEqual([
+      { note: null, sdi_messaggio: "Consegnata al destinatario." },
+    ]);
+    expect((await pg.query("select 1 from public.fatture where id = $1", [fattura])).rows).toHaveLength(1);
+    expect(
+      (await pg.query("select (select count(*) from public.avvisi where contatto_id = $1)::int as avvisi, (select count(*) from public.note_ai where contatto_id = $1)::int as note_ai", [id])).rows[0],
+    ).toEqual({ avvisi: 0, note_ai: 0 });
+    expect((await pg.query("select attivo, avvisi_email from public.profili where id = $1", [accesso])).rows[0]).toEqual({ attivo: false, avvisi_email: [] });
+
+    const dopo = await leggi();
+    expect(dopo.fatture.map((f) => [f.numero, f.note])).toEqual([["PROVA-2", null]]);
+    expect(dopo.avvisi).toEqual([]);
+    expect(dopo.note_ai).toEqual([]);
+    // Nel registro la nota della fattura non c'è mai stata: solo «***».
+    const registro = await pg.query<{ testo: string }>(
+      "select coalesce(prima::text, '') || coalesce(dopo::text, '') as testo from public.registro where tabella = 'fatture_interne' and riga_id = $1",
+      [fattura],
+    );
+    expect(registro.rows.length).toBeGreaterThan(0);
+    expect(registro.rows.map((r) => r.testo).join(" ")).not.toContain("Paga sempre in ritardo");
   });
 
   it("solo l'amministratore con la seconda verifica, e mai la scheda del proprio accesso", async () => {

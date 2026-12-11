@@ -20,6 +20,9 @@ const ESCLUSI: readonly RegExp[] = [
   /^\/area\/lingua/,
   /^\/area\/riepilogo/,
   /^\/documenti\/[^/]+\/apri/,
+  // Il file FatturaPA si scarica (content-disposition: attachment): page.goto su un download non
+  // apre una pagina e Playwright lo tratta come un errore. Lo prova e2e/fatture.spec.ts.
+  /^\/fatture\/[^/]+\/xml/,
   /^\/investitori\/[^/]+\/riepilogo/,
   /^\/api\//,
   /^\/kit/,
@@ -146,6 +149,6 @@ export async function giro(page: Page, partenze: readonly string[], opzioni: { s
 }
 
 // Moduli non ancora costruiti o in costruzione: i loro link ci sono già. Si toglie una voce
-// quando il modulo arriva (docs/PROGRESSO.md). Il cruscotto («/») e l'area sono arrivati; i
-// link del cruscotto a /scadenze e /fatture/<id> restano, verso moduli che arriveranno.
-export const NON_ANCORA: readonly string[] = ["/renovation", "/documenti", "/fatture", "/scadenze", "/importa", "/sito"];
+// quando il modulo arriva (docs/PROGRESSO.md). Sono arrivati il cruscotto («/»), l'area, Ragoni
+// Renovation e documenti, fatture e scadenze: il giro apre anche le loro pagine.
+export const NON_ANCORA: readonly string[] = ["/importa", "/sito"];

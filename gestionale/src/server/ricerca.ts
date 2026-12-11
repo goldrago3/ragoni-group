@@ -1,11 +1,12 @@
 // La ricerca globale: una query sulla vista public.ricerca_globale, che gira con i permessi di
-// chi cerca (security_invoker): ognuno trova solo ciò che può vedere.
+// chi cerca (security_invoker): ognuno trova solo ciò che può vedere. Dalla 0041 anche offerte
+// e incarichi di Renovation (solo gli interni), e le fatture con la controparte nel titolo.
 import "server-only";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
 import { comeUtente, type Utente } from "./contesto";
 import { sql, type Frammento } from "./db";
 
-export type TipoRisultato = "bene" | "operazione" | "cantiere" | "contatto" | "documento" | "fattura";
+export type TipoRisultato = "bene" | "operazione" | "cantiere" | "contatto" | "documento" | "fattura" | "offerta" | "incarico";
 
 export interface RisultatoRicerca {
   tipo: TipoRisultato;
@@ -23,6 +24,8 @@ export const NOMI_TIPI_RISULTATO: Record<TipoRisultato, string> = {
   contatto: "Rubrica",
   documento: "Documento",
   fattura: "Fattura",
+  offerta: "Offerta Renovation",
+  incarico: "Incarico Renovation",
 };
 
 /** La pagina di ogni cosa che si può trovare. */
@@ -40,6 +43,10 @@ export function indirizzoDi(tipo: TipoRisultato, id: string): string {
       return `/documenti/${id}`;
     case "fattura":
       return `/fatture/${id}`;
+    case "offerta":
+      return `/renovation/offerte/${id}`;
+    case "incarico":
+      return `/renovation/incarichi/${id}`;
   }
 }
 
@@ -60,7 +67,7 @@ export function queryRicerca(testo: string, limite = 40): Frammento | null {
     where ${condizione}
     order by (r.codice is not null and r.codice = ${codice ?? ""}) desc,
       case r.tipo when 'bene' then 1 when 'operazione' then 2 when 'cantiere' then 3
-        when 'contatto' then 4 when 'fattura' then 5 else 6 end,
+        when 'contatto' then 4 when 'fattura' then 5 when 'offerta' then 6 when 'incarico' then 7 else 8 end,
       r.aggiornato_il desc
     limit ${Math.min(Math.max(limite, 1), 100)}
   `;

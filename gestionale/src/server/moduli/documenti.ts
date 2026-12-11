@@ -40,6 +40,11 @@ export function colonnaLegame(legame: Legame): { colonna: "bene_id" | "operazion
 
 const COLONNE_LEGAME = ["d.bene_id", "d.operazione_id", "d.cantiere_id", "d.contatto_id"] as const;
 
+/**
+ * I documenti legati a una scheda, con i permessi di chi guarda. Quelli d'identità solo
+ * all'amministratore: la policy restrittiva del database (0040) li toglie già agli altri; il filtro
+ * qui lo dice anche nel codice, come fa l'archivio (soloAmmessi in archivio-documenti.ts).
+ */
 export async function documentiDi(utente: Utente, legame: Legame, limite = 200): Promise<DocumentoElenco[]> {
   const { colonna, id } = colonnaLegame(legame);
   return comeUtente(utente, (tx) =>
@@ -49,6 +54,7 @@ export async function documentiDi(utente: Utente, legame: Legame, limite = 200):
         d.visibile_cliente, d.visibile_investitori, d.contatto_id
       from public.documenti d
       where ${sql.colonna(`d.${colonna}`, COLONNE_LEGAME)} = ${id}
+        ${utente.eAdmin ? sql.vuoto : sql`and d.tipo <> 'identita'`}
       order by coalesce(d.data_documento, d.creato_il::date) desc, d.creato_il desc
       limit ${limite}
     `),

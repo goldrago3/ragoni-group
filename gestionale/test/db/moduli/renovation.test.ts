@@ -26,6 +26,7 @@ import {
   eliminaOfferta,
   eliminaTranche,
   elencoClienti,
+  incarichiDelCantiere,
   elencoIncarichi,
   elencoOfferte,
   listinoInVigore,
@@ -190,6 +191,15 @@ describe("chi legge e chi scrive", () => {
     expect(scheda?.cantieri.map((c) => c.id)).toEqual([CANTIERI.a]);
     const riga = (await elencoClienti(socio, TUTTI)).righe.find((c) => c.id === fissi.clienteUno);
     expect(riga).toMatchObject({ offerte: 1, incarichi_attivi: 1 });
+  });
+
+  it("la scheda del cantiere porta all'incarico che lo segue, solo per gli interni", async () => {
+    expect(await incarichiDelCantiere(socio, CANTIERI.a)).toEqual([
+      { id: fissi.incaricoUno, servizio: "project_management", stato: expect.any(String), cliente_nome: "Cliente Uno Esempio" },
+    ]);
+    expect(await incarichiDelCantiere(socio, CANTIERI.b)).toEqual([]);
+    expect(await incarichiDelCantiere(socio, "non-un-id")).toEqual([]);
+    for (const [nome, chi] of ESCLUSI) expect(await incarichiDelCantiere(chi, CANTIERI.a), nome).toEqual([]);
   });
 
   it("collaboratori, investitori, clienti e chi non ha la seconda verifica non leggono niente del modulo", async () => {

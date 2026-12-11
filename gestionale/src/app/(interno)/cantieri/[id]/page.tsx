@@ -7,6 +7,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { richiediUtente } from "@/server/contesto";
 import { contattiCantiere, riepilogoCantiere, type Attivita, type Sal } from "@/server/moduli/cantieri";
+import { incarichiDelCantiere } from "@/server/moduli/renovation";
+import { NOMI_SERVIZI, NOMI_STATI_INCARICO } from "../../renovation/valori";
 import {
   Assente,
   Avviso,
@@ -66,7 +68,12 @@ export default async function PaginaCantiere({ params, searchParams }: { params:
   const aperto = await apriCantiere(utente, id);
   const { cantiere: c, interno, tecnico, direttore, impresa, vedeTutto } = aperto;
   const giorno = oggi();
-  const [dati, persone] = await Promise.all([riepilogoCantiere(utente, c.id), contattiCantiere(utente, c.id)]);
+  const [dati, persone, incarichi] = await Promise.all([
+    riepilogoCantiere(utente, c.id),
+    contattiCantiere(utente, c.id),
+    // L'incarico di Ragoni Renovation di questo cantiere, se c'è: solo per gli interni.
+    interno ? incarichiDelCantiere(utente, c.id) : [],
+  ]);
 
   // L'impresa vede solo i suoi numeri: il budget non lo legge (cantieri_impresa) e le varianti,
   // come preventivi, SAL e pagamenti, le arrivano solo sue (policy varianti_collaboratori, 0020).
@@ -161,6 +168,20 @@ export default async function PaginaCantiere({ params, searchParams }: { params:
                 <Assente />
               )}
             </Dato>
+            {incarichi.length > 0 ? (
+              <Dato termine={incarichi.length === 1 ? "Incarico Renovation" : "Incarichi Renovation"}>
+                <span className={stili.voceTesto}>
+                  {incarichi.map((i, n) => (
+                    <span key={i.id}>
+                      {n > 0 ? " · " : null}
+                      <Link href={`/renovation/incarichi/${i.id}`}>
+                        {NOMI_SERVIZI[i.servizio]} ({NOMI_STATI_INCARICO[i.stato].toLocaleLowerCase("it-IT")})
+                      </Link>
+                    </span>
+                  ))}
+                </span>
+              </Dato>
+            ) : null}
             <Dato termine="Inizio" nota={c.inizio_effettivo ? "Effettivo" : "Previsto"}>
               <Data valore={c.inizio_effettivo ?? c.inizio_previsto} />
             </Dato>

@@ -45,11 +45,11 @@ import {
   totaliScadenze,
   type TotaliScadenze,
 } from "@/app/(interno)/_cruscotto/valori";
+import { indirizzoVoce } from "@/app/(interno)/scadenze/tipi";
 import { CON_RISERVATI } from "@/server/beni-riservati";
 import { comeUtente, type Utente } from "@/server/contesto";
 import { sql, type Frammento, type Transazione } from "@/server/db";
 import { gruppiDiEsempio } from "@/server/parametri";
-import { indirizzoDi } from "@/server/ricerca";
 import { eInterno } from "@/server/ruoli";
 
 // ─── Piccoli aiuti ───────────────────────────────────────────────────────────────────────────────
@@ -232,20 +232,14 @@ const SELEZIONE_SCADENZE = sql`select s.data::text as data, ${istante("s.ora")} 
     s.codice, s.riferimento, s.riferimento_id, s.fonte, s.fonte_id
   from public.scadenzario s`;
 
-/** La pagina di una scadenza: la scheda di immobile, operazione, cantiere o fattura; le scadenze scritte a mano stanno in /scadenze. */
-export function indirizzoScadenza(riferimento: string, id: string): string | null {
-  switch (riferimento) {
-    case "bene":
-    case "operazione":
-    case "cantiere":
-    case "fattura":
-      return indirizzoDi(riferimento, id);
-    case "scadenza":
-      return "/scadenze";
-    default:
-      // Incarichi e clienti di Renovation non hanno ancora una scheda nel gestionale.
-      return null;
-  }
+/**
+ * La pagina di una voce dello scadenzario, con le stesse regole della pagina Scadenze
+ * (indirizzoVoce): una scadenza scritta a mano porta alla sua pagina (/scadenze/<id>, dove si segna
+ * fatta), anche quando riguarda un'operazione o un cantiere; le altre alla scheda dove si fanno:
+ * immobile, operazione, cantiere, fattura, incarico o cliente di Ragoni Renovation.
+ */
+export function indirizzoScadenza(r: Pick<RigaScadenzaDb, "riferimento" | "riferimento_id" | "fonte" | "fonte_id">): string | null {
+  return indirizzoVoce(r);
 }
 
 function rigaScadenza(r: RigaScadenzaDb): RigaScadenza {
@@ -260,7 +254,7 @@ function rigaScadenza(r: RigaScadenzaDb): RigaScadenza {
     riferimentoId: r.riferimento_id,
     fonte: r.fonte,
     fonteId: r.fonte_id,
-    href: indirizzoScadenza(r.riferimento, r.riferimento_id),
+    href: indirizzoScadenza(r),
   };
 }
 

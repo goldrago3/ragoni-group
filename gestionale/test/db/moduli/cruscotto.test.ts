@@ -20,6 +20,7 @@ import { panoramicaCassa } from "@/server/moduli/cassa";
 import {
   cruscottoVuoto,
   datiCruscotto,
+  indirizzoScadenza,
   leggiCantieri,
   leggiCassa,
   leggiEsitiAste,
@@ -190,6 +191,19 @@ describe("sui dati di prova", () => {
     expect(scadenze.prossime.map((r) => r.data)).toEqual([...scadenze.prossime.map((r) => r.data)].sort());
     expect(scadenze.daPagare).toBe(63500);
     expect(scadenze.daIncassare).toBe(4282.2);
+    // La scadenza scritta a mano (l'IMU di O1) porta alla sua pagina, come nella pagina Scadenze;
+    // la fattura alla sua scheda.
+    const imu = scadenze.prossime.find((r) => r.titolo.startsWith("IMU O1"));
+    expect(imu).toMatchObject({ fonte: "scadenze", riferimento: "operazione", href: `/scadenze/${imu?.fonteId ?? ""}` });
+    expect(scadenze.prossime.filter((r) => r.riferimento === "fattura").every((r) => r.href === `/fatture/${r.riferimentoId}`)).toBe(true);
+  });
+
+  it("le voci di Renovation portano alla scheda dell'incarico e a quella del cliente", () => {
+    const voce = (riferimento: string, fonte: string) => ({ riferimento, riferimento_id: "id-della-voce", fonte, fonte_id: "id-della-fonte" });
+    expect(indirizzoScadenza(voce("incarico", "incarichi_tranche"))).toBe("/renovation/incarichi/id-della-voce");
+    expect(indirizzoScadenza(voce("cliente", "clienti_renovation"))).toBe("/renovation/clienti/id-della-voce");
+    expect(indirizzoScadenza(voce("scadenza", "scadenze"))).toBe("/scadenze/id-della-fonte");
+    expect(indirizzoScadenza(voce("fattura", "fatture"))).toBe("/fatture/id-della-voce");
   });
 
   it("cassa e capitale: gli stessi numeri della pagina Cassa", async () => {

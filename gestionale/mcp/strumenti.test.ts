@@ -8,8 +8,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BENI, CONTATTI, OPERAZIONI, UTENTI, comeEConferma } from "../test/db/aiuto";
 import { chiudiModuli, preparaModuli, utenteDiProva } from "../test/db/moduli/aiuto-moduli";
 import { differenzeVeloce, rileggiVeloce } from "@/app/(interno)/conti/risultato";
+import { lunediDi, piuGiorni } from "@/app/(interno)/scadenze/_lib/settimane";
+import { indirizzoVoce } from "@/app/(interno)/scadenze/tipi";
+import { adesso, dataIso } from "@/lib/formato";
 import { sql } from "@/server/db/sql";
 import type { Database } from "@/server/db/tipi";
+import { creaScadenza, scadenzario } from "@/server/moduli/fatture";
 import { creaAnnuncio } from "@/server/moduli/mercato";
 import { eseguiStrumento, strumentiPer } from "./server";
 import { autentica, nuovoToken, type ContestoMcp } from "./token";
@@ -597,8 +601,37 @@ describe("cassa e scadenze", () => {
     expect(esito.isError).toBe(true);
   });
 
-  it("le scadenze della settimana arrivano dal calendario unico", async () => {
-    const esito = dati<{ scadenze: { tipo: string }[] }>(await usa(token.lettura, "scadenze_settimana", { giorni: 30 }));
-    expect(esito.scadenze.length).toBeGreaterThan(0);
+  it("le scadenze della settimana sono quelle della pagina Scadenze: stessa fonte, stesse regole", async () => {
+    type Voce = { data: string; ora: string | null; tipo: string; titolo: string; scaduta: boolean; pagina: string | null };
+    type Esito = { oggi: string; fino: string; scaduteAperte: number; daPagare: { importo: number }; scadenze: Voce[] };
+    const oggi = dataIso(adesso());
+    // Una scadenza scritta a mano di 45 giorni fa, ancora aperta: la pagina la mostra tra le
+    // scadute (prima lo strumento guardava solo gli ultimi 30 giorni).
+    const vecchia = await creaScadenza(utenteDiProva("socio"), { titolo: "Visura dimenticata di prova", data: piuGiorni(oggi, -45), tipo: "documento" });
+    const socio = utenteDiProva("socio");
+    for (const settimane of [1, 4]) {
+      const esito = dati<Esito>(await usa(token.lettura, "scadenze_settimana", { settimane }));
+      const pagina = await scadenzario(socio, { settimane, oggi });
+      expect(esito.fino).toBe(pagina.fine);
+      expect(esito.scaduteAperte).toBe(pagina.scadute);
+      expect(esito.daPagare.importo).toBe(pagina.somme.daPagare.importo);
+      expect(esito.scadenze.map((v) => [v.data, v.ora, v.tipo, v.titolo, v.pagina])).toEqual(
+        pagina.voci.map((v) => [v.data, v.ora, v.tipo, v.titolo, indirizzoVoce(v)]),
+      );
+    }
+    // Di norma questa settimana: fino a domenica, con la vecchia scaduta in testa.
+    const settimana = dati<Esito>(await usa(token.lettura, "scadenze_settimana", {}));
+    expect(settimana.fino).toBe(piuGiorni(lunediDi(oggi), 6));
+    expect(settimana.scadenze.every((v) => v.data <= settimana.fino)).toBe(true);
+    expect(settimana.scadenze[0]).toMatchObject({ titolo: "Visura dimenticata di prova", scaduta: true, pagina: `/scadenze/${vecchia.id}` });
+    // Senza le scadute restano solo quelle da oggi; con un gruppo solo i suoi tipi.
+    const senza = dati<Esito>(await usa(token.lettura, "scadenze_settimana", { settimane: 4, conScadute: false }));
+    expect(senza.scadenze.length).toBeGreaterThan(0);
+    expect(senza.scadenze.every((v) => !v.scaduta && v.data >= oggi)).toBe(true);
+    const soldi = dati<Esito>(await usa(token.lettura, "scadenze_settimana", { settimane: 4, gruppo: "soldi" }));
+    expect(soldi.scadenze.length).toBeGreaterThan(0);
+    expect(soldi.scadenze.every((v) => ["pagamento", "incasso", "fiscale"].includes(v.tipo))).toBe(true);
+    // Il vecchio parametro dei giorni non c'è più: l'errore lo dice, non si inventa una settimana.
+    expect((await usa(token.lettura, "scadenze_settimana", { giorni: 30 })).isError).toBe(true);
   });
 });

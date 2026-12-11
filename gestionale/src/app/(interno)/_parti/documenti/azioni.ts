@@ -5,7 +5,7 @@
 // scheda si scrive con i permessi di chi carica: un tecnico non carica sui cantieri non suoi.
 // Nella scheda di un'operazione, prima di scrivere, si controlla di chi è il documento
 // (erroreInvestitore in valori.ts): un contratto per gli investitori senza la sua persona lo
-// vedrebbero tutti.
+// vedrebbero tutti. I documenti d'identità li carica solo l'amministratore (ERRORE_IDENTITA).
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { campo, type StatoAzione } from "@/lib/moduli";
@@ -13,7 +13,7 @@ import { richiediUtente, type Utente } from "@/server/contesto";
 import { caricaDocumento, confermaCaricamento, preparaCaricamento, TIPI_DOCUMENTO, type NuovoDocumento } from "@/server/documenti";
 import { leggiModulo, messaggioDa } from "@/server/moduli/azioni";
 import { investitoriOperazione } from "@/server/moduli/documenti";
-import { erroreInvestitore } from "./valori";
+import { ERRORE_IDENTITA, erroreInvestitore } from "./valori";
 
 const RUOLI = ["amministratore", "socio", "collaboratore"] as const;
 
@@ -59,6 +59,15 @@ async function erroreSullaPersona(utente: Utente, d: z.output<typeof schema>): P
   return errore ? { messaggio: errore, errori: { contattoId: errore } } : null;
 }
 
+/**
+ * Il tipo «identita» da chi non è amministratore: il modulo non lo propone, ma un modulo scritto a
+ * mano può mandarlo. Si ferma qui, con l'errore sul campo, prima del file e del link firmato.
+ */
+function erroreSulTipo(utente: Utente, d: z.output<typeof schema>): StatoAzione | null {
+  if (d.tipo !== "identita" || utente.eAdmin) return null;
+  return { messaggio: ERRORE_IDENTITA, errori: { tipo: ERRORE_IDENTITA } };
+}
+
 function aggiorna(percorso: string | undefined) {
   if (percorso) revalidatePath(percorso);
 }
@@ -68,6 +77,8 @@ export async function caricaDocumentoAzione(_prima: StatoAzione, dati: FormData)
   const utente = await richiediUtente({ ruoli: RUOLI });
   const letto = leggiModulo(dati, schema);
   if (!letto.ok) return letto.stato;
+  const tipo = erroreSulTipo(utente, letto.dati);
+  if (tipo) return { ...tipo, valori: letto.valori };
   const file = dati.get("file");
   if (!(file instanceof File) || file.size === 0) {
     return { messaggio: "Scegli il file da caricare.", errori: { file: "Scegli il file da caricare." }, valori: letto.valori };
@@ -90,6 +101,8 @@ export async function preparaCaricamentoAzione(dati: FormData): Promise<Prenotaz
   const utente = await richiediUtente({ ruoli: RUOLI });
   const letto = leggiModulo(dati, schema);
   if (!letto.ok) return letto;
+  const tipo = erroreSulTipo(utente, letto.dati);
+  if (tipo) return { ok: false, stato: { ...tipo, valori: letto.valori } };
   const nome = String(dati.get("nomeFile") ?? "").slice(0, 300);
   const dimensione = Number(dati.get("dimensione"));
   const mime = String(dati.get("mime") ?? "").slice(0, 120);

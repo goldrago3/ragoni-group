@@ -1,7 +1,8 @@
 // Di chi è un documento caricato nella scheda di un'operazione (policy documenti_investitore,
 // 0036): la regola senza database. Che l'azione la applichi davvero lo prova azioni.test.ts.
 import { describe, expect, it } from "vitest";
-import { ERRORI_PERSONA, erroreInvestitore, TIPI_PERSONALI, type DatiPersona } from "./valori";
+import { TIPI_DOCUMENTO } from "@/server/documenti";
+import { ERRORI_PERSONA, erroreInvestitore, tipiCaricabili, TIPI_PERSONALI, type DatiPersona } from "./valori";
 
 const OPERAZIONE = "30000000-0000-4000-8000-000000000001";
 const UNO = "10000000-0000-4000-8000-000000000007";
@@ -33,5 +34,14 @@ describe("di quale investitore è un documento dell'operazione", () => {
 
   it("fuori dalla scheda di un'operazione il contatto è il legame (un documento in rubrica): niente controllo", () => {
     expect(erroreInvestitore({ tipo: "contratto", contattoId: ESTRANEO, visibileInvestitori: true }, [])).toBeNull();
+  });
+});
+
+describe("i tipi che si possono scegliere", () => {
+  it("«Documento d'identità» solo all'amministratore; gli altri tipi a tutti, nello stesso ordine", () => {
+    expect(tipiCaricabili(TIPI_DOCUMENTO, true)).toEqual([...TIPI_DOCUMENTO]);
+    const altri = tipiCaricabili(TIPI_DOCUMENTO, false);
+    expect(altri).not.toContain("identita");
+    expect(altri).toEqual(TIPI_DOCUMENTO.filter((tipo) => tipo !== "identita"));
   });
 });

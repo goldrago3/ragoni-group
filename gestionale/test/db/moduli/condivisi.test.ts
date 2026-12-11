@@ -44,6 +44,12 @@ describe("documenti di una scheda", () => {
   it("un investitore non vede i documenti di un cantiere", async () => {
     expect(await documentiDi(utenteDiProva("investitore"), { cantiereId: CANTIERI.a })).toEqual([]);
   });
+
+  it("il documento d'identità di una persona lo vede solo l'amministratore", async () => {
+    const persona = { contattoId: CONTATTI.investitore };
+    expect((await documentiDi(utenteDiProva("admin"), persona)).map((d) => d.tipo)).toContain("identita");
+    expect((await documentiDi(utenteDiProva("socio"), persona)).map((d) => d.tipo)).not.toContain("identita");
+  });
 });
 
 describe("investitori di un'operazione, per dire di chi è un documento", () => {

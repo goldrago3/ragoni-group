@@ -97,10 +97,11 @@ const pieno: DatiCruscotto = {
     fino: "2026-12-17",
     giorni: 7,
     scadute: [
-      riga({ data: "2026-12-05", tipo: "documento", titolo: "Visura di prova", fonte: "scadenza", fonteId: "s1", riferimento: "scadenza", href: "/scadenze" }),
-      riga({ data: "2026-12-06", tipo: "altro", titolo: "Incarico di prova", fonte: "incarico", fonteId: "i1", riferimento: "incarico", href: null }),
+      riga({ data: "2026-12-05", tipo: "documento", titolo: "Visura di prova", fonte: "scadenze", fonteId: "s1", riferimento: "scadenza", href: "/scadenze/s1" }),
+      riga({ data: "2026-12-06", tipo: "incasso", titolo: "Tranche di prova", fonte: "incarichi_tranche", fonteId: "t1", riferimento: "incarico", riferimentoId: "i1", href: "/renovation/incarichi/i1" }),
+      riga({ data: "2026-12-06", tipo: "altro", titolo: "Voce senza pagina di prova", fonte: "altro", fonteId: "x1", riferimento: "altro", href: null }),
     ],
-    totaleScadute: 2,
+    totaleScadute: 3,
     prossime: [
       riga({ data: "2026-12-12", importo: 20000, codice: "RR-001", titolo: "SAL 1 · Città Esempio - Viale dei Clienti 4", href: "/cantieri/c1" }),
       riga({
@@ -285,6 +286,8 @@ describe("il cruscotto con i dati", () => {
       "/cassa",
       "/cassa/salvadanai",
       "/scadenze",
+      "/scadenze/s1",
+      "/renovation/incarichi/i1",
       "/cantieri/c1",
       "/rubrica/k1",
       "/immobili/b2",
@@ -305,8 +308,8 @@ describe("il cruscotto con i dati", () => {
     }
     expect(profonditaCollegamenti(html)).toBe(1);
     expect(html).not.toMatch(/\sstyle=/);
-    // La scadenza senza pagina (un incarico di Renovation) c'è, ma non è un collegamento.
-    expect(html).toContain("Incarico di prova");
+    // Una voce senza pagina (un tipo che il cruscotto non conosce) c'è, ma non è un collegamento.
+    expect(html).toContain("Voce senza pagina di prova");
   });
 
   it("i periodi stanno nell'indirizzo: il valore di norma toglie il parametro, il messaggio flash non si porta dietro", () => {
@@ -325,7 +328,7 @@ describe("il cruscotto con i dati", () => {
 
   it("le scadenze dicono il tipo, il codice come testo, l'ora delle aste e quanto c'è da pagare", () => {
     const html = renderToStaticMarkup(createElement(RiquadroScadenze, { scadenze: pieno.scadenze, entro: "7", parametri: {} }));
-    expect(html).toContain("Scadute e ancora aperte: 2");
+    expect(html).toContain("Scadute e ancora aperte: 3");
     expect(html).toContain("Da oggi al 17/12/2026: 2");
     expect(html).toContain("Da pagare · RR-001");
     expect(html).toMatch(/ore 11:00/);
@@ -363,7 +366,7 @@ describe("il cruscotto con i dati", () => {
     expect(html).toContain("2 movimenti hanno degli errori");
     const kpi = renderToStaticMarkup(createElement(NumeriInAlto, { dati: pieno }));
     expect(kpi).toContain("non quadra");
-    expect(kpi).toContain("2 scadute");
+    expect(kpi).toContain("3 scadute");
     expect(kpi).toContain("1 sul mercato, 1 alle aste");
   });
 

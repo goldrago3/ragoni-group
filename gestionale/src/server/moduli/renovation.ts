@@ -12,6 +12,7 @@ import { cercaContattoEsistente } from "@/server/annunci";
 import { comeUtente, type Utente } from "@/server/contesto";
 import { ErroreDati, sql, type Frammento, type Transazione } from "@/server/db";
 import { nomeGruppo, parametriInVigore, ParametriMancanti, type ParametriInVigore } from "@/server/parametri";
+import { eInterno } from "@/server/ruoli";
 import {
   controllaVoci,
   feeDiListino,
@@ -981,6 +982,27 @@ export async function schedaIncarico(utente: Utente, id: string): Promise<Scheda
     const fuoriListino = incarico.offerta_id ? fuoriListinoDi(await righeDi(tx, incarico.offerta_id), incarico.servizio) : 0;
     return { incarico, tranche, cantieri, documenti, renovation: p.conti.renovation, esempio: gruppiEsempio(p), fuoriListino };
   });
+}
+
+export type IncaricoDelCantiere = { id: string; servizio: ServizioIncarico; stato: StatoIncarico; cliente_nome: string };
+
+/**
+ * Gli incarichi di Ragoni Renovation legati a un cantiere, per il collegamento dalla sua scheda.
+ * Solo per gli interni: il cliente legge i suoi incarichi firmati (policy incarichi_cliente), ma la
+ * scheda del cantiere nel guscio interno non è sua; collaboratori e investitori non li leggono.
+ */
+export async function incarichiDelCantiere(utente: Utente, cantiereId: string): Promise<IncaricoDelCantiere[]> {
+  if (!eInterno(utente.ruolo) || !eUuid(cantiereId)) return [];
+  return comeUtente(utente, (tx) =>
+    tx.righe<IncaricoDelCantiere>(sql`
+      select i.id, i.servizio, i.stato, k.nome as cliente_nome
+      from public.incarichi i
+        join public.clienti_renovation cr on cr.id = i.cliente_id
+        join public.contatti k on k.id = cr.contatto_id
+      where i.cantiere_id = ${cantiereId}
+      order by i.data_firma desc nulls last, i.creato_il desc
+      limit 20`),
+  );
 }
 
 /**

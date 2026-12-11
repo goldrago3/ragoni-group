@@ -1,10 +1,12 @@
 // Nuovo cantiere: per l'immobile di un cliente (consulenza di Ragoni Renovation) o per una nostra
-// operazione. Codice e nome vengono dall'immobile. Si può arrivare con ?operazione= o ?bene=
-// dalla scheda dell'operazione o dell'immobile: il modulo parte già scelto.
+// operazione. Codice e nome vengono dall'immobile. Si può arrivare con ?operazione=, ?bene= o
+// ?cliente= dalla scheda dell'operazione, dell'immobile o del cliente di Ragoni Renovation: il
+// modulo parte già scelto (inizialiNuovoCantiere).
 import type { Metadata } from "next";
 import { richiediInterno } from "@/server/contesto";
-import { eId, opzioniNuovoCantiere } from "@/server/moduli/cantieri";
+import { opzioniNuovoCantiere } from "@/server/moduli/cantieri";
 import { Avviso, IntestazionePagina, parametro, type Parametri } from "@/ui";
+import { inizialiNuovoCantiere } from "../_lib/nuovo";
 import { ModuloCantiere } from "../_parti/ModuloCantiere";
 import { Consulente } from "../_parti/parti";
 import stili from "../cantieri.module.css";
@@ -15,8 +17,6 @@ export default async function PaginaNuovoCantiere({ searchParams }: { searchPara
   const utente = await richiediInterno();
   const parametri = await searchParams;
   const opzioni = await opzioniNuovoCantiere(utente);
-  const operazione = parametro(parametri, "operazione");
-  const bene = parametro(parametri, "bene");
   const senzaScelte = opzioni.beni.length === 0 && opzioni.operazioni.length === 0;
 
   return (
@@ -38,12 +38,10 @@ export default async function PaginaNuovoCantiere({ searchParams }: { searchPara
             clienti: opzioni.clienti.map((c) => ({ valore: c.id, etichetta: c.nome })),
             operazioni: opzioni.operazioni.map((o) => ({ valore: o.id, etichetta: `${o.codice} · ${o.nome}` })),
           }}
-          iniziali={{
-            committente: operazione && eId(operazione) ? "operazione" : "cliente",
-            operazioneId: operazione && eId(operazione) ? operazione : "",
-            beneId: bene && eId(bene) ? bene : "",
-            stato: "preparazione",
-          }}
+          iniziali={inizialiNuovoCantiere(
+            { operazione: parametro(parametri, "operazione"), bene: parametro(parametri, "bene"), cliente: parametro(parametri, "cliente") },
+            opzioni.clienti,
+          )}
           annulla="/cantieri"
         />
         <Consulente />

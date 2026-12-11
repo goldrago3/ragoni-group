@@ -3,6 +3,8 @@
 // firmato di breve durata (/documenti/[id]/apri), e l'apertura finisce nel registro attività.
 // Nella scheda di un'operazione gli interni scelgono anche a quale investitore appartiene un
 // documento: senza, lo vedono tutti gli investitori dell'operazione (policy documenti_investitore).
+// I documenti d'identità li vede e li carica solo l'amministratore: agli altri non si elencano e il
+// tipo non si propone (tipiCaricabili; l'azione lo rifiuta comunque).
 //
 //   <SezioneDocumenti utente={utente} legame={{ beneId: bene.id }} percorso={`/immobili/${bene.id}`} />
 import Link from "next/link";
@@ -14,6 +16,7 @@ import { eInterno } from "@/server/ruoli";
 import { EtichettaStato, Sezione, Vuoto } from "@/ui";
 import { ModuloDocumento } from "./ModuloDocumento";
 import stili from "./documenti.module.css";
+import { tipiCaricabili } from "./valori";
 
 export interface SezioneDocumentiProps {
   utente: Utente;
@@ -34,7 +37,9 @@ function peso(byte: number): string {
   return `${formatoNumero(byte / (1024 * 1024), { decimali: 1, minimiDecimali: 1 })} MB`;
 }
 
-const OPZIONI_TIPI = TIPI_DOCUMENTO.map((tipo) => ({ valore: tipo, etichetta: NOMI_TIPI_DOCUMENTO[tipo] }));
+function opzioniTipi(eAdmin: boolean) {
+  return tipiCaricabili(TIPI_DOCUMENTO, eAdmin).map((tipo) => ({ valore: tipo, etichetta: NOMI_TIPI_DOCUMENTO[tipo] }));
+}
 
 export async function SezioneDocumenti({
   utente,
@@ -88,8 +93,8 @@ export async function SezioneDocumenti({
           <summary className={stili.aggiungiTitolo}>Carica un documento</summary>
           <ModuloDocumento
             legame={campoLegame}
-            tipi={OPZIONI_TIPI}
-            tipoPredefinito={tipoPredefinito}
+            tipi={opzioniTipi(utente.eAdmin)}
+            tipoPredefinito={tipoPredefinito === "identita" && !utente.eAdmin ? "altro" : tipoPredefinito}
             percorso={percorso}
             visibilita={interno ? visibilita : undefined}
             investitori={investitori?.map((k) => ({ valore: k.id, etichetta: k.nome }))}

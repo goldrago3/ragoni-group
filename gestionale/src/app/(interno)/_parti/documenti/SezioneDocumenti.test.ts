@@ -107,3 +107,20 @@ describe("documenti di un'operazione: chi li vede, detto all'interno", () => {
     expect(await disegna()).not.toContain(" style=");
   });
 });
+
+describe("il tipo «Documento d'identità» nel modulo", () => {
+  const PERSONA = { contattoId: UNO };
+
+  it("a chi non è amministratore non si propone, nemmeno come tipo predefinito", async () => {
+    const html = await disegna({ legame: PERSONA, percorso: `/rubrica/${UNO}`, visibilita: undefined, tipoPredefinito: "identita" });
+    expect(html).toContain('value="perizia"');
+    expect(html).not.toContain('value="identita"');
+    expect(html).not.toContain("Documento d'identità");
+  });
+
+  it("all'amministratore sì", async () => {
+    const html = await disegna({ utente: { ...utente("amministratore"), eAdmin: true }, legame: PERSONA, percorso: `/rubrica/${UNO}`, visibilita: undefined, tipoPredefinito: "identita" });
+    expect(html).toContain('value="identita"');
+    expect(html).toContain("Documento d'identità");
+  });
+});

@@ -106,7 +106,9 @@ export const NAVIGAZIONE: readonly SezioneMenu[] = [
   {
     titolo: "Documenti",
     voci: [
-      { etichetta: "Archivio", href: "/documenti", ruoli: SOCI, icona: "documenti" },
+      // Anche ai collaboratori: la pagina (e la RLS) mostra loro solo i documenti dei loro cantieri.
+      // Fatture e scadenze no: importi e controparti di tutta la società.
+      { etichetta: "Archivio", href: "/documenti", ruoli: CANTIERE, icona: "documenti" },
       { etichetta: "Fatture", href: "/fatture", ruoli: SOCI },
       { etichetta: "Scadenze", href: "/scadenze", ruoli: SOCI, icona: "calendario" },
     ],

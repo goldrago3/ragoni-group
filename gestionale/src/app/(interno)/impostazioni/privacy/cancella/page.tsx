@@ -5,70 +5,18 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { richiediAdmin } from "@/server/contesto";
-import { personaPrivacy, type PersonaPrivacy } from "@/server/moduli/privacy";
+import { personaPrivacy } from "@/server/moduli/privacy";
 import { NOMI_RUOLI } from "@/server/ruoli";
 import { Avviso, Colonne, Data, IntestazionePagina, parametro, Pila, Pulsante, Riquadro, Sezione, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import { durata, paginaPrivacy } from "../valori";
+import { bilancio } from "./bilancio";
 import { ModuloCancellazione } from "./ModuloCancellazione";
 import stili from "../../impostazioni.module.css";
 
 export const metadata: Metadata = { title: "Cancellare i dati di una persona" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Che cosa si cancella e che cosa resta, con i numeri della persona. */
-function bilancio(p: PersonaPrivacy): { siCancella: string[]; resta: string[] } {
-  const siCancella: string[] = [];
-  const resta: string[] = [];
-  if (p.storico > 0) siCancella.push(`Lo storico dei contatti (${p.storico === 1 ? "una voce" : `${p.storico} voci`}: chiamate, incontri, note).`);
-  if (p.clienteRenovation) siCancella.push("Profilo, richieste, zona, budget, prossimo passo, note e «come ci ha conosciuti» del cliente Renovation.");
-  if (p.accessi.length > 0) siCancella.push("L'accesso al gestionale o all'area riservata: si sospende e non apre più niente.");
-
-  if (p.obblighi.length > 0) {
-    siCancella.push("Telefono, email, PEC, LinkedIn, sito, nazionalità e note della scheda.");
-    siCancella.push("IBAN e documento d'identità cifrati.");
-    resta.push("Nome, azienda e ruolo, indirizzo e dati fiscali (codice fiscale compreso): servono alle fatture e ai contratti in corso.");
-    resta.push("Fatture, posizioni, movimenti e documenti collegati.");
-    resta.push("Quando gli obblighi finiscono, si torna qui e si completa la cancellazione.");
-  } else {
-    siCancella.push("Nome (la scheda diventa «Persona cancellata …»), recapiti, azienda e ruolo, indirizzo, nazionalità e note.");
-    siCancella.push("Codice fiscale, IBAN e documento d'identità cifrati.");
-    if (p.posizioni > 0) siCancella.push("Le note interne delle sue posizioni e dei loro pagamenti.");
-    resta.push(
-      `Le righe che servono ai conti (movimenti, fatture più vecchie di ${durata(p.anniFatture, "anni")}, posizioni chiuse), legate alla scheda senza più i dati della persona; la scheda si archivia.`,
-    );
-    resta.push("Partita IVA e codice destinatario, se ci sono: per il database sono dati pubblici d'impresa.");
-  }
-  if (p.accessi.length > 0) {
-    resta.push("Nome ed email dell'accesso sospeso: per toglierli del tutto va eliminato l'account dal servizio d'accesso (oggi dal pannello di Supabase).");
-  }
-  if (p.documenti > 0) {
-    resta.push(
-      `${p.documenti === 1 ? "Un documento collegato" : `${p.documenti} documenti collegati`}: il gestionale non cancella ancora i file. Se non servono per legge, vanno tolti a mano dall'archivio.`,
-    );
-  }
-  // Il registro nasconde le colonne «personali» dei trigger (registra_modifica, 0024) e tiene il
-  // resto in chiaro, per sempre: va detto, perché chi cancella sappia che cosa resta leggibile.
-  const nascosti = [
-    "nome, recapiti, azienda e ruolo, sito, indirizzo con CAP, comune e provincia, nazionalità e note della scheda",
-    "i dati cifrati",
-    "il testo dello storico",
-  ];
-  const leggibili = ["tipo, categorie, nazione, partita IVA e codice destinatario della scheda"];
-  if (p.posizioni > 0) nascosti.push("il testo delle note interne delle sue posizioni");
-  if (p.clienteRenovation) {
-    resta.push("Del cliente Renovation: servizio, stato e date, che servono al conto della fee.");
-    nascosti.push("profilo, richieste, zona, budget, prossimo passo e note del cliente Renovation");
-    leggibili.push("servizio, stato e date del cliente Renovation");
-  }
-  if (p.documenti > 0) leggibili.push("titolo e nome del file dei documenti");
-  resta.push(`Il registro attività, che nessuno può modificare. Lì sono scritti come «nascosto»: ${nascosti.join("; ")}.`);
-  resta.push(
-    `Nelle voci del registro già scritte restano invece leggibili gli altri campi, per esempio: ${leggibili.join("; ")}. Il gestionale non può toglierli.`,
-  );
-  return { siCancella, resta };
-}
 
 export default async function PaginaCancellazione({ searchParams }: { searchParams: Promise<Parametri> }) {
   const utente = await richiediAdmin();

@@ -8,6 +8,18 @@ import type { TipoDocumento } from "@/server/documenti";
  */
 export const TIPI_PERSONALI: readonly TipoDocumento[] = ["contratto", "ricevuta", "estratto_conto"];
 
+/**
+ * I documenti d'identità li vede e li carica solo l'amministratore (policy restrittiva
+ * documenti_identita_solo_admin, 0040): agli altri il tipo non si propone e l'azione lo rifiuta
+ * con un messaggio chiaro, prima che lo rifiuti il database con un errore di permessi.
+ */
+export const ERRORE_IDENTITA = "I documenti d'identità li carica solo l'amministratore.";
+
+/** I tipi che una persona può scegliere: «identita» solo all'amministratore. */
+export function tipiCaricabili<T extends string>(tipi: readonly T[], eAdmin: boolean): T[] {
+  return eAdmin ? [...tipi] : tipi.filter((tipo) => tipo !== "identita");
+}
+
 export const ERRORI_PERSONA = {
   scegli: "Scegli di quale investitore è: un contratto, una ricevuta o un estratto conto visibile agli investitori deve vederlo solo la sua persona.",
   estranea: "Questa persona non ha una posizione nell'operazione: scegline una dall'elenco.",
