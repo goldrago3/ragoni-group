@@ -134,7 +134,6 @@ export default async function PaginaProfilo({ searchParams }: { searchParams: Pr
             <Dialogo
               apri={{ etichetta: p.dispositivi.esci, variante: "principale" }}
               titolo={p.esciTitolo}
-              descrizione={p.dispositivi.esciNota}
               annulla={t.comune.annulla}
               azioni={
                 <ModuloUscita esci={PERCORSI_AREA.esci} ovunque>
@@ -143,7 +142,9 @@ export default async function PaginaProfilo({ searchParams }: { searchParams: Pr
                   </Pulsante>
                 </ModuloUscita>
               }
-            />
+            >
+              <p className={stili.nota}>{p.dispositivi.esciNota}</p>
+            </Dialogo>
           </div>
         </Pila>
       </Sezione>
