@@ -772,6 +772,8 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   funzioni o ai trigger del registro. Con i numeri nell'ordine di scrittura, chi scrive dopo parte da
   ciò che c'è e vince lui. Nessuna migrazione del gestionale è ancora stata applicata a Supabase, quindi
   i numeri si possono ancora scegliere.
+- **Dopo:** la 0037 del cruscotto e la 0038 dell'integrazione di area e cruscotto non sono servite e
+  restano vuote; i numeri che seguono non cambiano (D-057).
 
 ## D-047 · Operazioni: scelte del modulo
 
@@ -1529,3 +1531,330 @@ documenti d'identità caricate in Documenti (DA_FARE_LUCA, punto 21); manca la v
 stesura della 0033 o della 0034 non sia stata applicata a staging o a produzione (DA_FARE_LUCA,
 punto 3); non c'è un manuale per chi usa il gestionale, dove scrivere la regola del telefono
 condiviso.
+
+## D-055 · Area dell'investitore: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+L'area degli investitori (`src/app/area`, `src/server/moduli/area.ts`, migrazione
+`0036_gestionale_area.sql`) segue la specifica del ramo `area-riservata` (D-030). È stata costruita,
+rivista e corretta in 38086b6: il revisore ha trovato nove problemi minori, corretti tutti. Poi è
+entrata nel resto del gestionale (D-057). L'integrazione ha aggiunto il numero degli avvisi nel
+menu, la pagina d'errore e «Pagina non trovata» nella lingua della persona, la casella del diario e
+la scelta della persona per i documenti: le righe qui sotto dicono già come funziona ora.
+
+- **Una partecipazione è «aperta» finché il suo rendiconto non è concluso: rimborsata, chiusa,
+  oppure tutto restituito senza incassi ancora da ricevere. Lo stato dell'operazione non conta.**
+  *Alternativa:* Lo stato dell'operazione (in lavori, in vendita, chiusa). *Motivo:* L'investitore
+  conta le sue partecipazioni. Un'operazione può essere in vendita con il capitale già rientrato, o
+  chiusa con un incasso ancora da registrare.
+- **Il capitale investito oggi è il versato meno il rimborsato delle partecipazioni aperte, preso
+  dai movimenti registrati. Il calcolo lo confronta con il versato meno il rientrato di tutte le
+  partecipazioni e con il capitale dei contratti aperti (`numeriPanoramica`, campo `verifica`).
+  L'investitore non vede il confronto: lo vedono gli interni nella sua scheda, solo quando non torna
+  (`VerificaArea`, D-057).** *Alternativa:* Il capitale dei contratti; un allarme all'investitore.
+  *Motivo:* La specifica vuole cifre prese solo dai movimenti. Un movimento mancante è un problema
+  nostro, da sistemare nel gestionale.
+- **Prossimo incasso. Per i prestiti, le rate del contratto ancora da pagare, con data e importo
+  esatti e i due scenari uguali. Per le altre formule, il rientro stimato nel mese di rientro (o di
+  chiusura): il rimborso stimato più l'utile o gli interessi da ricevere. A parità di data viene
+  prima l'incasso certo. Accanto al nome dell'operazione c'è il codice.** *Alternativa:* Solo le
+  stime, anche per i prestiti. *Motivo:* In un prestito a tasso fisso data e importo sono nel
+  contratto; per le quote serve la stima, con i due scenari.
+- **Risultato previsto. Un prestito senza stime conta gli interessi del contratto ancora da pagare,
+  con la nota «Per i prestiti senza stima contano gli interessi del contratto ancora da pagare.».
+  Una quota senza stima compare nella riga «Senza stima, per ora», mai come zero. Quando peggiore e
+  target coincidono, una riga dice perché («I due scenari coincidono perché importi e date sono
+  fissati dal contratto.»), anche accanto alla nota del contratto.** *Alternativa:* Escludere queste
+  partecipazioni dal totale senza dirlo; togliere la riga dei due scenari quando c'è già la nota del
+  contratto, come proponeva il revisore. *Motivo:* Niente zeri finti né numeri senza fonte: è la
+  regola 2 della specifica, presa alla lettera.
+- **Gli avvisi sono righe della tabella `avvisi`, scritte solo dai trigger del database: pagamento,
+  unità venduta, avanzamento dei lavori. La riga tiene il fatto e i numeri; la frase si compone
+  nella lingua di chi legge. «Letto» vale per il singolo avviso. Il numero degli avvisi da leggere
+  compare nel menu, accanto ad «Avvisi» (D-057).** *Alternativa:* Calcolarli dai flussi a ogni
+  apertura; salvare il testo già scritto. *Motivo:* Lo storico resta stabile, e l'avviso nasce
+  qualunque sia la via di registrazione: gestionale, MCP, importazioni.
+- **Lavori: al massimo un avviso al giorno per persona (aggiornato se nello stesso giorno cambia
+  ancora) e nessuno a 0%. Le vendite avvisano chi ha una posizione attiva nell'operazione. I
+  pagamenti avvisano chi ha una posizione non in bozza. I versamenti non avvisano. L'avviso nasce
+  per il contatto, ma lo legge solo chi entra con il ruolo di investitore.** *Alternativa:* Un
+  avviso a ogni modifica di un'attività. *Motivo:* Tono calmo, senza raffiche. L'avviso c'è già
+  quando la persona riceve l'accesso.
+- **Avvisi via email: si salva solo la scelta della persona (`profili.avvisi_email`, con
+  `imposta_miei_avvisi_email`), e la pagina dice che per ora gli avvisi arrivano solo nell'area. Non
+  parte nessuna email.** *Alternativa:* Inviarle da subito. *Motivo:* Il servizio di posta non è
+  ancora scelto, e il modulo non poteva usare servizi esterni. La scelta resta salvata per quando ci
+  sarà (DA_FARE_LUCA, punto 4).
+- **Gli aggiornamenti dal cantiere vengono da una colonna nuova, `diario.visibile_investitori`, che
+  possono mettere a vero solo gli interni. L'area mostra giorno e testo delle ultime 20 voci; foto e
+  presenze restano interne. La casella «Visibile agli investitori» nel diario l'ha aggiunta
+  l'integrazione (D-057).** *Alternativa:* Riusare `visibile_cliente`; una tabella nuova. *Motivo:*
+  Il cliente di Ragoni Renovation e l'investitore sono pubblici diversi, e il modulo doveva evitare
+  tabelle nuove.
+- **Documenti: `documenti_investitore` più stretta. Il documento di un'operazione legato a una
+  persona lo vede solo lei; quello senza persona lo vedono tutti gli investitori dell'operazione
+  (posizione non in bozza); i documenti personali senza operazione solo il titolare; quelli
+  d'identità mai. Chi carica sceglie la persona e il server controlla la scelta (D-057). Le foto
+  stanno nella scheda dell'operazione, con la fase (prima, durante, dopo) presa dalla data della
+  foto rispetto alle date dei lavori.** *Alternativa:* La policy della 0007. *Motivo:* In
+  un'operazione con più investitori il contratto dell'uno non deve vederlo l'altra. Le prove sul
+  database lo verificano.
+- **Profilo in sola lettura, con «Scrivici» per far correggere i dati. Codice fiscale e IBAN
+  compaiono solo come «Registrato», e dell'IBAN le ultime tre cifre (•••• 123), da
+  `area_mio_profilo()`. Nel profilo ci sono anche «Cambia password» ed «Esci da tutti i
+  dispositivi»: un modulo verso POST `/esci` con `ovunque=1` (`ModuloUscita`), dentro un dialogo di
+  conferma.** *Alternativa:* Mostrare o lasciar modificare i dati riservati; un'azione del server
+  apposta per uscire ovunque. *Motivo:* Nessun dato riservato esce dal database. Si riusa il flusso
+  d'uscita che c'è già, e un'azione che non si annulla chiede conferma.
+- **La richiesta dei propri dati (GDPR, articoli 15 e 20) è un evento `richiesta_dati` nel registro,
+  per l'investitore e per il cliente. Al massimo una al giorno per persona: il contatore
+  (`consuma_frequenza`) lo tiene il ruolo di servizio, l'evento lo scrive la persona con i suoi
+  permessi. Alla persona si risponde sempre con la stessa conferma. Se l'evento non si scrive, il
+  contatore torna libero e la persona può riprovare subito. Non parte nessuna email.**
+  *Alternativa:* Un'email all'amministratore; una tabella delle richieste; nessun limite. *Motivo:*
+  Niente tabelle nuove né email. Il registro non si altera, e un doppio clic o uno script non lo
+  riempiono. L'amministratore trova le richieste con il comando rapido del registro (D-057).
+- **Filtri di movimenti e documenti. Nell'indirizzo c'è il codice dell'operazione
+  (`?operazione=AS-003&tipo=interessi`); nell'etichetta il Comune, con il codice solo se il Comune
+  si ripete. Le scelte sono radio in un modulo GET (`FiltriScelte`): una fermata di Tab per gruppo,
+  le frecce tra le scelte, l'indirizzo che cambia con `router.replace`. Senza JavaScript c'è il
+  pulsante «Mostra».** *Alternativa:* L'id o uno slug nell'indirizzo; pulsanti-collegamento.
+  *Motivo:* Un indirizzo leggibile e stabile, che non rivela più di quanto mostra la pagina, e i
+  radio si usano bene da tastiera, come chiede la specifica.
+- **Panoramica. Il caricamento è un Suspense dentro la pagina: scheletri e riga «Carichiamo i tuoi
+  dati» compaiono dopo 300 ms. Un errore si annuncia nella lingua della persona, con «Riprova» e
+  «Scrivici». Nessun «ultimo aggiornamento riuscito».** *Alternativa:* `loading.tsx` ed `error.tsx`
+  della cartella. *Motivo:* Una pagina veloce non lampeggia, e non si mostrano mai cifre vecchie
+  come attuali. Ora `error.tsx` dell'area c'è, per le altre pagine (D-057); `loading.tsx` no.
+- **Il cliente che apre `/area` va a `/area/cantiere`. Il profilo è lo stesso per investitore e
+  cliente.** *Alternativa:* Una panoramica vuota per il cliente. *Motivo:* Lo chiede la specifica:
+  il cliente di Ragoni Renovation ha la sua area. La pagina `/area/cantiere` arriva con l'area del
+  cliente (coppia 8): fino ad allora non c'è.
+
+Restano aperti: il contatore delle richieste che torna libero non ha una prova; dei filtri a radio,
+nel browser si prova solo il tipo dei movimenti (`e2e/investitore.spec.ts`), non la tastiera né il
+filtro dei documenti; la pagina del cliente non c'è ancora.
+
+## D-056 · Cruscotto: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+Il cruscotto (`src/app/(interno)/page.tsx`, `src/app/(interno)/_cruscotto/`,
+`src/server/moduli/cruscotto.ts`) è la pagina iniziale di amministratori e soci. È stato costruito,
+rivisto e corretto in 38086b6. Il revisore ha trovato due problemi importanti (la tabella delle
+offerte allargava la pagina oltre lo schermo; nei mezzi riquadri i dati stavano su due colonne) e
+sette minori, corretti tutti. Restano due scelte dette qui sotto: la tabella di ROI e ROE scorre di
+lato tra 1024 e circa 1200 px, e i collegamenti a `/scadenze` e `/fatture/<id>` aspettano la coppia
+7. Il cruscotto non ha una migrazione (la 0037 non c'è) e all'integrazione non è cambiato (D-057).
+
+- **Nessuna migrazione: `datiCruscotto` legge con `comeUtente` le tabelle e la vista `scadenzario`
+  che ci sono già.** *Alternativa:* Una vista o una funzione SQL apposta. *Motivo:* Valgono le RLS
+  di ogni tabella e non c'è schema nuovo da mantenere; una funzione `security definer` le avrebbe
+  scavalcate.
+- **Una sola transazione per pagina, con le letture una dopo l'altra.** *Alternativa:* Letture in
+  parallelo su più connessioni. *Motivo:* Il pool ha al massimo 4 connessioni, e così tutti i numeri
+  vengono dalla stessa fotografia dei dati.
+- **Chi non è interno riceve un cruscotto vuoto (`cruscottoVuoto`) senza nessuna lettura, oltre al
+  rimando di `richiediInterno`.** *Alternativa:* Solo `richiediInterno` e le RLS. *Motivo:* Difesa
+  in profondità: collaboratori e clienti leggono il loro cantiere, budget e contratto compresi. Le
+  prove lo verificano per ogni ruolo, per chi non ha ancora dato il secondo codice e per chi è
+  disattivato.
+- **Scadenze: di norma da oggi a 7 giorni, con `?entro=30` 30 giorni. Le scadute ancora aperte
+  stanno a parte: si contano tutte e se ne mostrano le 5 più vecchie. Al massimo 10 scadenze
+  prossime, poi il rimando allo scadenzario. I totali da pagare e da incassare dicono anche quanti
+  pagamenti sono senza importo.** *Alternativa:* Solo la settimana; un elenco unico. *Motivo:* La
+  specifica chiede la settimana; le scadute sono le più urgenti e non devono sparire; i 30 giorni
+  servono a pianificare i pagamenti. «Nessun pagamento» con importi mancanti sarebbe falso.
+- **Offerte aperte: annunci in «Offerta fatta» e «Trattativa», più i lotti con l'offerta depositata,
+  in ordine di prossima mossa (quelli senza data in fondo). Per le aste il prezzo è l'offerta
+  minima. È un elenco a righe: ogni riga porta a `/aste/[id]` o `/immobili/[id]`, e la data dice se
+  è della prossima mossa o dell'asta.** *Alternativa:* Solo il mercato libero; una tabella.
+  *Motivo:* La specifica parla di mercato libero e di aste. La tabella nel mezzo riquadro allargava
+  la pagina e nascondeva la prossima mossa.
+- **Elenchi di scadenze e offerte che vanno a capo secondo la loro larghezza, non quella della
+  finestra (`@container`, 28rem). Nei mezzi riquadri e nelle schede i dati stanno su una colonna.**
+  *Alternativa:* Una media query sulla finestra. *Motivo:* Nel riquadro a metà pagina la finestra è
+  larga ma l'elenco no.
+- **I numeri della cassa seguono `panoramicaCassa`: movimenti con data fino a oggi; libero =
+  salvadanai delle persone; impegnato = somma dei netti positivi di `chiHaMessoCosa`; spese previste
+  a parte.** *Alternativa:* Definizioni proprie del cruscotto. *Motivo:* Gli stessi numeri della
+  pagina Cassa; la prova li confronta.
+- **ROI e ROE: il previsto viene dall'ultimo calcolo definitivo, altrimenti dall'ultimo preventivo.
+  Il realizzato si mostra solo con spese e incassi in cassa, ed è lordo come nel Consuntivo della
+  scheda; quando manca qualcosa, la riga lo dice a parole. In tabella le operazioni aperte e quelle
+  chiuse negli ultimi 12 mesi; le abbandonate no. Sui numeri fiscali c'è l'etichetta di stima, e un
+  avviso quando i parametri sono di esempio. La tabella è `larga`: tra 1024 e circa 1200 px scorre
+  di lato dentro il suo riquadro.** *Alternativa:* Il realizzato anche senza vendite; tutte le
+  operazioni chiuse; una tabella stretta con meno colonne. *Motivo:* Senza incassi il ROI realizzato
+  verrebbe −100%, cioè fuorviante. La prova ricalcola il realizzato come la scheda. Le sei colonne
+  servono tutte, e lo scorrimento resta dentro il riquadro, senza allargare la pagina.
+- **Cantieri: il tono dello scostamento dipende solo dal segno (sopra il computo = attenzione).
+  Margine e avanzamento vengono da `calcolaMargine` con i dati della scheda. Operazione e cliente
+  hanno i loro collegamenti in una riga a parte.** *Alternativa:* Soglie percentuali. *Motivo:* Nei
+  parametri non c'è nessuna soglia, e inventarla sarebbe una costante non approvata. Un solo
+  collegamento per riga.
+- **Esiti delle aste: di norma tutti, con `?esiti=12mesi` l'ultimo anno. Contano solo le aste
+  aggiudicate e deserte. «Il nostro max avrebbe vinto» vuol dire max maggiore dell'aggiudicazione (a
+  parità no), come in `@/conti`.** *Alternativa:* Solo gli ultimi 12 mesi. *Motivo:* Con pochi esiti
+  registrati, 12 mesi darebbero statistiche vuote; rinvii e sospensioni non sono esiti.
+- **Comando principale «Nuovo immobile», e un menu «Registra» con «Lotto d'asta», «Movimento di
+  cassa», «Quadratura con la banca» e «Calcolo ROI».** *Alternativa:* Nessun comando; un comando
+  solo. *Motivo:* La pipeline del mercato è il lavoro di tutti i giorni; le altre registrazioni
+  frequenti restano a un tocco.
+- **Codici e nomi con `NomeImmobile`, `NomeCantiere` e `NomeOperazione` senza collegamento proprio:
+  la riga intera è il collegamento.** *Alternativa:* Copie dei componenti; codici collegati dentro
+  righe collegate. *Motivo:* Lo stesso aspetto delle schede e un solo collegamento per riga. Una
+  prova controlla che non ci siano collegamenti dentro collegamenti.
+- **Le scadenze senza una scheda (incarichi e clienti di Renovation) restano testo. Quando la vista
+  non dà il titolo a chi legge, si mostra il nome del tipo.** *Alternativa:* Collegarle a una pagina
+  generica. *Motivo:* Quella scheda non esiste ancora: basterà aggiungere il percorso in
+  `indirizzoScadenza`.
+- **Collegamenti a `/scadenze` e `/fatture/<id>` anche se le pagine non ci sono ancora: fino alla
+  coppia 7 rispondono «pagina non trovata».** *Alternativa:* Nasconderli finché i moduli non
+  arrivano. *Motivo:* La specifica lo chiede. Il giro nel browser li salta (`NON_ANCORA` in
+  `e2e/giro.ts`); all'arrivo dei moduli si controlla che i percorsi coincidano.
+
+## D-057 · Integrazione di area e cruscotto
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+Area dell'investitore (D-055) e cruscotto (D-056), rivisti e corretti in 38086b6, sono entrati nel
+resto del gestionale con ccac5f4 (prima due istantanee, b9e1490 ed e51b5bc), senza migrazioni. Un
+revisore interno ha letto l'integrazione, con prove e mutazioni, e ha trovato sei problemi, uno
+importante e cinque minori: sono corretti tutti. Prima del commit sono passati tipi, lint,
+`db:prova` e il build; le prove Vitest sono 2317 in 124 file.
+
+- **Nessuna migrazione. La 0037 del cruscotto e la 0038 di questa integrazione, tenute da D-046, non
+  sono servite e restano vuote. I numeri dopo non cambiano: Renovation 0039, documenti 0040,
+  integrazione della coppia 7 0041, e così via.** *Alternativa:* Una 0038 con un vincolo o un
+  trigger sui documenti di un'operazione; rinumerare le migrazioni che seguono. *Motivo:* Nel
+  database non c'era niente da cambiare: il controllo sulla persona sta nell'azione del server
+  (righe sotto). Rinumerare avrebbe spostato i numeri che la coppia 7 sta già usando.
+- **Prove nel browser dell'investitore in due file. `e2e/investitore.spec.ts` (10 prove, computer;
+  Ivo, in italiano, senza seconda verifica): panoramica con cifre, risultato previsto e tabella del
+  grafico; operazioni e scheda dell'asta; movimenti con il filtro; «Scarica» seguito fino al PDF;
+  avvisi con il numero nel menu; profilo con «Scrivici»; la stessa risposta 404 per il contratto di
+  un'altra investitrice e per un documento inventato; «Pagina non trovata» per un'operazione altrui
+  o inesistente; le pagine interne che rimandano a `/area`; il giro dell'area; per ultima l'area in
+  inglese, con il ritorno all'italiano alla fine. `e2e/investitore-telefono.spec.ts` (2 prove,
+  telefono; Ingrid, in inglese, con seconda verifica): barra in basso, i suoi documenti, niente di
+  Ivo, giro dal telefono.** *Alternativa:* Un file solo; l'amministratore al posto dell'investitore.
+  *Motivo:* Ognuno dei due progetti di Playwright prova la sua persona, con la sua lingua e il suo
+  accesso.
+- **La prova degli avvisi nel browser vuole che Ivo abbia avvisi da leggere. Fuori dalla CI, su un
+  server delle prove riusato, si salta e dice perché; in CI fallisce, anche al secondo tentativo.**
+  *Alternativa:* Una funzione solo dimostrativa che rimette gli avvisi da leggere; fallire solo al
+  primo tentativo. *Motivo:* Un secondo tentativo che guarda solo lo stato finale passerebbe senza
+  aver controllato il numero nel menu: è quello che il revisore aveva criticato.
+- **Il giro dell'area lo fa l'investitore, dentro le sue prove (computer e telefono).**
+  *Alternativa:* Il giro dell'amministratore. *Motivo:* Gli interni che aprono `/area` vengono
+  rimandati al gestionale, quindi il loro giro non la vedrebbe mai.
+- **Giro interno nel browser. Parte da ogni voce del menu dell'amministratore (`vociPerRuolo`), da
+  `/cerca?q=esempio` e da `/sicurezza`. I numeri nei percorsi diventano `:n`, come gli uuid: una
+  pagina per ogni numero conta una volta sola. Il tetto è di 400 pagine; la prova chiede che non
+  resti nessuna forma di pagina da aprire (`rimaste` vuoto), più di 60 pagine e nessun problema,
+  entro 20 minuti. `/` e `/area` sono usciti da `NON_ANCORA`; `/scadenze` e `/fatture` restano fuori
+  fino alla coppia 7, con `/renovation`, `/documenti`, `/importa` e `/sito`.** *Alternativa:*
+  Partire solo da `/`; alzare soltanto il tetto delle 150 pagine. *Motivo:* Il giro si esauriva
+  nelle pagine del registro (ogni numero una pagina nuova) e non arrivava a tutti i moduli.
+  `rimaste` vuoto è la garanzia vera.
+- **Il numero degli avvisi da leggere nel menu dell'area. Lo legge il layout (`contaAvvisiNonLetti`)
+  e lo passa al guscio (`contatori`). È un quadratino scuro, nascosto ai lettori di schermo, che
+  leggono «1 nuovo», «N nuovi» o «N new»; oltre 99 dice «99+». Con zero, o se il conteggio non
+  riesce, il quadratino non c'è e nel log resta solo il nome dell'errore. Dopo «Segna tutti come
+  letti» e dopo l'apertura di un avviso, `revalidatePath("/area", "layout")` lo ridisegna.**
+  *Alternativa:* Un componente del browser che chiede il numero; nessun aggiornamento esplicito.
+  *Motivo:* Lo chiede la specifica, e nella navigazione del browser i layout non si ridisegnano da
+  soli.
+- **`src/app/area/error.tsx` nella lingua della persona: il guscio la passa con un contesto del
+  browser (`FornitoreLinguaArea`, `useLinguaArea`); fuori dal guscio, italiano e inglese insieme.
+  Mostra solo il codice dell'errore, mai il messaggio.** *Alternativa:* Leggere l'attributo `lang`
+  del documento; testi sempre in due lingue. *Motivo:* Next disegna la pagina d'errore nel browser
+  senza i dati della pagina; il contesto è dichiarativo e si prova sul server.
+- **`src/app/area/not-found.tsx`: «Pagina non trovata» o «Page not found» dentro il guscio, con
+  «Torna alla panoramica». L'operazione altrui e quella che non esiste rispondono uguale.**
+  *Alternativa:* La pagina «non trovata» generale del gestionale. *Motivo:* L'investitore inglese
+  non finisce su una pagina italiana, e la risposta non dice se l'operazione esiste.
+- **Diario, casella «Visibile agli investitori». C'è solo per gli interni e solo nei cantieri legati
+  a un'operazione; nell'elenco del diario c'è l'etichetta. Il server ignora il valore che manda un
+  collaboratore. Se il valore non arriva, una correzione lascia quello di prima e una voce nuova
+  vale «no». La policy della 0036 resta la seconda barriera (errore 42501).** *Alternativa:* La
+  casella in ogni cantiere; solo la policy. *Motivo:* Senza operazione non ci sono investitori; con
+  la sola policy il collaboratore riceverebbe un errore invece di un salvataggio normale.
+- **Documenti di un'operazione, «Di quale investitore è». La scelta compare appena l'operazione ha
+  un investitore, anche con la posizione in bozza; vuoto vuol dire «Di tutta l'operazione».
+  Nell'elenco dei documenti gli interni vedono l'etichetta «Solo per <nome>» o «Investitori».
+  L'elenco delle persone lo dà `investitoriOperazione`, solo agli interni.** *Alternativa:* La
+  scelta solo con due o più investitori. *Motivo:* Un contratto caricato senza persona quando c'è un
+  investitore solo lo vedrebbe anche il secondo, quando entra.
+- **Un contratto, una ricevuta o un estratto conto visibile agli investitori va legato a una persona
+  con una posizione nell'operazione. Lo controlla l'azione del server (`erroreInvestitore` in
+  `src/app/(interno)/_parti/documenti/valori.ts`, con `investitoriOperazione` letto con i permessi
+  di chi carica), prima di scrivere il documento e prima di preparare il link firmato del
+  caricamento. Una persona scelta che non ha una posizione è rifiutata. Le posizioni in bozza
+  contano.** *Alternativa:* Un vincolo o un trigger nel database; un controllo solo nel browser.
+  *Motivo:* Il vincolo avrebbe chiesto la 0038 e avrebbe bloccato anche documenti legittimi di tutta
+  l'operazione; un controllo solo nel browser non è un controllo (ASVS V2.2.2). Il controllo va
+  fatto prima del link firmato, perché la conferma di un file grande riusa i dati della ricevuta
+  senza cambiarli. Il contratto si carica di solito prima della firma, quindi la bozza deve bastare.
+- **Dopo un errore, il modulo di caricamento rimette quello che la persona aveva scritto: titolo,
+  tipo, data, le due caselle e la persona (in una variabile sola, `scritto`). Il file, sul percorso
+  fino a 4 MB, va scelto di nuovo. La prova del componente sostituisce solo `useActionState`, così
+  il legame con i valori di partenza si prova davvero.** *Alternativa:* Campi controllati. *Motivo:*
+  React 19 svuota il modulo dopo ogni azione (`requestFormReset`). Senza, dopo l'errore sulla
+  persona la casella degli investitori tornava vuota, e il documento ricaricato con la persona
+  giusta non lo vedeva nessuno, senza avviso. I campi controllati vogliono più codice per lo stesso
+  risultato.
+- **`investitoriOperazione` risponde solo agli interni già nel codice, non solo per la RLS. La prova
+  in `test/db/moduli/condivisi.test.ts` usa l'identità dell'amministratore con un ruolo esterno
+  (collaboratore, investitore, cliente) e riceve un elenco vuoto.** *Alternativa:* Simulare il
+  database. *Motivo:* Con quell'identità il database darebbe le due persone dell'operazione: la
+  prova mostra che le ferma il codice.
+- **Verifica incrociata nella scheda interna dell'investitore (`VerificaArea`, in cima a
+  `/investitori/[id]`): solo quando non torna, con il titolo «Nella sua area i conti non tornano» e
+  le tre cifre (capitale investito oggi, versato meno rimborsato, capitale dei contratti aperti).**
+  *Alternativa:* Mostrarla sempre; mostrarla anche nell'area. *Motivo:* Chi registra i movimenti
+  trova il versamento o il rimborso mancante prima che l'investitore veda cifre sbagliate.
+- **Registro attività. `richiesta_dati` ha ora il suo nome in `NOMI_EVENTI`: prima il filtro
+  dell'evento la scartava senza dirlo. Una prova confronta i nomi con l'ultima `registra_evento`
+  delle migrazioni. L'amministratore ha il comando rapido «Richieste dei propri dati»
+  (`?evento=richiesta_dati`); con il filtro attivo compare l'avviso dei 30 giorni, con «Vai a
+  Privacy».** *Alternativa:* Solo la voce nel menu «Evento»; un contatore delle richieste aperte.
+  *Motivo:* Il GDPR dà un mese per rispondere. Il registro non sa quali richieste sono state evase,
+  quindi un contatore direbbe il falso.
+- **Collegamenti dell'area al sito: nessuna correzione. Una prova controlla che gli indirizzi
+  corrispondano a pagine di Astro (`src/pages/contatti.astro`, `en/contact.astro`, `privacy.astro`,
+  `en/privacy.astro`), senza barra finale.** *Alternativa:* Un controllo a mano. *Motivo:* Se il
+  sito cambia un percorso, la prova lo dice.
+- **Dati dimostrativi completati: stime in vigore per le tre posizioni, una ricevuta di Ivo, due
+  foto dell'asta (prima e durante i lavori), tre voci di diario per gli investitori, contratti e
+  mandato legati alla persona. Gli id fissi stanno in `ID_DEMO.documenti` e li controlla
+  `src/server/demo/area.test.ts` con le funzioni vere dell'area. La nota di una stima ora dice
+  «Peggiore: l'Unità D venduta a 87.500 €, sotto il listino.», senza il prezzo atteso interno; la
+  prova controlla note delle stime e aggiornamenti dal cantiere.** *Alternativa:* Preparare i dati
+  dentro le prove nel browser. *Motivo:* Le prove nel browser trovano un'area piena e falliscono per
+  un motivo solo; se i dati cambiano, la prova Vitest lo dice prima. Note e aggiornamenti sono testo
+  libero che l'investitore legge.
+- **Il cambio della lingua dell'area (`src/app/area/lingua/route.ts`) torna alla pagina di prima con
+  un rimando relativo (`rimandoInterno`, D-054). Prove in `src/app/area/lingua/route.test.ts`.**
+  *Alternativa:* L'indirizzo assoluto costruito dalla richiesta, come prima. *Motivo:* In sviluppo
+  Next scrive «localhost» anche per una pagina aperta su 127.0.0.1: il browser arrivava su un'altra
+  origine, senza i cookie della sessione. L'ha trovato la prova nel browser dell'area in inglese.
+- **Cruscotto invariato. I collegamenti a `/scadenze` e `/fatture/<id>` restano.** *Alternativa:*
+  Nasconderli. *Motivo:* Il giro non ha trovato altro da correggere, e quelle pagine arriveranno con
+  i loro moduli.
+
+Restano aperti, senza un giro fissato: la regola della persona vale per i caricamenti nuovi, e nel
+gestionale non c'è ancora un comando per cambiare la visibilità di un documento o cancellarlo
+(arriva con i documenti, coppia 7), quindi contratti, ricevute ed estratti conto caricati prima
+vanno controllati a mano (DA_FARE_LUCA, punto 24); con un'operazione senza nessuna posizione la
+scelta della persona non compare, e un contratto caricato allora vale per tutti gli investitori
+(SICUREZZA.md, C33); la casella del diario compare solo nei cantieri legati a un'operazione, e le
+voci scritte prima del legame vanno segnate a mano; Privacy › «Ultime richieste» elenca esportazioni
+e cancellazioni, non le richieste arrivate dall'area (C35); `cambiaPasswordAzione` dell'area non ha
+una prova sua (la funzione del server sì, in `test/db/accesso.test.ts`); per i prezzi attesi interni
+la prova copre solo i testi dimostrativi, per i dati veri vale la regola per chi scrive (GUIDA.md,
+C34); la coppia 7 tocca anche `src/app/(interno)/_parti/documenti`, quindi alla sua integrazione la
+regola della persona va tenuta. GUIDA.md ora c'è, con cruscotto e area: la regola del telefono
+condiviso (D-054) entra con la sezione del sopralluogo.

@@ -10,7 +10,9 @@ che la `0019` e la `0030` spostano in tabelle solo per gli interni (`posizioni_n
 danno loro solo i campi che servono (§2.5); i dati personali che la `0024` nasconde nel registro
 (§4.1, `registro`); il claim `canale` che dalla `0031` serve per leggere e scrivere qualunque cosa
 (policy `solo_dal_server` su ogni tabella, `canale_valido()`, `ruolo_attivo()`, `e_admin()`,
-`registra_evento`: §1, §2.1, §4.0, §6).
+`registra_evento`: §1, §2.1, §4.0, §6); l'area dell'investitore della `0036`: la tabella `avvisi`
+(§4.12), le colonne `profili.avvisi_email` e `diario.visibile_investitori`, la policy
+`documenti_investitore` più stretta e le funzioni dell'area (§2, §3, §4, §6).
 
 Come leggerlo a pezzi:
 
@@ -152,8 +154,8 @@ dalla RLS), tranne `canale_valido()`, che legge solo i claims. Tutte le altre si
 | `amministratore` | chi amministra il gestionale | `/` | tutto, con `aal2`; in più degli altri: ruoli e accessi (`profili`, `inviti`), dati cifrati (`contatti_riservati`), nuove versioni dei `parametri`, «Note mie» dei beni, token MCP di tutti, `verifica_registro()`, esportazione e cancellazione dei dati personali |
 | `socio` | i soci | `/` | come l'amministratore, tranne le cose elencate sopra; dei dati cifrati della rubrica sa solo se ci sono (`riservati_presenti`, 0035) |
 | `collaboratore` | tecnico, direttore lavori, impresa | `/cantieri` | solo i cantieri a cui è assegnato (2.3) |
-| `investitore` | chi mette capitale | `/area` | area riservata: le sue posizioni non in bozza, i loro flussi, i documenti segnati per gli investitori, `area_mie_operazioni()` |
-| `cliente` | cliente di Ragoni Renovation («Cliente Renovation») | `/area` | area riservata: il suo cantiere, ciò che è segnato visibile al cliente, la sua offerta, il suo incarico, le fatture che gli abbiamo emesso |
+| `investitore` | chi mette capitale | `/area` | area riservata: le sue posizioni non in bozza, i loro flussi, i documenti segnati per gli investitori (non quelli legati a un'altra persona, 0036), i suoi avvisi (0036), `area_mie_operazioni()`, `area_operazioni()` e `area_mio_profilo()` (0036) |
+| `cliente` | cliente di Ragoni Renovation («Cliente Renovation») | `/area` | area riservata: il suo cantiere, ciò che è segnato visibile al cliente, la sua offerta, il suo incarico, le fatture che gli abbiamo emesso; i dati del suo contatto da `area_mio_profilo()` (0036) |
 
 Casi limite (dalla matrice delle prove): amministratore e socio senza `aal2`, e un profilo
 disattivato, leggono solo la propria riga di `profili` (l'amministratore senza `aal2` anche la sua
@@ -171,7 +173,7 @@ righe per ruolo sono in `test/db/permessi.test.ts`.
 | tabella | amm. | socio | collab. | invest. | cliente | note |
 |---|---|---|---|---|---|---|
 | `amministratori` | L | — | — | — | — | nessuno scrive: la allinea il trigger di `profili` |
-| `profili` | L S | L | L | L | L | collab., invest., cliente: solo la propria riga; la lingua con `imposta_mia_lingua()` (tutti) |
+| `profili` | L S | L | L | L | L | collab., invest., cliente: solo la propria riga; la lingua con `imposta_mia_lingua()` (tutti); gli avvisi via email con `imposta_miei_avvisi_email()` (solo l'investitore, 0036) |
 | `inviti` | L S | — | — | — | — | S = insert e update di `revocato_il`; l'accettazione la scrive il server (`service_role`) |
 | `tentativi_accesso`, `contatori_frequenza`, `contatori_codici` | — | — | — | — | — | solo `service_role` e funzioni `security definer` |
 | `registro` | L | L | — | — | — | nessuno scrive a mano: solo trigger e `registra_evento()` |
@@ -187,7 +189,7 @@ righe per ruolo sono in `test/db/permessi.test.ts`.
 | `annunci`, `checklist_voci`, `sopralluoghi` | L S | L S | — | — | — | |
 | `lotti`, `esiti_asta` | L S | L S | — | — | — | |
 | `calcoli` | L S | L S | — | — | — | S = insert e delete, niente update |
-| `operazioni` | L S | L S | — | — | — | l'investitore vede un riepilogo da `area_mie_operazioni()` |
+| `operazioni` | L S | L S | — | — | — | l'investitore vede un riepilogo da `area_mie_operazioni()` e, con lavori, unità e aggiornamenti dal cantiere, da `area_operazioni()` (0036) |
 | `operazioni_gate` | L S | L S | — | — | — | S = solo update (nascono con l'operazione) |
 | `unita`, `ripartizioni` | L S | L S | — | — | — | |
 | `attivita` | L S | L S | L S | — | — | collab.: tutte le attività dei suoi cantieri, S = `aggiorna_attivita_cantiere()`; cliente (0020): solo `cronoprogramma_cliente()`, senza note né responsabile |
@@ -207,14 +209,15 @@ righe per ruolo sono in `test/db/permessi.test.ts`.
 | `prezziario` | L S | L S | — | — | — | S = insert e delete, niente update |
 | `sal`, `sal_voci` | L S | L S | L S | — | L | impresa: solo i suoi; S solo da funzione (`presenta_sal`, `riapri_sal`; il direttore lavori `approva_sal`); cliente: non in bozza |
 | `pagamenti` | L S | L S | L | — | L | impresa: dove è beneficiaria; cliente: non annullati |
-| `diario` | L S | L S | L S | — | L | collab.: S = insert e update delle sue voci non visibili al cliente; cliente: `visibile_cliente` |
-| `documenti` | L S | L S | L S | L | L | collab.: `visibile_collaboratori` dei suoi cantieri, S = carica nei suoi cantieri; invest.: `visibile_investitori` delle sue operazioni; cliente: `visibile_cliente` del suo cantiere |
+| `diario` | L S | L S | L S | — | L | collab.: S = insert e update delle sue voci non visibili al cliente né agli investitori (0036); cliente: `visibile_cliente`; l'investitore non legge la tabella: giorno e testo delle voci `visibile_investitori` da `area_operazioni()` (0036) |
+| `documenti` | L S | L S | L S | L | L | collab.: `visibile_collaboratori` dei suoi cantieri, S = carica nei suoi cantieri; invest. (0036): `visibile_investitori` delle sue operazioni, senza persona o legati a lui, più i suoi documenti personali senza operazione, mai `identita`; cliente: `visibile_cliente` del suo cantiere |
 | `fatture`, `fatture_righe` | L S | L S | — | — | L | cliente: le attive a lui, non `bozza` né `annullata` |
 | `scadenze` | L S | L S | — | — | — | |
 | `importazioni` | L S | L S | — | — | — | S = solo insert, con `creato_da = auth.uid()` |
 | `richieste` | L S | L S | — | — | — | S = update di `stato` e `note`; inserisce il sito (`service_role`) |
 | `iscritti` | L S | L S | — | — | — | S = update di `stato`, `note`, `disiscritto_il` |
 | `immobili`, `immobili_foto`, `progetti`, `progetti_foto` | L S | L S | L | L | L | chiunque, anche `anon`: solo ciò che è pubblicato |
+| `avvisi` | L | L | — | L S | — | 0036: le scrivono solo i trigger (nessun insert né delete per nessuno); invest.: i suoi (`contatto_id = mio_contatto()`), S = solo update di `letto_il` |
 | viste `ricerca_globale`, `scadenzario` | L | L | L | L | L | `security_invoker`: le righe delle tabelle che il ruolo legge |
 
 ### 2.3 Collaboratori: tecnico, direttore lavori, impresa
@@ -286,11 +289,11 @@ quindi l'impresa non vi trova i suoi cantieri (li ha nell'elenco /cantieri).
 | Calcoli | `calcoli` (+ `beni_riservati.offerta_max`, `prezzo_limite`, `fonte_max`, `max_aggiornato_il`) | parametri `calcolo`, `vendite`, `imposte`, `max_veloce`; i conti li fa `src/conti` |
 | Operazioni | `operazioni`, `operazioni_gate`, `unita`, `ripartizioni`, `attivita` | `prepara_operazione`, `crea_gate_operazione`, `prepara_gate`, `aggiorna_attivita_cantiere` |
 | Cassa | `salvadanai`, `movimenti`, `quadrature`, `estratti_conto`, `righe_estratto` | `controlla_movimento`, `effetto_salvadanaio`, `saldi_salvadanai`, `prepara_quadratura` |
-| Investitori | `posizioni`, `posizioni_note`, `flussi`, `flussi_note` (+ `documenti.visibile_investitori`) | `mia_posizione`, `mia_operazione`, `area_mie_operazioni`; vista `scadenzario` (flussi) |
+| Investitori | `posizioni`, `posizioni_note`, `flussi`, `flussi_note` (+ `documenti.visibile_investitori`, `diario.visibile_investitori`, `profili.avvisi_email`, `avvisi`) | `mia_posizione`, `mia_operazione`, `area_mie_operazioni`, `area_operazioni`, `area_mio_profilo`, `imposta_miei_avvisi_email`, `avanzamento_lavori` (0036); vista `scadenzario` (flussi) |
 | Renovation e cantieri | `cantieri`, `cantieri_assegnazioni`, `clienti_renovation`, `offerte_renovation`, `offerte_righe`, `incarichi`, `incarichi_tranche`, `computo_voci`, `preventivi`, `preventivi_voci`, `prezziario`, `sal`, `sal_voci`, `varianti`, `pagamenti`, `diario` (+ `attivita` di cantiere) | `prepara_cantiere`, `vede_cantiere`, `assegnato_cantiere`, `cliente_cantiere`, `presenta_sal`, `approva_sal`, `riapri_sal`, `controlla_pagatore`, `prepara_prezzo`; parametri `renovation` |
 | Documenti e fatture | `documenti`, `fatture`, `fatture_righe`, `scadenze`, `importazioni` | `prepara_documento`, `prepara_fattura`, `file_mai_confermati`; viste `scadenzario`, `ricerca_globale`; bucket `archivio`; parametri `societa` |
 | Sito pubblico | `richieste`, `iscritti`, `immobili`, `immobili_foto`, `progetti`, `progetti_foto` | `cancella_dati_sito`, `applica_conservazione`; bucket `foto`; parametri `conservazione` |
-| Eventi e avvisi | nessuna tabella propria: eventi in `registro` | `registra_evento` (elenco degli eventi in 6.2); avvisi di date nella vista `scadenzario`; avviso «parametri di esempio» da `parametri.esempio` |
+| Eventi e avvisi | `avvisi` (0036); gli eventi stanno in `registro` | `registra_evento` (elenco degli eventi in 6.2); avvisi dell'investitore da `avviso_da_flusso`, `avviso_da_unita`, `avviso_da_attivita` e `avvisa_lavori` (0036); avvisi di date nella vista `scadenzario`; avviso «parametri di esempio» da `parametri.esempio` |
 
 ## 4. Tabelle
 
@@ -327,7 +330,8 @@ quindi l'impresa non vi trova i suoi cantieri (li ha nell'elenco /cantieri).
 ### `profili`
 
 Una riga per ogni utente del gestionale: nome, email, ruolo, lingua, accesso attivo o sospeso,
-scheda in rubrica. Migrazione 0004 (chiave esterna su `contatti` nella 0005).
+scheda in rubrica. Migrazione 0004 (chiave esterna su `contatti` nella 0005, `avvisi_email` nella
+0036).
 
 | colonna | tipo | obbl. / pred. | note |
 |---|---|---|---|
@@ -341,10 +345,12 @@ scheda in rubrica. Migrazione 0004 (chiave esterna su `contatti` nella 0005).
 | `invitato_da` | uuid | | → `auth.users` (set null) |
 | `creato_il` | timestamptz | sì, pred. now() | |
 | `aggiornato_il` | timestamptz | sì, pred. now() | |
+| `avvisi_email` | text[] | sì, pred. `'{}'` | 0036: i tipi di avviso per cui l'investitore vuole anche un'email, tra `lavori`, `venduta`, `pagamento` (check `avvisi_email <@ array[…]`). La scrive `imposta_miei_avvisi_email()`. Le email non partono ancora: la scelta resta salvata |
 
 **Permessi.** Grant standard. `profili_lettura` (select): la propria riga (`id = auth.uid()`, senza
 altre condizioni) oppure `e_interno()`. `profili_scrittura_admin` (all): `e_admin()`. Ognuno
-cambia la propria lingua solo con `imposta_mia_lingua(p_lingua)`.
+cambia la propria lingua solo con `imposta_mia_lingua(p_lingua)`; l'investitore sceglie i suoi avvisi
+via email solo con `imposta_miei_avvisi_email(p_tipi)` (0036).
 
 **Trigger.** aggiornato; `profili_amministratori` (after insert/update/delete →
 `allinea_amministratori`: ruolo `amministratore` e `attivo` ⇒ riga in `amministratori`, se no la
@@ -1102,7 +1108,9 @@ Unico (operazione_id, nome); check `stato <> 'venduta' or prezzo_vendita is not 
 
 **Permessi.** Grant standard. Interni (all).
 
-**Trigger.** Aggiornato. Registro.
+**Trigger.** Aggiornato. Registro. `unita_avvisi` (0036; after insert, update di `stato`, `nome`,
+`mq`, `prezzo_vendita`, `data_rogito` → `avviso_da_unita`): un'unità `venduta` dà un avviso a chi ha
+una posizione attiva nell'operazione (4.12, `avvisi`).
 
 ### `ripartizioni`
 
@@ -1163,7 +1171,11 @@ cantiere; il collaboratore assegnato (qualsiasi ruolo) le vede tutte, il cliente
 quelle con `visibile_cliente`. Il collaboratore aggiorna stato, completamento e note con
 `aggiorna_attivita_cantiere()`.
 
-**Trigger.** Aggiornato. Registro.
+**Trigger.** Aggiornato. Registro. `attivita_avvisi` (0036; after insert, delete, update di
+`completamento`, `stato`, `visibile_cliente`, `inizio`, `fine` → `avviso_da_attivita`): ricalcola
+l'avanzamento dei lavori dell'operazione e avvisa gli investitori (4.12, `avvisi`). Le attività
+`visibile_cliente` fanno anche l'avanzamento dei lavori che l'investitore vede (`avanzamento_lavori`,
+6.5).
 
 ## 4.7 Tabelle · Cassa
 
@@ -1353,7 +1365,9 @@ Indici `flussi_posizione_idx` (posizione_id, data_prevista), `flussi_data_idx` (
 **Permessi.** Grant standard. Interni (all). `flussi_investitore` (select):
 `mia_posizione(posizione_id)`. Come per le posizioni, l'investitore legge tutta la riga.
 
-**Trigger.** Aggiornato. Registro.
+**Trigger.** Aggiornato. Registro. `flussi_avvisi` (0036; after insert, update di `tipo`,
+`data_effettiva`, `importo_effettivo` → `avviso_da_flusso`): un pagamento all'investitore fatto dà un
+avviso (4.12, `avvisi`).
 
 ### `posizioni_note` e `flussi_note`
 
@@ -1789,7 +1803,8 @@ il pagatore non corrisponde al cantiere). Registro.
 
 ### `diario`
 
-Il diario di cantiere. Le foto sono `documenti` con `diario_id`. Migrazione 0008.
+Il diario di cantiere. Le foto sono `documenti` con `diario_id`. Migrazione 0008
+(`visibile_investitori` nella 0036).
 
 | colonna | tipo | obbl. / pred. | note |
 |---|---|---|---|
@@ -1801,6 +1816,7 @@ Il diario di cantiere. Le foto sono `documenti` con `diario_id`. Migrazione 0008
 | `presenze` | text | | ≤ 500 |
 | `visibile_cliente` | boolean | sì, pred. false | lo decidono gli interni |
 | `autore_id` | uuid | pred. `auth.uid()` | → `auth.users` (set null) |
+| `visibile_investitori` | boolean | sì, pred. false | 0036: lo decidono gli interni; giorno e testo delle ultime 20 voci dei cantieri di un'operazione li legge l'investitore da `area_operazioni()` («Dal cantiere»); foto e presenze no |
 | `creato_il` | timestamptz | sì, pred. now() | |
 | `aggiornato_il` | timestamptz | sì, pred. now() | |
 
@@ -1808,8 +1824,9 @@ Indice `diario_cantiere_idx` (cantiere_id, data desc).
 
 **Permessi.** Grant standard. Interni (all). `diario_collaboratori` (select): assegnati, tutte le
 voci. `diario_scrittura_collaboratori` (insert) e `diario_modifica_collaboratori` (update):
-assegnato al cantiere, `autore_id = auth.uid()` e `visibile_cliente = false`, prima e dopo. Nessuna
-policy di delete per i collaboratori. `diario_cliente` (select): `visibile_cliente` e cliente del
+assegnato al cantiere, `autore_id = auth.uid()`, `visibile_cliente = false` e, dalla 0036,
+`visibile_investitori = false`, prima e dopo (un collaboratore che prova riceve 42501; il server
+ignora già il suo valore, `salvaVoceDiario`). Nessuna policy di delete per i collaboratori. `diario_cliente` (select): `visibile_cliente` e cliente del
 cantiere. I nomi di chi ha scritto: `persone_cantiere()` (migrazione 0020, sezione 9).
 
 **Trigger.** Aggiornato. Registro.
@@ -1854,9 +1871,12 @@ nessuna. Indici `documenti_bene_idx`, `documenti_operazione_idx`, `documenti_can
 
 **Permessi.** Grant standard. `documenti_interni` (all). `documenti_lettura_cantiere` (select):
 documenti con `cantiere_id`; il collaboratore assegnato se `visibile_collaboratori`, il cliente del
-cantiere se `visibile_cliente`. `documenti_investitore` (select, 0007): `visibile_investitori`, con
-`operazione_id` di un'operazione dove l'investitore ha una posizione non in bozza
-(`mia_operazione`). `documenti_caricamento_collaboratori` (insert): solo `cantiere_id` (bene,
+cantiere se `visibile_cliente`. `documenti_investitore` (select; 0007, riscritta nella 0036):
+`visibile_investitori` e `tipo` diverso da `identita`, e poi una delle due: `operazione_id` di
+un'operazione dove l'investitore ha una posizione non in bozza (`mia_operazione`) e `contatto_id`
+vuoto o suo (`mio_contatto()`); oppure nessuna operazione, `contatto_id` suo ed `e_investitore()`.
+Così il contratto di un investitore non lo vede un altro della stessa operazione.
+`documenti_caricamento_collaboratori` (insert): solo `cantiere_id` (bene,
 operazione e contatto vuoti), collaboratore assegnato al cantiere, `caricato_da = auth.uid()`,
 `visibile_collaboratori = true`, `visibile_cliente = false`, `visibile_investitori = false`.
 
@@ -1865,6 +1885,16 @@ cantiere, operazione o contatto e con le tre visibilità a false: le vedono solo
 Con il caricamento diretto (link firmato, `preparaCaricamento` e `confermaCaricamento` in
 `src/server/documenti.ts`) la scheda la scrive solo la conferma, che si può ripetere; i file mandati
 e mai confermati li toglie la pulizia notturna (`file_mai_confermati`, 6.4).
+
+Regola del caricamento per gli investitori (nel server, non nel database; D-057): un documento di
+un'operazione di tipo `contratto`, `ricevuta` o `estratto_conto` con `visibile_investitori` va legato
+a una persona (`contatto_id`) con una posizione nell'operazione, anche in bozza, se l'operazione ne
+ha almeno una; una persona scelta senza posizione è rifiutata. La controlla `erroreInvestitore`
+(`src/app/(interno)/_parti/documenti/valori.ts`) in `caricaDocumentoAzione` e
+`preparaCaricamentoAzione`, prima della scheda e prima del link firmato. Le schede scritte prima non
+cambiano. Le foto dell'area sono documenti `tipo = 'foto'` di un'operazione con
+`visibile_investitori` (immagini): la fase (prima, durante, dopo) la calcola l'area dalla data della
+foto (`data_documento`, o il giorno del caricamento) rispetto alle date dei lavori.
 
 **Trigger.** `documenti_prepara` (before insert/update → `prepara_documento`: `testo_ricerca` da
 titolo, nome del file, tipo). Aggiornato. Registro.
@@ -2189,7 +2219,7 @@ authenticated): il progetto è pubblicato. `progetti_foto_admin` (all, `e_admin(
 
 ## 4.12 Tabelle · Eventi e avvisi
 
-Nessuna tabella propria nelle migrazioni 0001–0012:
+Nelle migrazioni 0001–0012 nessuna tabella propria; la 0036 aggiunge `avvisi`, qui sotto:
 
 - gli **eventi** (accessi, uscite, MFA, inviti, token, esportazioni, cancellazioni, file
   scaricati, importazioni; dalla 0031 anche chiavi ricifrate, codici sbagliati, token MCP
@@ -2199,7 +2229,56 @@ Nessuna tabella propria nelle migrazioni 0001–0012:
 - gli **avvisi di date** (scadenze, aste, visite, flussi, pagamenti, prossime mosse) vengono dalla
   vista `scadenzario`;
 - l'avviso **«parametri di esempio»** vale finché è in vigore una riga di `parametri` con
-  `esempio = true`.
+  `esempio = true`;
+- gli **avvisi dell'investitore** (lavori, unità venduta, pagamento) sono righe di `avvisi` (0036).
+
+### `avvisi`
+
+Le novità sulle operazioni di un investitore, per «Avvisi» nella sua area: avanzamento dei lavori,
+unità venduta, pagamento fatto. Le scrivono solo i trigger su `flussi`, `unita` e `attivita` (6.6),
+mai a mano. Nella riga ci sono il fatto e i numeri; la frase la compone l'area nella lingua di chi
+legge. Migrazione 0036.
+
+| colonna | tipo | obbl. / pred. | note |
+|---|---|---|---|
+| `id` | uuid | pk | |
+| `contatto_id` | uuid | sì | → `contatti` (cascade): l'investitore avvisato |
+| `operazione_id` | uuid | sì | → `operazioni` (cascade) |
+| `tipo` | text | sì | `lavori`, `venduta`, `pagamento` |
+| `data` | date | sì, pred. current_date | il giorno del fatto: pagamento registrato, rogito, aggiornamento dei lavori |
+| `dettagli` | jsonb | sì, pred. `'{}'` | oggetto, ≤ 2000 byte: `pagamento` {`movimento`, `importo`}; `venduta` {`unita`, `mq`, `prezzo`}; `lavori` {`realizzato`, `previsto`}. Mai nomi di persone né note interne |
+| `flusso_id` | uuid | | → `flussi` (cascade); c'è solo per `pagamento` |
+| `unita_id` | uuid | | → `unita` (cascade); c'è solo per `venduta` |
+| `letto_il` | timestamptz | | null = da leggere |
+| `creato_il` | timestamptz | sì, pred. now() | |
+| `aggiornato_il` | timestamptz | sì, pred. now() | |
+
+Check `(tipo = 'pagamento') = (flusso_id is not null)` e `(tipo = 'venduta') = (unita_id is not
+null)`. Indici: `avvisi_flusso_idx` unico parziale su `flusso_id` (un avviso per pagamento),
+`avvisi_unita_idx` unico parziale su (`contatto_id`, `unita_id`) (un avviso per persona e unità),
+`avvisi_contatto_idx` (`contatto_id`, `data desc`), `avvisi_operazione_idx`.
+
+**Permessi.** `revoke all … from anon, authenticated`, poi ad `authenticated` solo `select` e
+`update (letto_il)`: nessuno inserisce o cancella. `avvisi_interni` (select): `e_interno()`.
+`avvisi_investitore` (select) e `avvisi_letti` (update, `using` e `with check` uguali):
+`e_investitore()` e `contatto_id = mio_contatto()`. Il cliente non legge la tabella.
+
+**Quando nasce un avviso.** L'avviso nasce per il contatto: lo legge chi entra come investitore
+con quella scheda in rubrica.
+
+- `pagamento`: un flusso `rimborso_capitale`, `interessi` o `distribuzione_utile` con data e
+  importo effettivi, di una posizione non in bozza. Se il pagamento perde data o importo, o cambia
+  tipo, l'avviso sparisce; se cambiano data o importo, si aggiorna e torna da leggere. I versamenti
+  non avvisano.
+- `venduta`: un'unità passa a `venduta`. Un avviso a ogni contatto con una posizione `attiva`
+  nell'operazione, con la data del rogito (o di oggi) e il prezzo di vendita. Se l'unità torna
+  indietro, gli avvisi spariscono.
+- `lavori`: cambia la percentuale fatta (`avanzamento_lavori`, 6.5) dopo una modifica alle attività
+  dell'operazione o dei suoi cantieri. Un avviso a ogni contatto con una posizione `attiva`. Più
+  cambi nello stesso giorno restano un avviso solo, che torna da leggere; nessun avviso finché i
+  lavori sono a zero, né se la percentuale non cambia.
+
+**Trigger.** Aggiornato. Registro.
 
 ## 5. Viste
 
@@ -2310,7 +2389,7 @@ trigger), e fallisce se una funzione eseguibile da `authenticated` non ha la sua
 | `registra_modifica()` | trigger | definer | solo `service_role` (funzione trigger: non si chiama da sola) | scrive in `registro` ogni insert, update, delete della riga (dettagli sotto) |
 | `scrivi_registro(p_tabella text, p_riga_id text, p_azione text, p_evento text, p_prima jsonb, p_dopo jsonb)` | void | definer | solo `service_role` (`revoke` a public, anon, authenticated) | legge canale e utente dal token, prende un lucchetto (`pg_advisory_xact_lock(724070401)`) perché la catena non si biforchi, calcola l'impronta e inserisce la riga |
 | `contenuto_registro(p_precedente text, p_quando timestamptz, p_utente uuid, p_ruolo text, p_canale text, p_tabella text, p_riga_id text, p_azione text, p_evento text, p_prima jsonb, p_dopo jsonb)` | text | invoker, immutable | tutti | il testo su cui si calcola l'impronta (dettagli sotto) |
-| `registra_evento(p_evento text, p_dettagli jsonb default null)` | void | definer | authenticated e service_role (dentro: `canale_valido()` o claim `role = 'service_role'`, se no 42501) | per primo controlla chi chiama: solo il server del gestionale (claim `canale`) o il ruolo di servizio, se no 42501, prima di guardare il nome dell'evento e di prendere il lucchetto del registro; poi nome tra quelli ammessi (sotto) o errore 22023; dettagli al massimo 4000 byte (22023). Non controlla il ruolo: dal server, ogni persona entrata può scrivere un evento. Riscritta nella 0012 e nella 0031, che ne lascia una definizione sola |
+| `registra_evento(p_evento text, p_dettagli jsonb default null)` | void | definer | authenticated e service_role (dentro: `canale_valido()` o claim `role = 'service_role'`, se no 42501) | per primo controlla chi chiama: solo il server del gestionale (claim `canale`) o il ruolo di servizio, se no 42501, prima di guardare il nome dell'evento e di prendere il lucchetto del registro; poi nome tra quelli ammessi (sotto) o errore 22023; dettagli al massimo 4000 byte (22023). Non controlla il ruolo: dal server, ogni persona entrata può scrivere un evento. Riscritta nella 0012, nella 0031, che ne lascia una definizione sola, e nella 0036, che parte da quella e aggiunge `richiesta_dati` |
 | `registro_immutabile()` | trigger | invoker | tutti (funzione trigger: non si chiama da sola) | errore 42501 «Il registro attività è in sola aggiunta» |
 | `verifica_registro()` | table (`righe` bigint, `prima_rotta` bigint, `ultima_impronta` text) | definer, stable | authenticated (dentro: solo `e_admin()` o `auth.role() = 'service_role'`, se no 42501) | ricalcola la catena: righe controllate, id della prima riga che non torna (null = integro), ultima impronta buona |
 
@@ -2330,7 +2409,7 @@ L'impronta: `encode(sha256(convert_to(contenuto_registro(…), 'UTF8')), 'hex')`
 riga), `quando` in microsecondi dall'epoca, utente, ruolo, canale, tabella, riga_id, azione,
 evento, `prima::text`, `dopo::text` (i null diventano testo vuoto).
 
-Eventi ammessi da `registra_evento` (migrazioni 0012 e 0031, 21 in tutto): `accesso`,
+Eventi ammessi da `registra_evento` (migrazioni 0012, 0031 e 0036, 22 in tutto): `accesso`,
 `accesso_negato`, `uscita`, `uscita_ovunque`, `mfa_attivata`, `mfa_verificata`,
 `password_cambiata`, `invito_inviato`, `invito_accettato`, `token_creato`, `token_revocato`,
 `esportazione_dati`, `cancellazione_dati`, `file_scaricato`, `importazione`, `blocco_accesso`,
@@ -2347,6 +2426,16 @@ Aggiunti dalla 0031:
 - `permesso_negato`: una persona entrata ha chiesto una pagina o un'azione che il suo ruolo non
   apre; con il percorso senza la query, al massimo una volta ogni dieci minuti per persona.
 
+Aggiunto dalla 0036:
+
+- `richiesta_dati`: un investitore o un cliente chiede i suoi dati dall'area («Richiedi i tuoi
+  dati», GDPR, articoli 15 e 20); nei dettagli il suo contatto. Al massimo una al giorno per
+  persona: il limite lo tiene il server con `consuma_frequenza`. L'archivio lo prepara
+  l'amministratore con `esporta_dati_contatto` (6.4); nel registro le trova con il comando «Richieste
+  dei propri dati». Il nome di ogni evento sta anche in `NOMI_EVENTI`
+  (`src/app/(interno)/impostazioni/_parti/valori.ts`), e una prova lo confronta con l'ultima
+  `registra_evento` delle migrazioni.
+
 Nel registro: `tabella = 'eventi'`, `riga_id` null, `azione = 'evento'`, `evento` = il nome,
 `dopo` = i dettagli.
 
@@ -2360,6 +2449,9 @@ Nel registro: `tabella = 'eventi'`, `riga_id` null, `azione = 'evento'`, `evento
 | `approva_sal(p_sal uuid, p_approva boolean, p_nota text)` | void | definer | authenticated | interni o direttore lavori assegnato (42501); solo un SAL `presentato` (22023); nota al massimo 2000 caratteri; approva → `approvato`, `approvato_da = auth.uid()`, `approvato_il = now()`; respinge → `respinto` e li svuota; `nota_direttore = p_nota` |
 | `riapri_sal(p_sal uuid)` | void | definer | authenticated | interni o l'impresa assegnata titolare del SAL (42501); solo da `respinto` (22023) → `bozza`, `presentato_il` null |
 | `area_mie_operazioni()` | table (`operazione_id` uuid, `codice` text, `nome` text, `stato` text, `tipo` text, `comune` text, `data_acquisto` date, `data_chiusura` date, `durata_prevista_mesi` smallint, `costi_sostenuti` numeric, `ricavi_incassati` numeric, `unita_totali` bigint, `unita_vendute` bigint) | definer, stable | authenticated | le operazioni dove chi chiama ha una posizione non in bozza (`mia_operazione`), in ordine di codice; costi = spese non previste del salvadanaio dell'operazione, ricavi = incassi non previsti, unità totali e vendute; nessun dato di altri investitori |
+| `area_operazioni(p_operazione uuid default null)` | table (`operazione_id` uuid, `codice` text, `nome` text, `stato` text, `tipo` text, `canale` text, `comune` text, `data_acquisto` date, `data_chiusura` date, `durata_prevista_mesi` smallint, `inizio_lavori` date, `fine_lavori` date, `lavori_realizzato` smallint, `lavori_previsto` smallint, `prossima_tappa` text, `prossima_data` date, `unita` jsonb, `aggiornamenti` jsonb) | definer, stable | authenticated | 0036. Le operazioni dove chi chiama ha una posizione non in bozza (`mia_operazione`), tutte o quella data, in ordine di codice; nessuna riga per un'operazione non sua. Inizio lavori = il primo inizio (effettivo, se no previsto) dei cantieri; fine = l'ultima fine effettiva, solo se tutti i cantieri sono finiti. Lavori da `avanzamento_lavori` (6.5). `unita` = [{`nome`, `mq`, `stato`, `prezzo`, `data`}]: il prezzo di vendita delle vendute, quello di listino di quelle in vendita, in proposta o in preliminare, mai il prezzo atteso interno; la data è il rogito. `aggiornamenti` = le ultime 20 voci `visibile_investitori` del diario dei suoi cantieri, solo {`data`, `testo`}. Nessun costo, nessun acquirente |
+| `area_mio_profilo()` | table (`nome` text, `email` text, `telefono` text, `indirizzo` text, `cap` text, `comune` text, `provincia` text, `nazione` text, `codice_fiscale` boolean, `iban` boolean, `iban_ultime` text) | definer, stable | authenticated | 0036. I dati del contatto di chi chiama (`mio_contatto()`), solo per investitore e cliente (`ruolo_attivo()`): codice fiscale e IBAN solo come «c'è o non c'è», dell'IBAN le ultime tre cifre (da `iban_finale`). Il dato cifrato non esce mai |
+| `imposta_miei_avvisi_email(p_tipi text[])` | void | definer | authenticated | 0036. 42501 se chi chiama non è `e_investitore()`; 22023 se `p_tipi` è null o ha un tipo fuori da `lavori`, `venduta`, `pagamento`; scrive in `profili.avvisi_email` i tipi senza doppioni e in ordine, solo nella riga di chi chiama (`id = auth.uid()` e `contatto_id = mio_contatto()`) |
 | `saldi_salvadanai(p_data date default current_date)` | table (`salvadanaio_id` uuid, `saldo` numeric, `bloccato` numeric, `ultimo_movimento` date) | invoker, stable | authenticated | per ogni salvadanaio visibile: saldo alla data (somma di `effetto_salvadanaio`), bloccato = spese previste, data dell'ultimo movimento non previsto; chi non vede la cassa non ha righe |
 | `effetto_salvadanaio(p_movimento movimenti, p_salvadanaio uuid)` | numeric | invoker, immutable | tutti | l'effetto di un movimento sul saldo di un salvadanaio: previsto 0; spostamento +importo per chi riceve, −importo per chi manda; versamento e incasso +; restituzione −; spesa non fuori banca −; spesa fuori banca 0 |
 | `parametro(p_chiave text, p_data date default current_date)` | jsonb | invoker, stable | authenticated | il valore in vigore del gruppo alla data; passa dalla RLS di `parametri`, quindi un utente non interno riceve null |
@@ -2384,6 +2476,8 @@ Nel registro: `tabella = 'eventi'`, `riga_id` null, `azione = 'evento'`, `evento
 | `nome_bene(p_comune text, p_via text, p_civico text, p_interno text, p_zona text)` | text | invoker, immutable | tutti | sezione 7 |
 | `normalizza(p_testo text)` | text | invoker, immutable, parallel safe | tutti | minuscole; lettere accentate senza accento (à→a, ç→c, ñ→n…); apostrofi e accenti tipografici diventano spazi; ogni gruppo di caratteri fuori da `a-z0-9` diventa uno spazio; spazi tolti ai lati. Parole da ignorare e varianti dei nomi le gestisce il server prima della query |
 | `tocca_aggiornato_il()` | trigger | invoker | tutti (funzione trigger: non si chiama da sola) | `new.aggiornato_il = now()` |
+| `avanzamento_lavori(p_operazione uuid)` | table (`realizzato` smallint, `previsto` smallint, `prossima` text, `prossima_data` date) | definer, stable | solo `service_role` (la chiamano `area_operazioni` e `avvisa_lavori`, definer) | 0036. L'avanzamento dei lavori come lo vede l'investitore, dalle attività `visibile_cliente` dell'operazione e dei suoi cantieri: realizzato = media del completamento (100 se `fatta`), pesata sui giorni quando tutte hanno inizio e fine, se no alla pari; previsto a oggi = la stessa media sul cronoprogramma, solo se tutte hanno le date; prossima tappa = la prima attività non finita, per data. Null senza attività |
+| `avvisa_lavori(p_operazione uuid)` | void | definer | solo `service_role` (la chiama `avviso_da_attivita`) | 0036. Per ogni contatto con una posizione `attiva`: se la percentuale fatta non è cambiata, niente; se l'ultimo avviso dei lavori è di oggi, lo aggiorna e lo rimette da leggere; se no un avviso nuovo, ma il primo non a zero |
 
 ### 6.6 Funzioni dei trigger e tabelle
 
@@ -2414,6 +2508,9 @@ di ogni tabella.
 | `prepara_prezzo()` | `prezziario` (`prezziario_prepara`) | before insert | `testo_ricerca` | invoker | tutti |
 | `controlla_pagatore()` | `pagamenti` (`pagamenti_pagatore`) | before insert, update | il pagatore deve corrispondere al cantiere (22023) | definer | `service_role` |
 | `prepara_fattura()` | `fatture` (`fatture_prepara`) | before insert, update | `testo_ricerca` | definer | `service_role` |
+| `avviso_da_flusso()` | `flussi` (`flussi_avvisi`) | after insert, update di `tipo`, `data_effettiva`, `importo_effettivo` | avviso `pagamento`: lo scrive, lo aggiorna o lo toglie (4.12) | definer | `service_role` |
+| `avviso_da_unita()` | `unita` (`unita_avvisi`) | after insert, update di `stato`, `nome`, `mq`, `prezzo_vendita`, `data_rogito` | avvisi `venduta` per chi ha una posizione attiva; li toglie se l'unità non è più venduta (4.12) | definer | `service_role` |
+| `avviso_da_attivita()` | `attivita` (`attivita_avvisi`) | after insert, delete, update di `completamento`, `stato`, `visibile_cliente`, `inizio`, `fine` | chiama `avvisa_lavori` per l'operazione dell'attività o del suo cantiere | definer | `service_role` |
 
 ## 7. Codici brevi e nomi leggibili
 
@@ -2490,9 +2587,12 @@ Percorsi:
 ## 9. Migrazioni dei moduli (in costruzione)
 
 Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il SQL. Situazione al
-2026-12-10: rubrica (0033) e sopralluogo (0034) sono chiusi, con le correzioni d'integrazione nella
-0035; i moduli che restano avranno numeri dalla 0036 in poi, nell'ordine in cui si scrivono (D-046);
-0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni di sicurezza
+2026-12-11: rubrica (0033) e sopralluogo (0034) sono chiusi, con le correzioni d'integrazione nella
+0035; l'area dell'investitore (0036) è chiusa e integrata, ed è descritta anche nelle sezioni 2, 3,
+4 e 6. La 0037 (cruscotto) e la 0038 (integrazione di area e cruscotto) non esistono: non sono
+servite (D-056, D-057). I numeri che seguono non cambiano (D-046): Renovation 0039, documenti e
+fatture 0040, area del cliente 0042, importazione 0043, sito 0045; 0041, 0044 e 0046 restano per le
+integrazioni. 0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni di sicurezza
 (D-049): non è di un modulo, vale per tutto il database ed è descritta anche nelle sezioni 1, 2,
 4.0, 4.12, 6 e 8.
 
@@ -2508,3 +2608,5 @@ Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il
 | `0033_gestionale_rubrica.sql` | nessuna tabella: la nota di un collegamento entra nel registro come «***» (trigger `collegamenti_registro` ricreato con `registra_modifica('note')`); `cancella_dati_contatto()` riparte dalla versione della 0024 e toglie anche le note dei collegamenti della persona, nella cancellazione completa e in quella parziale (collegamento e ruolo restano). Chi la ridefinisce in una migrazione nuova parte da questa versione, non dalla 0024 |
 | `0034_gestionale_sopralluogo.sql` | colonne `sopralluoghi.in_corso`, `fine` e `presenti` (descritte in 4.3), vincoli `sopralluoghi_fine` e `sopralluoghi_in_corso`, indice unico parziale `sopralluoghi_un_solo_in_corso` (al massimo un sopralluogo in corso per immobile); trigger del registro ricreato con `presenti` nascosto («***»). In `verifiche` ogni voce può avere anche `chiave` e `valore` |
 | `0035_gestionale_integrazione_rubrica_sopralluogo.sql` | nessuna tabella: le funzioni `riservati_presenti(uuid)` (per i soci, quali dati riservati di una persona ci sono, mai il dato) e `file_mai_confermati(integer)` (i file dell'archivio mai confermati, per la pulizia notturna; solo ruolo di servizio), descritte in 6.3 e 6.4. Numero riservato alle correzioni d'integrazione di rubrica e sopralluogo (D-046, D-054) |
+| `0036_gestionale_area.sql` | l'area dell'investitore. Tabella `avvisi` (descritta in 4.12) con i trigger `flussi_avvisi`, `unita_avvisi`, `attivita_avvisi` e le funzioni `avviso_da_flusso`, `avviso_da_unita`, `avviso_da_attivita`, `avvisa_lavori`, `avanzamento_lavori`; colonna `profili.avvisi_email` con `imposta_miei_avvisi_email`; colonna `diario.visibile_investitori`, che le policy di scrittura dei collaboratori vogliono false; `registra_evento` con l'evento `richiesta_dati` (22 eventi: chi la ridefinisce parte da questa versione); `documenti_investitore` più stretta (il documento di un'operazione legato a una persona lo vede solo lei; i documenti personali senza operazione il titolare; mai quelli d'identità); `area_operazioni` e `area_mio_profilo` per le pagine dell'area. Descritta nelle sezioni 2, 3, 4 e 6 |
+| `0037`, `0038` | non esistono. Il cruscotto legge le tabelle che ci sono già (D-056) e l'integrazione di area e cruscotto non ha cambiato il database (D-057): i due numeri restano vuoti |
