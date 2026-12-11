@@ -48,8 +48,9 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
   `ruolo_attivo()` dà null, `e_admin()` false e `registra_evento` risponde 42501. Chi usa il
   proprio token con la Data API o GraphQL non legge e non scrive niente. Il ruolo
   `service_role` si usa solo dal server, per ciò che non appartiene a un utente: tentativi di
-  accesso, contatori, accettazione degli inviti, conservazione. Il sito scrive `richieste` e
-  `iscritti` dal suo server, con la chiave segreta.
+  accesso, contatori, accettazione degli inviti, conservazione (anche dei file dell'archivio mai
+  confermati, 0035). Il sito scrive `richieste` e `iscritti` dal suo server, con la chiave
+  segreta.
 - **Ruoli e seconda verifica.** Il ruolo sta in `profili.ruolo`: `amministratore`, `socio`,
   `collaboratore`, `investitore`, `cliente`. Amministratore e socio contano solo con la seconda
   verifica (MFA TOTP, claim `aal = 'aal2'`): senza, `ruolo_attivo()` dà null e le policy non
@@ -149,7 +150,7 @@ dalla RLS), tranne `canale_valido()`, che legge solo i claims. Tutte le altre si
 | ruolo | chi è | dove entra (`src/server/ruoli.ts`, `casaDi`) | cosa fa |
 |---|---|---|---|
 | `amministratore` | chi amministra il gestionale | `/` | tutto, con `aal2`; in più degli altri: ruoli e accessi (`profili`, `inviti`), dati cifrati (`contatti_riservati`), nuove versioni dei `parametri`, «Note mie» dei beni, token MCP di tutti, `verifica_registro()`, esportazione e cancellazione dei dati personali |
-| `socio` | i soci | `/` | come l'amministratore, tranne le cose elencate sopra |
+| `socio` | i soci | `/` | come l'amministratore, tranne le cose elencate sopra; dei dati cifrati della rubrica sa solo se ci sono (`riservati_presenti`, 0035) |
 | `collaboratore` | tecnico, direttore lavori, impresa | `/cantieri` | solo i cantieri a cui è assegnato (2.3) |
 | `investitore` | chi mette capitale | `/area` | area riservata: le sue posizioni non in bozza, i loro flussi, i documenti segnati per gli investitori, `area_mie_operazioni()` |
 | `cliente` | cliente di Ragoni Renovation («Cliente Renovation») | `/area` | area riservata: il suo cantiere, ciò che è segnato visibile al cliente, la sua offerta, il suo incarico, le fatture che gli abbiamo emesso |
@@ -177,7 +178,7 @@ righe per ruolo sono in `test/db/permessi.test.ts`.
 | `parametri` | L S | L | — | — | — | S = solo insert di una versione nuova con `esempio = false` |
 | `token_mcp` | L S | L S | — | — | — | insert solo per sé; il socio vede e revoca i suoi, l'amministratore tutti; S = insert e update di `revocato_il` |
 | `contatti` | L S | L S | — | — | — | 0020: collab. e cliente non leggono la tabella; le persone dei loro cantieri da `contatti_cantiere()` (§2.5) |
-| `contatti_riservati` | L S | — | — | — | — | dati cifrati |
+| `contatti_riservati` | L S | — | — | — | — | dati cifrati; il socio sa solo se ci sono, con `riservati_presenti()` (0035) |
 | `contatti_storico` | L S | L S | — | — | — | |
 | `collegamenti` | L S | L S | — | — | — | 0020: solo interni (le note dei collegamenti sono interne) |
 | `note_ai` | L S | L S | — | — | — | S = solo insert |
@@ -279,7 +280,7 @@ quindi l'impresa non vi trova i suoi cantieri (li ha nell'elenco /cantieri).
 | area | tabelle | viste, funzioni, storage |
 |---|---|---|
 | Fondamenta e impostazioni | `profili`, `amministratori`, `inviti`, `tentativi_accesso`, `contatori_frequenza`, `registro`, `parametri`, `contatori_codici`, `token_mcp` (+ `_migrazioni`, solo PGlite) | `ruolo_attivo`, `e_admin`, `e_interno`, `e_collaboratore`, `e_investitore`, `e_cliente`, `mio_contatto`, `allinea_amministratori`, `imposta_mia_lingua`, `consuma_frequenza`, `contenuto_registro`, `scrivi_registro`, `registra_modifica`, `registra_evento`, `registro_immutabile`, `verifica_registro`, `parametro`, `nuovo_codice`, `normalizza`, `tocca_aggiornato_il`, `applica_conservazione` |
-| Anagrafiche e rubrica | `contatti`, `contatti_riservati`, `contatti_storico`, `collegamenti`, `note_ai` | `prepara_contatto`, `vede_contatto`, `esporta_dati_contatto`, `cancella_dati_contatto`; vista `ricerca_globale` |
+| Anagrafiche e rubrica | `contatti`, `contatti_riservati`, `contatti_storico`, `collegamenti`, `note_ai` | `prepara_contatto`, `vede_contatto`, `riservati_presenti`, `esporta_dati_contatto`, `cancella_dati_contatto`; vista `ricerca_globale` |
 | Mercato libero e immobili | `beni`, `beni_riservati`, `annunci`, `checklist_voci`, `sopralluoghi` | `nome_bene`, `prepara_bene`, `proteggi_note_mie`, `propaga_nome_bene`, `prepara_annuncio`, `nuovo_codice`; vista `scadenzario` (prossime mosse) |
 | Aste | `lotti`, `esiti_asta` (+ `beni`) | parametri `aste`; vista `scadenzario` (termini, gare, visite) |
 | Calcoli | `calcoli` (+ `beni_riservati.offerta_max`, `prezzo_limite`, `fonte_max`, `max_aggiornato_il`) | parametri `calcolo`, `vendite`, `imposte`, `max_veloce`; i conti li fa `src/conti` |
@@ -287,7 +288,7 @@ quindi l'impresa non vi trova i suoi cantieri (li ha nell'elenco /cantieri).
 | Cassa | `salvadanai`, `movimenti`, `quadrature`, `estratti_conto`, `righe_estratto` | `controlla_movimento`, `effetto_salvadanaio`, `saldi_salvadanai`, `prepara_quadratura` |
 | Investitori | `posizioni`, `posizioni_note`, `flussi`, `flussi_note` (+ `documenti.visibile_investitori`) | `mia_posizione`, `mia_operazione`, `area_mie_operazioni`; vista `scadenzario` (flussi) |
 | Renovation e cantieri | `cantieri`, `cantieri_assegnazioni`, `clienti_renovation`, `offerte_renovation`, `offerte_righe`, `incarichi`, `incarichi_tranche`, `computo_voci`, `preventivi`, `preventivi_voci`, `prezziario`, `sal`, `sal_voci`, `varianti`, `pagamenti`, `diario` (+ `attivita` di cantiere) | `prepara_cantiere`, `vede_cantiere`, `assegnato_cantiere`, `cliente_cantiere`, `presenta_sal`, `approva_sal`, `riapri_sal`, `controlla_pagatore`, `prepara_prezzo`; parametri `renovation` |
-| Documenti e fatture | `documenti`, `fatture`, `fatture_righe`, `scadenze`, `importazioni` | `prepara_documento`, `prepara_fattura`; viste `scadenzario`, `ricerca_globale`; bucket `archivio`; parametri `societa` |
+| Documenti e fatture | `documenti`, `fatture`, `fatture_righe`, `scadenze`, `importazioni` | `prepara_documento`, `prepara_fattura`, `file_mai_confermati`; viste `scadenzario`, `ricerca_globale`; bucket `archivio`; parametri `societa` |
 | Sito pubblico | `richieste`, `iscritti`, `immobili`, `immobili_foto`, `progetti`, `progetti_foto` | `cancella_dati_sito`, `applica_conservazione`; bucket `foto`; parametri `conservazione` |
 | Eventi e avvisi | nessuna tabella propria: eventi in `registro` | `registra_evento` (elenco degli eventi in 6.2); avvisi di date nella vista `scadenzario`; avviso «parametri di esempio» da `parametri.esempio` |
 
@@ -475,14 +476,14 @@ Indici `registro_quando_idx` (quando desc), `registro_riga_idx` (tabella, riga_i
 `testo_ricerca`; le colonne personali con un valore diventano `"***"` (in una modifica compaiono
 con `"***"` prima e dopo: il campo è cambiato, il valore non si scrive).
 
-**Colonne personali** (argomenti di `registra_modifica` nei trigger; 0024 per le ultime): `contatti`
-nome, telefono, email, pec, linkedin, sito, azienda, ruolo_aziendale, indirizzo, cap, comune,
-provincia, nazionalita, note; `contatti_riservati` i dati cifrati; `contatti_storico` il testo;
-`clienti_renovation` profilo, cosa_cerca, note, come_ci_ha_conosciuti, zona, budget,
-prossimo_passo; `posizioni_note` e `flussi_note` il testo. Il registro non si cancella mai,
-nemmeno dopo una richiesta di cancellazione: per questo un dato che la cancellazione toglie non
-deve entrarci (D-045). Una tabella nuova con testo libero su una persona passa le sue colonne al
-trigger.
+**Colonne personali** (argomenti di `registra_modifica` nei trigger; 0024, 0033 e 0034 per le
+ultime): `contatti` nome, telefono, email, pec, linkedin, sito, azienda, ruolo_aziendale, indirizzo,
+cap, comune, provincia, nazionalita, note; `contatti_riservati` i dati cifrati; `contatti_storico`
+il testo; `collegamenti` le note (0033); `sopralluoghi` chi c'era, `presenti` (0034);
+`clienti_renovation` profilo, cosa_cerca, note, come_ci_ha_conosciuti, zona, budget, prossimo_passo;
+`posizioni_note` e `flussi_note` il testo. Il registro non si cancella mai, nemmeno dopo una
+richiesta di cancellazione: per questo un dato che la cancellazione toglie non deve entrarci
+(D-045). Una tabella nuova con testo libero su una persona passa le sue colonne al trigger.
 
 **Permessi.** `revoke all` anche a `service_role`; grant `select` ad authenticated e
 `service_role`. `registro_lettura_interni` (select): `e_interno()`. Scrive solo
@@ -611,13 +612,15 @@ esterne verso `contatti` sono `restrict` (cantieri, salvadanai, movimenti, posiz
 clienti_renovation, preventivi, sal, pagamenti, fatture): per la privacy si usa
 `cancella_dati_contatto()`.
 
-**Permessi.** Grant standard. Interni (all). `contatti_lettura_cantiere` (select): collaboratore o
-cliente, e `vede_contatto(id)`. L'investitore non legge la rubrica.
+**Permessi.** Grant standard. Interni (all). Collaboratori e clienti non leggono la tabella: la 0020
+ha tolto `contatti_lettura_cantiere` (0005), e le persone dei loro cantieri arrivano da
+`contatti_cantiere()` (2.5). L'investitore non legge la rubrica.
 
-**Trigger.** `contatti_prepara` (before insert/update → `prepara_contatto`: `testo_ricerca` da
-nome, azienda, email, pec, telefono, telefono con le sole cifre, comune, categorie, partita IVA);
+**Trigger.** `contatti_prepara` (before insert/update → `prepara_contatto`: `testo_ricerca` da nome,
+azienda, email, pec, telefono, telefono con le sole cifre, comune, categorie, partita IVA);
 aggiornato; registro (personali: `nome`, `telefono`, `email`, `pec`, `linkedin`, `indirizzo`,
-`note`, `nazionalita`).
+`note`, `nazionalita` e, dalla 0024, `sito`, `azienda`, `ruolo_aziendale`, `cap`, `comune`,
+`provincia`).
 
 ### `contatti_riservati`
 
@@ -634,7 +637,8 @@ testo in chiaro. Migrazione 0005.
 | `chiave_versione` | smallint | sì, pred. 1 | > 0: versione della chiave, per la rotazione |
 | `aggiornato_il` | timestamptz | sì, pred. now() | |
 
-**Permessi.** Grant standard. `contatti_riservati_admin` (all): `e_admin()`. I soci non li vedono.
+**Permessi.** Grant standard. `contatti_riservati_admin` (all): `e_admin()`. I soci non li leggono:
+sanno solo se ci sono, con `riservati_presenti()` (0035, sezione 6.3).
 
 **Trigger.** Aggiornato; registro (personali: tutte e quattro le colonne di dati; `riga_id` resta
 null perché la tabella non ha `id`).
@@ -675,17 +679,19 @@ direttore lavori, acquirente… Migrazione 0005.
 | `operazione_id` | uuid | | → `operazioni` (cascade) |
 | `cantiere_id` | uuid | | → `cantieri` (cascade) |
 | `ruolo` | text | sì | `agente`, `venditore`, `proprietario`, `delegato`, `custode`, `notaio`, `impresa`, `impiantista`, `tecnico`, `direttore_lavori`, `investitore`, `acquirente`, `cliente`, `partner`, `altro` |
-| `note` | text | | ≤ 1000 |
+| `note` | text | | ≤ 1000; personale (nel registro «***», dalla 0033); la cancellazione dei dati della persona la svuota |
 | `creato_il` | timestamptz | sì, pred. now() | |
 
 Check: esattamente uno tra `bene_id`, `operazione_id`, `cantiere_id` (`num_nonnulls(…) = 1`).
-Nessuna unicità. Indici `collegamenti_contatto_idx`, `collegamenti_bene_idx`,
+Nessuna unicità nel database: lo stesso ruolo due volte sullo stesso oggetto lo rifiuta la rubrica
+(`src/server/moduli/rubrica.ts`). Indici `collegamenti_contatto_idx`, `collegamenti_bene_idx`,
 `collegamenti_operazione_idx`, `collegamenti_cantiere_idx`.
 
-**Permessi.** Grant standard. Interni (all). `collegamenti_lettura_cantiere` (select): collaboratore
-o cliente, solo righe con `cantiere_id` di un cantiere che `vede_cantiere()`.
+**Permessi.** Grant standard. Interni (all). Collaboratori e clienti non leggono la tabella: la 0020
+ha tolto `collegamenti_lettura_cantiere` (0005); i ruoli delle persone dei loro cantieri arrivano da
+`contatti_cantiere()` (2.5).
 
-**Trigger.** Registro.
+**Trigger.** Registro (personale: `note`, dalla 0033).
 
 ### `note_ai`
 
@@ -865,26 +871,31 @@ Unica (bene_id, sezione, voce). Niente `creato_il`.
 
 ### `sopralluoghi`
 
-Sopralluoghi da telefono: note, check list rapida, giudizio. Le foto sono `documenti` con
-`sopralluogo_id`. Migrazione 0006.
+Sopralluoghi da telefono: note, check list rapida, giudizio, chi c'era. Le foto sono `documenti` con
+`sopralluogo_id`. Migrazione 0006; in corso, fine e chi c'era dalla 0034.
 
 | colonna | tipo | obbl. / pred. | note |
 |---|---|---|---|
 | `id` | uuid | pk | |
 | `bene_id` | uuid | sì | → `beni` (cascade) |
 | `quando` | timestamptz | sì, pred. now() | |
-| `verifiche` | jsonb | sì, pred. `'[]'` | array, ≤ 20000 byte: `[{voce, esito, nota}]` con `esito` uno tra `ok`, `ko`, `da_verificare` (non controllato dal database) |
+| `verifiche` | jsonb | sì, pred. `'[]'` | array, ≤ 20000 byte: `[{voce, chiave, esito, valore, nota}]`; `voce` c'è sempre; `chiave` (la voce della check list rapida, per esempio `impianto_elettrico`) e `valore` (il testo breve scelto, per esempio «Da rifare») dalla 0034; `esito` uno tra `ok`, `ko`, `da_verificare`, assente se della voce c'è solo la nota (non controllato dal database) |
 | `note` | text | | ≤ 8000 |
 | `giudizio` | text | | `promosso`, `dubbio`, `bocciato` |
+| `in_corso` | boolean | sì, pred. false | 0034: iniziato dal telefono e non ancora concluso; al massimo uno per immobile (`sopralluoghi_un_solo_in_corso`); quelli scritti a cose fatte restano false |
+| `fine` | timestamptz | | 0034: ora di fine; non prima di `quando` (`sopralluoghi_fine`); null mentre è in corso (`sopralluoghi_in_corso`) e nei sopralluoghi scritti senza |
+| `presenti` | text | | 0034: ≤ 500, chi c'era, a parole; personale (nel registro «***») |
 | `autore_id` | uuid | pred. `auth.uid()` | → `auth.users` (set null) |
 | `creato_il` | timestamptz | sì, pred. now() | |
 | `aggiornato_il` | timestamptz | sì, pred. now() | |
 
-Indice `sopralluoghi_bene_idx` (bene_id, quando desc).
+Check `sopralluoghi_fine` (`fine` null o non prima di `quando`) e `sopralluoghi_in_corso` (in corso
+solo senza `fine`), dalla 0034. Indici `sopralluoghi_bene_idx` (bene_id, quando desc) e
+`sopralluoghi_un_solo_in_corso` (bene_id) where in_corso, unico (0034).
 
 **Permessi.** Grant standard. Interni (all).
 
-**Trigger.** Aggiornato. Registro.
+**Trigger.** Aggiornato. Registro (personale: `presenti`, dalla 0034).
 
 ## 4.4 Tabelle · Aste
 
@@ -1845,6 +1856,12 @@ cantiere se `visibile_cliente`. `documenti_investitore` (select, 0007): `visibil
 operazione e contatto vuoti), collaboratore assegnato al cantiere, `caricato_da = auth.uid()`,
 `visibile_collaboratori = true`, `visibile_cliente = false`, `visibile_investitori = false`.
 
+Le foto del sopralluogo sono documenti `tipo = 'foto'` con `bene_id` e `sopralluogo_id`, senza
+cantiere, operazione o contatto e con le tre visibilità a false: le vedono solo gli interni (D-053).
+Con il caricamento diretto (link firmato, `preparaCaricamento` e `confermaCaricamento` in
+`src/server/documenti.ts`) la scheda la scrive solo la conferma, che si può ripetere; i file mandati
+e mai confermati li toglie la pulizia notturna (`file_mai_confermati`, 6.4).
+
 **Trigger.** `documenti_prepara` (before insert/update → `prepara_documento`: `testo_ricerca` da
 titolo, nome del file, tipo). Aggiornato. Registro.
 
@@ -2342,15 +2359,17 @@ Nel registro: `tabella = 'eventi'`, `riga_id` null, `azione = 'evento'`, `evento
 | `saldi_salvadanai(p_data date default current_date)` | table (`salvadanaio_id` uuid, `saldo` numeric, `bloccato` numeric, `ultimo_movimento` date) | invoker, stable | authenticated | per ogni salvadanaio visibile: saldo alla data (somma di `effetto_salvadanaio`), bloccato = spese previste, data dell'ultimo movimento non previsto; chi non vede la cassa non ha righe |
 | `effetto_salvadanaio(p_movimento movimenti, p_salvadanaio uuid)` | numeric | invoker, immutable | tutti | l'effetto di un movimento sul saldo di un salvadanaio: previsto 0; spostamento +importo per chi riceve, −importo per chi manda; versamento e incasso +; restituzione −; spesa non fuori banca −; spesa fuori banca 0 |
 | `parametro(p_chiave text, p_data date default current_date)` | jsonb | invoker, stable | authenticated | il valore in vigore del gruppo alla data; passa dalla RLS di `parametri`, quindi un utente non interno riceve null |
+| `riservati_presenti(p_contatto uuid)` | table (`codice_fiscale` boolean, `iban` boolean, `documento` boolean) | definer, stable | authenticated | 0035. Per la scheda della rubrica dei soci: se nella riga di `contatti_riservati` della persona ci sono il codice fiscale, l'IBAN e il documento d'identità (colonne cifrate non null), mai il dato né le ultime cifre dell'IBAN. Solo con `e_interno()` (seconda verifica e canale del server): altrimenti nessuna riga, come quando della persona non c'è niente. Riga in `FUNZIONI` di `permessi.test.ts` |
 
 ### 6.4 Privacy e conservazione
 
 | funzione | dà | tipo | esegue | cosa fa |
 |---|---|---|---|---|
 | `esporta_dati_contatto(p_contatto uuid)` | jsonb | definer | authenticated (dentro: solo `e_admin()`, se no 42501) | tutti i dati di una persona: `contatto` (senza `testo_ricerca`), `riservati` (restano cifrati: li apre il server), `profilo`, `storico`, `collegamenti`, `posizioni` con i loro `flussi` (alla chiave `note` le note interne di `posizioni_note` e `flussi_note`: ridefinita nella 0019), `cliente_renovation`, `fatture`, `movimenti`, `documenti` (id, titolo, tipo, nome del file, data), `esportato_il`; P0002 se la persona non c'è; evento `esportazione_dati` |
-| `cancella_dati_contatto(p_contatto uuid)` | text: `completa` o `parziale` | definer | authenticated (solo `e_admin()`) | sempre: cancella `contatti_storico`, svuota `profilo`, `cosa_cerca`, `note`, `come_ci_ha_conosciuti`, `zona`, `budget`, `prossimo_passo` di `clienti_renovation` (gli ultimi tre dalla 0024), disattiva i profili collegati. Se ci sono fatture degli ultimi `fattureAnni` (10 se il parametro manca) o posizioni in `bozza`/`attiva` → **parziale**: svuota telefono, email, pec, linkedin, sito, nazionalità, note e IBAN e documento cifrati (restano nome, indirizzo, dati fiscali e codice fiscale). Se no → **completa**: cancella le note interne delle sue posizioni e dei loro flussi (`posizioni_note`, `flussi_note`, dalla 0024), cancella `contatti_riservati`, nome «Persona cancellata <primi 8 caratteri dell'id>», svuota gli altri dati, `archiviato = true`, `anonimizzato_il = now()`. Evento `cancellazione_dati` con l'esito. I file li cancella il server. P0002 se la persona non c'è |
+| `cancella_dati_contatto(p_contatto uuid)` | text: `completa` o `parziale` | definer | authenticated (solo `e_admin()`) | sempre: cancella `contatti_storico`, svuota le note dei `collegamenti` della persona (dalla 0033; collegamento e ruolo restano), svuota `profilo`, `cosa_cerca`, `note`, `come_ci_ha_conosciuti`, `zona`, `budget`, `prossimo_passo` di `clienti_renovation` (gli ultimi tre dalla 0024), disattiva i profili collegati. Se ci sono fatture degli ultimi `fattureAnni` (10 se il parametro manca) o posizioni in `bozza`/`attiva` → **parziale**: svuota telefono, email, pec, linkedin, sito, nazionalità, note e IBAN e documento cifrati (restano nome, indirizzo, dati fiscali e codice fiscale). Se no → **completa**: cancella le note interne delle sue posizioni e dei loro flussi (`posizioni_note`, `flussi_note`, dalla 0024), cancella `contatti_riservati`, nome «Persona cancellata <primi 8 caratteri dell'id>», svuota gli altri dati, `archiviato = true`, `anonimizzato_il = now()`. Evento `cancellazione_dati` con l'esito. I file li cancella il server. P0002 se la persona non c'è. Ultima versione nella 0033: chi la ridefinisce parte da lì |
 | `cancella_dati_sito(p_email text)` | integer (righe cancellate) | definer | authenticated (solo `e_admin()`) | cancella le `richieste` con quell'email (senza badare a maiuscole) e l'`iscritto`; evento `cancellazione_dati` con `fonte = 'sito'` e i conteggi |
-| `applica_conservazione()` | jsonb {`richieste`, `iscritti`, `tentativi`, `contatori`} | definer | authenticated e service_role (dentro: `e_admin()` o claim `role = 'service_role'`, se no 42501) | secondo il parametro `conservazione`: richieste `chiusa`/`spam` non aggiornate da `richiesteMesi` (24), iscritti disiscritti da più di `iscrittiDisiscrittiMesi` (1), tentativi più vecchi di `tentativiGiorni` (90), contatori con finestra di più di un giorno. Tra parentesi i valori usati se il parametro manca. La lancia il server una volta al giorno |
+| `applica_conservazione()` | jsonb {`richieste`, `iscritti`, `tentativi`, `contatori`} | definer | authenticated e service_role (dentro: `e_admin()` o claim `role = 'service_role'`, se no 42501) | secondo il parametro `conservazione`: richieste `chiusa`/`spam` non aggiornate da `richiesteMesi` (24), iscritti disiscritti da più di `iscrittiDisiscrittiMesi` (1), tentativi più vecchi di `tentativiGiorni` (90), contatori con finestra di più di un giorno. Tra parentesi i valori usati se il parametro manca. La lancia il server una volta al giorno; subito dopo il server toglie i file mai confermati (riga sotto) |
+| `file_mai_confermati(p_quanti integer default 200)` | table (`percorso` text) | definer, stable | solo service_role | 0035. I file del bucket `archivio` caricati da più di un giorno, con il percorso dei documenti (`ambito/id/id del documento/nome`), senza una scheda in `documenti` con quel percorso e senza righe del registro per quel documento; i più vecchi prima, al massimo `p_quanti` (tetto 1000). Li toglie con l'API dello Storage la pulizia notturna (`/api/conservazione`, `togliFileMaiConfermati` in `src/server/documenti.ts`, 200 per notte) |
 
 ### 6.5 Servizio e utilità
 
@@ -2448,7 +2467,7 @@ di ogni tabella.
 | bucket | migrazione | pubblico | limite | tipi ammessi | chi carica e cancella | chi legge |
 |---|---|---|---|---|---|---|
 | `foto` | 0003 | sì | 10485760 byte (10 MB) | `image/jpeg`, `image/png`, `image/webp`, `image/avif` | policy su `storage.objects` `foto_inserimento_admin` (insert), `foto_modifica_admin` (update), `foto_cancellazione_admin` (delete): `bucket_id = 'foto'` e `e_admin()`. Solo l'amministratore: nessuna policy per i soci. Dalla 0031 `e_admin()` è falso senza il claim `canale`, che le chiamate alla Storage API con il token della persona non hanno: le foto si caricano dal pannello di Supabase o, quando ci sarà, dal server del gestionale | chiunque, dall'indirizzo pubblico del file (nessuna policy di select) |
-| `archivio` | 0010 | no | 52428800 byte (50 MB) | gli stessi undici di `documenti.mime` | nessuna policy per gli utenti: solo il server, con `service_role` | solo dai link firmati dal server, dopo aver letto la scheda in `documenti` con l'identità di chi chiede |
+| `archivio` | 0010 | no | 52428800 byte (50 MB) | gli stessi undici di `documenti.mime` | nessuna policy per gli utenti: solo il server, con `service_role`, o il browser con un link firmato dal server (caricamento diretto). I file mandati e mai confermati (nessuna scheda e niente nel registro) li toglie la pulizia notturna dopo un giorno (`file_mai_confermati`, 0035) | solo dai link firmati dal server, dopo aver letto la scheda in `documenti` con l'identità di chi chiede |
 
 Percorsi:
 
@@ -2459,16 +2478,19 @@ Percorsi:
   `operazioni`, `cantieri`, `contatti`, `fatture`, `sopralluoghi`, `diario`, `estratti`
   (`percorsoDocumento` in `gestionale/src/server/archivio/index.ts`; gli id devono essere uuid, il
   nome del file passa da `nomeFileSicuro`). Durata dei link firmati (`DURATA_LINK`): 60 secondi per
-  scaricare, 600 per mostrare in pagina, 300 per caricare direttamente un file grande. In modalità
-  dimostrativa i file stanno in `.demo/archivio`.
+  scaricare, 600 per mostrare in pagina. Per il caricamento diretto (i documenti oltre 4 MB, le foto
+  del diario oltre 3,5 MB e ogni foto del sopralluogo) i 300 secondi di `DURATA_LINK.carica` valgono
+  per la ricevuta, che si conferma fino a 15 minuti dopo; il link per caricare di Supabase vale 2
+  ore (SICUREZZA.md, C26). In modalità dimostrativa i file stanno in `.demo/archivio`.
 
 ## 9. Migrazioni dei moduli (in costruzione)
 
-Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il SQL. Situazione
-al 2026-12-10: i moduli che restano avranno numeri dalla 0033 in poi, nell'ordine in cui si scrivono
-(D-046); 0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni di
-sicurezza (D-049): non è di un modulo, vale per tutto il database ed è descritta anche nelle
-sezioni 1, 2, 4.0, 4.12, 6 e 8.
+Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il SQL. Situazione al
+2026-12-10: rubrica (0033) e sopralluogo (0034) sono chiusi, con le correzioni d'integrazione nella
+0035; i moduli che restano avranno numeri dalla 0036 in poi, nell'ordine in cui si scrivono (D-046);
+0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni di sicurezza
+(D-049): non è di un modulo, vale per tutto il database ed è descritta anche nelle sezioni 1, 2,
+4.0, 4.12, 6 e 8.
 
 | file | cosa aggiunge |
 |---|---|
@@ -2479,3 +2501,6 @@ sezioni 1, 2, 4.0, 4.12, 6 e 8.
 | `0030_gestionale_colonne_riservate.sql` | tabella `beni_riservati` (descritta in 4.3): offerta max, prezzo limite, fonte, data e Note mie escono da `beni`, che collaboratori e clienti leggono per i loro cantieri, e passano in una tabella solo per gli interni; il trigger `proteggi_note_mie` passa sulla tabella nuova |
 | `0031_gestionale_sicurezza.sql` | nessuna tabella: il database risponde alle persone solo attraverso il server. Funzione `canale_valido()` (vero solo con il claim `canale` `web` o `mcp`, che mette solo il server); policy restrittiva `solo_dal_server` su ogni tabella di `public` con la RLS, aggiunta con un ciclo sul catalogo (le tabelle delle migrazioni successive la aggiungono da sé, con la riga in testa al file); `ruolo_attivo()` ed `e_admin()` danno null e false senza canale, e con loro tutte le funzioni che ne derivano; `registra_evento` solo dal server o dal ruolo di servizio (42501), con una definizione sola e 21 eventi (nuovi `chiavi_ricifrate`, `mfa_negata`, `token_rifiutato`, `permesso_negato`). Effetto da sapere: le policy del bucket `foto` (0003) usano `e_admin()`, quindi nessuno carica più foto con il proprio token (§8) |
 | `0032_gestionale_cassa_indici.sql` | indice `righe_estratto_estratto_idx` su `righe_estratto (estratto_id, data)`, per la scheda di un estratto e la cancellazione a cascata |
+| `0033_gestionale_rubrica.sql` | nessuna tabella: la nota di un collegamento entra nel registro come «***» (trigger `collegamenti_registro` ricreato con `registra_modifica('note')`); `cancella_dati_contatto()` riparte dalla versione della 0024 e toglie anche le note dei collegamenti della persona, nella cancellazione completa e in quella parziale (collegamento e ruolo restano). Chi la ridefinisce in una migrazione nuova parte da questa versione, non dalla 0024 |
+| `0034_gestionale_sopralluogo.sql` | colonne `sopralluoghi.in_corso`, `fine` e `presenti` (descritte in 4.3), vincoli `sopralluoghi_fine` e `sopralluoghi_in_corso`, indice unico parziale `sopralluoghi_un_solo_in_corso` (al massimo un sopralluogo in corso per immobile); trigger del registro ricreato con `presenti` nascosto («***»). In `verifiche` ogni voce può avere anche `chiave` e `valore` |
+| `0035_gestionale_integrazione_rubrica_sopralluogo.sql` | nessuna tabella: le funzioni `riservati_presenti(uuid)` (per i soci, quali dati riservati di una persona ci sono, mai il dato) e `file_mai_confermati(integer)` (i file dell'archivio mai confermati, per la pulizia notturna; solo ruolo di servizio), descritte in 6.3 e 6.4. Numero riservato alle correzioni d'integrazione di rubrica e sopralluogo (D-046, D-054) |

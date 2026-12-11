@@ -237,6 +237,9 @@ const MATRICE: Record<string, RigaMatrice> = {
   fatture_righe: { lettura: interniEPoi({ cliente: 1 }), modifica: interniEPoi(), inserimento: "solo_interni" },
   scadenze: SOLO_INTERNI,
   importazioni: { lettura: interniEPoi(), modifica: { ...NEGATO_A_TUTTI }, inserimento: "solo_interni" },
+
+  // --- 0036 area riservata: gli avvisi nascono dai trigger; l'investitore segna letti i suoi ---
+  avvisi: { lettura: interniEPoi(), modifica: {}, set: "letto_il = letto_il", inserimento: "nessuno" },
 };
 
 let pg: PGlite;
@@ -558,6 +561,8 @@ describe("funzioni eseguibili da authenticated: niente senza il canale del serve
 
     // --- letture ---
     area_mie_operazioni: { tipo: "righe", chi: "investitore", sql: "select * from public.area_mie_operazioni()" },
+    area_operazioni: { tipo: "righe", chi: "investitore", sql: "select * from public.area_operazioni()" },
+    area_mio_profilo: { tipo: "righe", chi: "investitore", sql: "select * from public.area_mio_profilo()" },
     cantieri_impresa: { tipo: "righe", chi: "impresa", sql: "select * from public.cantieri_impresa()" },
     contatti_cantiere: { tipo: "righe", chi: "tecnico", sql: "select * from public.contatti_cantiere($1)", parametri: [CANTIERI.a] },
     cronoprogramma_cliente: { tipo: "righe", chi: "cliente", sql: "select * from public.cronoprogramma_cliente($1)", parametri: [CANTIERI.a] },
@@ -573,6 +578,7 @@ describe("funzioni eseguibili da authenticated: niente senza il canale del serve
     // --- scritture ---
     registra_evento: { tipo: "rifiuto", chi: "admin", sql: "select public.registra_evento('accesso', null)" },
     imposta_mia_lingua: { tipo: "rifiuto", chi: "admin", sql: "select public.imposta_mia_lingua('en')" },
+    imposta_miei_avvisi_email: { tipo: "rifiuto", chi: "investitore", sql: "select public.imposta_miei_avvisi_email(array['lavori'])" },
     // Il parametro (l'attività) arriva dal beforeAll qui sopra.
     aggiorna_attivita_cantiere: { tipo: "rifiuto", chi: "tecnico", sql: "select public.aggiorna_attivita_cantiere($1::uuid, 'in_corso', 50::smallint, null)" },
     presenta_sal: {

@@ -1060,6 +1060,7 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   Oggi il sito pubblico non scrive cookie (usa solo il localStorage «carattere», della sua origine,
   che non si tocca). Da rivedere se il sito o un altro servizio sul dominio cominciano a usarli, per
   esempio per il consenso (rilievo 9).
+  Da D-054: alla scadenza solo "cache" e "cookies"; «Esci» manda "storage" anche a sessione scaduta.
 - **Si esce solo con un modulo POST verso `/esci`: «Esci» dei gusci, della seconda verifica e
   dell'attivazione (`/accesso/mfa`, dove mancava), ed «Esci da tutti i dispositivi» in Sicurezza, con
   il campo nascosto `ovunque=1` (un altro valore vale come uscita semplice). Stesso controllo
@@ -1196,3 +1197,335 @@ delle chiavi; C8; C9 per i rifiuti del database (errori 42501 senza traccia); C1
 la chiusura da parte dell'amministratore; C19; C20; C21 per la scansione dei segreti e i tempi di
 correzione delle dipendenze; C26; C27. La configurazione (K1-K11) è in SICUREZZA.md §5.2, con i
 passi in DA_FARE_LUCA.
+
+## D-052 · Rubrica: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Rubrica solo per gli interni: ogni pagina chiama richiediInterno(). Le funzioni del server
+  lasciano decidere alla RLS, e storico e collegamenti restituiscono vuoto per un contatto che chi
+  chiede non vede.** *Alternativa:* Aprire la rubrica ai collaboratori, limitata ai contatti dei
+  loro cantieri. *Motivo:* La 0020 ha tolto la tabella contatti a collaboratori e clienti, che
+  vedono le persone del cantiere da contatti_cantiere(). Senza il controllo sul contatto, la parte
+  «Dove compare» potrebbe far passare SAL o preventivi a chi non vede la persona.
+- **Dati riservati: li legge e li scrive solo l'amministratore. L'amministratore vede quali ci sono,
+  con le ultime 4 cifre dell'IBAN, da una join su contatti_riservati sotto la RLS della 0005: la
+  pagina non carica il dato, nemmeno cifrato. Il socio sa soltanto se ci sono: «Presente» o
+  «Assente» per codice fiscale, IBAN e documento d'identità, con riservati_presenti() della 0035
+  (D-054), e una frase che gli dice di chiederli all'amministratore.** *Alternativa:* Al socio solo
+  «Se servono per un contratto o un bonifico, chiedili all'amministratore», senza dire se ci sono.
+  Era la scelta del modulo, per non aggiungere una funzione eseguibile da authenticated senza la sua
+  riga in FUNZIONI di test/db/permessi.test.ts, un file fuori dai suoi percorsi. *Motivo:* La
+  specifica chiede che per i soci la sezione dica soltanto che i dati ci sono. L'integrazione ha
+  aggiunto la funzione con la sua riga.
+- **I dati riservati si decifrano solo a richiesta. «Mostra» o «Modifica» chiamano leggiRiservati, e
+  la lettura finisce nel registro come esportazione_dati. Il dato in chiaro resta solo nello stato
+  del componente: non è nell'HTML della pagina, nello stato dell'azione o nell'indirizzo. La
+  modifica parte dai valori decifrati e un campo vuoto cancella quel dato. Se manca la chiave,
+  compare un avviso chiaro.** *Alternativa:* Mostrarli sempre in chiaro all'amministratore, oppure
+  un modulo di modifica che parte vuoto. *Motivo:* Così ogni volta che il dato si vede resta
+  tracciato, e lo schermo non lo mostra per caso. Partire dai valori decifrati evita di cancellare
+  un dato per errore.
+- **Doppioni: la stessa regola degli annunci e del server MCP (stessa email, poi stesso telefono,
+  poi stesso nome se i recapiti non lo smentiscono), con cercaContattoEsistente di
+  src/server/annunci.ts, che cerca e non scrive niente (D-054). Se trova una persona, la pagina
+  propone «Apri la scheda di X» oppure «È un'altra persona: crea comunque». In modifica non c'è
+  controllo.** *Alternativa:* Una regola propria della rubrica, oppure un blocco senza la
+  possibilità di creare comunque. *Motivo:* Una regola sola in tutto il gestionale. Due omonimi veri
+  devono poter esistere. Il modulo provava trovaOCreaContatto in una transazione che si annullava
+  sempre; l'integrazione l'ha sostituita con la sola ricerca.
+- **Nessuna cancellazione definitiva dalla rubrica: archivia e rimetti in rubrica, con conferma. La
+  cancellazione dei dati personali passa da Impostazioni › Privacy (link solo per l'amministratore),
+  e dopo la scheda resta in sola lettura (errore «regola» a ogni scrittura).** *Alternativa:* Un
+  comando Elimina nella scheda. *Motivo:* Storico, fatture, posizioni e registro devono restare
+  coerenti, e la privacy ha già il suo percorso controllato.
+- **Le note dei collegamenti sono trattate come dati personali: nel registro diventano «***» e la
+  cancellazione privacy le svuota (migrazione 0033).** *Alternativa:* Lasciarle in chiaro nel
+  registro e dopo la cancellazione. *Motivo:* Così valgono le stesse regole del testo dello storico
+  (0005) e delle note della scheda (0024). Il registro non si cancella più.
+- **«Dove compare» si calcola con una sola query dai dati degli altri moduli: annunci, lotti come
+  delegato o custode, posizioni, cantieri come cliente o assegnatario, Renovation (cliente,
+  segnalatore, incarichi), preventivi, SAL e pagamenti raggruppati, unità, gate, attività,
+  checklist, movimenti di cassa raggruppati per salvadanaio, il salvadanaio della persona, varianti
+  dell'impresa e una riga per i suoi prezzi nel prezziario; a parte le ultime 20 fatture, con il
+  conteggio. Accanto, i collegamenti scritti a mano con ruolo e nota; lo stesso ruolo due volte
+  sullo stesso oggetto è rifiutato.** *Alternativa:* Copiare questi legami nella tabella
+  collegamenti con dei trigger. *Motivo:* Niente dati doppi da tenere allineati: ogni informazione
+  resta nel modulo da cui viene. Cassa, varianti e prezziario sono entrati con la correzione: una
+  persona presente solo nella cassa di un'operazione risultava «Non compare negli altri moduli».
+- **Storico: data e ora si scrivono in ora italiana e si salvano in UTC. Si rifiutano date più di 10
+  minuti nel futuro o prima del 2000. Il tipo predefinito è «chiamata». Si vedono le ultime 30 voci;
+  «Mostra tutte» arriva alle 500 più recenti (MASSIMO_STORICO) e, se ce ne sono di più, lo dice.**
+  *Alternativa:* Ora UTC o nessun controllo sulle date; tutto lo storico in una volta. *Motivo:* Il
+  caso tipico è scrivere da telefono subito dopo una chiamata, e così una data sbagliata non sposta
+  l'«ultimo contatto». Il tetto tiene leggera la scheda.
+- **Ricerca: le parole devono esserci tutte (AND) in testo_ricerca; in alternativa un codice breve
+  (es. AS-3) trova le persone collegate. L'ordinamento usa sql.grezzo su una mappa fissa (ORDINI).**
+  *Alternativa:* sql.colonna per l'ordinamento. *Motivo:* sql.colonna rifiuta le espressioni come
+  lower(c.nome). La mappa fissa non accetta niente da fuori: la chiave arriva dall'URL ma è
+  controllata.
+- **Il link WhatsApp compare solo per i cellulari italiani (3xx) o per i numeri con prefisso
+  internazionale.** *Alternativa:* Il link per ogni numero di telefono. *Motivo:* Con i fissi il
+  link non funziona e confonde, soprattutto su telefono.
+- **I comandi verso gli altri moduli dipendono da categorie e dati: per soci e investitori Scheda
+  investitore e, se la scheda si può modificare, Nuova posizione (con ?contatto=ID); per agenti,
+  venditori e contatti di un annuncio «Immobili in Pipeline» (/mercato?contatto=ID) e, se un suo
+  annuncio è da chiamare, «Da chiamare»; per delegati e custodi «Aste» (/aste?contatto=ID). Le
+  fatture sono in elenco senza link di riga, finché il modulo Fatture non ha la pagina
+  /fatture/[id].** *Alternativa:* La ricerca per nome su /mercato (?q=nome) e /aste senza filtro,
+  come nella prima versione; il link verso /fatture/[id] subito. *Motivo:* Il filtro per id non
+  mescola gli omonimi e non perde gli annunci scritti con un altro nome (D-054). Un link verso una
+  pagina che non c'è porterebbe a un 404.
+- **Le tendine «Riguarda» e «Collega a…» elencano al massimo 500 immobili, 500 operazioni e 500
+  cantieri, i più recenti (MASSIMO_RIFERIMENTI_PER_TIPO), e il gruppo pieno lo dice («Immobili (500
+  più recenti)»). Si caricano solo se la scheda si può modificare.** *Alternativa:* Un tetto unico
+  di 1500 righe, con gli immobili per primi. *Motivo:* Ogni annuncio e ogni lotto crea un immobile:
+  con il tetto unico, superati i 1500 immobili sparivano in silenzio tutte le operazioni e tutti i
+  cantieri.
+- **In SezioneDocumenti il tipo predefinito è «identita» per l'amministratore e «altro» per i soci.
+  Per le schede di persone i cui dati sono stati cancellati non si caricano documenti.**
+  *Alternativa:* Lo stesso tipo predefinito per tutti. *Motivo:* Lo chiede il compito. Che i soci
+  leggano le scansioni dei documenti d'identità dipende dalla policy dei documenti
+  (documenti_interni, 0005): è una scelta di Luca (DA_FARE_LUCA, punto 21).
+
+## D-053 · Sopralluogo: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Ogni foto passa dal link firmato (preparaCaricamento, invio diretto dal browser,
+  confermaCaricamento), anche quelle piccole, dopo essere stata ridotta nel telefono (lato lungo
+  2400 px, JPEG), senza i dati di posizione dello scatto.** *Alternativa:* caricaDocumento fino a 4
+  MB attraverso il server e il link firmato solo per le foto grandi; caricamento senza JavaScript.
+  *Motivo:* Solo l'invio diretto con XMLHttpRequest mostra l'avanzamento; un'azione del server non
+  lo mostra. Evita poi il limite di 4 MB delle azioni e il passaggio della foto dal server. Il
+  caricamento senza JavaScript non regge più foto per volta, sempre per il limite di 4 MB: al suo
+  posto c'è un messaggio.
+- **Coda delle foto una alla volta, ognuna confermata prima della successiva. La foto resta nel
+  telefono (IndexedDB) finché non è confermata e, dopo l'invio, accanto c'è la ricevuta: alla
+  riapertura si riparte dalla conferma. Dopo un errore di rete si riprova da soli dopo 2, 5, 15 e 30
+  secondi, poi ogni minuto, senza fermarsi mai; dopo una conferma rimasta senza risposta si
+  aspettano almeno 20 secondi. Solo un vero rifiuto ferma la foto: si decide a mano se riprovarla
+  («Riprova le N foto ferme» le riprende tutte) o toglierla, con una conferma. Le foto scattate
+  prima che la pagina sia pronta entrano comunque in coda.** *Alternativa:* Caricamento in
+  parallelo; nessuna memoria locale; fermare la foto dopo qualche errore di rete. *Motivo:* Con una
+  sola tacca di rete nessuna foto deve andare persa, e quando il segnale torna (uscendo da una
+  cantina) le foto devono ripartire senza che nessuno le tocchi. In parallelo le foto si contendono
+  la poca banda e falliscono tutte insieme. La ricevuta salvata e l'attesa dopo la conferma evitano
+  un secondo documento per la stessa foto.
+- **Il caricamento continua cambiando pagina nel gestionale: c'è un motore per persona e
+  sopralluogo, che vive quanto la scheda del browser (_lib/registro.ts). Tornando, la pagina ritrova
+  lo stesso motore; la rete che torna e la pagina di nuovo in primo piano fanno ripartire le foto;
+  chiudere o ricaricare la scheda con foto da caricare chiede conferma. Su /sopralluogo si vedono le
+  foto rimaste sul telefono, sopralluogo per sopralluogo, con «Apri e carica» e «Togli».**
+  *Alternativa:* Fermare il caricamento uscendo dalla pagina, oppure intercettare i link interni con
+  una conferma. *Motivo:* Il comando principale di un sopralluogo concluso porta alla scheda
+  immobile, e le foto non devono fermarsi lì senza avviso. Un motore nuovo rileggerebbe dal telefono
+  anche la foto ancora in viaggio e la caricherebbe due volte.
+- **Foto e bozze sul telefono sono di chi le ha fatte: ogni foto in IndexedDB porta l'id della
+  persona e il codice dell'immobile, e ognuno vede solo le sue; la bozza del taccuino in
+  localStorage (ragoni:sopralluogo:<persona>:<sopralluogo>) tiene solo i campi non ancora salvati.
+  Le foto si tolgono alla conferma e comunque dopo 14 giorni, le bozze al salvataggio e comunque
+  dopo 7.** *Alternativa:* Foto e bozze per sopralluogo, di chiunque, senza scadenza. *Motivo:* Un
+  altro interno sullo stesso telefono non deve vedere il lavoro del primo né caricarlo a suo nome.
+  Sono dati personali (foto di occupanti, «Chi c'era») e restano il meno possibile. Che cosa succede
+  all'uscita e alla scadenza della sessione è in D-054.
+- **Un solo sopralluogo in corso per immobile, imposto dal database con un indice unico parziale.
+  Chi lo inizia mentre un altro è già in corso riprende quello; per riaprire un concluso non ci
+  devono essere altri sopralluoghi in corso.** *Alternativa:* Più sopralluoghi in corso sullo stesso
+  immobile; controllo solo nella pagina. *Motivo:* Due soci nello stesso appartamento lavorano sullo
+  stesso sopralluogo: le voci della check list si uniscono una per una, senza sovrascriversi. Il
+  controllo nella sola pagina non regge due tocchi nello stesso momento.
+- **La check list rapida si salva nel jsonb verifiche della 0006 con chiave, esito (ok,
+  da_verificare, ko) e valore breve (per esempio «Da rifare»). Si salva da sola voce per voce.**
+  *Alternativa:* Una tabella o colonne nuove; salvare tutto il modulo a ogni tocco. *Motivo:* Niente
+  tabelle nuove. La scheda immobile conta già le voci «da guardare» dagli esiti. Salvare voce per
+  voce evita che due persone si cancellino a vicenda; le verifiche scritte prima o da Claude restano
+  intatte.
+- **Le foto del sopralluogo le vedono solo gli interni: documenti senza cantiere né operazione, con
+  tutte le visibilità a false.** *Alternativa:* Mostrarle anche a collaboratori e clienti che vedono
+  il bene tramite un cantiere. *Motivo:* Il sopralluogo è una valutazione interna e la sua tabella è
+  solo degli interni. Rendere visibile una foto a un cliente resta una scelta da fare dai documenti.
+  È provato che il tecnico e il cliente del cantiere vedono l'immobile ma non le foto.
+- **Una conclusione ripetuta senza ora scritta lascia la fine della prima volta. Le ore si scrivono
+  e si leggono nell'ora di Roma, e si correggono dopo con «Correggi». Se l'inizio è di un altro
+  giorno (dopo una riapertura), «Concludi» mostra anche il campo Inizio, con un avviso sulla durata.
+  «Correggi» non richiude un sopralluogo che intanto qualcuno ha riaperto: risponde «Il sopralluogo
+  è stato riaperto: ricarica la pagina.»** *Alternativa:* Scrivere ogni volta adesso come ora di
+  fine; correggere senza guardare se è ancora concluso. *Motivo:* Con una risposta persa e un nuovo
+  invio l'ora di fine non deve spostarsi in avanti, e la durata non deve contare la notte tra due
+  visite. Chi corregge non deve chiudere il lavoro di un altro.
+- **«Ultimi visti» sono gli immobili dei sopralluoghi conclusi più recenti, esclusi quelli con un
+  sopralluogo in corso, che stanno già in testa.** *Alternativa:* La cronologia delle schede aperte
+  nel gestionale. *Motivo:* Si ricava dai dati che ci sono già, è uguale per tutti i soci e non
+  richiede di tracciare la navigazione.
+- **«Chi c'era» è testo libero con suggerimenti da toccare (la squadra, l'agente, il custode). Nel
+  registro compare come «***».** *Alternativa:* Collegamenti a contatti della rubrica. *Motivo:* Sul
+  posto ci sono anche persone che non sono in rubrica. È un dato personale, quindi va nascosto nel
+  registro come chiede D-045.
+
+## D-054 · Integrazione di rubrica e sopralluogo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+Rubrica e sopralluogo, rivisti e corretti in c4ab7f2, sono entrati nel resto del gestionale con
+cd5bc94 (prima un'istantanea, eeabbc7) e con la migrazione
+`0035_gestionale_integrazione_rubrica_sopralluogo.sql`. Un revisore interno ha letto l'integrazione,
+con prove e mutazioni, e ha trovato otto problemi, uno importante e sette minori: sono corretti
+tutti, il numero della migrazione con il cambio di nome. Prima del commit sono passati tipi, lint,
+2104 prove Vitest, `db:prova`, il build e 17 prove nel browser, dal computer e dal telefono.
+
+- **Clear-Site-Data in due. A ogni uscita chiesta dalla persona (POST `/esci`, anche «Esci da tutti
+  i dispositivi») `"cache", "cookies", "storage"`; quando il proxy chiude una sessione scaduta solo
+  `"cache", "cookies"`, e i cookie della sessione li toglie uno per uno. Se la sessione è già
+  scaduta, o è stata chiusa da un'altra scheda, «Esci» lo risponde il proxy (`uscitaSenzaSessione`
+  in `src/proxy.ts`), sempre con "storage": 303 verso `/accesso?esito=uscito`; con `ovunque=1` verso
+  `/accesso?motivo=scaduta&da=%2Fsicurezza` (o `/accesso?da=%2Fsicurezza` se la sessione non c'era
+  più), perché senza sessione le altre non si chiudono e dopo l'accesso si torna a Sicurezza per
+  ripetere l'uscita. Il controllo d'origine viene prima: da un'altra origine resta il 403, senza
+  pulizia.** *Alternativa:* "storage" anche alla scadenza, come in D-050; a sessione scaduta
+  rimandare anche «Esci» all'accesso senza "storage", come nell'istantanea eeabbc7. *Motivo:* Alla
+  scadenza nessuno ha chiesto di uscire, e chi ha lavorato a lungo senza rete deve ritrovare le foto
+  (IndexedDB, fino a 14 giorni) e le bozze del taccuino (localStorage, fino a 7 giorni) dopo essere
+  rientrato: le rivede solo chi le ha fatte (D-053). Chi preme «Esci» ha appena letto che foto e
+  bozze si cancellano: rimandarlo all'accesso senza "storage" le lasciava sul telefono (il rilievo
+  importante del revisore). Eccezione scritta in SICUREZZA.md, V14.3.1 e V14.3.3, che passano a
+  Parziale.
+- **Prima di ogni uscita («Esci» del guscio, dal computer e dal menu del telefono; «Esci da tutti i
+  dispositivi»; «Esci» della seconda verifica e dell'attivazione) la pagina conta le foto non
+  caricate e le bozze di chi esce (`ModuloUscita`, `src/ui/guscio/ModuloUscita.tsx`). Se ce ne sono,
+  si apre il dialogo delle altre conferme (`FinestraDialogo`, estratta da `src/ui/Dialogo.tsx`):
+  quante sono, che uscendo si cancellano, i sopralluoghi da aprire, «Aspetta» ed «Esci lo stesso».
+  Senza lavoro in sospeso si esce subito; senza JavaScript il modulo va dritto a POST `/esci`, come
+  prima. Se il conteggio non risponde in 3 secondi o va in errore, anche perché la memoria delle
+  foto non si apre, il dialogo compare lo stesso e dice che non è stato possibile controllare.**
+  *Alternativa:* Bloccare l'uscita finché non è tutto caricato; uscire senza avvisare quando il
+  conteggio non riesce. *Motivo:* Uscire deve sempre riuscire e cancellare (telefono perso, prestato
+  o condiviso); l'avviso evita di perdere lavoro per distrazione. Meglio un dialogo in più che foto
+  perse senza avviso: in un browser dove IndexedDB non si apre mai, il dialogo compare a ogni
+  uscita.
+- **Un solo lettore del lavoro sul telefono, `src/lib/sul-telefono.ts` (nome del database, formato e
+  scadenze di foto e bozze, conteggio, testi dell'avviso, indicatore dei caricamenti), e una sola
+  lista dei campi del taccuino, `src/lib/campi-taccuino.ts`. Li usano il guscio e il sopralluogo.**
+  *Alternativa:* Il guscio importa dalle pagine del sopralluogo; due liste dei campi. *Motivo:* Il
+  guscio non dipende da un modulo, e il conteggio prima di «Esci» vede le stesse bozze che il
+  sopralluogo recupera. Con due liste, una bozza con soli campi sconosciuti risultava da salvare per
+  7 giorni senza niente da salvare.
+- **Telefono condiviso: si contano solo foto e bozze di chi esce, ma "storage" cancella quelle di
+  tutti. Il dialogo lo dice sempre, con una frase fissa: «Se questo telefono lo usano anche altre
+  persone, uscendo si cancellano anche le loro foto e bozze non inviate.»
+  (`AVVISO_TELEFONO_CONDIVISO`). Con il solo lavoro di altri il dialogo non compare e si esce
+  subito. Per i sopralluoghi, un telefono per persona (DA_FARE_LUCA, punto 21).** *Alternativa:*
+  Contare anche il lavoro degli altri e avvisare; cancellare solo il lavoro di chi esce, senza
+  "storage"; scriverlo solo nei documenti. *Motivo:* Clear-Site-Data svuota la memoria del sito per
+  intero, non per persona, ed è quello che chiede V14.3.1. Contare il lavoro degli altri vorrebbe
+  dire leggere dati che non sono di chi esce: anche solo il numero dice chi ha lavorato su quel
+  telefono.
+- **Nel guscio, sotto l'intestazione, «N foto in caricamento» (`FotoInCaricamento`), con il
+  collegamento al sopralluogo. Compare quando le foto di chi è entrato salgono in sottofondo e si è
+  su un'altra pagina, non sulla pagina di quel sopralluogo. Lo alimenta il registro dei motori del
+  sopralluogo (`annunciaCaricamenti`); il contenitore `role="status"` c'è sempre e resta vuoto senza
+  caricamenti.** *Alternativa:* Nessun indicatore fuori dal modulo; un evento su `window`. *Motivo:*
+  Chi cambia pagina sa che le foto stanno ancora salendo, prima di chiudere la scheda o di uscire.
+  Il guscio non dipende dal sopralluogo e l'annuncio arriva ai lettori di schermo. Conta solo i
+  motori accesi in quella scheda: le foto rimaste sul telefono dopo una ricarica le mostra
+  `/sopralluogo`.
+- **I soci sanno se codice fiscale, IBAN e documento d'identità di una persona ci sono, mai il dato
+  né le ultime cifre dell'IBAN: `riservati_presenti(uuid)` (0035) dà tre sì o no, è
+  `security definer` e risponde solo con `e_interno()`, quindi con la seconda verifica e il canale
+  del server; niente ad `anon`, e la sua riga in `FUNZIONI` di `test/db/permessi.test.ts`. La scheda
+  la chiama solo per chi non è amministratore; l'amministratore vede come prima quali ci sono, con
+  le ultime quattro cifre dell'IBAN. La firma è quella della prima stesura della 0033
+  (`create or replace`).** *Alternativa:* Al socio solo «chiedili all'amministratore», come nel
+  modulo (D-052); un solo sì o no; una colonna in `contatti`. *Motivo:* Per un contratto o un
+  bonifico il socio deve sapere quale dato manca e va raccolto, e sapere che c'è non dice niente del
+  dato: D-007 resta, il dato lo vede solo l'amministratore. Con la stessa firma, dove la prima
+  stesura fosse già passata la funzione si riscrive uguale invece di fallire.
+- **La conferma di un caricamento diretto si può ripetere (`confermaCaricamento`,
+  `src/server/documenti.ts`). Ordine: firma della ricevuta, persona, scheda già salvata con lo
+  stesso id e lo stesso percorso (risponde con il suo id, anche a ricevuta scaduta), scadenza, file,
+  inserimento. Se due conferme arrivano insieme, il doppione su `documenti_pkey` o
+  `documenti_percorso_key` risponde con l'id. Se la conferma è rifiutata, il file si toglie subito
+  solo se non è di nessuna scheda: lo chiede col ruolo di servizio (`fileDiUnaScheda`:
+  `documenti.percorso`, oppure una riga del registro per quell'id), e nel dubbio lo lascia alla
+  pulizia notturna. `leggiRicevuta` dice l'id e la scadenza di una ricevuta, senza controllarne la
+  firma: il sopralluogo non ne conosce più il formato.** *Alternativa:* Lasciare la difesa al solo
+  sopralluogo; togliere sempre il file quando la conferma è rifiutata, come prima. *Motivo:* Una
+  conferma ripetuta (rete caduta prima della risposta) toglieva il file e lasciava la scheda con il
+  link rotto. Un collaboratore tolto dal cantiere tra due conferme non rilegge più la scheda: prima
+  si cancellava il file di una scheda valida (rilievo del revisore). La firma la controlla chi
+  scrive, `confermaCaricamento`; una ricevuta falsa inganna solo il telefono di chi la falsifica.
+- **La pulizia notturna (`/api/conservazione`) toglie dall'archivio i file mandati con il link
+  firmato e mai confermati: più vecchi di un giorno, con il percorso dei documenti, senza scheda e
+  senza righe del registro per quel documento; al massimo 200 per notte (tetto 1000 nell'SQL), i più
+  vecchi prima. Li sceglie il database con `file_mai_confermati` (0035, `security definer`,
+  eseguibile solo dal ruolo di servizio), li toglie l'API dello Storage (`togliFileMaiConfermati`).
+  Se non riesce, la conservazione del database resta fatta, la risposta è 200 con
+  `fileMaiConfermati: "non_riuscito"` e nei log c'è una riga con il solo nome dell'errore.**
+  *Alternativa:* Lasciarli; cancellare le righe di `storage.objects`, che lascerebbe i file nel
+  deposito; elencare dallo Storage e confrontare nel server, con molte chiamate; rispondere 500.
+  *Motivo:* Nessuno li vede più, ma possono contenere dati personali (foto di occupanti, documenti).
+  Un giorno di margine copre i 15 minuti della ricevuta e le 2 ore del link di caricamento; il
+  registro protegge i file delle schede tolte a mano. Il messaggio dell'errore può contenere i
+  percorsi, cioè nomi di file: nei log va solo il nome. Un 500 segnalerebbe come fallita una pulizia
+  del database riuscita. Chiude in parte C13 e C26 di SICUREZZA.md.
+- **I doppioni della rubrica si cercano con `cercaContattoEsistente` (`src/server/annunci.ts`), la
+  ricerca a ranghi estratta da `trovaOCreaContatto`, che la usa: stessa email, poi stesso telefono,
+  poi stesso nome se i recapiti non lo smentiscono. Non scrive niente. `cercaDoppioneContatto` della
+  rubrica tiene la sua firma, e `categorie` non si usa più (lo dice il commento).** *Alternativa:*
+  `trovaOCreaContatto` in una transazione che si annulla sempre, come nel modulo (D-052). *Motivo:*
+  Una ricerca non deve poter scrivere, nemmeno per un attimo, e la regola resta una per gestionale,
+  rubrica e server MCP.
+- **Dalla scheda della rubrica, «Immobili in Pipeline» apre `/mercato?contatto=ID` (gli annunci di
+  cui la persona è il contatto) e «Aste» apre `/aste?contatto=ID` (i lotti, vivi e in watchlist, di
+  cui è delegato o custode). L'id si controlla con `eId`: un valore non valido si ignora. Il filtro
+  mostra il nome della persona, o «persona non trovata».** *Alternativa:* La ricerca per nome
+  (`/mercato?q=nome`), come nel modulo. *Motivo:* Il nome trova gli omonimi e perde gli annunci
+  scritti con un altro nome. Il filtro sta nell'indirizzo come gli altri, e la RLS decide che cosa
+  si vede.
+- **Nella scheda immobile un sopralluogo in corso si legge «In corso»; dei conclusi c'è l'orario,
+  per esempio «Dalle 09:30 alle 11:00», nell'ora di Roma (`statoSopralluogo` e `orarioSopralluogo`
+  in `immobili/valori.ts`).** *Alternativa:* «Senza giudizio», com'era. *Motivo:* Il giudizio manca
+  perché la visita non è finita. Sono funzioni pure, provate senza browser.
+- **La migrazione dell'integrazione è la `0035_gestionale_integrazione_rubrica_sopralluogo.sql`. È
+  stata scritta come 0038 e rinominata prima del commit finale: cambia solo la prima riga di
+  commento. La 0038 resta per l'integrazione di area dell'investitore (0036) e cruscotto (0037).**
+  *Alternativa:* Tenere la 0038, il numero con cui era stata scritta, e dare un altro numero
+  all'integrazione di area e cruscotto, spostando Renovation e i moduli dopo. *Motivo:* D-046 lascia
+  la 0035 alle correzioni di questa coppia, subito dopo 0033 e 0034, e la 0038 a quelle della coppia
+  dopo: con la 0038 presa adesso, l'integrazione di area e cruscotto non avrebbe più un numero tra
+  la 0037 e la 0039. Il nome 0038 è stato sul ramo in due commit, l'istantanea eeabbc7 e i
+  documenti di sicurezza 06549cd, con lo stesso contenuto; il controllo del punto 3 di DA_FARE_LUCA
+  guarda anche questo. Così D-046 resta com'è.
+- **Il commit 89a018c del primo giro di sicurezza («le funzioni della rubrica (0033) nella matrice
+  dei permessi») non è entrato nel ramo: dava una riga di `FUNZIONI` a `riservati_presenti` e
+  `contatto_eliminabile` della prima stesura della 0033, che la 0033 finale non ha più.**
+  *Alternativa:* Tenerlo e adattarlo. *Motivo:* Le righe avrebbero provato funzioni che non
+  esistono, e la prova sarebbe fallita. `contatto_eliminabile` non c'è più; `riservati_presenti` è
+  tornata con la 0035, con una riga nuova (chi: socio).
+- **Sempre dall'integrazione del primo giro: dopo un modulo POST che non passa da una Server Action,
+  il rimando porta solo il percorso (`rimandoInterno` in `src/server/rimando.ts`, 3e94de1, D-050).
+  Le uscite con l'avviso restano moduli POST verso `/esci` e passano da lì.** *Alternativa:*
+  L'indirizzo assoluto costruito da `request.url`, come prima. *Motivo:* Con l'indirizzo assoluto le
+  prove nel browser trovavano «Esci» fermo sulla pagina, perché la CSP bloccava il rimando verso
+  un'origine diversa; ora le prove delle uscite passano dal computer e dal telefono.
+- **Il secondo giro di correzioni di sicurezza (C13, C23, C24, C28, C29, C30, C31 di SICUREZZA.md)
+  si fa dopo gli ultimi moduli, non subito. La sua migrazione prenderà il primo numero libero in
+  quel momento: con la numerazione di D-046, la 0047.** *Alternativa:* Farlo adesso, prima della
+  coppia di area dell'investitore e cruscotto. *Motivo:* Il brief chiede «prima tutti i moduli in
+  piedi e funzionanti, poi la profondità». Nessuna di queste lacune è di gravità alta (C23 lo
+  diventerebbe se fallisse il controllo del punto 16 nel §7 di SICUREZZA.md), e C13 è già chiusa in
+  parte con la pulizia notturna dei file. Il secondo giro tocca `src/proxy.ts` e l'accesso, che le
+  integrazioni dei moduli toccano ancora: dopo, non si scontrano. Un numero riservato a un modulo o
+  a un'integrazione non va preso.
+
+Restano aperti, senza un giro fissato: due schede del browser sullo stesso sopralluogo hanno due
+motori e possono caricare due volte la stessa foto (servirebbe un lucchetto tra le schede, Web
+Locks); la galleria rifirma i link di tutte le foto a ogni rilettura, una volta per giro di
+caricamento (`linkFoto`); se la sessione scade e un'altra persona entra dalla stessa scheda senza
+ricaricarla, i motori della prima possono caricare le sue foto a nome della seconda (SICUREZZA.md,
+C32); con la sessione già scaduta «Esci da tutti i dispositivi» non chiude le altre sessioni (C31);
+`FotoInCaricamento` non ha prove, perché Vitest gira senza DOM; i soci leggono le scansioni dei
+documenti d'identità caricate in Documenti (DA_FARE_LUCA, punto 21); manca la verifica che la prima
+stesura della 0033 o della 0034 non sia stata applicata a staging o a produzione (DA_FARE_LUCA,
+punto 3); non c'è un manuale per chi usa il gestionale, dove scrivere la regola del telefono
+condiviso.

@@ -1,0 +1,375 @@
+// Le parti del cruscotto disegnate sul server (renderToStaticMarkup), senza database: con il
+// cruscotto vuoto (chi comincia) e con dati inventati. Controlla quello che le regole del
+// gestionale chiedono a ogni pagina: vuoti utili con il comando per cominciare, valori mancanti
+// come «—» e non zero, un collegamento per riga verso le pagine dei moduli, periodi nell'indirizzo,
+// l'etichetta di stima sui numeri fiscali, l'avviso sui parametri di esempio, niente stili in linea.
+import { createElement, Fragment, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { statisticheEsitiAste } from "@/conti";
+import { STATI_APERTI } from "@/app/(interno)/aste/_parti/regole";
+import { calcolaMargine } from "@/app/(interno)/cantieri/_lib/margine";
+import { STATI_VIVI } from "@/app/(interno)/mercato/valori";
+import { cruscottoVuoto, type DatiCruscotto, type RigaScadenza } from "@/server/moduli/cruscotto";
+import { TESTO_STIMA, type Parametri } from "@/ui";
+import {
+  NumeriInAlto,
+  RiquadroAste,
+  RiquadroCantieri,
+  RiquadroCapitale,
+  RiquadroCassa,
+  RiquadroEsiti,
+  RiquadroMercato,
+  RiquadroOfferte,
+  RiquadroRendimenti,
+  RiquadroScadenze,
+} from "./sezioni";
+import type { Orizzonte, PeriodoEsiti } from "./valori";
+
+const OGGI = "2026-12-10";
+const vuoto = cruscottoVuoto({ oggi: OGGI, giorniScadenze: 7, esitiDal: null });
+
+function riga(r: Partial<RigaScadenza>): RigaScadenza {
+  return {
+    data: OGGI,
+    ora: null,
+    tipo: "pagamento",
+    titolo: "Scadenza di prova",
+    importo: null,
+    codice: null,
+    riferimento: "cantiere",
+    riferimentoId: "c1",
+    fonte: "pagamento",
+    fonteId: "f1",
+    href: null,
+    ...r,
+  };
+}
+
+const statistiche = statisticheEsitiAste([
+  { base: 180000, offertaMinima: 135000, nostroMax: 160000, aggiudicazione: 150000, mq: 100, deserta: false },
+  { base: 100000, offertaMinima: 75000, nostroMax: 80000, aggiudicazione: null, mq: null, deserta: true },
+]);
+const analisi = statistiche.esiti[0];
+if (!analisi) throw new Error("Analisi dell'esito mancante");
+
+const pieno: DatiCruscotto = {
+  oggi: OGGI,
+  pipeline: {
+    mercato: STATI_VIVI.map((stato, indice) => ({ stato, numero: indice })),
+    aste: STATI_APERTI.map((stato) => ({ stato, numero: stato === "offerta_depositata" ? 2 : 0 })),
+    watchlist: 1,
+  },
+  offerte: [
+    {
+      tipo: "mercato",
+      id: "a1",
+      beneId: "b1",
+      codice: "ML-001",
+      nome: "Paese Finto - Via della Prova 1",
+      stato: "trattativa",
+      prezzo: 300000,
+      base: null,
+      offertaMax: 280000,
+      prezzoLimite: 310000,
+      prossimaMossa: "Richiamare l'agente",
+      quando: "2026-12-11",
+      dataAsta: null,
+    },
+    {
+      tipo: "asta",
+      id: "l1",
+      beneId: "b2",
+      codice: "AS-001",
+      nome: "Paese Finto - Via delle Gare 2",
+      stato: "offerta_depositata",
+      prezzo: 150000,
+      base: 200000,
+      offertaMax: 170000,
+      prezzoLimite: null,
+      prossimaMossa: null,
+      quando: null,
+      dataAsta: "2026-12-15T10:00:00Z",
+    },
+  ],
+  scadenze: {
+    oggi: OGGI,
+    fino: "2026-12-17",
+    giorni: 7,
+    scadute: [
+      riga({ data: "2026-12-05", tipo: "documento", titolo: "Visura di prova", fonte: "scadenza", fonteId: "s1", riferimento: "scadenza", href: "/scadenze" }),
+      riga({ data: "2026-12-06", tipo: "altro", titolo: "Incarico di prova", fonte: "incarico", fonteId: "i1", riferimento: "incarico", href: null }),
+    ],
+    totaleScadute: 2,
+    prossime: [
+      riga({ data: "2026-12-12", importo: 20000, codice: "RR-001", titolo: "SAL 1 · Città Esempio - Viale dei Clienti 4", href: "/cantieri/c1" }),
+      riga({
+        data: "2026-12-15",
+        ora: "2026-12-15T10:00:00Z",
+        tipo: "asta_gara",
+        codice: "AS-001",
+        titolo: "Asta · Paese Finto - Via delle Gare 2",
+        riferimento: "bene",
+        riferimentoId: "b2",
+        fonte: "lotto",
+        fonteId: "l1",
+        href: "/immobili/b2",
+      }),
+    ],
+    totaleProssime: 2,
+    daPagare: 20000,
+    daIncassare: null,
+  },
+  cassa: {
+    salvadanai: 3,
+    sommaSalvadanai: 100000,
+    movimentiScartati: 2,
+    ultimaQuadratura: { data: "2026-12-01", saldoBanca: 100025, sommaSalvadanai: 100000, differenza: 25 },
+    libero: 10000,
+    fondiGenerali: 0,
+    cassaOperazioni: 90000,
+    bloccato: 5000,
+    impegnato: 50000,
+    operazioni: [{ operazioneId: "op1", codice: "OP-001", nome: "Città Finta - Via Prova 1", stato: "in_vendita", impegnato: 50000, saldo: 90000 }],
+    andamento: ["2026-10-31", "2026-11-30", OGGI].map((data, indice) => ({ data, somma: 80000 + indice * 10000 })),
+  },
+  cantieri: [
+    {
+      id: "c1",
+      codice: "RR-001",
+      nome: "Città Esempio - Viale dei Clienti 4",
+      stato: "in_corso",
+      operazioneId: null,
+      operazioneCodice: null,
+      clienteId: "k1",
+      clienteNome: "Cliente Esempio",
+      inizio: "2026-09-01",
+      finePrevista: "2026-12-01",
+      inRitardo: true,
+      margine: calcolaMargine({
+        budget: 120000,
+        computo: [{ id: "v1", importo: 50000, prezzoRiferimento: 500 }],
+        preventivi: [{ id: "p1", stato: "scelto", importo: 55000 }],
+        vociPreventivi: [{ preventivoId: "p1", computoVoceId: "v1", importo: 55000 }],
+        varianti: [],
+        sal: [{ id: "s1", stato: "approvato", importo: 20000, ritenuta: 1000 }],
+        vociSal: [],
+        pagamenti: [],
+        inizio: "2026-09-01",
+        fine: "2026-12-01",
+        oggi: OGGI,
+      }),
+    },
+  ],
+  rendimenti: [
+    {
+      id: "op1",
+      codice: "OP-001",
+      nome: "Città Finta - Via Prova 1",
+      stato: "in_vendita",
+      beneId: "b3",
+      calcolo: { tipo: "definitivo", versione: 2, parametriEsempio: true },
+      previsto: { utile: 45000, roi: 0.22, roeAnnuo: 0.28 },
+      realizzato: { roi: 0.3, roeAnnuo: 0.5, utile: 60000, speso: 200000, incassato: 260000, mesi: 7.5, avvisi: [] },
+      senzaCassa: false,
+    },
+  ],
+  esiti: {
+    dal: null,
+    statistiche,
+    conNostroMax: 1,
+    aggiudicateANoi: 1,
+    recenti: [
+      {
+        id: "e1",
+        lottoId: "l9",
+        beneId: "b9",
+        codice: "AS-009",
+        nome: "Paese Finto - Via delle Gare 9",
+        esperimento: 1,
+        data: "2026-10-11",
+        esito: "aggiudicato_noi",
+        base: 180000,
+        aggiudicazione: 150000,
+        nostroMax: 160000,
+        analisi,
+      },
+    ],
+  },
+  parametriEsempio: ["calcolo"],
+};
+
+/** Tutto il cruscotto come lo mette in fila la pagina. */
+function cruscotto(dati: DatiCruscotto, entro: Orizzonte = "7", periodo: PeriodoEsiti = "tutti", parametri: Parametri = {}): string {
+  const parti: ReactElement[] = [
+    createElement(NumeriInAlto, { key: "kpi", dati }),
+    createElement(RiquadroScadenze, { key: "scadenze", scadenze: dati.scadenze, entro, parametri }),
+    createElement(RiquadroOfferte, { key: "offerte", offerte: dati.offerte, oggi: dati.oggi }),
+    createElement(RiquadroMercato, { key: "mercato", pipeline: dati.pipeline }),
+    createElement(RiquadroAste, { key: "aste", pipeline: dati.pipeline }),
+    createElement(RiquadroCassa, { key: "cassa", cassa: dati.cassa }),
+    createElement(RiquadroCapitale, { key: "capitale", cassa: dati.cassa }),
+    createElement(RiquadroCantieri, { key: "cantieri", cantieri: dati.cantieri }),
+    createElement(RiquadroRendimenti, { key: "rendimenti", rendimenti: dati.rendimenti, parametriEsempio: dati.parametriEsempio }),
+    createElement(RiquadroEsiti, { key: "esiti", esiti: dati.esiti, periodo, parametri }),
+  ];
+  return renderToStaticMarkup(createElement(Fragment, null, ...parti));
+}
+
+/** Quanti collegamenti uno dentro l'altro, al massimo: deve essere 1 (un link dentro un link non si può). */
+function profonditaCollegamenti(html: string): number {
+  let profondita = 0;
+  let massimo = 0;
+  for (const [tag] of html.matchAll(/<\/?a\b[^>]*>/g)) {
+    profondita += tag.startsWith("</") ? -1 : 1;
+    massimo = Math.max(massimo, profondita);
+  }
+  return massimo;
+}
+
+/** Il tag <a> che porta a un indirizzo (gli attributi sono già scritti come nell'HTML). */
+function collegamento(html: string, href: string): string | undefined {
+  return [...html.matchAll(/<a\b[^>]*>/g)].map(([tag]) => tag).find((tag) => tag.includes(`href="${href}"`));
+}
+
+describe("il cruscotto di chi comincia", () => {
+  it("ogni riquadro dice che cosa manca e porta a dove si comincia", () => {
+    const html = cruscotto(vuoto);
+    for (const testo of [
+      "Nessuna scadenza nei prossimi 7 giorni",
+      "Nessuna offerta in attesa di risposta",
+      "Nessun immobile in pipeline",
+      "Nessun lotto vivo",
+      "La cassa non è ancora cominciata",
+      "Nessun capitale registrato",
+      "Nessun cantiere aperto",
+      "Nessuna operazione in corso",
+      "Nessun esito registrato",
+    ]) {
+      expect(html).toContain(testo);
+    }
+    for (const href of ["/mercato/nuovo", "/cassa/salvadanai/nuovo", "/cantieri/nuovo", "/operazioni/nuova", "/aste/censimento", "/aste/esiti", "/?entro=30#scadenze"]) {
+      expect(collegamento(html, href)).toBeDefined();
+    }
+    // Senza parametri di esempio né calcoli, nessun avviso nel riquadro dei rendimenti.
+    expect(html).not.toContain("Parametri di esempio");
+    expect(html).not.toMatch(/\sstyle=/);
+  });
+
+  it("i titoli seguono la gerarchia: un h2 per riquadro, i vuoti dentro sono h3", () => {
+    for (const html of [cruscotto(vuoto), cruscotto(pieno)]) {
+      expect(html.match(/<h2\b/g)).toHaveLength(9);
+      expect(html).not.toMatch(/<h[14]\b/);
+    }
+    expect(cruscotto(vuoto)).toMatch(/<h3[^>]*>Nessun cantiere aperto<\/h3>/);
+  });
+
+  it("i numeri che mancano sono «—» (non disponibile), non zero; i conteggi veri sono zero", () => {
+    const html = renderToStaticMarkup(createElement(NumeriInAlto, { dati: vuoto }));
+    // Somma dei salvadanai e capitale libero: senza salvadanai non ci sono, non valgono 0 €.
+    expect(html.match(/data-assente/g)).toHaveLength(2);
+    expect(html).toContain("non disponibile");
+    expect(html).toContain("Scadenze entro 7 giorni");
+    expect(html).toContain("Nessun pagamento in scadenza");
+  });
+});
+
+describe("il cruscotto con i dati", () => {
+  it("ogni riga porta alla pagina del suo modulo, con un solo collegamento, e niente stili in linea", () => {
+    const html = cruscotto(pieno);
+    for (const href of [
+      "#scadenze",
+      "#offerte",
+      "/cassa",
+      "/cassa/salvadanai",
+      "/scadenze",
+      "/cantieri/c1",
+      "/immobili/b2",
+      "/immobili/b1",
+      "/aste/l1",
+      "/mercato?stato=da_chiamare",
+      "/mercato?stato=trattativa",
+      "/aste?stato=offerta_depositata",
+      "/aste#watchlist",
+      "/operazioni/op1",
+      "/cantieri",
+      "/operazioni",
+      "/aste/esiti",
+      "/cassa/quadratura",
+      "/cassa/salvadanai#chi-ha-messo-cosa",
+    ]) {
+      expect(collegamento(html, href), href).toBeDefined();
+    }
+    expect(profonditaCollegamenti(html)).toBe(1);
+    expect(html).not.toMatch(/\sstyle=/);
+    // La scadenza senza pagina (un incarico di Renovation) c'è, ma non è un collegamento.
+    expect(html).toContain("Incarico di prova");
+  });
+
+  it("i periodi stanno nell'indirizzo: il valore di norma toglie il parametro, il messaggio flash non si porta dietro", () => {
+    // Come arriva dall'indirizzo «/?entro=30&esiti=12mesi&esito=salvato».
+    const parametri = { entro: "30", esiti: "12mesi", esito: "salvato" };
+    const html = cruscotto(pieno, "30", "12mesi", parametri);
+    const sette = collegamento(html, "/?esiti=12mesi#scadenze");
+    const trenta = collegamento(html, "/?esiti=12mesi&amp;entro=30#scadenze");
+    expect(sette).toBeDefined();
+    expect(sette).not.toContain("aria-current");
+    expect(trenta).toContain('aria-current="true"');
+    expect(collegamento(html, "/?entro=30#esiti")).toBeDefined();
+    expect(collegamento(html, "/?entro=30&amp;esiti=12mesi#esiti")).toContain('aria-current="true"');
+    expect(html).not.toContain("esito=salvato");
+  });
+
+  it("le scadenze dicono il tipo, il codice come testo, l'ora delle aste e quanto c'è da pagare", () => {
+    const html = renderToStaticMarkup(createElement(RiquadroScadenze, { scadenze: pieno.scadenze, entro: "7", parametri: {} }));
+    expect(html).toContain("Scadute e ancora aperte: 2");
+    expect(html).toContain("Da oggi al 17/12/2026: 2");
+    expect(html).toContain("Da pagare · RR-001");
+    expect(html).toMatch(/ore 11:00/);
+    expect(html).toContain("Da pagare");
+  });
+
+  it("ROI e ROE: etichetta di stima sui previsti e avviso sui parametri di esempio", () => {
+    const html = renderToStaticMarkup(createElement(RiquadroRendimenti, { rendimenti: pieno.rendimenti, parametriEsempio: pieno.parametriEsempio }));
+    expect(html).toContain(TESTO_STIMA);
+    expect(html).toContain("Parametri di esempio");
+    expect(html).toContain("Il previsto di OP-001 viene da un calcolo fatto con parametri di esempio");
+    expect(html).toContain("Definitivo v2, con parametri di esempio");
+    expect(html).toContain("Realizzato in 7,5 mesi");
+
+    const primo = pieno.rendimenti[0];
+    if (!primo) throw new Error("Rendimento di prova mancante");
+    const due = renderToStaticMarkup(
+      createElement(RiquadroRendimenti, { rendimenti: [primo, { ...primo, id: "op2", codice: "OP-002" }], parametriEsempio: [] }),
+    );
+    expect(due).toContain("I previsti di OP-001, OP-002 vengono da calcoli fatti con parametri di esempio: non sono numeri veri.");
+    expect(due).not.toContain("Finché in vigore ci sono valori di esempio");
+  });
+
+  it("gli esiti delle aste parlano al singolare quando c'è un'asta sola", () => {
+    const html = renderToStaticMarkup(createElement(RiquadroEsiti, { esiti: pieno.esiti, periodo: "tutti", parametri: {} }));
+    expect(html).toContain("1 aggiudicata, 1 deserta; rinvii e sospensioni non contano");
+    expect(html).toContain("ultima asta aggiudicata con il prezzo base.");
+    expect(html).toContain("1 su 1");
+    expect(html).toContain("Mediana del periodo");
+  });
+
+  it("la cassa che non quadra lo dice a parole, e conta i movimenti con errori", () => {
+    const html = renderToStaticMarkup(createElement(RiquadroCassa, { cassa: pieno.cassa }));
+    expect(html).toContain("Non quadra");
+    expect(html).toContain("2 movimenti hanno degli errori");
+    const kpi = renderToStaticMarkup(createElement(NumeriInAlto, { dati: pieno }));
+    expect(kpi).toContain("non quadra");
+    expect(kpi).toContain("2 scadute");
+    expect(kpi).toContain("1 sul mercato, 1 alle aste");
+  });
+
+  it("il cantiere oltre la fine prevista è «In ritardo», con l'avanzamento dei lavori contro il tempo", () => {
+    const html = renderToStaticMarkup(createElement(RiquadroCantieri, { cantieri: pieno.cantieri }));
+    expect(html).toContain("In ritardo");
+    expect(html).toContain("Lavori maturati (SAL approvati)");
+    expect(html).toContain("tempo trascorso: 100");
+    expect(html).toContain("Scostamento dal computo");
+    expect(html).toContain("Cliente: Cliente Esempio");
+  });
+});

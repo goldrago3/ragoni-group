@@ -6,8 +6,10 @@ Revisione indipendente dello stesso giorno, fatta sul codice: otto requisiti e t
 scendono da Fatto a Parziale; lacune nuove C23–C30 e K10–K11 nel §5.
 Poi il primo giro di correzioni, sempre il 10 dicembre (commit da `58fa00e` a `3e94de1`; scelte in
 DECISIONI, D-049–D-051): chiuse C1, C3, C4, C7, C11, C12, C16, C17, C22 e C25, chiuse in parte C2,
-C6, C9, C14, C15, C18 e C21, nuova C31. Ogni stato cambiato l'ho ricontrollato sul codice; dove il
-codice non bastava ho lasciato lo stato di prima o ho scritto Parziale.
+C6, C9, C14, C15, C18 e C21, nuova C31. La sera, l'integrazione di rubrica e sopralluogo (`cd5bc94`,
+migrazione 0035, D-052–D-054): V14.3.1 e V14.3.3 scendono da Fatto a Parziale, C13 e C26 sono chiuse
+in parte, nuova C32. Ogni stato cambiato l'ho ricontrollato sul codice; dove il codice non bastava
+ho lasciato lo stato di prima o ho scritto Parziale.
 
 Come leggere questo documento:
 
@@ -32,16 +34,16 @@ Come leggere questo documento:
 - Si entra solo su invito, con email e password. Amministratori e soci devono usare anche un codice TOTP, e il database stesso nega loro i dati senza la seconda verifica (`aal2`). Per gli altri ruoli, che possono attivarla, il server decide se chiedere il codice con un dato del cookie che non è verificato: chi ha la password può saltarlo (C23).
 - A ogni richiesta il server prende nel database il ruolo della persona: le policy RLS valgono sempre. Ogni tabella ha la RLS e la policy `solo_dal_server`; una prova automatica controlla tutte le tabelle per 15 identità e per un token di Supabase senza canale.
 - Le pagine hanno una CSP con nonce, HSTS e `frame-ancestors 'none'`, che c'è anche sui file statici e sui rifiuti. I cookie di sessione sono HttpOnly, Secure e SameSite=Lax. Le modifiche che arrivano da un'altra origine sono rifiutate e lasciano una riga nei log.
-- Le sessioni scadono dopo 60 minuti senza attività e comunque 12 ore dopo l'accesso; all'uscita e alla scadenza il browser riceve `Clear-Site-Data` (D-050).
+- Le sessioni scadono dopo 60 minuti senza attività e comunque 12 ore dopo l'accesso. A ogni uscita, anche con la sessione già scaduta, il browser riceve `Clear-Site-Data` e toglie cache, cookie e memoria del sito; alla scadenza solo cache e cookie, perché le foto e le bozze del sopralluogo fatte senza rete restano a chi rientra (D-050, D-054).
 - Accesso: blocco dopo 5 errori in 15 minuti per email, che le richieste in parallelo non scavalcano, e dopo 30 tentativi per IP, con messaggi uguali per ogni errore; se Supabase non risponde il tentativo non conta. Blocco e limiti valgono solo nel modulo del gestionale: chi chiama Supabase Auth direttamente con la chiave pubblicabile trova solo i limiti di Supabase (K10, K11). Le pagine del recupero e dell'invito cambiano la password con qualunque sessione, senza quella attuale (C24).
 - Password nuove: da 12 caratteri a 72 byte, non tra le 10.000 più usate, senza il nome dell'azienda, il nome della persona o la sua email (D-049).
 - Codici fiscali, IBAN e dati dei documenti d'identità sono cifrati con AES-256-GCM; la chiave si cambia e i dati si ricifrano da Impostazioni → Chiavi di cifratura (§6).
 - Il registro attività è in sola aggiunta, anche per il proprietario delle tabelle, con una catena di impronte SHA-256; gli eventi li scrive solo il server, anche codici sbagliati, token MCP rifiutati e pagine del ruolo sbagliato. Il proprietario può però spegnere il trigger e ricalcolare la catena, che non ha chiave (C27).
-- I file stanno in un bucket privato, con link firmati da 1 a 10 minuti per aprirli ma di 2 ore per caricarli (C26), e tipo e dimensione controllati. Claude entra con token personali (MCP) che hanno i permessi della persona.
-- ASVS: su 253 requisiti, **116 Fatto, 39 Parziale, 4 Da fare, 18 Configurazione, 76 Non applicabile** (dopo il primo giro di correzioni; prima 98 Fatto e 51 Parziale). Nessuna lacuna di gravità alta confermata; C23 lo diventerebbe se il controllo del §7, punto 16, fallisse.
+- I file stanno in un bucket privato, con link firmati da 1 a 10 minuti per aprirli ma di 2 ore per caricarli (C26), e tipo e dimensione controllati; i file mandati e mai confermati li toglie la pulizia notturna, dopo un giorno (0035). Claude entra con token personali (MCP) che hanno i permessi della persona.
+- ASVS: su 253 requisiti, **114 Fatto, 41 Parziale, 4 Da fare, 18 Configurazione, 76 Non applicabile** (dopo l'integrazione di rubrica e sopralluogo; dopo il primo giro di correzioni erano 116 Fatto e 39 Parziale, prima 98 e 51). Nessuna lacuna di gravità alta confermata; C23 lo diventerebbe se il controllo del §7, punto 16, fallisse.
 - Le lacune più importanti (gravità media), tutte aperte: MFA facoltativa per collaboratori, investitori e clienti (C5, da decidere: DA_FARE 21) e decisa con dati del cookie non verificati (C23); password cambiabile senza quella attuale (C24); password già violate non controllate finché Supabase non le controlla (K3); MFA sui pannelli di GitHub, Vercel e Supabase (K5); limiti di Supabase Auth per chi lo chiama direttamente (K10). Le correzioni del primo giro sono nel §5.1.
 - Fuori perimetro: il sito pubblico (Astro, `src/` alla radice), salvo il database condiviso; la configurazione delle piattaforme (Supabase, Vercel, GitHub), che sta in DA_FARE_LUCA ed è qui solo citata.
-- In costruzione, valutati per ciò che garantiscono le fondamenta: operazioni, cassa, rubrica, sopralluogo, pagine dell'area investitori, cruscotto, renovation, pagine documenti e fatture, area cliente, importazione, gestione del sito.
+- Operazioni e cassa sono valutati per ciò che garantiscono le fondamenta. Rubrica e sopralluogo, chiusi dopo, anche per dati riservati, memoria del telefono, caricamenti e uscita (D-052–D-054). In costruzione, valutati solo per ciò che garantiscono le fondamenta: pagine dell'area investitori, cruscotto, renovation, pagine documenti e fatture, area cliente, importazione, gestione del sito.
 
 ## 2. I requisiti del brief
 
@@ -59,17 +61,17 @@ Come leggere questo documento:
 | MFA TOTP obbligatoria per amministratori e soci, anche nelle policy (aal2) | Fatto | `ruolo_attivo()` ed `e_admin()` (0004, riscritte nella 0031 con il controllo del canale) danno il ruolo ad amministratori e soci solo con `aal2`. `richiediUtente` (`src/server/contesto.ts`) manda a `/accesso/mfa` o `/accesso/verifica`. Prove: `admin_aal1` e `socio_aal1` in `test/db/permessi.test.ts`, `test/db/regole.test.ts`, `e2e/accesso.spec.ts`. TOTP attivo in Supabase: DA_FARE 4. Per collaboratori, investitori e clienti che l'hanno attivata il codice si salta (C23). |
 | Sessioni lato server con @supabase/ssr | Fatto | `createServerClient` in `src/server/auth/supabase.ts` e `src/proxy.ts` (rinnovo a ogni richiesta, firma controllata con `getClaims()`). Token solo in cookie HttpOnly; il browser non usa Supabase. Scadenza dopo 60 minuti senza attività e 12 ore dall'accesso, nel proxy e in `utenteCorrente` (`src/server/auth/scadenza.ts`, D-050). Il cookie porta anche i dati dell'utente (fattori MFA compresi), che non sono firmati: oggi il server li usa per decidere se chiedere il codice (C23). |
 | Blocco dopo tentativi falliti | Parziale | `accesso.ts`: dopo 5 errori in 15 minuti l'email è bloccata (evento `blocco_accesso`); password e codice contati a parte, sotto un lucchetto consultivo che le richieste in parallelo non scavalcano; limite per IP; i guasti di Supabase (rete, 429, 5xx) non contano (D-049). Prove: `test/db/accesso.test.ts`, `src/server/auth/supabase.test.ts`. Manca un blocco per chi chiama Supabase Auth direttamente, che trova solo i limiti di Supabase (K10, K11). |
-| Uscita da tutti i dispositivi | Parziale | Pulsante nella pagina Sicurezza: POST `/esci` con `ovunque=1`, `signOut` globale (`esciOvunque` in `supabase.ts`) e `Clear-Site-Data` (prove `src/app/esci/route.test.ts`, `e2e/accesso.spec.ts`). Manca per investitori e clienti (area in costruzione); il token d'accesso già emesso resta valido fino alla scadenza (C8); i token MCP della persona restano validi (C28); se Supabase non risponde, gli altri dispositivi restano dentro ma la pagina dice che sono usciti (C31). |
+| Uscita da tutti i dispositivi | Parziale | Pulsante nella pagina Sicurezza: POST `/esci` con `ovunque=1`, `signOut` globale (`esciOvunque` in `supabase.ts`) e `Clear-Site-Data` (prove `src/app/esci/route.test.ts`, `src/proxy.test.ts`, `e2e/accesso.spec.ts`, `e2e/uscita.spec.ts`). Manca per investitori e clienti (area in costruzione); il token d'accesso già emesso resta valido fino alla scadenza (C8); i token MCP della persona restano validi (C28); se Supabase non risponde, gli altri dispositivi restano dentro ma la pagina dice che sono usciti (C31); con la sessione già scaduta il pulsante pulisce questo dispositivo ma non chiude gli altri, e dopo l'accesso riporta a Sicurezza senza dire di ripetere (C31). |
 | Ruoli e RLS su ogni tabella, controlli lato server, prova per tabella e ruolo | Fatto | RLS e grant uno per uno (0004 e seguenti), più la policy restrittiva `solo_dal_server` su ogni tabella (0031); `richiedi*` in ogni azione del server. `test/db/permessi.test.ts` prova lettura, inserimento, modifica e cancellazione per ogni tabella e 15 identità, più un token di Supabase senza canale che non vede niente, e fallisce se una tabella non è nella matrice, non ha la RLS o non ha `solo_dal_server`. |
 | Un investitore non vede mai i dati di un altro | Fatto | Policy RLS sul contatto della persona (`mio_contatto()`, 0004: «investitori e clienti vedono solo ciò che è loro»). Prove con `investitore` e `investitore2` in `permessi.test.ts` e `regole.test.ts`. Le pagine dell'area sono in costruzione: la garanzia sta nel database. |
-| File in bucket privati, link firmati brevi, tipo e dimensione controllati | Parziale | Bucket `archivio` privato, 50 MB, tipi ammessi, nessuna policy di Storage per gli utenti (0010). Link firmati: 60 s per scaricare, 600 s per mostrare (`DURATA_LINK` in `src/server/archivio/index.ts`). Il link per caricare vale invece 2 ore: `createSignedUploadUrl` non ha un'opzione di durata e i 300 s di `DURATA_LINK.carica` valgono solo per la ricevuta, che `confermaCaricamento` accetta fino a 15 minuti (C26). Contenuto riconosciuto dai primi byte (`src/server/archivio/riconosci.ts`, prova `riconosci.test.ts`). Niente antivirus (C19). |
+| File in bucket privati, link firmati brevi, tipo e dimensione controllati | Parziale | Bucket `archivio` privato, 50 MB, tipi ammessi, nessuna policy di Storage per gli utenti (0010). Link firmati: 60 s per scaricare, 600 s per mostrare (`DURATA_LINK` in `src/server/archivio/index.ts`). Il link per caricare vale invece 2 ore: `createSignedUploadUrl` non ha un'opzione di durata e i 300 s di `DURATA_LINK.carica` valgono solo per la ricevuta, che `confermaCaricamento` accetta fino a 15 minuti (C26). Contenuto riconosciuto dai primi byte (`src/server/archivio/riconosci.ts`, prova `riconosci.test.ts`). I file mandati con il link e mai confermati li toglie la pulizia notturna dopo un giorno (0035, `togliFileMaiConfermati` in `src/server/documenti.ts`, prova `test/db/moduli/documenti.test.ts`). Niente antivirus (C19). |
 | Cifratura AES-256-GCM, chiave da variabile d'ambiente, rotazione documentata | Parziale | `src/server/cifratura.ts`: AES-256-GCM, IV casuale, dati aggiuntivi di contesto, chiavi con versione da `GESTIONALE_CHIAVI_CIFRATURA`. La usa `src/server/riservati.ts` per codice fiscale, IBAN e dati del documento d'identità (`contatti_riservati`, 0005). Prove in `cifratura.test.ts`. Rotazione nel §6, con la ricifratura da Impostazioni → Chiavi di cifratura (prova `test/db/moduli/riservati.test.ts`). Mancano la politica delle chiavi (chi le vede, ogni quanto si cambiano, cosa fare se escono) e una scelta sulle scansioni dei documenti caricate come file, che il gestionale non cifra (C6). |
 | Registro attività in sola aggiunta anche per l'amministratore | Fatto | Trigger `registro_immutabile` che blocca modifiche, cancellazioni e truncate (0004); catena SHA-256 controllata da `verifica_registro()`. Prove in `regole.test.ts`, anche per il proprietario delle tabelle. Gli eventi li scrive solo il server o il ruolo di servizio (`registra_evento`, 0031; prova in `permessi.test.ts`). Il proprietario però può spegnere il trigger (la prova stessa lo fa per controllare la catena) e ricalcolare la catena, che non ha chiave: manca un'ancora fuori dal database (C27). |
 | Token personali MCP con gli stessi permessi dei ruoli | Fatto | `mcp/token.ts`: token `rg_` + 32 byte casuali, in database solo lo SHA-256, scadenza al massimo 366 giorni. Diventa l'identità della persona (canale `mcp`, `aal2`), quindi valgono le stesse policy. Solo amministratori e soci attivi; i token di sola lettura non vedono gli strumenti che scrivono. I token rifiutati vanno nel registro (`token_rifiutato`, con due tetti). Prove: `mcp/strumenti.test.ts`, `mcp/http.test.ts`. I token non si chiudono con «Esci da tutti i dispositivi», cambio password o azzeramento della MFA (C28). |
 | Modalità dimostrativa che fa fallire il build di produzione | Fatto | `next.config.ts` lancia un errore con `GESTIONALE_DEMO=1` nelle fasi di build e avvio di produzione; `modalitaDemo()` (`src/server/ambiente.ts`) rifiuta `NODE_ENV=production`. |
 | Nessun segreto nel repository | Fatto | Ricerca del 10/12/2026 con `git grep` (chiavi Supabase, JWT, chiavi private, chiavi AWS, URL Postgres con password): solo segnaposto, in `.env.example`, `docs/DA_FARE_LUCA.md` e in questo documento, più un indirizzo finto (`segreto-finto@db.esempio.test`) nelle prove `ambiente.test.ts` e `postgres.test.ts` (ricerca rifatta nella revisione e dopo il primo giro). `.gitignore` esclude `.env*` salvo `.env.example`, che ha solo i nomi. Nel CI manca una scansione automatica (C21). |
 | GDPR: registro dei trattamenti e informative in BOZZA | Fatto | `src/app/(interno)/impostazioni/privacy/testi.ts`, mostrati in Impostazioni → Privacy sempre con il segno BOZZA. Revisione dell'avvocato: DA_FARE 12. |
-| GDPR: tempi di conservazione | Parziale | `applica_conservazione()` (0010) ogni notte (`vercel.json`, `/api/conservazione`) o a mano («Applica adesso»): richieste chiuse e spam, iscritti disiscritti, tentativi oltre 90 giorni, contatori oltre 1 giorno. Valori d'esempio «da confermare con l'avvocato» (0011); nessuna regola per le altre tabelle né per il registro (D-045). |
+| GDPR: tempi di conservazione | Parziale | `applica_conservazione()` (0010) ogni notte (`vercel.json`, `/api/conservazione`) o a mano («Applica adesso»): richieste chiuse e spam, iscritti disiscritti, tentativi oltre 90 giorni, contatori oltre 1 giorno; dalla 0035 anche i file dell'archivio mandati e mai confermati, dopo un giorno (`togliFileMaiConfermati`). Valori d'esempio «da confermare con l'avvocato» (0011); nessuna regola per le altre tabelle né per il registro (D-045). |
 | GDPR: esportazione e cancellazione dei dati di una persona | Fatto | `esporta_dati_contatto` (0010), `src/server/moduli/privacy.ts`, rotta `impostazioni/privacy/esporta` (solo amministratori), cancellazione completa o parziale. Prova `test/db/moduli/privacy.test.ts`. Utente di Auth e file si tolgono a mano: DA_FARE 22. |
 | GDPR: backup e ripristino documentati | Parziale | Backup: DA_FARE 13. Ripristino: §6 di questo documento, mai provato (K7). |
 | GDPR: dati in UE | Configurazione | Funzioni Vercel in `fra1` (`vercel.json`). Progetto Supabase in UE secondo il README: da verificare nel pannello (K8). Contratti DPA: DA_FARE 12. |
@@ -77,7 +79,7 @@ Come leggere questo documento:
 | CI con lint, tipi, prove, build e audit delle dipendenze | Fatto | `.github/workflows/controlli.yml` (radice): `npm ci`, distinta dei componenti (SBOM CycloneDX, artefatto `sbom-gestionale`), lint, `tsc --noEmit`, Vitest, build, `npm audit --omit=dev --audit-level=high` bloccante; Playwright in un job a parte. |
 | Prove di unità, di integrazione sui permessi ed e2e | Fatto | Unità con Vitest (es. `src/server/cifratura.test.ts`, `riconosci.test.ts`, `ruoli.test.ts`, `src/proxy.test.ts`, `src/server/auth/password.test.ts`, `src/conti/*.test.ts`); integrazione con PGlite (`test/db/permessi.test.ts`, `regole.test.ts`, `accesso.test.ts`, `sessioni.test.ts`, `test/db/moduli/*.test.ts`); e2e Playwright (`e2e/*.spec.ts`). Blocco e controllo d'origine ora hanno le loro prove; quella del browser usa ancora la CSP di sviluppo (C15). |
 
-Brief: 21 Fatto, 7 Parziale, 1 Configurazione: gli stati non cambiano con il primo giro di correzioni, cambiano le righe. La revisione aveva abbassato tre righe: limiti di frequenza, blocco dopo tentativi falliti, file.
+Brief: 21 Fatto, 7 Parziale, 1 Configurazione: gli stati non cambiano con il primo giro di correzioni, cambiano le righe. La revisione aveva abbassato tre righe: limiti di frequenza, blocco dopo tentativi falliti, file. Nemmeno l'integrazione di rubrica e sopralluogo cambia gli stati: aggiorna le righe dell'uscita da tutti i dispositivi, dei file e dei tempi di conservazione.
 
 ## 3. ASVS 5.0.0 livello 2, il quadro
 
@@ -96,21 +98,26 @@ Brief: 21 Fatto, 7 Parziale, 1 Configurazione: gli stati non cambiano con il pri
 | V11 Crittografia | 10 | 1 | 0 | 1 | 2 | 14 |
 | V12 Comunicazioni sicure | 4 | 0 | 0 | 3 | 2 | 9 |
 | V13 Configurazione | 5 | 3 | 0 | 5 | 0 | 13 |
-| V14 Protezione dei dati | 5 | 4 | 0 | 0 | 0 | 9 |
+| V14 Protezione dei dati | 3 | 6 | 0 | 0 | 0 | 9 |
 | V15 Codifica e architettura sicure | 7 | 4 | 0 | 1 | 1 | 13 |
 | V16 Registri ed errori | 11 | 4 | 0 | 1 | 0 | 16 |
 | V17 WebRTC | 0 | 0 | 0 | 0 | 7 | 7 |
-| **Totale** | **116** | **39** | **4** | **18** | **76** | **253** |
+| **Totale** | **114** | **41** | **4** | **18** | **76** | **253** |
 
-Dei 177 requisiti applicabili, 116 sono Fatto (circa il 66%; dopo la revisione erano 98, prima 106). I
-«Non applicabile» sono quasi tutti in V10 (niente OAuth), V17 (niente WebRTC) e V1 (iniezioni in
-tecnologie che il gestionale non usa).
+Dei 177 requisiti applicabili, 114 sono Fatto (circa il 64%; dopo il primo giro di correzioni erano
+116, dopo la revisione 98, prima 106). I «Non applicabile» sono quasi tutti in V10 (niente OAuth),
+V17 (niente WebRTC) e V1 (iniezioni in tecnologie che il gestionale non usa).
 
 Cambiati con il primo giro di correzioni (22 requisiti): a Fatto V3.4.6, V4.1.3, V6.1.2, V6.2.4,
 V6.2.8, V6.2.11, V7.1.1, V7.3.1, V7.3.2, V7.4.4, V11.5.1, V12.3.1, V12.3.2, V12.3.4, V14.3.1,
 V15.1.2, V15.3.6, V16.3.1, V16.5.3; a Parziale V6.2.12 (era Configurazione) e V16.3.2 (era Da fare);
 uno scende, V6.2.9, da Fatto a Parziale (72 byte). Restano Parziale, anche se il giro li ha toccati,
 V6.3.1, V16.3.3 e V16.4.2: il motivo è nella loro riga.
+
+Cambiati con l'integrazione di rubrica e sopralluogo (2 requisiti): V14.3.1 e V14.3.3 da Fatto a
+Parziale. Alla scadenza della sessione il browser tiene la memoria del sito, per non perdere le foto
+e le bozze del sopralluogo fatte senza rete (D-054): sono dati personali che restano sul telefono
+fino a 14 giorni.
 
 ## 4. I requisiti, capitolo per capitolo
 
@@ -215,13 +222,18 @@ Regole sui file (V5.1.1), dal codice:
 - Tipi ammessi nel bucket `archivio` (0010, `allowed_mime_types`): PDF, JPEG, PNG, WebP, HEIC, DOCX,
   XLSX, XML, CSV, TXT. Niente SVG, niente eseguibili.
 - Contenuto: firma dei primi byte e coerenza con l'estensione (`estensioneCoerente` in
-  `src/server/archivio/riconosci.ts`), ripetute dopo il caricamento diretto (`confermaCaricamento` in
-  `src/server/documenti.ts`, che cancella il file se non va).
-- Dimensioni: fino a 4 MB attraverso il server (`serverActions.bodySizeLimit` in `next.config.ts`); da
-  4 a 50 MB direttamente in Storage, con un link firmato che vale 2 ore (non 5 minuti: C26) e una
-  ricevuta HMAC che `confermaCaricamento` accetta fino a 15 minuti; limite del bucket 52.428.800 byte.
-  Per controllarlo, alla conferma il server legge tutto il file in memoria (C26). Corpo delle richieste
-  MCP: 256 KB.
+  `src/server/archivio/riconosci.ts`), ripetute dopo il caricamento diretto (`confermaCaricamento`
+  in `src/server/documenti.ts`): se non va, il file si toglie subito, ma solo se non è già di una
+  scheda (D-054).
+- Dimensioni: fino a 4 MB attraverso il server (`serverActions.bodySizeLimit` in `next.config.ts`);
+  da 4 a 50 MB direttamente in Storage (le foto del diario già oltre 3,5 MB, quelle del sopralluogo
+  sempre, anche piccole: D-053), con un link firmato che vale 2 ore (non 5 minuti: C26) e una
+  ricevuta HMAC che `confermaCaricamento` accetta fino a 15 minuti; limite del bucket 52.428.800
+  byte. Per controllarlo, alla conferma il server legge tutto il file in memoria (C26). Corpo delle
+  richieste MCP: 256 KB.
+- File mandati e mai confermati: li toglie la pulizia notturna quando hanno più di un giorno, al
+  massimo 200 per notte (`file_mai_confermati`, 0035, e `togliFileMaiConfermati` in
+  `src/server/documenti.ts`; prova `test/db/moduli/documenti.test.ts`).
 - Dimensione decompressa: DOCX e XLSX si conservano, non si aprono. L'importazione Excel (in
   costruzione) dovrà fissare un limite.
 - Nomi e percorsi: `ambito/id/uuid/nome-ripulito` (`percorsoDocumento` in `src/server/archivio/index.ts`).
@@ -371,7 +383,7 @@ sospendendo la persona (C28); la password scelta dalla pagina d'invito non chiud
 | V8.1.2 | Documentate le regole per campo, in lettura e scrittura | Fatto | MODELLO_DATI §2.4 (ruoli di Postgres e grant) e §4 (tabelle); D-041 (tabelle riservate); 0030 (colonne riservate degli immobili). |
 | V8.2.1 | Funzioni solo con permesso esplicito | Fatto | Ogni azione del server dei moduli costruiti chiama `richiediUtente`, `richiediInterno` o `richiediAdmin` (`src/server/contesto.ts`; contate una per una); grant per ruolo nel database. Prova: `test/db/permessi.test.ts`. |
 | V8.2.2 | Dati solo per gli elementi permessi (niente IDOR) | Fatto | RLS su ogni tabella; prove `test/db/permessi.test.ts` (15 identità) e `test/db/regole.test.ts` (un investitore non vede un altro, un cliente solo il suo cantiere). |
-| V8.2.3 | Campi solo con permesso esplicito | Fatto | Grant per colonna, viste `security_invoker`, dati riservati in tabelle a parte (`contatti_riservati` in 0005, colonne riservate in 0030). Prova: «colonne riservate» in `permessi.test.ts`. |
+| V8.2.3 | Campi solo con permesso esplicito | Fatto | Grant per colonna, viste `security_invoker`, dati riservati in tabelle a parte (`contatti_riservati` in 0005, colonne riservate in 0030). Prova: «colonne riservate» in `permessi.test.ts`. Dei dati riservati della rubrica i soci sanno solo se ci sono (`riservati_presenti`, 0035), con la sua riga in `FUNZIONI` e la prova in `test/db/moduli/rubrica.test.ts`. |
 | V8.3.1 | Regole applicate su un livello fidato | Fatto | Server e database; il browser non decide niente e non parla con il database. Dalla 0031 il database non risponde a chi lo chiama con il proprio token senza passare dal server (`canale_valido()`, policy `solo_dal_server`; prova in `permessi.test.ts`). |
 | V8.4.1 | Multi-tenant: nessuna operazione su tenant altrui | Non applicabile | Un solo titolare. La separazione tra investitori e tra clienti c'è ed è provata (`regole.test.ts`). |
 
@@ -499,7 +511,7 @@ Con chi parla il gestionale (V13.1.1):
 |---|---|---|---|
 | V13.1.1 | Documentate tutte le comunicazioni, anche verso servizi esterni | Fatto | Paragrafo qui sopra. |
 | V13.2.1 | Comunicazioni tra componenti con account di servizio o credenziali brevi | Parziale | Credenziali statiche: password di `gestionale_server`, chiave segreta di Supabase, `CRON_SECRET`; nessuna rotazione periodica (C20). |
-| V13.2.2 | Minimo privilegio tra i componenti | Parziale | `gestionale_server` da solo non legge niente e prende il ruolo della persona (D-003), ma può prendere anche `service_role`, che salta la RLS; usato in pochi punti (`servizio(` in `accesso.ts`, `api/conservazione`, autenticazione MCP, `api/salute`, demo) (C20). |
+| V13.2.2 | Minimo privilegio tra i componenti | Parziale | `gestionale_server` da solo non legge niente e prende il ruolo della persona (D-003), ma può prendere anche `service_role`, che salta la RLS; usato in pochi punti (`servizio(` in `accesso.ts`, `contesto.ts` per il limite degli eventi di permesso negato, `documenti.ts` per la pulizia dei file mai confermati e, prima di togliere un file, per sapere se è di una scheda, `api/conservazione`, autenticazione MCP, `api/salute`, demo) (C20). |
 | V13.2.3 | Nessuna credenziale predefinita | Fatto | Segreti obbligatori da variabili d'ambiente (schema in `ambiente.ts`); il segreto fisso della demo vale solo in demo. |
 | V13.2.4 | Elenco ammesso delle risorse esterne | Fatto | Il server parla solo con Supabase (indirizzo da configurazione); nessuna richiesta verso indirizzi degli utenti; nel browser la CSP ammette solo `'self'` e Supabase. |
 | V13.2.5 | Server con elenco ammesso delle destinazioni in uscita | Parziale | Nessun filtro di rete in uscita sulle funzioni Vercel; compensato dal codice, che non chiama indirizzi scelti dagli utenti. |
@@ -517,9 +529,9 @@ Classificazione applicata dal codice (V14.1.1, V14.1.2):
 
 | Livello | Dati | Protezione |
 |---|---|---|
-| Riservati cifrati | Codice fiscale, IBAN, dati del documento d'identità (`contatti_riservati`) | AES-256-GCM; solo amministratori con MFA (policy `contatti_riservati_admin`, 0005); ogni lettura registrata (`esportazione_dati`, «lettura dati riservati», `riservati.ts`) |
+| Riservati cifrati | Codice fiscale, IBAN, dati del documento d'identità (`contatti_riservati`) | AES-256-GCM; solo amministratori con MFA (policy `contatti_riservati_admin`, 0005); ogni lettura registrata (`esportazione_dati`, «lettura dati riservati», `riservati.ts`); i soci sanno solo se ci sono (`riservati_presenti`, 0035) |
 | Riservati interni | Offerta massima, prezzo limite, Note mie (0030); registro attività | Solo amministratori e soci con MFA; le Note mie non escono dal canale MCP |
-| Personali | Nomi, recapiti e indirizzi in rubrica; documenti caricati, comprese le scansioni dei documenti d'identità | RLS per ruolo; bucket privato; mascherati «***» nel registro (0024); esportabili e cancellabili (privacy) |
+| Personali | Nomi, recapiti e indirizzi in rubrica, storico dei contatti e note dei collegamenti; «Chi c'era» e foto del sopralluogo; documenti caricati, comprese le scansioni dei documenti d'identità | RLS per ruolo; bucket privato; mascherati «***» nel registro (0024, 0033, 0034); esportabili e cancellabili (privacy); sul telefono foto e bozze del sopralluogo non inviate, legate alla persona, per 14 e 7 giorni (V14.3.3) |
 | Credenziali | Password e segreti TOTP (solo in Supabase), token MCP (solo SHA-256), segreti d'ambiente (Vercel) | Mai nel database del gestionale in chiaro; mai nei registri |
 | Conservazione | Vedi §2, riga «tempi di conservazione» | Valori d'esempio da confermare (0011, DA_FARE 12) |
 
@@ -530,10 +542,10 @@ Classificazione applicata dal codice (V14.1.1, V14.1.2):
 | V14.2.1 | Dati sensibili nel corpo o nelle intestazioni, non nell'URL | Fatto | Moduli in POST; `token_hash` degli inviti mandato con un pulsante in POST (D-024); token MCP nell'intestazione `Authorization`. Eccezioni di breve durata: link delle email di Supabase e link firmati di Storage (quelli per caricare valgono 2 ore, C26). La ricerca globale mette i termini nell'URL (`/cerca?q=`, `src/app/(interno)/cerca/page.tsx`), quindi nei log di Vercel: nomi e indirizzi, non credenziali. |
 | V14.2.2 | Niente dati sensibili nelle cache dei server | Parziale | `cache-control: no-store` su `apri`, `conservazione`, `salute`, MCP e, dal proxy, su ogni risposta che scrive cookie di sessione; le pagine si affidano al comportamento di Next.js per le pagine dinamiche, da controllare (§7, C14). |
 | V14.2.3 | Niente dati sensibili a terzi, come i tracciatori | Fatto | Nessuno strumento di analisi o tracciamento (ricerca nel codice); la CSP blocca script di terzi. |
-| V14.2.4 | Controlli sui dati sensibili secondo il livello | Parziale | Cifratura, RLS e mascheramento ci sono; le scansioni dei documenti d'identità non sono cifrate dal gestionale, solo da Supabase sui suoi dischi (C6, DA_FARE 6); conservazione solo per richieste, iscritti, tentativi e contatori (0010). |
-| V14.3.1 | Dati tolti dal browser all'uscita (Clear-Site-Data) | Fatto | `Clear-Site-Data: "cache", "cookies", "storage"` nella risposta di POST `/esci`, anche con «Esci da tutti i dispositivi», e quando il proxy chiude una sessione scaduta; i cookie di sessione li toglie comunque il server. «cookies» vale per tutto `ragonigroup.com`, per scelta (D-050, da confermare in DA_FARE 21). Prove: `src/app/esci/route.test.ts`, `src/proxy.test.ts`. |
+| V14.2.4 | Controlli sui dati sensibili secondo il livello | Parziale | Cifratura, RLS e mascheramento ci sono; le scansioni dei documenti d'identità non sono cifrate dal gestionale, solo da Supabase sui suoi dischi (C6, DA_FARE 6); conservazione solo per richieste, iscritti, tentativi e contatori (0010) e, dalla 0035, per i file mandati e mai confermati (`togliFileMaiConfermati`, prova `test/db/moduli/documenti.test.ts`). |
+| V14.3.1 | Dati tolti dal browser all'uscita (Clear-Site-Data) | Parziale | `Clear-Site-Data: "cache", "cookies", "storage"` nella risposta di POST `/esci`, anche con «Esci da tutti i dispositivi» e anche con la sessione già scaduta o chiusa da un'altra scheda: allora risponde il proxy (`uscitaSenzaSessione` in `src/proxy.ts`), con un 303 verso `/accesso?esito=uscito` (con `ovunque=1` verso `/accesso?motivo=scaduta&da=%2Fsicurezza`). I cookie di sessione li toglie comunque il server. «cookies» vale per tutto `ragonigroup.com`, per scelta (D-050, da confermare in DA_FARE 21). Su un telefono condiviso l'uscita cancella anche il lavoro non inviato delle altre persone, e il dialogo prima di uscire lo dice (D-054). Parziale perché, quando il proxy chiude una sessione scaduta senza che la persona abbia chiesto di uscire, manda solo `"cache", "cookies"`: foto e bozze del sopralluogo non inviate restano sul telefono per chi rientra (V14.3.3, D-054), e i caricamenti già partiti restano accesi nella scheda (C32). Prove: `src/app/esci/route.test.ts`, `src/proxy.test.ts`; nel browser `e2e/uscita.spec.ts` ed `e2e/uscita-telefono.spec.ts`. |
 | V14.3.2 | Intestazioni anti-cache sui dati sensibili | Parziale | Come V14.2.2. |
-| V14.3.3 | Niente dati sensibili nella memoria del browser, salvo i token | Fatto | Le fondamenta non usano localStorage, sessionStorage o IndexedDB; cookie: sessione (HttpOnly; con i token contiene anche i dati dell'utente di Supabase, come email e fattori MFA), `rg_attivita` (solo un orario firmato) e `flash`. Non c'è un cookie della lingua: si salva nel profilo. Il sopralluogo, in costruzione, tiene sul telefono le foto non ancora caricate e la bozza del taccuino: da rivalutare quando il modulo è chiuso (§5.3). |
+| V14.3.3 | Niente dati sensibili nella memoria del browser, salvo i token | Parziale | Le fondamenta non usano localStorage, sessionStorage o IndexedDB. Cookie: sessione (HttpOnly; con i token contiene anche i dati dell'utente di Supabase, come email e fattori MFA), `rg_attivita` (solo un orario firmato) e `flash`. Non c'è un cookie della lingua: si salva nel profilo. Eccezione, il sopralluogo dal telefono, per lavorare senza rete: IndexedDB «ragoni-sopralluogo» con le sole foto non ancora confermate, legate a chi le ha scattate, tolte alla conferma o dopo 14 giorni; localStorage «ragoni:sopralluogo:<persona>:<sopralluogo>» con i soli campi del taccuino non salvati (note, «Chi c'era», voci della check list), per 7 giorni (`src/lib/sul-telefono.ts`, D-053). Le cancella «Esci», anche a sessione scaduta, che prima avvisa se chi esce ne ha; la scadenza della sessione no, per scelta (V14.3.1, D-054). Parziale perché sono dati personali che restano sul telefono fino a 14 giorni. Prove: `src/lib/sul-telefono.test.ts`, `src/app/(interno)/sopralluogo/_lib/bozza.test.ts`, `e2e/uscita.spec.ts`. |
 
 ### V15 Codifica e architettura sicure
 
@@ -542,7 +554,8 @@ Funzioni pesanti (V15.1.3): verifica di password e codici (Supabase, con i limit
 quando serve; caricamenti fino a 50 MB, che vanno direttamente in Storage ma alla conferma il server
 rilegge interi in memoria (C26);
 esportazione privacy (solo amministratori); server MCP (120 richieste al minuto, 256 KB per richiesta);
-pulizia di conservazione (una volta al giorno). Il pool ha al massimo 4 connessioni per istanza
+pulizia di conservazione (una volta al giorno; dalla 0035 anche i file mai confermati, al massimo 200
+per notte). Il pool ha al massimo 4 connessioni per istanza
 (`postgres.ts`). PDF, XML ed esportazioni non hanno un limite di frequenza (C13).
 
 | ID | Requisito | Stato | Come e dove |
@@ -621,11 +634,14 @@ Il gestionale non usa WebRTC: niente audio, video o chiamate in tempo reale.
 
 ## 5. Lacune e piano
 
-Il primo giro di correzioni (10/12/2026, commit da `58fa00e` a `3e94de1`, D-049–D-051) ha chiuso dieci
-lacune e una parte di altre sette. Le chiuse sono nella seconda tabella del §5.1, con i commit; quelle
-chiuse in parte restano nella prima, con quello che è fatto e quello che manca. C23–C30 e K10–K11
-vengono dalla revisione del 10/12/2026, C31 dal correttore del primo giro. C23, C24, C28, C30, C13 e
-C29, con C31, sono rimandate al secondo giro (D-051).
+Il primo giro di correzioni (10/12/2026, commit da `58fa00e` a `3e94de1`, D-049–D-051) ha chiuso
+dieci lacune e una parte di altre sette. Le chiuse sono nella seconda tabella del §5.1, con i
+commit; quelle chiuse in parte restano nella prima, con quello che è fatto e quello che manca.
+C23–C30 e K10–K11 vengono dalla revisione del 10/12/2026, C31 dal correttore del primo giro. C23,
+C24, C28, C30, C13 e C29, con C31, sono rimandate al secondo giro (D-051), che si fa dopo gli ultimi
+moduli (D-054). L'integrazione di rubrica e sopralluogo (`cd5bc94`, D-054) ha chiuso in parte C13 e
+C26, con la pulizia notturna dei file mai confermati. C32 è nuova: trovata leggendo il codice per
+aggiornare questo documento.
 
 ### 5.1 Nel codice, in ordine di rischio
 
@@ -637,23 +653,24 @@ Aperte, o chiuse solo in parte:
 | C23 | media | `mfaAttiva` (`leggiSessione` in `src/server/auth/supabase.ts`) viene da `getAuthenticatorAssuranceLevel()` chiamata senza token: `@supabase/auth-js` 2.120 conta allora i fattori in `session.user.factors`, cioè nei dati dell'utente scritti nel cookie, che non sono firmati (lo è solo il token d'accesso, controllato da `getClaims()`). Chi ha la password di un collaboratore, investitore o cliente che ha attivato la MFA entra, toglie i fattori dal proprio cookie e passa senza codice: `richiediUtente` non lo manda a `/accesso/verifica` e il database non chiede `aal2` a questi ruoli. Lo stesso dato decide se `scegliPassword` chiede il codice e se `/accesso/mfa` lascia aggiungere un'altra app: per amministratori e soci restano il database e i controlli di Supabase, da provare (§7, punti 16 e 17); se Supabase lasciasse aggiungere l'app, la gravità sarebbe alta. | Secondo giro (D-051). Calcolare `mfaAttiva` da dati verificati: `getAuthenticatorAssuranceLevel(token)` con il token già verificato (chiede l'utente a Supabase), oppure una colonna `profili.seconda_verifica` scritta da `confermaAttivazione` e azzerata da `azzeraSecondaVerifica`, letta da `richiediUtente` e, con una nuova migrazione, da `ruolo_attivo()`, così vale anche nel database. Stesso controllo in `passoMfa`. Prove: identità «investitore con MFA a `aal1`» in `test/db/permessi.test.ts`; e2e con il cookie modificato. | V6.3.3, V6.4.3, V6.8.4, V7.5.1 |
 | C24 | media | La password si cambia senza quella attuale da qualunque sessione. `scegliPassword` (`/accesso/nuova-password/scegli`) e `accettaInvito` (`/accesso/invito/password`) chiedono solo che ci sia una sessione, non che venga dal link dell'email. `accettaInvito` cambia la password anche a chi ha già un profilo e nessun invito (`if (!invito && !esistente)`), senza chiedere il codice e senza `esciAltrove()`. Chi ruba una sessione, o trova un computer aperto, cambia la password e lascia fuori la persona; con `scegliPassword` chiude anche le sue altre sessioni. Con la registrazione accesa in Supabase e senza conferma dell'email, chi si registra con l'email di un invito in attesa prenderebbe l'invito. | Secondo giro (D-051). Accettare le due azioni solo subito dopo il link: cookie HttpOnly firmato con `GESTIONALE_SEGRETO`, legato all'utente e valido 15 minuti, scritto da `apriRecupero` e `apriInvito` (`src/app/accesso/azioni.ts`) dopo `apriDaLink`, e controllato in `scegliPassword` e `accettaInvito` (non nelle pagine: le Server Actions si chiamano anche da fuori); oppure metodo e ora nel claim `amr` del token verificato. In `accettaInvito`, se il profilo esiste già, niente cambio di password; dopo ogni cambio `esciAltrove()`. Prove e2e per le due azioni con una sessione normale. | V6.2.3, V6.3.4, V7.4.3, V7.5.1 |
 | C2 | media | **Chiusa in parte.** Fatto (`58fa00e`, migrazione 0031): il database non risponde più a chi usa il proprio token di Supabase senza passare dal server, né con la Data API né con GraphQL: policy restrittiva `solo_dal_server` su ogni tabella, `ruolo_attivo()` ed `e_admin()` null e false senza il claim `canale` (prova «token di Supabase senza canale» in `permessi.test.ts`, D-049). Resta: con la stessa chiave pubblicabile si chiama Supabase Auth, e i tentativi di password e di codice fatti lì non passano dal blocco né dal limite per IP del gestionale (via 8 del V6). | Nel codice niente: è configurazione, K10 (limiti di Supabase Auth) e K11 (chiave pubblicabile solo sul server). | V6.3.1, V6.3.4 |
-| C6 | bassa (era media) | **Chiusa in parte.** Fatto (`13cc060`): la rotazione si completa da Impostazioni → Chiavi di cifratura, solo per l'amministratore con MFA: righe per versione di chiave, «Ricifra con la chiave attiva» in una sola transazione, evento `chiavi_ricifrate` (prova `test/db/moduli/riservati.test.ts`; §6, D-050). Resta: le scansioni dei documenti d'identità caricate come file non sono cifrate dal gestionale, solo da Supabase sui suoi dischi (DA_FARE 6 ora lo dice); manca una cadenza decisa per la rotazione. | Per le scansioni: cifrarle prima del caricamento, oppure accettare la cifratura a riposo di Supabase scrivendo qui il motivo. La cadenza va decisa e scritta nel §6. | V11.1.1, V14.2.4 |
+| C6 | bassa (era media) | **Chiusa in parte.** Fatto (`13cc060`): la rotazione si completa da Impostazioni → Chiavi di cifratura, solo per l'amministratore con MFA: righe per versione di chiave, «Ricifra con la chiave attiva» in una sola transazione, evento `chiavi_ricifrate` (prova `test/db/moduli/riservati.test.ts`; §6, D-050). Resta: le scansioni dei documenti d'identità caricate come file non sono cifrate dal gestionale, solo da Supabase sui suoi dischi (DA_FARE 6 ora lo dice), e i soci le leggono, perché la policy dei documenti (`documenti_interni`, 0005) vale per tutti gli interni, mentre i dati cifrati li vede solo l'amministratore (scelta in DA_FARE 21); manca una cadenza decisa per la rotazione. | Per le scansioni: cifrarle prima del caricamento, oppure accettare la cifratura a riposo di Supabase scrivendo qui il motivo. La cadenza va decisa e scritta nel §6. | V11.1.1, V14.2.4 |
 | C8 | bassa | Dopo «Esci» il token d'accesso già emesso vale fino alla scadenza (1 ora con le impostazioni predefinite) se il progetto usa chiavi JWT asimmetriche, perché `getClaims()` lo verifica senza chiedere a Supabase. Serve un cookie rubato prima dell'uscita. | Controllare che la sessione del token esista ancora (`getUser()` nelle operazioni sensibili, o una funzione `security definer` su `auth.sessions`), oppure accorciare la durata dei JWT (K2). | V7.4.1 |
 | C9 | bassa | **Chiusa in parte.** Fatto (`c9f2fb1`, `fa66879`, `1389e85`): nel registro `mfa_negata` per ogni codice sbagliato, `token_rifiutato` per i token MCP rifiutati (gli sconosciuti al massimo 20 l'ora in tutto, gli altri uno ogni 10 minuti per token) e `permesso_negato` per pagine e azioni del ruolo sbagliato (solo il percorso, una volta ogni 10 minuti per persona); i 403 del proxy lasciano una riga nei log (`c1e80d9`). Resta: un rifiuto del database (errore 42501 di grant o RLS) diventa «Non hai il permesso» senza traccia, perché `traduciErrore` (`src/server/db/errori.ts`) scrive nei log solo gli errori non previsti. | Una riga di log per i 42501 in `errori.ts` (codice, tabella o funzione se si sa, niente dati personali), oppure un evento con un tetto per persona come `permesso_negato`. | V16.3.2 |
 | C10 | bassa | Cookie di sessione senza prefisso `__Host-`: un sottodominio compromesso potrebbe impostare cookie per il gestionale. | `cookieOptions.name` con prefisso `__Host-` in `createServerClient` (`src/server/auth/supabase.ts`, `src/proxy.ts`); al cambio tutti escono una volta. | V3.3.1, V3.3.3 |
-| C13 | bassa | Nessun limite di frequenza su azioni del server, PDF, esportazioni, caricamenti e token MCP ben formati ma non validi (di questi si limita solo quanti vanno nel registro); i file caricati direttamente e mai confermati restano nel bucket. | Secondo giro (D-051). Limite per persona con `consuma_frequenza` nelle azioni pesanti; pulizia notturna dei file senza documento più vecchi di un giorno. | V2.4.1, V2.3.2, V15.2.2 |
-| C14 | bassa | **Chiusa in parte.** Fatto (`c1e80d9`, `1389e85`): `Clear-Site-Data: "cache", "cookies", "storage"` su POST `/esci`, anche da tutti i dispositivi, e quando il proxy chiude una sessione scaduta; `no-store` dal proxy sulle risposte che scrivono cookie di sessione (prove `src/app/esci/route.test.ts`, `src/proxy.test.ts`). Resta: il `no-store` delle pagine dipende da Next.js. | Se il controllo del §7 (punto 1) mostra pagine interne senza `no-store`, metterlo nel proxy. | V14.2.2, V14.3.2 |
+| C13 | bassa | **Chiusa in parte.** Fatto (`cd5bc94`, 0035): i file caricati direttamente e mai confermati non restano nel bucket. Ogni notte `/api/conservazione` toglie quelli più vecchi di un giorno, senza scheda e senza righe nel registro, al massimo 200 per notte (`file_mai_confermati`, eseguibile solo dal ruolo di servizio; `togliFileMaiConfermati` in `src/server/documenti.ts`; prove `test/db/moduli/documenti.test.ts` e `src/app/api/conservazione/route.test.ts`; D-054). Resta: nessun limite di frequenza su azioni del server, PDF, esportazioni, caricamenti e token MCP ben formati ma non validi (di questi si limita solo quanti vanno nel registro). | Secondo giro (D-051), dopo gli ultimi moduli (D-054). Limite per persona con `consuma_frequenza` nelle azioni pesanti. | V2.4.1, V2.3.2, V15.2.2 |
+| C14 | bassa | **Chiusa in parte.** Fatto (`c1e80d9`, `1389e85`, `cd5bc94`): `Clear-Site-Data: "cache", "cookies", "storage"` su POST `/esci`, anche da tutti i dispositivi e anche con la sessione già scaduta (lo risponde il proxy); alla scadenza della sessione, senza «Esci», solo `"cache", "cookies"`, per non perdere il lavoro del sopralluogo fatto senza rete (D-054); `no-store` dal proxy sulle risposte che scrivono cookie di sessione (prove `src/app/esci/route.test.ts`, `src/proxy.test.ts`, `e2e/uscita.spec.ts`). Resta: il `no-store` delle pagine dipende da Next.js. | Se il controllo del §7 (punto 1) mostra pagine interne senza `no-store`, metterlo nel proxy. | V14.2.2, V14.3.2 |
 | C15 | bassa | **Chiusa in parte.** Fatto: conto degli errori per email sotto un lucchetto consultivo (`77769f4`) e la sua prova (`326fb98`, `test/db/accesso.test.ts`); prove Vitest del controllo d'origine e della CSP di produzione (`c1e80d9`, `src/proxy.test.ts`). Resta: la prova nel browser usa ancora la CSP di sviluppo (`playwright.config.ts` avvia `next dev` in demo). | Far girare almeno `e2e/giro.ts` contro un build di produzione (`next build` e `next start`) con un database di prova; fino ad allora il controllo a mano del §7, punto 1. | V3.4.3 |
 | C18 | bassa | **Chiusa in parte.** Fatto (`c1e80d9`): «Esci» anche in `/accesso/mfa`. Resta: manca l'elenco delle sessioni; l'amministratore non ha un comando per chiudere le sessioni di una persona o di tutti; investitori e clienti non hanno cambio password né «Esci da tutti i dispositivi» (in costruzione). | Funzione `security definer`, solo amministratore, che chiude le sessioni in `auth.sessions`; pagina profilo nell'area. | V7.4.5, V7.5.2, V6.2.2 |
 | C19 | bassa | Nessun antivirus sui file; l'importazione Excel (in costruzione) dovrà limitare dimensione decompressa e righe. | Scansione con un servizio in UE o rischio accettato per iscritto (i file li scaricano persone interne); limiti prima di aprire i file in `read-excel-file`. | V5.4.3, V5.2.3 |
-| C20 | bassa | `gestionale_server` può prendere `service_role` (salta la RLS) e le credenziali tra componenti sono statiche. | Un ruolo Postgres dedicato con soli i grant che servono (tentativi, contatori, profili, inviti, token) al posto di `service_role`; rotazione come nel §6. | V13.2.1, V13.2.2 |
+| C20 | bassa | `gestionale_server` può prendere `service_role` (salta la RLS) e le credenziali tra componenti sono statiche. | Un ruolo Postgres dedicato con soli i grant che servono (tentativi, contatori, profili, inviti, token; esecuzione di `file_mai_confermati`, lettura di `documenti.percorso` e del registro per tabella e riga) al posto di `service_role`; rotazione come nel §6. | V13.2.1, V13.2.2 |
 | C21 | bassa | **Chiusa in parte.** Fatto (`d521b17`): distinta dei componenti (SBOM CycloneDX) a ogni esecuzione del CI, artefatto `sbom-gestionale`. Resta: nessuna scansione dei segreti nel CI; mancano i documenti sulla verifica dell'identità prima di azzerare la MFA, sulle regole dei dati combinati, sui limiti di business e sui tempi di correzione delle dipendenze. | Aggiungerli qui o in DECISIONI; scansione dei segreti (gitleaks o quella di GitHub). | V6.4.4, V2.1.2, V2.1.3, V15.1.1 |
-| C26 | bassa | Il link firmato per caricare vale 2 ore (`createSignedUploadUrl` in `src/server/archivio/index.ts` non ha un'opzione di durata), non i 300 s di `DURATA_LINK.carica`, e la ricevuta vale 15 minuti (`p.scade + 600_000` in `src/server/documenti.ts`), non 10. Se la conferma rifiuta e cancella il file, lo stesso link può caricarne un altro, che resta nel bucket senza documento e senza controlli. `confermaCaricamento` legge tutto il file (fino a 50 MB) in memoria per controllarne il contenuto. | Leggere solo la parte che serve al riconoscimento (per esempio un link firmato e l'intestazione `Range`); pulizia notturna dei file senza documento (C13), che copre anche i caricamenti tardivi; durate vere scritte nel V5. | V5.2.1, V15.2.2 |
+| C26 | bassa | **Chiusa in parte.** Fatto (`cd5bc94`, 0035): un file mandato con il link e mai confermato, anche dopo una conferma rifiutata o arrivata tardi, lo toglie la pulizia notturna dopo un giorno (C13); una conferma rifiutata toglie subito il file solo se non è di nessuna scheda, e una conferma ripetuta non lo toglie più (`fileDiUnaScheda`, D-054). Resta: il link firmato per caricare vale 2 ore (`createSignedUploadUrl` in `src/server/archivio/index.ts` non ha un'opzione di durata), non i 300 s di `DURATA_LINK.carica`, e la ricevuta vale 15 minuti (`p.scade` più `MARGINE_CONFERMA` in `src/server/documenti.ts`), non 10; fino alla pulizia lo stesso link può caricare un altro file, che resta nel bucket senza documento e senza controlli; `confermaCaricamento` legge tutto il file (fino a 50 MB) in memoria per controllarne il contenuto. | Leggere solo la parte che serve al riconoscimento (per esempio un link firmato e l'intestazione `Range`); durate vere scritte nel V5. | V5.2.1, V15.2.2 |
 | C27 | bassa | Il registro è in sola aggiunta per i ruoli dell'applicazione, ma il proprietario del database può spegnere `registro_immutabile` (`regole.test.ts` lo fa per provare la catena), cambiare righe e ricalcolare la catena, perché l'impronta SHA-256 non ha chiave: `verifica_registro()` non se ne accorgerebbe. | Un'ancora fuori dal database: il cron notturno (`/api/conservazione`) scrive nei log di Vercel l'ultima impronta e il numero di righe, oppure la copia separata di K6; in alternativa un HMAC con un segreto che il database non conosce. | V16.4.2, V16.4.3 |
 | C28 | bassa | «Esci da tutti i dispositivi» (`esciOvunque`), cambio e recupero password e azzeramento della MFA (`azzeraSecondaVerifica`) non toccano i token MCP, che valgono fino a 366 giorni: chi ne ha copiato uno continua a usarlo. Li chiudono solo la revoca a mano e la sospensione (`src/server/moduli/impostazioni.ts`). | Secondo giro (D-051), con C31. Revocare i token MCP della persona in `esciOvunque` (o chiedere se farlo), dopo ogni cambio di password e in `azzeraSecondaVerifica`, con evento nel registro. | V7.4.3, V7.5.2 |
 | C29 | bassa | Log poveri: `messaggioDa` (`src/server/moduli/azioni.ts`) scrive solo il nome dell'errore; gli errori di Storage e di Auth diventano un `Error` generico e la causa si perde (salvo i guasti di Supabase Auth nell'accesso, che diventano `GuastoSupabase` con l'operazione e lo stato HTTP); una sessione con firma non valida (`leggiSessione`) torna `null` senza traccia. Un guasto o un attacco non si ricostruiscono dai log di Vercel. | Secondo giro (D-051). Una funzione di log comune con codice, nome, origine (Storage, Auth, database) e id della richiesta, senza dati personali; una riga di log per firma non valida e per i rifiuti del database (C9). I 403 del proxy hanno già la loro riga (`c1e80d9`). | V16.3.4, V16.3.3 |
 | C30 | bassa | La CSP non ha `report-to` né `report-uri` (`src/proxy.ts`): una violazione in produzione (script bloccato, tentativo di XSS) non arriva a nessuno, e la prova nel browser usa la CSP di sviluppo (C15). | Secondo giro (D-051). `report-to` verso una rotta `/api/csp` che scrive una riga di log con un limite di frequenza; per provare una modifica, prima `Content-Security-Policy-Report-Only`. | V3.4.3, V16.3.3 |
-| C31 | bassa | `esciOvunque` (`src/server/auth/supabase.ts`) non guarda l'esito di `signOut({ scope: "global" })`. Se in quel momento Supabase non risponde, le sessioni sugli altri dispositivi restano aperte ma la pagina dice «uscito da tutti i dispositivi»; sul dispositivo in uso `Clear-Site-Data` toglie lo stesso i cookie. Trovata dal correttore del primo giro (D-051). | Secondo giro (D-051), con C28. `fermaSeGuasto` anche in `esciOvunque` e, su `/esci` con `ovunque=1`, ritorno a `/sicurezza` con un messaggio d'errore; prove in `supabase.test.ts` e `src/app/esci/route.test.ts`. | V7.5.2, V7.4.1 |
+| C31 | bassa | `esciOvunque` (`src/server/auth/supabase.ts`) non guarda l'esito di `signOut({ scope: "global" })`. Se in quel momento Supabase non risponde, le sessioni sugli altri dispositivi restano aperte ma la pagina dice «uscito da tutti i dispositivi»; sul dispositivo in uso `Clear-Site-Data` toglie lo stesso i cookie. Trovata dal correttore del primo giro (D-051). Con la sessione già scaduta, «Esci da tutti i dispositivi» pulisce questo dispositivo ma non chiude le altre sessioni (`chiudiSessione` in `src/proxy.ts` esce solo da qui); dopo l'accesso si torna a Sicurezza, senza un messaggio che dica di ripetere l'uscita (D-054). | Secondo giro (D-051), con C28. `fermaSeGuasto` anche in `esciOvunque` e, su `/esci` con `ovunque=1`, ritorno a `/sicurezza` con un messaggio d'errore; prove in `supabase.test.ts` e `src/app/esci/route.test.ts`. A sessione scaduta, con `ovunque=1`, `signOut` globale anche in `chiudiSessione` finché Supabase accetta la sessione, oppure il messaggio in Sicurezza dopo l'accesso. | V7.5.2, V7.4.1 |
+| C32 | bassa | I caricamenti delle foto del sopralluogo vivono quanto la scheda del browser (`src/app/(interno)/sopralluogo/_lib/registro.ts`), e la rete che torna li fa ripartire tutti, di qualunque persona. Se la sessione scade e un altro interno entra dalla stessa scheda senza ricaricarla, le foto della prima persona rimaste in coda salgono a nome della seconda: `preparaFotoAzione` (`src/app/(interno)/sopralluogo/azioni.ts`) chiede solo che chi carica sia interno, non che la foto sia sua. Servono lo stesso telefono e la stessa scheda; le foto le vedono comunque solo gli interni. Trovata leggendo il codice per aggiornare questo documento; non provata nel browser. | `preparaFotoAzione` riceve l'id della persona scritto nella foto e rifiuta se non è quella della sessione, oppure `registro.ts` ferma e scarta i caricamenti quando cambia la persona del guscio; prova nel motore e controllo a mano del §7, punto 21. | V14.3.1 |
 
 Chiuse nel primo giro di correzioni:
 
@@ -687,14 +704,19 @@ Chiuse nel primo giro di correzioni:
 | K11 | bassa | Trattare la chiave pubblicabile come riservata: solo nelle variabili del server, mai in codice del browser. Il punto 15 la porta nel build del sito: controllare che non finisca nelle pagine pubblicate. Se esce, crearne una nuova e revocare la vecchia. | manca (il punto 15 la usa) |
 
 Già in DA_FARE_LUCA, prima del lancio: 1 (repository privato), 3 (certificato per le migrazioni,
-controllo della 0031, migrazioni, Security Advisor, `pg_graphql` spento), 4 (registrazione spenta,
-password minima 12 senza caratteri obbligatori, password violate, durata dei link, modelli d'invito e
-recupero, TOTP, SMTP, limiti di frequenza, sessioni di Supabase facoltative), 5 (utente del database,
-indirizzo senza parametri TLS, certificato obbligatorio), 6 (segreti, copia e rotazione della chiave,
-MFA sui pannelli), 7 (progetto Vercel con le variabili anche per Preview, dominio, controllo delle
-intestazioni, niente demo, cron), 8 (primo amministratore), 12 (avvocato e DPA), 13 (backup). Dopo: 16
-(distinta dei componenti), 17 (Claude), 19 (HSTS preload), 20 (protezione dei rami), 21 (scelte da
-confermare: durata delle sessioni, cookie del dominio, seconda verifica per tutti), 22 (dopo una
+controllo che dalla 0031 in poi nessuna sia già applicata, in una stesura vecchia o con il nome di
+prima della 0035, migrazioni, Security Advisor, `pg_graphql` spento, prova della cancellazione dei
+dati di una persona, file dell'archivio visti dalla pulizia notturna), 4 (registrazione spenta,
+password minima 12 senza caratteri obbligatori, password violate, durata dei link, modelli d'invito
+e recupero, TOTP, SMTP, limiti di frequenza, sessioni di Supabase facoltative), 5 (utente del
+database, indirizzo senza parametri TLS, certificato obbligatorio), 6 (segreti, copia e rotazione
+della chiave, MFA sui pannelli), 7 (progetto Vercel con le variabili anche per Preview, dominio,
+controllo delle intestazioni e del primo caricamento di una foto, niente demo, cron), 8 (primo
+amministratore), 12 (avvocato e DPA, anche per foto e «Chi c'era» del sopralluogo e per il telefono
+condiviso), 13 (backup). Dopo: 16 (distinta dei componenti), 17 (Claude), 19 (HSTS preload), 20
+(protezione dei rami), 21 (scelte da confermare: durata delle sessioni, cookie del dominio, seconda
+verifica per tutti, foto e bozze all'uscita e alla scadenza, dati riservati e scansioni dei
+documenti per i soci; prova del sopralluogo su un iPhone e un Android veri), 22 (dopo una
 cancellazione).
 
 ### 5.3 Per i moduli in costruzione
@@ -711,7 +733,7 @@ cancellazione).
   ultimi quattro sono `chiavi_ricifrate`, `mfa_negata`, `token_rifiutato` e `permesso_negato`), in una
   migrazione nuova.
 - Ogni azione nuova deve chiamare `richiedi*` e leggere il modulo con `leggiModulo` e uno schema Zod.
-- Le colonne personali nuove vanno aggiunte al mascheramento del registro (come 0024).
+- Le colonne personali nuove vanno aggiunte al mascheramento del registro (come 0024, 0033 e 0034).
 - `sql.grezzo` solo con testo fisso.
 - Un rimando dopo un modulo POST che non passa da una Server Action usa `rimandoInterno`
   (`src/server/rimando.ts`): nella Location solo il percorso.
@@ -719,9 +741,15 @@ cancellazione).
 - Area investitori e clienti: cambio password e «Esci da tutti i dispositivi» (C18).
 - Ogni decisione di sicurezza (ruolo, MFA, permessi) si prende da dati verificati, cioè dai claim del
   token o dal database; mai dai dati dell'utente salvati nel cookie (C23).
-- Dati nella memoria del browser (il sopralluogo tiene sul telefono foto e bozze per lavorare senza
-  rete): solo ciò che serve, con una scadenza e legato alla persona; da rivalutare con V14.3.3 e con
-  `Clear-Site-Data` quando il modulo è chiuso.
+- Dati nella memoria del browser: il sopralluogo tiene sul telefono le foto non ancora confermate
+  (14 giorni) e le bozze del taccuino (7 giorni), legate a chi le ha fatte. Le cancella «Esci»,
+  anche a sessione scaduta; la scadenza no (V14.3.1, V14.3.3, D-054). Un modulo nuovo che usa la
+  memoria del browser segue le stesse regole: solo ciò che serve, con una scadenza, legato alla
+  persona e contato in `lavoroSulTelefono` (`src/lib/sul-telefono.ts`), perché l'avviso prima di
+  «Esci» lo veda.
+- Un caricamento diretto nuovo passa da `preparaCaricamento` e `confermaCaricamento`
+  (`src/server/documenti.ts`), con il percorso di `percorsoDocumento`: è quello che la pulizia
+  notturna riconosce per togliere i file mai confermati (0035).
 
 ## 6. Rotazione della chiave di cifratura
 
@@ -823,6 +851,9 @@ npx vitest run src/proxy.test.ts src/configurazione.test.ts src/app/esci/route.t
   src/server/db/postgres.test.ts src/server/moduli/azioni.test.ts src/server/rimando.test.ts
 npx vitest run src/server/cifratura.test.ts src/server/archivio/riconosci.test.ts \
   src/server/ruoli.test.ts src/server/cron.test.ts src/lib/link.test.ts mcp
+npx vitest run test/db/moduli/documenti.test.ts test/db/moduli/rubrica.test.ts \
+  src/app/api/conservazione/route.test.ts src/lib/sul-telefono.test.ts \
+  "src/app/(interno)/sopralluogo/_lib"
 npm audit --omit=dev --audit-level=high            # atteso: 0 vulnerabilità alte o critiche
 npm run prova:e2e                                  # Playwright; nel CI è «Gestionale nel browser»
 cd .. && npm run db:prova                          # anche la connessione verificata di db:migra
@@ -837,6 +868,20 @@ CSP di produzione, nonce, scadenza, pagine dei link); `configurazione.test.ts` (
 `supabase.test.ts` (guasti); `ambiente.test.ts` e `postgres.test.ts` (TLS in produzione);
 `azioni.test.ts` (prototipo); `riservati.test.ts` (chiavi e ricifratura); `mcp/strumenti.test.ts`
 (i due tetti di `token_rifiutato`).
+
+Cosa provano le prove nuove dell'integrazione di rubrica e sopralluogo (`cd5bc94`):
+`src/proxy.test.ts` (sei prove su «Esci» con la sessione già scaduta o chiusa da un'altra scheda:
+"storage", uscita locale, cookie tolti, destinazioni, nessun "storage" con GET, 403 da un'altra
+origine senza pulizia); `documenti.test.ts` (conferma ripetuta, anche dopo la scadenza; due conferme
+insieme; permesso perso tra due conferme; file che non passa i controlli; pulizia dei file mai
+confermati, chiesta solo dal servizio); `conservazione/route.test.ts` (cinque prove: senza segreto
+404, file tolti accanto all'esito, archivio che non risponde senza 500 e senza percorsi nei log,
+database che fallisce); `sul-telefono.test.ts` (foto e bozze di chi esce, scadenze, avviso prima di
+«Esci» anche quando la memoria non risponde, indicatore del guscio); `bozza.test.ts` (il recupero
+delle bozze e il conteggio prima di «Esci» vedono le stesse); `rubrica.test.ts`
+(`riservati_presenti` per ogni ruolo, a `aal1`, senza canale, e 42501 per `anon`); nel browser
+`e2e/uscita.spec.ts` (quattro prove dal computer) ed `e2e/uscita-telefono.spec.ts` (una dal
+telefono).
 
 Segreti nel repository (atteso: solo i segnaposto di `.env.example`, `docs/DA_FARE_LUCA.md` e di questo
 documento, più l'indirizzo finto `postgres://utente:segreto-finto@db.esempio.test…` delle prove
@@ -900,15 +945,27 @@ git grep -nE 'sb_secret_|eyJhbGciOi[A-Za-z0-9_-]{20,}|BEGIN [A-Z ]*PRIVATE KEY|A
     rifiutare. Con la MFA attiva e i fattori tolti dal cookie (punto 16), Supabase deve rifiutare il
     cambio senza `aal2`.
 18. Caricamento diretto (C26): prepara un caricamento, aspetta 20 minuti e manda il file con il link
-    firmato. Oggi Storage lo accetta (il link vale 2 ore), la conferma è rifiutata e il file resta nel
-    bucket senza documento; dopo la correzione non deve restare.
+    firmato. Oggi Storage lo accetta (il link vale 2 ore) e la conferma è rifiutata. Il file resta
+    nel bucket senza documento fino alla pulizia notturna, che lo toglie quando ha più di un giorno:
+    entro due notti non deve esserci più (Supabase → Storage → `archivio`), e nei log di Vercel non
+    deve esserci la riga «[conservazione] file mai confermati non tolti».
 19. «Esci» (strumenti per sviluppatori → Network, con «Preserve log» acceso): la risposta di
     `POST /esci` è un `303` verso `/accesso?esito=uscito`, con `clear-site-data: "cache", "cookies",
-    "storage"`; dopo, nella scheda Application non restano cookie `sb-…` né `rg_attivita`. Con
+    "storage"`. Dopo, nella scheda Application non restano cookie `sb-…` né `rg_attivita`, né foto e
+    bozze del sopralluogo (IndexedDB «ragoni-sopralluogo», localStorage «ragoni:sopralluogo:…»). Con
     «Esci da tutti i dispositivi» (pagina Sicurezza) l'esito è `uscito-ovunque` e nel registro c'è
-    `uscita_ovunque`.
+    `uscita_ovunque`. Con una bozza del sopralluogo non salvata, prima di uscire compare il dialogo,
+    con «Aspetta», «Esci lo stesso» e la frase sul telefono condiviso.
 20. Scadenza della sessione: entra, lascia il gestionale fermo per più di 60 minuti e poi apri una
     pagina interna. Atteso il rimando a `/accesso?motivo=scaduta` (con `&da=` e la pagina chiesta),
     l'avviso «Sessione scaduta: entra di nuovo» e, sulla risposta che ha chiuso la sessione,
-    `clear-site-data` con almeno `"cache"` e `"cookies"`. Dopo 12 ore dall'accesso succede lo stesso
-    anche a chi lavora senza pause.
+    `clear-site-data: "cache", "cookies"` senza `"storage"`: una bozza del sopralluogo resta. Dopo
+    12 ore dall'accesso succede lo stesso anche a chi lavora senza pause. Poi entra, lascia di nuovo
+    il gestionale fermo per più di 60 minuti e premi «Esci» (con una bozza, «Esci lo stesso»): atteso
+    un `303` verso `/accesso?esito=uscito` con `clear-site-data: "cache", "cookies", "storage"`, e la
+    bozza non c'è più.
+21. Due persone sulla stessa scheda (C32), una volta, su staging: il primo interno, con il telefono
+    in modalità aereo, scatta una foto in un sopralluogo di prova; senza ricaricare la pagina
+    aspetta che la sessione scada, poi un secondo interno entra dalla stessa scheda e la rete torna.
+    Oggi la foto può salire a nome del secondo (Documenti dell'immobile, e nel registro
+    l'inserimento è del secondo); dopo la correzione deve restare ferma finché non rientra il primo.

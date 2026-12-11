@@ -53,10 +53,18 @@ applicano con lo stesso strumento del sito, prima su staging e poi su produzione
    Supabase…», prima di mandare la password. Se risponde «Connessione al database non riuscita
    (SELF_SIGNED_CERT_IN_CHAIN)» o un altro codice di certificato, riscarica il certificato dal
    progetto giusto; non togliere la verifica.
-3. `npm run db:migra -- --stato`: elenca le migrazioni da applicare, senza toccare niente. Controlla
-   che `0031_gestionale_sicurezza.sql` sia **tra quelle da applicare**. Se risulta già applicata,
-   fermati e scrivimelo («continua» con l'elenco): le sue modifiche più recenti non girerebbero e
-   quattro eventi del registro fallirebbero; le sposto in una migrazione nuova.
+3. `npm run db:migra -- --stato`: elenca le migrazioni già applicate e quelle da applicare, senza
+   applicarne nessuna. Dalla `0031_gestionale_sicurezza.sql` in poi devono risultare tutte
+   **da applicare**. Poi Supabase → **SQL Editor**: questa query, che vede anche i nomi che tra i
+   file non ci sono più, deve tornare vuota.
+   `select nome, applicata_il from public._migrazioni where nome >= '0031' order by nome;`
+   Se torna qualcosa, fermati e scrivimelo («continua» con l'elenco). `db:migra` salta un file con
+   un nome già applicato, e alcune di queste migrazioni sono state sul ramo anche in una versione
+   diversa con lo stesso nome: della `0031` le modifiche più recenti non girerebbero e quattro
+   eventi del registro fallirebbero; la prima stesura della `0033` e della `0034` aveva altre
+   funzioni e colonne (per esempio `sopralluoghi.stato` invece di `in_corso`). La `0035` prima si
+   chiamava `0038_gestionale_integrazione_rubrica_sopralluogo.sql`: anche quel nome non deve
+   comparire. In tutti questi casi sistemo io, con una migrazione nuova.
 4. `npm run db:migra`: le applica in ordine, ognuna in una transazione.
 5. Supabase → **Advisors → Security Advisor**: gli avvisi su Auth (password violate, scadenza dei
    codici) si risolvono al punto 4; gli altri scrivimeli («continua» con il testo dell'avviso).
@@ -68,7 +76,19 @@ applicano con lo stesso strumento del sito, prima su staging e poi su produzione
    tre utenti di prova di un cantiere (un'impresa, un tecnico, un cliente) e controlla la `0020`:
    l'impresa vede il computo senza prezzi e non vede il budget; il tecnico vede la squadra con
    telefono ed email; il cliente vede il cronoprogramma senza note.
-8. Solo dopo ripeti i passi 1-6 con il certificato e i valori di **produzione**.
+   Prova anche la cancellazione dei dati di una persona di prova: in Rubrica aggiungile una voce di
+   storico e un collegamento con una nota, poi Impostazioni → Privacy → la persona →
+   «Cancella i dati». Nella sua scheda storico e nota non ci sono più, e in testa c'è
+   «Dati personali cancellati il …».
+8. Sempre su staging, dopo aver caricato almeno un documento o una foto, Supabase → **SQL Editor**.
+   Questa deve dare un numero più grande di 0:
+   `select count(*) from storage.objects where bucket_id = 'archivio';`
+   e questa un numero (anche 0), non un errore:
+   `select count(*) from public.file_mai_confermati(1000);`
+   Se no, scrivimelo («continua» con quello che vedi): la pulizia notturna non toglierebbe i file
+   caricati e mai confermati (`0035`). Non fa danni, ma quei file resterebbero nell'archivio.
+9. Solo dopo ripeti i passi 1-6 con il certificato e i valori di **produzione**, e il passo 8 dopo
+   il primo documento caricato.
 
 Le migrazioni `0001`-`0003` (quelle del sito) non sono state toccate. Dalla `0031`, però, le foto del
 sito nel bucket `foto` non si caricano più con il token dell'amministratore: caricale da Supabase →
@@ -218,20 +238,31 @@ cambiare questi segreti e il database:
    `https://app.ragonigroup.com/` porta all'accesso. Poi controlla le intestazioni di sicurezza sul
    dominio vero, dal Terminale:
    - `curl -sI https://app.ragonigroup.com/accesso`: la riga `content-security-policy` contiene
-     `'nonce-` e `frame-ancestors 'none'`.
+     `'nonce-`, `frame-ancestors 'none'` e, in `connect-src`, l'indirizzo di Supabase
+     (`https://<progetto>.supabase.co`): senza, foto del sopralluogo e file grandi non si caricano.
    - Su un file statico:
      `curl -sI "https://app.ragonigroup.com$(curl -s https://app.ragonigroup.com/accesso | grep -o '/_next/static/[^"]*\.js' | head -1)"`:
      c'è `content-security-policy: frame-ancestors 'none'`.
    - Nel browser: entra, apri gli strumenti per sviluppatori → **Network**, premi «Esci» e apri la
      richiesta `esci`: tra le intestazioni della risposta c'è `clear-site-data: "cache", "cookies",
-     "storage"`.
+     "storage"`. Alla scadenza della sessione (60 minuti senza attività) la prima pagina che apri
+     rimanda all'accesso con `clear-site-data: "cache", "cookies"`, senza "storage": è voluto, così
+     foto e bozze del sopralluogo restano sul telefono (D-054).
+   - Una foto, sull'anteprima: /sopralluogo → un immobile di prova → «Inizia il sopralluogo», poi
+     «Scegli dalla galleria» (dal computer va bene). La foto va dal browser direttamente
+     all'archivio di Supabase, con un link firmato: sotto deve comparire «Caricata». Se resta ferma
+     o dà errore, scrivimelo («continua» con il testo sotto la foto e l'errore in rosso negli
+     strumenti per sviluppatori → **Console**, per esempio di CSP o di CORS). In produzione guarda
+     la stessa cosa al primo sopralluogo vero.
    Se una manca, scrivimelo («continua» con quello che vedi). Conviene guardare le stesse intestazioni
    già sulla prima anteprima (Preview), prima del dominio vero: è il primo posto dove si vede come
    Vercel le applica. Le anteprime sono protette dall'accesso di Vercel, quindi lì guardale dal
    browser in cui sei entrato in Vercel (strumenti per sviluppatori → **Network** → la richiesta della
    pagina o del file → intestazioni della risposta) invece che con `curl`.
 6. **Settings → Cron Jobs**: c'è «/api/conservazione» ogni notte. Il giorno dopo, in Impostazioni →
-   Registro, filtro «Eventi», trovi l'esito della pulizia.
+   Registro, filtro «Eventi», trovi l'esito della pulizia. La parte dei file caricati e mai
+   confermati non scrive nel registro: se non riesce, nei log di Vercel (**Logs**) c'è la riga
+   «[conservazione] file mai confermati non tolti». Se la vedi, scrivimelo.
 7. `GESTIONALE_URL` deve essere l'indirizzo vero: le istruzioni dei token MCP (Impostazioni → Token)
    mostrano da lì l'indirizzo di `/api/mcp` da dare a Claude.
 
@@ -319,6 +350,14 @@ Da far vedere all'**avvocato** (in Impostazioni → Privacy sono marcati BOZZA):
 - che cosa resta nel registro attività dopo una cancellazione (DECISIONI.md, D-045): nomi, recapiti,
   azienda, indirizzo e note sono «nascosti», restano leggibili categorie, partita IVA e date. Il
   registro non si cancella mai: va bene così, o serve una scadenza?
+- sopralluogo e rubrica (DECISIONI.md, D-052-D-054): «Chi c'era» contiene nomi di terzi (agente,
+  proprietario, custode), è testo libero e la cancellazione dei dati di una persona non lo tocca; le
+  foto possono ritrarre persone o documenti di chi abita l'immobile; sul telefono le foto non
+  caricate restano fino a 14 giorni e le bozze del taccuino fino a 7, e su un telefono usato da più
+  persone «Esci» cancella anche il lavoro degli altri; i file caricati e mai confermati si tolgono
+  dall'archivio dopo un giorno; storico dei contatti e note dei collegamenti parlano di terzi
+  (agenti, imprese, venditori) e la cancellazione dei dati di una persona li toglie. Servono
+  informative o tempi diversi?
 - i contratti di trattamento dei dati (DPA) con Supabase e Vercel: si accettano dai loro pannelli
   (Supabase: Organization → Legal Documents; Vercel: Settings → Legal);
 - le frasi dell'area riservata: «non è un'offerta di investimento»; Ragoni Renovation consulente, non
@@ -457,7 +496,7 @@ GitHub → Settings → Branches → regola per `main`: pull request obbligatori
 
 ## 21. Scelte da confermare e prove dal telefono [quando vuoi]
 
-Ho deciso io per non fermare il lavoro (DECISIONI.md, D-036-D-051). Se una non va, dimmelo: sono
+Ho deciso io per non fermare il lavoro (DECISIONI.md, D-036-D-054). Se una non va, dimmelo: sono
 modifiche piccole.
 
 1. **Chi elimina una versione di un Calcolo ROI**: oggi amministratore e soci, come per salvare. Se
@@ -480,6 +519,7 @@ modifiche piccole.
    registrazione di un esito); Cantieri → Diario → nuova voce con una foto dalla fotocamera, anche
    grande (oltre 3,5 MB va col caricamento diretto e il link firmato: serve `NEXT_PUBLIC_SUPABASE_URL`,
    che la CSP usa per permettere lo storage). Le prove automatiche non aprono il telefono vero.
+   Per il sopralluogo c'è una prova a parte, la 16.
 9. **Regole delle operazioni** (D-047): per segnare l'acquisto servono tutti e 5 i gate chiusi, e una
    condizione sospensiva blocca; un'operazione si abbandona solo prima dell'acquisto; il prospetto di
    ripartizione si approva solo a operazione chiusa e solo l'amministratore annulla l'approvazione.
@@ -487,14 +527,52 @@ modifiche piccole.
     l'accesso (`src/server/auth/scadenza.ts`). Se per chi lavora in cantiere sono pochi, o troppi per
     i dati che vedete, dimmi i valori. Dimmi anche se a una persona basta una sessione alla volta:
     oggi può essere dentro dal telefono e dal computer insieme.
-11. **Uscita e cookie del dominio** (D-050): all'uscita e alla scadenza della sessione il browser
-    cancella i cookie di tutto `ragonigroup.com`, sottodomini compresi. Oggi nessun altro servizio sul
+11. **Uscita, scadenza e cookie del dominio** (D-050, D-054): quando premi «Esci», anche con la
+    sessione già scaduta, il browser cancella cookie, cache e memoria del sito, quindi anche le foto
+    e le bozze del sopralluogo non inviate. Alla scadenza della sessione cancella solo cookie e
+    cache, così chi ha lavorato senza rete le ritrova dopo essere rientrato. I cookie cancellati
+    sono quelli di tutto `ragonigroup.com`, sottodomini compresi; oggi nessun altro servizio sul
     dominio ne usa. Se il sito o un altro servizio ne useranno (per esempio un banner dei cookie),
     avvisami: si toglie «cookies» da Clear-Site-Data.
 12. **Seconda verifica per collaboratori, investitori e clienti** (D-051, SICUREZZA.md, C5): oggi è
     facoltativa, e con la sola password vedono cantieri, documenti e posizioni d'investimento.
     Decidi tu: obbligatoria per tutti (al primo accesso la attivano, come amministratori e soci),
     oppure facoltativa con il motivo scritto in SICUREZZA.md.
+13. **Foto e bozze del sopralluogo, un telefono per persona** (D-054): se la sessione scade, le foto
+    non ancora caricate e le bozze del taccuino restano sul telefono (le foto fino a 14 giorni, le
+    bozze fino a 7); quando rientri e riapri il sopralluogo, le foto ripartono e le bozze ci sono.
+    Se premi «Esci», prima un dialogo dice quante sono («Aspetta» o «Esci lo stesso»), poi si
+    cancellano. Su un telefono usato da più persone, «Esci» cancella foto e bozze di tutte: il
+    dialogo lo ricorda, ma compare solo se chi esce ha qualcosa di suo in sospeso. Dillo a chi fa i
+    sopralluoghi: un telefono per persona; se un telefono passa a un'altra persona, prima si
+    caricano le foto e si salva il taccuino. Se preferisci un'altra regola, dimmelo.
+14. **Dati riservati e soci** (D-054): nella scheda della rubrica i soci vedono se codice fiscale,
+    IBAN e documento d'identità ci sono («Presente»), mai il dato, che legge solo l'amministratore.
+    Se i soci non devono nemmeno saperlo, dimmelo.
+15. **Scansioni dei documenti d'identità** (SICUREZZA.md, C6): un file di tipo
+    «Documento d'identità» nei documenti di una persona oggi lo vedono tutti gli interni, soci
+    compresi (regola della `0005`), mentre gli stessi dati in «Dati riservati» li legge solo
+    l'amministratore. Se le scansioni devono essere solo dell'amministratore, dimmelo: serve una
+    regola in più per i documenti.
+16. **Dal telefono, il sopralluogo** (iPhone con Safari e Android con Chrome, su staging): le prove
+    automatiche girano su un telefono simulato, queste vanno fatte su quelli veri. Se un passo non
+    va, scrivimelo con il telefono e il numero del passo.
+    1. Apri /sopralluogo, scegli un immobile e tocca «Inizia il sopralluogo».
+    2. «Scatta foto» apre la fotocamera posteriore; «Scegli dalla galleria» lascia sceglierne più di
+       una.
+    3. A metà caricamento metti la modalità aereo: compare «Senza rete». Togli la modalità aereo: le
+       foto ripartono da sole. Chiudi e riapri la pagina con foto ancora in coda: ricompaiono e
+       ripartono.
+    4. Sessione scaduta: in modalità aereo scatta 3 foto e scrivi due righe nel taccuino, poi lascia
+       il telefono fermo più di 60 minuti. Togli la modalità aereo e apri il gestionale: rientri
+       dall'accesso. Riapri il sopralluogo: le 3 foto ripartono e le due righe ci sono.
+    5. Uscita: in modalità aereo scatta una foto e chiudi la scheda del browser. Togli la modalità
+       aereo, riapri il gestionale e premi «Esci» nel menu: il dialogo dice 1 foto. «Aspetta» lascia
+       tutto com'è; «Esci lo stesso» esce. Rientra e apri /sopralluogo: la foto non c'è più, ed è
+       giusto così.
+    6. Con la rete, mentre le foto salgono, vai in un'altra pagina: sotto l'intestazione compare
+       «N foto in caricamento», e un tocco riporta al sopralluogo.
+    7. Concludi il sopralluogo e guarda il riepilogo con la galleria.
 
 ## 22. Dopo la cancellazione dei dati di una persona [quando capita]
 
