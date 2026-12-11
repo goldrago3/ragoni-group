@@ -1,9 +1,14 @@
 // Cambio della lingua dell'area riservata (IT / EN): si salva nel profilo, così vale su ogni
 // dispositivo, e si torna alla pagina di prima. È un collegamento (GET), quindi scrive solo
 // se la richiesta parte dalle nostre pagine: un link da un altro sito non cambia niente.
-import { NextResponse, type NextRequest } from "next/server";
+// Il ritorno è un rimando relativo (rimandoInterno, D-054): con un indirizzo assoluto costruito
+// dalla richiesta, in sviluppo Next scrive «localhost» anche per una pagina aperta su 127.0.0.1,
+// e il browser arriva su un'altra origine senza i cookie della sessione (trovato dalle prove nel
+// browser).
+import type { NextRequest } from "next/server";
 import { comeUtente, utenteCorrente } from "@/server/contesto";
 import { sql } from "@/server/db";
+import { rimandoInterno } from "@/server/rimando";
 import { destinazioneSicura, eEsterno } from "@/server/ruoli";
 
 export async function GET(richiesta: NextRequest) {
@@ -21,5 +26,5 @@ export async function GET(richiesta: NextRequest) {
   if (pronto && daQui && (lingua === "it" || lingua === "en") && lingua !== utente.lingua) {
     await comeUtente(utente, (tx) => tx.esegui(sql`select public.imposta_mia_lingua(${lingua})`));
   }
-  return NextResponse.redirect(new URL(destinazione, richiesta.nextUrl.origin), 303);
+  return rimandoInterno(destinazione);
 }
