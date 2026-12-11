@@ -40,6 +40,10 @@ export function ModuloDocumento({ legame, tipi, tipoPredefinito, percorso, visib
   const [inviaGrande, setInviaGrande] = useState(false);
   const modulo = useRef<HTMLFormElement>(null);
   const attuale = grande ?? stato;
+  // Dopo l'azione React riporta il modulo ai valori predefiniti (requestFormReset): dopo un errore
+  // il predefinito è ciò che era scritto, caselle comprese. Un contratto respinto perché manca la
+  // persona e ricaricato con la persona ma senza la casella non lo vedrebbe nessuno, in silenzio.
+  const scritto = attuale.ok ? undefined : attuale.valori;
 
   async function caricaGrande(file: File, dati: FormData) {
     setInviaGrande(true);
@@ -100,7 +104,7 @@ export function ModuloDocumento({ legame, tipi, tipoPredefinito, percorso, visib
         <Campo
           etichetta="Titolo"
           nome="titolo"
-          defaultValue={attuale.ok ? undefined : attuale.valori?.titolo}
+          defaultValue={scritto?.titolo}
           errore={attuale.errori?.titolo}
           maxLength={200}
           larghezza="due-terzi"
@@ -110,16 +114,29 @@ export function ModuloDocumento({ legame, tipi, tipoPredefinito, percorso, visib
           etichetta="Tipo"
           nome="tipo"
           opzioni={tipi}
-          defaultValue={(attuale.ok ? undefined : attuale.valori?.tipo) ?? tipoPredefinito}
+          defaultValue={scritto?.tipo ?? tipoPredefinito}
           errore={attuale.errori?.tipo}
           larghezza="terzo"
         />
-        <CampoData etichetta="Data del documento" nome="dataDocumento" facoltativo errore={attuale.errori?.dataDocumento} />
+        <CampoData
+          etichetta="Data del documento"
+          nome="dataDocumento"
+          defaultValue={scritto?.dataDocumento}
+          facoltativo
+          errore={attuale.errori?.dataDocumento}
+        />
       </GrigliaCampi>
       <input type="hidden" name="visibileCollaboratori" value="1" />
-      {visibilita?.cliente ? <Casella etichetta="Visibile al cliente nella sua area" nome="visibileCliente" /> : null}
+      {visibilita?.cliente ? (
+        <Casella etichetta="Visibile al cliente nella sua area" nome="visibileCliente" defaultChecked={scritto?.visibileCliente === "1"} />
+      ) : null}
       {visibilita?.investitori ? (
-        <Casella etichetta="Visibile agli investitori dell'operazione" nome="visibileInvestitori" aiuto={aiutoInvestitori(investitori.length > 0)} />
+        <Casella
+          etichetta="Visibile agli investitori dell'operazione"
+          nome="visibileInvestitori"
+          defaultChecked={scritto?.visibileInvestitori === "1"}
+          aiuto={aiutoInvestitori(investitori.length > 0)}
+        />
       ) : null}
       {visibilita?.investitori && investitori.length > 0 ? (
         <Selezione
@@ -127,7 +144,7 @@ export function ModuloDocumento({ legame, tipi, tipoPredefinito, percorso, visib
           nome="contattoId"
           opzioni={investitori}
           vuota="Di tutta l'operazione"
-          defaultValue={(attuale.ok ? undefined : attuale.valori?.contattoId) ?? ""}
+          defaultValue={scritto?.contattoId ?? ""}
           errore={attuale.errori?.contattoId}
           aiuto="Per un contratto, una ricevuta o un estratto conto visibile agli investitori la persona va scelta: nella sua area lo vedrà solo lei."
           facoltativo
