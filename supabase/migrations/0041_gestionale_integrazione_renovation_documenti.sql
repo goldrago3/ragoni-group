@@ -29,8 +29,12 @@
 --      posizione ancora in corso (cancellazione parziale) i trigger della 0036 ne scrivono di nuovi
 --      ai prossimi pagamenti: raccontano il suo investimento, che va avanti per contratto;
 --    - le note AI sulla persona (note_ai con contatto_id, 0005) si cancellano: parlano di lei come
---      le note della scheda, che si toglievano già. Il registro ne conserva il testo, come lo
---      conservava dall'inserimento (il trigger della 0005 non maschera colonne): vedi D-060.
+--      le note della scheda, che si toglievano già.
+--    Nel registro il testo delle note AI entra come «***» (sezione 4), come il testo dello storico
+--    (0005) e le note dei collegamenti (0033): il trigger della 0005 non mascherava niente, e il
+--    testo di una nota su una persona sarebbe rimasto per sempre nel registro, che non si cancella,
+--    anche dopo questa cancellazione (che ne scrive la riga tolta). Le righe del registro già
+--    scritte prima della 0041 restano come sono: vedi D-060.
 --    esporta_dati_contatto, dall'ultima versione (0040), in più: gli avvisi, le note AI sulla
 --    persona, le stime delle sue posizioni (stime_posizioni, 0019: le legge anche lei) e, per un
 --    cliente di Renovation, le sue offerte con le righe e i suoi incarichi con le tranche (le
@@ -43,7 +47,7 @@
 --    fatture_interne era già nell'esportazione, accanto alla sua fattura.
 --
 -- Prove: test/db/ricerca.test.ts e test/db/regole.test.ts (la ricerca con i permessi di ognuno),
--- test/db/moduli/privacy.test.ts (esportazione e cancellazione). Nessuna funzione nuova: le due
+-- test/db/moduli/privacy.test.ts (esportazione, cancellazione e registro). Nessuna funzione nuova: le due
 -- ridefinite restano eseguibili da authenticated come prima, e controllano e_admin() per prime.
 
 -- ---------------------------------------------------------------------------------------
@@ -246,3 +250,11 @@ create or replace function public.esporta_dati_contatto(p_contatto uuid) returns
   $$;
 revoke execute on function public.esporta_dati_contatto(uuid) from public, anon;
 grant execute on function public.esporta_dati_contatto(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------
+-- 4. Le note AI nel registro: il testo come «***» (il trigger è della 0005)
+-- ---------------------------------------------------------------------------------------
+
+drop trigger note_ai_registro on public.note_ai;
+create trigger note_ai_registro after insert or update or delete on public.note_ai
+  for each row execute function public.registra_modifica('testo');

@@ -4,6 +4,7 @@
 // la stessa regola di cancella_dati_contatto); la seconda è il modulo in fondo (casella e nome).
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { indirizzoDocumentiDaTogliere } from "@/app/(interno)/documenti/_archivio/tipi";
 import { richiediAdmin } from "@/server/contesto";
 import { personaPrivacy } from "@/server/moduli/privacy";
 import { NOMI_RUOLI } from "@/server/ruoli";
@@ -115,6 +116,20 @@ export default async function PaginaCancellazione({ searchParams }: { searchPara
             </Pulsante>
           </form>
         </Sezione>
+
+        {persona.documenti > 0 ? (
+          <Sezione
+            titolo="Poi, se serve, i documenti"
+            livello={2}
+            descrizione="I documenti e i loro file non si cancellano con i dati. Dall'archivio scegli quelli da togliere: fatture, contratti e gli altri da conservare per legge partono non spuntati."
+          >
+            <div className={stili.comandi}>
+              <Pulsante href={indirizzoDocumentiDaTogliere(persona.id)} variante="secondario" icona="documenti">
+                Scegli i documenti da togliere
+              </Pulsante>
+            </div>
+          </Sezione>
+        ) : null}
 
         <Sezione titolo="Conferma" livello={2}>
           <ModuloCancellazione contattoId={persona.id} nome={persona.nome} parziale={parziale} indietro={indietro} />

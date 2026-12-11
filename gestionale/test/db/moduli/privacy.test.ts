@@ -292,7 +292,12 @@ describe("cancellazione dei dati", () => {
       "insert into public.fatture_interne (id, note, sdi_messaggio) values ($1, 'Paga sempre in ritardo: nota di prova', 'Consegnata al destinatario.')",
       [fattura],
     );
-    await pg.query("insert into public.note_ai (contatto_id, testo, autore) values ($1, 'Nota AI di prova sulla persona', 'Routine di prova')", [id]);
+    const notaAi = (
+      await pg.query<{ id: string }>(
+        "insert into public.note_ai (contatto_id, testo, autore) values ($1, 'Nota AI di prova sulla persona', 'Routine di prova') returning id",
+        [id],
+      )
+    ).rows[0]?.id;
     await pg.query(
       "insert into public.avvisi (contatto_id, operazione_id, tipo, dettagli) values ($1, $2, 'lavori', '{\"realizzato\": 40, \"previsto\": 50}')",
       [id, OPERAZIONI.o1],
@@ -340,6 +345,14 @@ describe("cancellazione dei dati", () => {
     );
     expect(registro.rows.length).toBeGreaterThan(0);
     expect(registro.rows.map((r) => r.testo).join(" ")).not.toContain("Paga sempre in ritardo");
+    // Nemmeno il testo della nota AI: il registro ha l'inserimento e la cancellazione, con «***».
+    const registroAi = await pg.query<{ testo: string }>(
+      "select coalesce(prima::text, '') || coalesce(dopo::text, '') as testo from public.registro where tabella = 'note_ai' and riga_id = $1 order by id",
+      [notaAi],
+    );
+    expect(registroAi.rows).toHaveLength(2);
+    expect(registroAi.rows.map((r) => r.testo).join(" ")).not.toContain("Nota AI di prova");
+    expect(registroAi.rows.map((r) => r.testo).join(" ")).toContain("***");
   });
 
   it("solo l'amministratore con la seconda verifica, e mai la scheda del proprio accesso", async () => {

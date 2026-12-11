@@ -35,7 +35,7 @@ export function bilancio(p: PersonaPrivacy): { siCancella: string[]; resta: stri
   }
   if (p.documenti > 0) {
     resta.push(
-      `${p.documenti === 1 ? "Un documento collegato" : `${p.documenti} documenti collegati`}: il gestionale non cancella ancora i file. Se non servono per legge, vanno tolti a mano dall'archivio.`,
+      `${p.documenti === 1 ? "Un documento collegato" : `${p.documenti} documenti collegati`}, con i file: la cancellazione dei dati non li tocca. Quelli che non servono per legge si tolgono dall'archivio («Scegli i documenti da togliere», qui sotto).`,
     );
   }
   // Il registro nasconde le colonne «personali» dei trigger (registra_modifica, 0024) e tiene il
@@ -48,8 +48,10 @@ export function bilancio(p: PersonaPrivacy): { siCancella: string[]; resta: stri
   const leggibili = ["tipo, categorie, nazione, partita IVA e codice destinatario della scheda"];
   if (p.posizioni > 0) nascosti.push("il testo delle note interne delle sue posizioni");
   if (p.fatture > 0) nascosti.push("il testo delle note interne delle sue fatture");
-  // Il trigger del registro delle note AI (0005) non nasconde colonne: il testo resta leggibile.
-  leggibili.push("il testo delle note AI scritte su di lei, se ce ne sono");
+  // Il testo delle note AI entra nel registro come «***» dalla 0041 (prima il trigger della 0005 non
+  // nascondeva niente). Nel gestionale vero le note AI le scrive Claude dal server MCP, che si collega
+  // dopo il lancio (DA_FARE 17), quindi dopo la 0041.
+  nascosti.push("il testo delle note AI scritte su di lei, se ce ne sono");
   if (p.clienteRenovation) {
     resta.push("Del cliente Renovation: servizio, stato e date, che servono al conto della fee.");
     nascosti.push("profilo, richieste, zona, budget, prossimo passo e note del cliente Renovation");

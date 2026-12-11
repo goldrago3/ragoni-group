@@ -1,7 +1,7 @@
 // Le regole pure dell'archivio: chi vede un documento, il legame scelto per il caricamento, i
 // filtri dell'indirizzo e il peso dei file. Dati finti.
 import { describe, expect, it } from "vitest";
-import { daConservare, dataValida, idValido, leggiLegameDocumento, pesoFile } from "./tipi";
+import { daConservare, dataValida, idValido, indirizzoDocumentiDaTogliere, leggiLegameDocumento, pesoFile } from "./tipi";
 import { chiLoVede, type DocumentoPerVisibilita } from "./visibilita";
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -77,6 +77,16 @@ describe("filtri dell'indirizzo", () => {
     expect(dataValida("2026-02-30")).toBeUndefined();
     expect(dataValida("28/02/2026")).toBeUndefined();
     expect(dataValida(undefined)).toBeUndefined();
+  });
+
+  it("dalla cancellazione dei dati si arriva all'archivio della persona, con la scelta dei documenti da togliere", () => {
+    const id = "00000000-0000-4000-8000-0000000000aa";
+    const indirizzo = new URL(indirizzoDocumentiDaTogliere(id), "https://gestionale.esempio.test");
+    // I nomi che la pagina dell'archivio legge: ?persona= (filtro, solo interni) ed elimina=1.
+    expect(indirizzo.pathname).toBe("/documenti");
+    expect(indirizzo.searchParams.get("persona")).toBe(id);
+    expect(indirizzo.searchParams.get("elimina")).toBe("1");
+    expect(idValido(indirizzo.searchParams.get("persona") ?? undefined)).toBe(id);
   });
 
   it("id validi soltanto", () => {

@@ -4,6 +4,15 @@ import { formatoNumero } from "@/lib/formato";
 
 export const PERCORSO_ARCHIVIO = "/documenti";
 
+/**
+ * L'archivio filtrato su una persona, con la scelta dei suoi documenti da togliere (solo
+ * l'amministratore): ci porta la pagina della cancellazione dei dati (Impostazioni › Privacy),
+ * perché cancella_dati_contatto non tocca documenti e file, che possono servire per legge.
+ */
+export function indirizzoDocumentiDaTogliere(contattoId: string): string {
+  return `${PERCORSO_ARCHIVIO}?persona=${encodeURIComponent(contattoId)}&elimina=1`;
+}
+
 /** Documenti per pagina nell'elenco. */
 export const PER_PAGINA_ARCHIVIO = 50;
 
