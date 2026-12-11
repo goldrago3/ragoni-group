@@ -1,13 +1,145 @@
 /* Generato da sorgente/genera.mjs unendo i file di sorgente/stile/, in ordine di nome: non modificarlo qui. */
 
-/* ===== 00-attuale.css ===== */
+/* ===== 00-gettoni.css ===== */
 
 /*
- * Area riservata Ragoni Group: prototipo.
- * Stessa identità del sito: bianco e nero, Bodoni Moda nei titoli, Hanken Grotesk nei testi,
- * griglia a 12 colonne, niente ombre, angoli arrotondati o sfumature.
- * Una regola in più: ciò che è stima sta sul fondo «carta», ciò che è realizzato sul bianco.
+ * Area riservata Ragoni Group: gettoni (SISTEMA.md, sezione 3).
+ * Ogni colore, corpo e misura del foglio passa da qui: il tema scuro cambia solo questi valori.
+ *
+ * Colori: nero, bianco, grigi neutri e la carta, riservata alle stime. Nessun'altra tinta, nessun velo
+ * trasparente, nessuna ombra, nessun angolo arrotondato, nessuna sfumatura (tranne il tratteggio a stacco netto).
  */
+
+/* La linea di oggi: posizione dal bordo sinistro della colonna del contenuto. Registrata come lunghezza
+   perché si calcola una volta (in cqw della colonna) e scende ai discendenti già in pixel. Vedi 10-cornice.css. */
+@property --x-oggi {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  color-scheme: light;
+
+  /* ---------- Colori (chiaro, il tema di base) ---------- */
+  --inchiostro: #000000; /* testo, fasi fatte, linea di oggi, voce corrente, bottone principale, fuoco */
+  --fondo: #ffffff; /* fondo di tutto ciò che è realizzato */
+  --grafite: #5c5c5c; /* testo secondario: 6,7:1 sul bianco, 6,0:1 sulla carta */
+  --fumo: #8a8a8a; /* bordi dei controlli, tacche, caselle vuote dei glifi; mai testo */
+  --filo: #d6d6d6; /* fili tra le righe, griglia dei grafici; mai testo, mai unico portatore di un'informazione */
+  --carta: #f3f3f1; /* SOLO il fondo delle stime (e il lato futuro della linea di oggi) */
+  --tratteggio: repeating-linear-gradient(-45deg, var(--inchiostro) 0 1px, transparent 1px 5px);
+
+  /* Nomi vecchi, per le regole delle pagine non ancora rifatte: puntano ai gettoni nuovi. */
+  --nero: var(--inchiostro);
+  --bianco: var(--fondo);
+  --grigio: var(--grafite);
+
+  /* ---------- Caratteri ---------- */
+  /* «Euro Ragoni» viene prima: il € di Bodoni sembra una C ai corpi grandi (vedi 01-caratteri.css). */
+  --titoli: "Euro Ragoni", "Bodoni Moda", "Bodoni 72", Didot, "Times New Roman", serif;
+  --testi: "Hanken Grotesk", "Helvetica Neue", Arial, sans-serif;
+
+  /* Scala: cinque corpi Bodoni, cinque Hanken. Niente fuori scala. */
+  --b-enunciato: clamp(2.125rem, 1.25rem + 2.3vw, 3.5rem); /* 34-56: frase d'apertura (h1 della panoramica, area cliente) */
+  --b-titolo: 2.25rem; /* 36: titolo della pagina (h1) */
+  --b-sezione: 1.625rem; /* 26: titolo di sezione (h2) */
+  --b-cifra: 1.875rem; /* 30: cifra chiave */
+  --b-luogo: 1.25rem; /* 20: nome di luogo, cifra piccola; mai Bodoni sotto 18 px */
+
+  --h-guida: 1.125rem; /* 18: testo d'apertura */
+  --h-corpo: 1rem; /* 16: testo */
+  --h-interfaccia: 0.875rem; /* 14: interfaccia, tabelle */
+  --h-secondario: 0.8125rem; /* 13: testo secondario */
+  --h-minimo: 0.75rem; /* 12: etichette delle schede, assi; niente di essenziale sotto */
+
+  /* Corpo ottico di Bodoni, fissato per corpo: le grazie sottili restano visibili a 1x. */
+  --o-enunciato: "opsz" 32;
+  --o-titolo: "opsz" 28;
+  --o-sezione: "opsz" 24;
+  --o-cifra: "opsz" 24;
+  --o-luogo: "opsz" 18;
+
+  /* ---------- Spazi: base 4 px ---------- */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 64px;
+  --s9: 96px;
+
+  --margine: 16px; /* margine laterale della pagina: 16 telefono, 24 tablet, 40 scrivania */
+  --colonna: 24px; /* spazio tra le colonne della griglia */
+  --sezione: var(--s7); /* spazio tra le sezioni */
+
+  /* ---------- Cornice ---------- */
+  --lato: 240px; /* barra laterale, da 1180 px */
+  --striscia: 56px; /* striscia in alto (scrivania) e barra in alto (telefono) */
+  --schede: 60px; /* barra delle schede, sotto 1180 px, senza l'area sicura */
+  --controllo: 44px; /* altezza di bottoni, segmenti, bersagli */
+  --campo: 48px; /* altezza dei campi */
+
+  /* ---------- Movimento ---------- */
+  --veloce: 140ms;
+}
+
+@media (min-width: 700px) {
+  :root {
+    --margine: 24px;
+    --sezione: var(--s8);
+  }
+}
+
+@media (min-width: 1180px) {
+  :root {
+    --margine: 40px;
+  }
+}
+
+@media (max-width: 699px) {
+  :root {
+    --b-titolo: 2rem; /* 32 */
+    --b-sezione: 1.5rem; /* 24 */
+    --b-cifra: 1.75rem; /* 28 */
+    --b-luogo: 1.125rem; /* 18 */
+  }
+}
+
+/* ---------- Tema scuro: lo stesso sistema, rovesciato solo nei gettoni ---------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --inchiostro: #ffffff;
+    --fondo: #000000;
+    --grafite: #a3a3a3;
+    --fumo: #6e6e6e;
+    --filo: #2a2a2a;
+    --carta: #161615;
+    --tratteggio: repeating-linear-gradient(-45deg, var(--inchiostro) 0 1px, transparent 1px 5px);
+  }
+}
+
+/* ===== 01-caratteri.css ===== */
+
+/*
+ * Caratteri: solo file locali, in ../caratteri/ (url relativi a stile.css).
+ * Bodoni Moda (asse opsz) per titoli, luoghi e cifre; Hanken Grotesk (asse wght) per tutto il resto.
+ */
+
+/* «Euro Ragoni»: solo il segno €, preso da Hanken Grotesk leggero e ridotto, messo per primo nella pila
+   di Bodoni (--titoli). Il € di Bodoni ai corpi grandi si legge come una «C». */
+@font-face {
+  font-family: "Euro Ragoni";
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url("caratteri/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+20AC;
+  size-adjust: 86%;
+}
 
 @font-face {
   font-family: "Bodoni Moda";
@@ -42,21 +174,12 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
-:root {
-  --nero: #000000;
-  --bianco: #ffffff;
-  --grigio: #5c5c5c;
-  --filo: #d6d6d6;
-  /* Solo per le stime. */
-  --carta: #f3f3f1;
+/* ===== 05-base.css ===== */
 
-  --titoli: "Bodoni Moda", "Bodoni 72", Didot, "Times New Roman", serif;
-  --testi: "Hanken Grotesk", "Helvetica Neue", Arial, sans-serif;
-
-  --margine: clamp(20px, 4.4vw, 64px);
-  --colonna: 24px;
-  --sezione: clamp(56px, 7vw, 104px);
-}
+/*
+ * Base: azzeramento, scala dei caratteri, link, fuoco, link «Vai al contenuto», testo per i lettori di schermo,
+ * movimento ridotto. Nessun componente qui.
+ */
 
 *,
 *::before,
@@ -71,33 +194,40 @@ html {
 
 body {
   margin: 0;
+  min-height: 100vh;
   min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  background: var(--bianco);
-  color: var(--nero);
+  background: var(--fondo);
+  color: var(--inchiostro);
   font-family: var(--testi);
-  font-size: 1rem;
+  font-size: var(--h-corpo);
   line-height: 1.5;
   font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
   -webkit-font-smoothing: antialiased;
-}
-
-main {
-  flex: 1;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 h1,
 h2,
 h3,
+h4,
 p,
 ul,
 ol,
 dl,
 dd,
 figure,
-fieldset {
+fieldset,
+blockquote {
   margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 ul,
@@ -112,236 +242,1326 @@ fieldset {
   min-width: 0;
 }
 
-img {
+legend {
+  padding: 0;
+}
+
+img,
+svg {
   display: block;
   max-width: 100%;
+}
+
+img {
   height: auto;
+}
+
+/* Le fotografie sono sempre in grigi, in tutti e due i temi, e non si rovesciano mai. */
+img {
+  filter: grayscale(1);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+table {
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 a {
   color: inherit;
 }
 
+code {
+  font-family: var(--testi);
+  font-weight: 600;
+}
+
 :focus-visible {
-  outline: 2px solid var(--nero);
+  outline: 2px solid var(--inchiostro);
   outline-offset: 3px;
 }
 
-.solo-lettori {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+::selection {
+  background: var(--inchiostro);
+  color: var(--fondo);
 }
 
-.salta {
-  position: absolute;
-  left: var(--margine);
-  top: -80px;
-  z-index: 60;
-  padding: 12px 16px;
-  background: var(--nero);
-  color: var(--bianco);
-  text-decoration: none;
-}
+/* ---------- Scala dei caratteri ---------- */
 
-.salta:focus {
-  top: 12px;
-}
-
-/* ---------- Caratteri ---------- */
-
+/* Bodoni: frase d'apertura, titolo della pagina, titolo di sezione, cifra chiave, luogo. Peso 500, opsz fissato. */
+.enunciato,
 .t1,
 .t2,
 .t3,
-.enunciato,
 .cifra {
   font-family: var(--titoli);
   font-weight: 500;
-  font-variation-settings: "opsz" 30;
   text-wrap: balance;
 }
 
+.enunciato {
+  font-size: var(--b-enunciato);
+  font-variation-settings: var(--o-enunciato);
+  line-height: 1.04;
+  letter-spacing: -0.018em;
+  max-width: 16em;
+}
+
 .t1 {
-  font-size: clamp(2.375rem, 4.6vw, 4rem);
-  line-height: 1;
-  letter-spacing: -0.02em;
+  font-size: var(--b-titolo);
+  font-variation-settings: var(--o-titolo);
+  line-height: 1.08;
+  letter-spacing: -0.012em;
 }
 
 .t2 {
-  font-size: clamp(1.625rem, 2.4vw, 2.25rem);
-  line-height: 1.08;
-  letter-spacing: -0.012em;
-  font-variation-settings: "opsz" 20;
+  font-size: var(--b-sezione);
+  font-variation-settings: var(--o-sezione);
+  line-height: 1.12;
+  letter-spacing: -0.006em;
 }
 
 .t3 {
-  font-size: clamp(1.25rem, 1.6vw, 1.5rem);
-  line-height: 1.15;
-  letter-spacing: -0.006em;
-  font-variation-settings: "opsz" 14;
-}
-
-/* La frase d'apertura della panoramica: le cifre ci stanno dentro. */
-.enunciato {
-  font-size: clamp(2.125rem, 5vw, 4.5rem);
-  line-height: 1.02;
-  letter-spacing: -0.022em;
-  max-width: 15em;
+  font-size: var(--b-luogo);
+  font-variation-settings: var(--o-luogo);
+  line-height: 1.2;
 }
 
 .cifra {
-  font-size: clamp(1.625rem, 2.6vw, 2.375rem);
+  font-size: var(--b-cifra);
+  font-variation-settings: var(--o-cifra);
   line-height: 1.05;
-  letter-spacing: -0.01em;
-  font-variation-settings: "opsz" 24;
+  letter-spacing: -0.005em;
   white-space: nowrap;
+  text-wrap: nowrap;
 }
 
+/* Hanken: guida 18, corpo 16, interfaccia 14, secondario 13, minimo 12. */
 .grande {
-  font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
+  font-size: var(--h-guida);
   line-height: 1.5;
 }
 
 .piccolo {
-  font-size: 0.875rem;
+  font-size: var(--h-interfaccia);
+}
+
+.secondario {
+  font-size: var(--h-secondario);
 }
 
 .grigio {
-  color: var(--grigio);
+  color: var(--grafite);
 }
 
+/* ---------- Link ---------- */
+
 .link {
-  text-decoration: underline;
+  text-decoration-line: underline;
   text-decoration-thickness: 1px;
-  text-underline-offset: 5px;
+  text-underline-offset: 4px;
+  text-decoration-color: currentColor;
 }
 
 .link:hover {
   text-decoration-thickness: 2px;
 }
 
-/* «Stima»: piccola etichetta con il filo, sempre accanto a una cifra futura. */
-.etichetta {
-  display: inline-block;
-  padding: 1px 7px 2px;
-  border: 1px solid currentColor;
-  font-family: var(--testi);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  line-height: 1.35;
-  letter-spacing: 0;
+/* ---------- Accessibilità ---------- */
+
+.solo-lettori {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
-  vertical-align: 0.15em;
+  border: 0;
 }
 
-/* ---------- Bottoni e campi ---------- */
+/* «Vai al contenuto»: il primo elemento raggiungibile con Tab, visibile solo con il fuoco. */
+.salta {
+  position: fixed;
+  left: var(--s3);
+  top: var(--s3);
+  z-index: 100;
+  padding: var(--s3) var(--s4);
+  background: var(--inchiostro);
+  color: var(--fondo);
+  font-size: var(--h-interfaccia);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(calc(-100% - 24px));
+}
+
+.salta:focus {
+  transform: none;
+}
+
+.salta:focus-visible {
+  outline-color: var(--inchiostro);
+}
+
+/* Parti che cambiano con la larghezza: .solo-largo da 1180 px (barra laterale), .solo-stretto sotto. */
+.solo-stretto {
+  display: none;
+}
+
+@media (max-width: 1179px) {
+  .solo-largo {
+    display: none;
+  }
+
+  .solo-stretto {
+    display: inline;
+  }
+
+  svg.solo-stretto {
+    display: block;
+  }
+}
+
+/* ---------- Movimento ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ===== 10-cornice.css ===== */
+
+/*
+ * Cornice (SISTEMA.md, sezione 4): l'applicazione e le pagine di accesso. HTML in cornice.mjs.
+ *
+ * Da 1180 px: barra laterale bianca di 240 px, ferma; a destra la colonna del contenuto con la striscia in alto
+ * (56 px, ferma) e il piede. Sotto 1180 px: barra in alto (56 px, ferma) con il marchio e la sigla che apre il
+ * foglio del conto, e la barra delle schede fissa in basso.
+ *
+ * La linea di oggi (paginaApp con oggi): da 1180 px una riga nera di 2 px attraversa la colonna dalla striscia
+ * al piede, a --x-oggi dal bordo sinistro della colonna; tutto ciò che sta a destra è carta. La colonna è un
+ * contenitore (container: colonna): dentro la colonna 100cqw è la sua larghezza.
+ */
+
+/* =====================================================================
+   Marchio e controlli comuni della cornice
+   ===================================================================== */
+
+.marchio {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.marchio__nome {
+  font-family: var(--titoli);
+  font-size: 1.125rem; /* 18: il corpo minimo di Bodoni */
+  font-weight: 500;
+  font-variation-settings: var(--o-luogo);
+  line-height: 1;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+.marchio__area {
+  font-size: var(--h-secondario);
+  line-height: 1.2;
+  color: var(--grafite);
+}
+
+/* Sigla della persona: quadrato di 32 px con le iniziali. Piena (nera) sulla barra del telefono. */
+.sigla {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--inchiostro);
+  font-size: var(--h-minimo);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+.sigla--piena {
+  background: var(--inchiostro);
+  color: var(--fondo);
+}
+
+/* Le icone della cornice. */
+.ico {
+  flex: none;
+}
+
+/* =====================================================================
+   Applicazione: struttura comune
+   ===================================================================== */
+
+.colonna {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  container: colonna / inline-size;
+}
+
+.principale {
+  flex: 1 0 auto;
+}
+
+.pagina {
+  padding: var(--s5) var(--margine) 0;
+}
+
+/* Striscia in alto: (pagina madre,) titolo e data dei dati. */
+.striscia {
+  display: flex;
+  align-items: center;
+  min-height: var(--striscia);
+}
+
+.striscia__fatto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  min-width: 0;
+  flex: 1;
+}
+
+.striscia__dove {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--h-interfaccia);
+  font-weight: 600;
+}
+
+.striscia__madre {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  color: var(--grafite);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.striscia__madre:hover {
+  color: var(--inchiostro);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.striscia__sep {
+  color: var(--fumo);
+}
+
+.striscia__quando {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+/* Il quadratino: i dati sono fermi a quell'ora. */
+.striscia__quando::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--inchiostro);
+}
+
+.striscia__stima {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--h-secondario);
+  line-height: 1.35;
+}
+
+/* Piede: la riga in fondo all'area. */
+.piede {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 32px;
+  margin-top: var(--s8);
+  padding: var(--s5) var(--margine);
+  border-top: 1px solid var(--filo);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.piede a {
+  color: var(--inchiostro);
+}
+
+/* Le voci del menu: comuni a barra laterale e schede. */
+.nav__link,
+.nav__op {
+  text-decoration: none;
+  transition:
+    background-color var(--veloce) ease-out,
+    color var(--veloce) ease-out,
+    border-color var(--veloce) ease-out;
+}
+
+.nav__link[aria-current] .riempi {
+  fill: currentColor;
+}
+
+/* Cambio di lingua e altri link a segmenti: vedi .segmenti in 20-componenti.css. */
+
+/* =====================================================================
+   Da 1180 px: barra laterale, striscia ferma
+   ===================================================================== */
+
+@media (min-width: 1180px) {
+  .app {
+    display: grid;
+    grid-template-columns: var(--lato) minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  .lato {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+    padding: 22px var(--s3) var(--s4);
+    background: var(--fondo);
+  }
+
+  /* Il filo tra barra laterale e contenuto sta sulla colonna: arriva fino in fondo alla pagina. */
+  .colonna {
+    border-left: 1px solid var(--filo);
+  }
+
+  .lato .marchio {
+    padding: 0 var(--s3) var(--s6);
+  }
+
+  .conto {
+    display: none;
+  }
+
+  .nav__voci {
+    display: grid;
+    gap: 2px;
+  }
+
+  .nav__link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding: 0 10px 0 10px;
+    border-left: 2px solid transparent;
+    font-size: var(--h-interfaccia);
+    font-weight: 500;
+    line-height: 1.25;
+  }
+
+  .nav__nome {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .nav__link:hover {
+    border-left-color: var(--inchiostro);
+  }
+
+  /* La voce corrente: blocco nero, testo bianco. */
+  .nav__link[aria-current="page"] {
+    background: var(--inchiostro);
+    border-left-color: var(--inchiostro);
+    color: var(--fondo);
+  }
+
+  /* La voce madre di una pagina figlia: filo nero a sinistra, testo pieno. */
+  .nav__link[aria-current="true"] {
+    border-left-color: var(--inchiostro);
+    font-weight: 650;
+  }
+
+  .nav__link .contatore {
+    margin-left: auto;
+  }
+
+  .nav__link[aria-current="page"] .contatore {
+    background: var(--fondo);
+    color: var(--inchiostro);
+  }
+
+  .nav__link[aria-current="page"]:focus-visible {
+    outline-color: var(--inchiostro);
+  }
+
+  /* Le operazioni sotto «Le mie operazioni»: nome e glifo delle tappe. */
+  .nav__operazioni {
+    display: grid;
+    gap: 2px;
+    margin: 2px 0 var(--s2);
+    padding-left: 22px;
+  }
+
+  .nav__op {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 34px;
+    padding: 0 8px 0 10px;
+    border-left: 2px solid transparent;
+    font-size: var(--h-secondario);
+    color: var(--grafite);
+  }
+
+  .nav__op-nome {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
+  .nav__op:hover {
+    color: var(--inchiostro);
+    border-left-color: var(--inchiostro);
+  }
+
+  .nav__op[aria-current="page"] {
+    background: var(--inchiostro);
+    border-left-color: var(--inchiostro);
+    color: var(--fondo);
+    font-weight: 500;
+  }
+
+  .nav__op[aria-current="page"] .passi__q i:not(.f):not(.c) {
+    border-color: var(--fondo);
+  }
+
+  /* In fondo: la persona, la lingua, Esci. */
+  .persona {
+    display: grid;
+    gap: var(--s3);
+    margin-top: auto;
+    padding: var(--s4) var(--s3) 0;
+    border-top: 1px solid var(--filo);
+  }
+
+  .persona__chi {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .persona__testo {
+    display: grid;
+    min-width: 0;
+    line-height: 1.3;
+  }
+
+  .persona__nome {
+    font-size: var(--h-interfaccia);
+    font-weight: 600;
+  }
+
+  .persona__riga {
+    font-size: var(--h-minimo);
+    color: var(--grafite);
+    overflow-wrap: anywhere;
+  }
+
+  .persona .segmenti {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .persona .segmenti__voce {
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: var(--h-secondario);
+  }
+
+  .persona__esci {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 36px;
+    padding: 0 2px;
+    font-size: var(--h-interfaccia);
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .persona__esci:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  /* Striscia ferma in alto. */
+  .striscia {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    gap: 16px 24px;
+    padding: 0 var(--margine);
+    background: var(--fondo);
+    border-bottom: 1px solid var(--filo);
+  }
+
+  .pagina {
+    padding-top: var(--s7);
+  }
+
+  /* Pagine senza stime: il contenuto non supera i 1200 px, allineato a sinistra. */
+  .colonna:not(.colonna--oggi) .pagina {
+    max-width: calc(1200px + 2 * var(--margine));
+  }
+
+  /* ---------- La linea di oggi ---------- */
+
+  /* Posizione della linea: di base la colonna delle stime è larga 440 px (almeno il 40%). Una pagina la sposta
+     con paginaApp({ oggi: "<espressione>" }), che scrive --oggi sulla colonna. Calcolata in ogni figlio della
+     colonna (dove 100cqw è la larghezza della colonna) e ereditata in pixel. */
+  .colonna--oggi > *,
+  .colonna--oggi::before,
+  .colonna--oggi::after {
+    --x-oggi: var(--oggi, max(60cqw, calc(100cqw - 440px)));
+  }
+
+  /* A destra della linea, dalla striscia al piede: carta. */
+  .colonna--oggi::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--x-oggi) + 2px);
+    right: 0;
+    background: var(--carta);
+  }
+
+  /* La linea: 2 px di inchiostro. */
+  .colonna--oggi::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    left: var(--x-oggi);
+    width: 2px;
+    background: var(--inchiostro);
+  }
+
+  .striscia--oggi {
+    display: grid;
+    gap: 0;
+    grid-template-columns: var(--x-oggi) minmax(0, 1fr);
+    align-items: stretch;
+    padding: 0;
+    background: transparent;
+  }
+
+  .striscia--oggi .striscia__fatto {
+    padding: 0 var(--s5) 0 var(--margine);
+    background: var(--fondo);
+  }
+
+  /* Sopra la carta, la legenda delle stime. */
+  .striscia--oggi .striscia__stima {
+    padding: var(--s2) var(--margine) var(--s2) var(--s5);
+    background: var(--carta);
+    border-left: 2px solid var(--inchiostro);
+  }
+
+  .piede {
+    padding-top: var(--s4);
+    padding-bottom: var(--s5);
+  }
+}
+
+/* =====================================================================
+   Sotto 1180 px: barra in alto, foglio del conto, barra delle schede
+   ===================================================================== */
+
+@media (max-width: 1179px) {
+  .lato {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s4);
+    min-height: var(--striscia);
+    padding: 0 calc(var(--margine) - 6px) 0 var(--margine);
+    background: var(--fondo);
+    border-bottom: 1px solid var(--filo);
+  }
+
+  .lato .marchio {
+    gap: 4px;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .marchio__area {
+    font-size: var(--h-minimo);
+  }
+
+  .persona {
+    display: none;
+  }
+
+  /* La sigla apre il foglio del conto. */
+  .conto {
+    display: block;
+  }
+
+  .conto__apri {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .conto__apri::-webkit-details-marker {
+    display: none;
+  }
+
+  .conto[open] .sigla--piena {
+    background: var(--fondo);
+    color: var(--inchiostro);
+  }
+
+  /* Il foglio: pieno, bianco, sotto la barra, a tutta larghezza; filo nero di 1 px sotto. Nessun velo. */
+  .conto__foglio {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    display: grid;
+    padding: 0 var(--margine) var(--s4);
+    background: var(--fondo);
+    border-top: 1px solid var(--filo);
+    border-bottom: 1px solid var(--inchiostro);
+  }
+
+  .conto__chi {
+    display: grid;
+    gap: 2px;
+    padding: var(--s4) 0;
+    border-bottom: 1px solid var(--filo);
+  }
+
+  .conto__nome {
+    font-weight: 600;
+  }
+
+  .conto__riga {
+    font-size: var(--h-secondario);
+    color: var(--grafite);
+    overflow-wrap: anywhere;
+  }
+
+  .conto__voce {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    border-bottom: 1px solid var(--filo);
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .conto__voce[aria-current="page"] {
+    font-weight: 650;
+  }
+
+  .conto__voce:last-child {
+    border-bottom: 0;
+  }
+
+  .conto__lingua {
+    padding: var(--s3) 0;
+    border-bottom: 1px solid var(--filo);
+  }
+
+  .conto__lingua .segmenti {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* Barra delle schede: bianca, fissa in basso, filo sopra, area sicura sotto. */
+  .nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--fondo);
+    border-top: 1px solid var(--filo);
+  }
+
+  .nav__voci {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    max-width: 640px;
+    margin: 0 auto;
+  }
+
+  .nav__voce--profilo,
+  .nav__operazioni {
+    display: none;
+  }
+
+  .nav__link {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: var(--schede);
+    padding: 6px 1px 6px;
+    color: var(--grafite);
+    font-size: var(--h-minimo);
+    font-weight: 500;
+    line-height: 1.15;
+    text-align: center;
+  }
+
+  .nav__link .ico {
+    width: 24px;
+    height: 24px;
+  }
+
+  .nav__nome {
+    max-width: 100%;
+    hyphens: auto;
+  }
+
+  /* Sotto 360 px cinque schede hanno 64 px l'una: «Notifications» ci sta solo stringendo appena la spaziatura. */
+  @media (max-width: 359px) {
+    .nav__link {
+      padding-inline: 0;
+      letter-spacing: -0.02em;
+    }
+  }
+
+  .nav__link:hover {
+    color: var(--inchiostro);
+  }
+
+  /* La scheda corrente: etichetta e icona nere (icona piena), indicatore di 2 px sul bordo alto. */
+  .nav__link[aria-current] {
+    color: var(--inchiostro);
+    font-weight: 650;
+  }
+
+  .nav__link[aria-current]::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 14%;
+    right: 14%;
+    height: 2px;
+    background: var(--inchiostro);
+  }
+
+  .nav__link:focus-visible {
+    outline-offset: -4px;
+  }
+
+  .nav__link .contatore {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 7px);
+  }
+
+  /* Il contenuto lascia spazio alla barra delle schede. */
+  .colonna {
+    padding-bottom: calc(var(--schede) + env(safe-area-inset-bottom) + var(--s5));
+  }
+
+  /* La striscia diventa una riga quieta sopra il corpo: pagina madre e data dei dati; il titolo è l'h1. */
+  .striscia {
+    min-height: 0;
+    padding: var(--s3) var(--margine) 0;
+  }
+
+  .striscia__titolo,
+  .striscia__dove:not(:has(.striscia__madre)),
+  .striscia__stima {
+    display: none;
+  }
+
+  .striscia__fatto {
+    gap: 0 16px;
+  }
+
+  .striscia__madre {
+    min-height: 44px;
+    margin-left: -4px;
+    color: var(--inchiostro);
+  }
+
+  .piede {
+    flex-direction: column;
+    margin-top: var(--s7);
+  }
+}
+
+/* =====================================================================
+   Pagine di accesso
+   ===================================================================== */
+
+.accesso-cornice {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.accesso-testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s5);
+  min-height: 72px;
+  padding: var(--s3) var(--margine);
+  border-bottom: 1px solid var(--filo);
+}
+
+.accesso {
+  display: block;
+}
+
+.accesso__testo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  width: 100%;
+  max-width: calc(480px + 2 * var(--margine));
+  padding: var(--s6) var(--margine) var(--s7);
+}
+
+.accesso__foto {
+  display: none;
+}
+
+.accesso-piede {
+  padding: var(--s4) var(--margine) var(--s5);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.accesso-piede a {
+  color: var(--inchiostro);
+}
+
+@media (min-width: 700px) {
+  .accesso__testo {
+    padding-top: var(--s8);
+  }
+}
+
+/* Da 1180 px: il modulo in una colonna calma sul bianco, la scala in grigi a destra, a tutta altezza. */
+@media (min-width: 1180px) {
+  .corpo-accesso:not(.corpo-accesso--senza-foto) .accesso-cornice {
+    margin-right: 42vw;
+  }
+
+  .accesso-testa {
+    border-bottom: 0;
+    padding-top: var(--s5);
+  }
+
+  .accesso__testo {
+    max-width: calc(520px + 2 * var(--margine));
+    margin-left: clamp(0px, 8vw - 60px, 120px);
+    padding-top: clamp(48px, 10vh, 120px);
+  }
+
+  .accesso__foto {
+    display: block;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 42vw;
+    border-left: 1px solid var(--filo);
+  }
+
+  .accesso__foto img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+/* ===== 20-componenti.css ===== */
+
+/*
+ * Componenti condivisi (SISTEMA.md, sezione 5). Le funzioni che li scrivono sono in pezzi.mjs.
+ * Indice:
+ *   testa della pagina e sezioni · etichette, contatori, segni · bottoni · campi e scelte · controllo segmentato
+ *   registro · fatti · pannello di stima e scenari · tabella di stima · forbice · glifo delle tappe · tappe
+ *   avanzamento · tabelle · documenti · aggiornamenti · fotografie · scheletri · linea di oggi (diviso, riga-oggi)
+ */
+
+/* =====================================================================
+   Testa della pagina e sezioni
+   ===================================================================== */
+
+/* Testa: h1 (.t1, o .enunciato sulla panoramica), una frase guida (.intro.grande), eventuali azioni. */
+.pagina__testa {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding-bottom: var(--s6);
+}
+
+.pagina__testa .intro {
+  max-width: 40em;
+}
+
+.pagina__testa .intro.grande {
+  margin-top: var(--s1);
+}
+
+.pagina__testa .azioni {
+  margin-top: var(--s3);
+}
+
+/* La data dei dati la scrive la cornice (striscia): le pagine non la ripetono nella testa. */
+.pagina__testa > .aggiornato {
+  display: none;
+}
+
+.aggiornato {
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.intro {
+  color: var(--inchiostro);
+}
+
+/* Sezione: titolo (h2 .t2) sopra, corpo sotto. .sezione__testa mette sulla stessa riga titolo e un link. */
+.sezione {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--s4);
+  padding-top: var(--sezione);
+}
+
+.sezione--prima {
+  padding-top: 0;
+}
+
+.sezione__testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2) var(--s5);
+}
+
+.sezione__titolo {
+  min-width: 0;
+}
+
+.sezione__corpo {
+  min-width: 0;
+}
+
+.sezione__corpo > * + * {
+  margin-top: var(--s5);
+}
+
+.sezione__largo {
+  min-width: 0;
+}
+
+/* Riga di azioni: bottoni e link affiancati, vanno a capo. */
+.azioni {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3) var(--s5);
+}
+
+/* =====================================================================
+   Etichette, contatori, segni
+   ===================================================================== */
+
+/* Etichetta: filo di 1 px, 12 px. --piena: nera («Nuovo»). --stima: con il quadratino tratteggiato. */
+.etichetta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px 3px;
+  border: 1px solid var(--inchiostro);
+  color: var(--inchiostro);
+  font-family: var(--testi);
+  font-size: var(--h-minimo);
+  font-weight: 500;
+  font-variation-settings: normal;
+  line-height: 1.25;
+  letter-spacing: 0;
+  white-space: nowrap;
+  vertical-align: 0.1em;
+}
+
+.etichetta--piena {
+  background: var(--inchiostro);
+  color: var(--fondo);
+}
+
+.etichetta--stima::before {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--inchiostro);
+  background: var(--tratteggio);
+}
+
+/* «Oggi» sull'asse del tempo: blocco nero, testo bianco. */
+.segno-oggi {
+  display: inline-block;
+  padding: 2px 6px 3px;
+  background: var(--inchiostro);
+  color: var(--fondo);
+  font-size: var(--h-minimo);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+/* Contatore: quadratino nero con la cifra bianca (bianco con cifra nera nel tema scuro). */
+.contatore {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  background: var(--inchiostro);
+  color: var(--fondo);
+  font-size: var(--h-minimo);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Segno di uno scenario: due corsie, quella dello scenario tratteggiata (sopra: peggiore; sotto: target). */
+.segno {
+  flex: none;
+  display: inline-grid;
+  gap: 2px;
+  width: 18px;
+  margin-top: 0.2em;
+}
+
+.segno i {
+  height: 6px;
+  border: 1px solid var(--inchiostro);
+}
+
+.segno--peggiore i:first-child,
+.segno--target i:last-child {
+  background: var(--tratteggio);
+}
+
+/* =====================================================================
+   Bottoni: principale pieno (uno per schermata), --filo secondario, --testo terziario. Angoli vivi.
+   Al passaggio si rovesciano.
+   ===================================================================== */
 
 .bottone {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 52px;
-  padding: 0 28px;
-  border: 1px solid var(--nero);
+  gap: 8px;
+  min-height: var(--controllo);
+  padding: 0 20px;
+  border: 1px solid var(--inchiostro);
   border-radius: 0;
-  background: var(--nero);
-  color: var(--bianco);
-  font: inherit;
-  font-weight: 500;
+  background: var(--inchiostro);
+  color: var(--fondo);
+  font-family: var(--testi);
+  font-size: var(--h-interfaccia);
+  font-weight: 600;
   line-height: 1.2;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
+  transition:
+    background-color var(--veloce) ease-out,
+    color var(--veloce) ease-out;
 }
 
 .bottone:hover {
-  background: var(--bianco);
-  color: var(--nero);
+  background: var(--fondo);
+  color: var(--inchiostro);
 }
 
 .bottone--filo {
   background: transparent;
-  color: var(--nero);
+  color: var(--inchiostro);
 }
 
 .bottone--filo:hover {
-  background: var(--nero);
-  color: var(--bianco);
+  background: var(--inchiostro);
+  color: var(--fondo);
+}
+
+.bottone--testo {
+  min-height: var(--controllo);
+  padding: 0 2px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--inchiostro);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.bottone--testo:hover {
+  background: transparent;
+  color: var(--inchiostro);
+  text-decoration-thickness: 2px;
 }
 
 .bottone--piccolo {
-  min-height: 44px;
-  padding: 0 18px;
-  font-size: 0.9375rem;
+  padding: 0 14px;
 }
+
+@media (max-width: 699px) {
+  .bottone:not(.bottone--piccolo):not(.bottone--testo) {
+    min-height: 48px;
+  }
+}
+
+/* =====================================================================
+   Campi: etichetta sopra, riquadro di 1 px (fumo), 2 px d'inchiostro al fuoco; nota ed errore sotto.
+   ===================================================================== */
 
 .campo {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 6px;
   min-width: 0;
 }
 
 .campo label,
 .campo .etichetta-campo {
-  font-size: 0.875rem;
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
 }
 
-.campo input {
+.campo input,
+.campo select,
+.campo textarea {
   width: 100%;
-  height: 50px;
-  padding: 0;
-  border: 0;
-  border-bottom: 1px solid var(--nero);
+  min-height: var(--campo);
+  padding: 0 14px;
+  border: 1px solid var(--fumo);
   border-radius: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 1.0625rem;
+  background: var(--fondo);
+  color: var(--inchiostro);
+  font-size: var(--h-corpo);
+  appearance: none;
+}
+
+.campo input:hover {
+  border-color: var(--inchiostro);
 }
 
 .campo input:focus-visible {
-  outline: none;
-  box-shadow: 0 2px 0 0 var(--nero);
+  outline: 2px solid var(--inchiostro);
+  outline-offset: -2px;
+  border-color: var(--inchiostro);
 }
 
 .campo input[readonly] {
-  border-bottom-style: dashed;
-  color: var(--grigio);
+  border-style: dashed;
+  color: var(--grafite);
 }
 
 .campo input[aria-invalid="true"] {
-  border-bottom-width: 3px;
+  border: 2px solid var(--inchiostro);
 }
 
 .campo__nota {
-  margin-top: 6px;
-  font-size: 0.875rem;
-  color: var(--grigio);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
 }
 
 .campo__errore {
-  margin-top: 6px;
-  font-size: 0.875rem;
+  display: flex;
+  gap: 8px;
+  font-size: var(--h-secondario);
   font-weight: 600;
 }
 
-/* Il codice a 6 cifre: un solo campo, cifre larghe e distanziate. */
+.campo__errore::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  margin: 2px 0;
+  background: var(--inchiostro);
+}
+
+/* Codice a 6 cifre: un solo campo, Bodoni grande, cifre larghe. */
 .campo--codice input {
-  height: 72px;
+  min-height: 72px;
+  padding: 0 16px;
   font-family: var(--titoli);
-  font-size: 2.5rem;
-  font-variation-settings: "opsz" 24;
+  font-size: 2.25rem;
+  font-weight: 500;
+  font-variation-settings: var(--o-titolo);
   letter-spacing: 0.32em;
 }
 
-.spunta {
+/* Casella e radio vero (profilo, invito). */
+.spunta,
+.scelta {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  font-size: 0.9375rem;
+  min-height: var(--controllo);
+  padding-top: 10px;
+  font-size: var(--h-interfaccia);
   cursor: pointer;
 }
 
@@ -350,10 +1570,10 @@ a {
   flex-shrink: 0;
   width: 20px;
   height: 20px;
-  margin: 2px 0 0;
-  border: 1px solid var(--nero);
+  margin: 0;
+  border: 1px solid var(--inchiostro);
   border-radius: 0;
-  background: var(--bianco);
+  background: var(--fondo);
   appearance: none;
   cursor: pointer;
 }
@@ -364,305 +1584,1197 @@ a {
 
 .spunta input:checked,
 .scelta input[type="radio"]:checked {
-  background: var(--nero);
-  box-shadow: inset 0 0 0 4px var(--bianco);
+  background: var(--inchiostro);
+  box-shadow: inset 0 0 0 4px var(--fondo);
 }
 
+/* Avviso d'errore in testa a un modulo: filo di 4 px a sinistra. */
 .avviso-errore {
-  padding: 16px 18px;
-  border: 1px solid var(--nero);
+  padding: 14px 16px;
+  border: 1px solid var(--inchiostro);
   border-left-width: 4px;
+  font-size: var(--h-interfaccia);
   font-weight: 500;
 }
 
-/* ---------- Intestazione dell'area riservata ---------- */
+/* =====================================================================
+   Controllo segmentato: filo di 1 px, segmento scelto pieno, 44 px. Per radio (pezzi.segmenti) e per link
+   (cambio di lingua: la voce corrente ha aria-current). Va a capo senza rompere i fili.
+   ===================================================================== */
 
-.testa {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  background: var(--bianco);
-  border-bottom: 1px solid var(--nero);
+.segmenti-campo legend {
+  margin-bottom: var(--s2);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
 }
 
-.testa__riga {
+.segmenti {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  min-height: 64px;
-  padding-inline: var(--margine);
+  flex-wrap: wrap;
+  padding: 1px 0 0 1px;
 }
 
-.testa__nome {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  min-width: 0;
-}
-
-.marchio {
-  font-family: var(--titoli);
-  font-weight: 500;
-  font-variation-settings: "opsz" 14;
-  font-size: 1.1875rem;
-  letter-spacing: 0.16em;
-  line-height: 1;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.testa__area {
-  font-size: 0.875rem;
-  color: var(--grigio);
-  white-space: nowrap;
-}
-
-.testa__utente {
-  display: none;
-}
-
-.testa__utente a {
-  text-decoration: none;
-}
-
-.testa__utente a:hover {
-  text-decoration: underline;
-  text-underline-offset: 5px;
-}
-
-.nav-app {
-  display: none;
-}
-
-.nav-app a {
+.segmenti__voce {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 48px;
+  justify-content: center;
+  min-height: var(--controllo);
+  margin: -1px 0 0 -1px;
+  padding: 0 14px;
+  border: 1px solid var(--inchiostro);
+  background: var(--fondo);
+  color: var(--inchiostro);
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+  line-height: 1.2;
   text-decoration: none;
-  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--veloce) ease-out,
+    color var(--veloce) ease-out;
 }
 
-.nav-app a:hover {
-  border-bottom-color: var(--filo);
+.segmenti__voce:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
-.nav-app a[aria-current="page"],
-.nav-app a[aria-current="true"] {
-  border-bottom-color: var(--nero);
+.segmenti__voce[aria-current],
+.segmenti__voce:has(input:checked) {
+  z-index: 1;
+  background: var(--inchiostro);
+  color: var(--fondo);
+  text-decoration: none;
 }
 
-/* Il numero di avvisi nuovi: un quadratino nero con la cifra. */
-.contatore {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  background: var(--nero);
-  color: var(--bianco);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.menu-app > summary {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding-left: 16px;
-  list-style: none;
+.segmenti__voce input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
   cursor: pointer;
 }
 
-.menu-app > summary::-webkit-details-marker {
-  display: none;
-}
-
-.menu-app .chiudi,
-.menu-app[open] .apri {
-  display: none;
-}
-
-.menu-app[open] .chiudi {
-  display: inline;
-}
-
-.foglio {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: calc(100dvh - 64px);
-  overflow-y: auto;
-  padding: 8px var(--margine) 40px;
-  border-top: 1px solid var(--nero);
-  background: var(--bianco);
-}
-
-.foglio a {
-  text-decoration: none;
-}
-
-.foglio__voci a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 56px;
-  border-bottom: 1px solid var(--filo);
-  font-family: var(--titoli);
-  font-weight: 500;
-  font-variation-settings: "opsz" 20;
-  font-size: 1.625rem;
-}
-
-.foglio__voci a[aria-current="page"],
-.foglio__voci a[aria-current="true"] {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 7px;
-}
-
-.foglio__altro {
-  display: flex;
-  flex-direction: column;
-  padding-top: 18px;
-}
-
-.foglio__altro a,
-.foglio__altro p {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-}
-
-@media (min-width: 960px) {
-  .testa__riga {
-    min-height: 72px;
-  }
-
-  .testa__utente {
-    display: flex;
-    align-items: center;
-    gap: 28px;
-    font-size: 0.9375rem;
-  }
-
-  .nav-app {
-    display: flex;
-    gap: clamp(22px, 2.6vw, 40px);
-    padding-inline: var(--margine);
-    font-size: 0.9375rem;
-  }
-
-  .menu-app {
-    display: none;
+@media (max-width: 699px) {
+  .segmenti__voce {
+    flex: 1 1 auto;
   }
 }
 
-/* ---------- Pagina ---------- */
-
-.pagina {
-  padding: clamp(32px, 5vw, 72px) var(--margine) 0;
+.segmenti__voce:has(input:focus-visible) {
+  z-index: 2;
+  outline: 2px solid var(--inchiostro);
+  outline-offset: 3px;
 }
 
-.pagina__testa {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px 32px;
-  padding-bottom: clamp(24px, 3vw, 40px);
-}
+/* =====================================================================
+   Registro: voce e nota a sinistra, cifra in Bodoni a destra; filo nero sopra, fili chiari tra le righe.
+   --colonne: da 1180 px quattro colonne sotto un solo filo nero, divise da fili verticali; al telefono 2 x 2.
+   --testo: cifre più piccole (righe con importi lunghi o testo).
+   ===================================================================== */
 
-.pagina__testa .intro {
-  flex-basis: 100%;
-  padding-right: max(0px, calc(100% - 40em));
-}
-
-.pagina__testa .azioni {
-  flex-basis: 100%;
-  margin-top: 4px;
-}
-
-.aggiornato {
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-.torna {
-  display: inline-block;
-  margin-bottom: 18px;
-  font-size: 0.9375rem;
-  text-decoration: none;
-}
-
-.torna::before {
-  content: "\2190\00a0";
-}
-
-.torna:hover {
-  text-decoration: underline;
-  text-underline-offset: 5px;
-}
-
-.sezione {
+.registro > li {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px var(--s5);
+  padding: 14px 0 16px;
+  border-bottom: 1px solid var(--filo);
+}
+
+.registro > li:first-child {
+  border-top: 1px solid var(--inchiostro);
+}
+
+.registro__voce {
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+}
+
+.registro__nota {
+  grid-column: 1;
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.registro .cifra {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  text-align: right;
+}
+
+.registro--testo .cifra {
+  font-size: var(--b-luogo);
+  font-variation-settings: var(--o-luogo);
+}
+
+.registro--colonne {
+  container: registro / inline-size;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--inchiostro);
+}
+
+/* Stretto: 2 x 2 (ogni voce prende due delle quattro colonne). Ogni voce occupa tre righe della griglia
+   (subgrid): le cifre stanno alla stessa altezza anche quando un'etichetta va a capo. */
+.registro--colonne > li,
+.registro--colonne > li:first-child {
+  grid-column: span 2;
+  grid-row: span 3;
   grid-template-columns: minmax(0, 1fr);
-  row-gap: 20px;
-  padding-top: var(--sezione);
+  grid-template-rows: subgrid;
+  align-content: start;
+  align-items: start;
+  gap: 0;
+  padding: 14px 16px 18px;
+  border-top: 0;
 }
 
-.sezione--prima {
-  padding-top: clamp(24px, 3vw, 40px);
+.registro--colonne .registro__voce {
+  margin-bottom: 6px;
 }
 
-.sezione__corpo {
-  min-width: 0;
+.registro--colonne .registro__nota {
+  margin-top: 6px;
 }
 
-.sezione__corpo > * + * {
-  margin-top: 24px;
+.registro--colonne > li:nth-child(odd) {
+  padding-left: 0;
+  border-right: 1px solid var(--filo);
+}
+
+.registro--colonne .cifra {
+  grid-row: auto;
+  grid-column: 1;
+  text-align: left;
+}
+
+/* Largo (il registro stesso da 640 px, non lo schermo): quattro colonne divise da fili verticali. */
+@container registro (min-width: 640px) {
+  .registro--colonne > li,
+  .registro--colonne > li:first-child {
+    grid-column: span 1;
+    border-bottom: 0;
+  }
+
+  .registro--colonne > li:not(:first-child) {
+    padding-left: 16px;
+  }
+
+  .registro--colonne > li:not(:last-child) {
+    border-right: 1px solid var(--filo);
+  }
+
+  .registro--colonne > li:last-child {
+    border-right: 0;
+  }
+}
+
+/* =====================================================================
+   Fatti di un'operazione: tipo, formula, capitale, stato. Quattro colonne sotto un filo nero; due al telefono.
+   ===================================================================== */
+
+.fatti {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4) var(--colonna);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--inchiostro);
+}
+
+.fatti dt {
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.fatti dd {
+  margin-top: 2px;
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+}
+
+.fatti dd .piccolo {
+  display: block;
+  font-size: var(--h-secondario);
+  font-weight: 400;
+  color: var(--grafite);
+}
+
+.fatti__stato {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 @media (min-width: 900px) {
-  .sezione {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    column-gap: var(--colonna);
-  }
-
-  .sezione > .sezione__titolo {
-    grid-column: 1 / span 3;
-    padding-right: 12px;
-  }
-
-  .sezione > .sezione__corpo {
-    grid-column: 4 / span 9;
-  }
-
-  .sezione > .sezione__largo {
-    grid-column: 1 / -1;
+  .fatti {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
-.piede-app {
+/* =====================================================================
+   Pannello di stima: fondo carta, titolo con «Stima», coppia di scenari, spiegazione.
+   Dentro la colonna carta della linea di oggi il fondo c'è già: niente riquadro.
+   ===================================================================== */
+
+.stima {
+  padding: var(--s5);
+  background: var(--carta);
+}
+
+.stima__testa {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 12px 32px;
-  margin-top: var(--sezione);
-  padding: 24px var(--margine) 32px;
-  border-top: 1px solid var(--nero);
-  font-size: 0.875rem;
+  gap: var(--s2) var(--s4);
 }
 
-.piede-app nav {
-  display: flex;
-  gap: 24px;
+.stima__testa h2,
+.stima__testa h3 {
+  font-family: var(--titoli);
+  font-weight: 500;
+  font-size: var(--b-luogo);
+  font-variation-settings: var(--o-luogo);
+  line-height: 1.2;
+  text-wrap: balance;
 }
+
+.stima__testa h2 {
+  font-size: var(--b-sezione);
+  font-variation-settings: var(--o-sezione);
+}
+
+.stima__testo {
+  margin-top: var(--s2);
+  max-width: 42em;
+  font-size: var(--h-interfaccia);
+  color: var(--grafite);
+}
+
+.stima__nota {
+  margin-top: var(--s4);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+/* Coppia di scenari: peggiore a sinistra, target a destra; i due valori sulla stessa riga della griglia. */
+.scenari {
+  container: scenari / inline-size;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--s5);
+  margin-top: var(--s5);
+}
+
+.scenari > div {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: var(--s2);
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--inchiostro);
+}
+
+.scenari dt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--h-secondario);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.scenari dd {
+  min-width: 0;
+}
+
+.scenari__valore {
+  display: block;
+  font-family: var(--titoli);
+  font-size: clamp(1.375rem, 11cqw, 1.875rem);
+  font-weight: 500;
+  font-variation-settings: var(--o-cifra);
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.scenari--date .scenari__valore {
+  font-size: var(--b-luogo);
+  font-variation-settings: var(--o-luogo);
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.scenari__sotto {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--testi);
+  font-size: var(--h-secondario);
+  font-weight: 400;
+  font-variation-settings: normal;
+  color: var(--grafite);
+}
+
+/* Addendi: le parti per operazione sotto ogni valore, visibili. */
+.addendi {
+  display: grid;
+  margin-top: var(--s3);
+  border-top: 1px solid var(--filo);
+  font-size: var(--h-secondario);
+}
+
+.addendi > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0 6px;
+  border-bottom: 1px solid var(--filo);
+}
+
+.addendi > span > span:first-child {
+  min-width: 0;
+  color: var(--grafite);
+}
+
+.addendi > span > span:last-child {
+  white-space: nowrap;
+}
+
+/* Sotto i 300 px di contenitore i due scenari si impilano, peggiore sopra. */
+@container scenari (max-width: 299px) {
+  .scenari > div {
+    grid-column: 1 / -1;
+  }
+
+  .scenari > div + div {
+    margin-top: var(--s4);
+  }
+}
+
+/* Tabella di stima: voce, peggiore, target, su più righe. */
+.tabella-stima {
+  width: 100%;
+  margin-top: var(--s4);
+  border-collapse: collapse;
+  font-size: var(--h-interfaccia);
+}
+
+.tabella-stima th,
+.tabella-stima td {
+  padding: 10px 0 11px;
+  border-bottom: 1px solid var(--filo);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.tabella-stima thead th {
+  padding-top: 0;
+  border-bottom: 1px solid var(--inchiostro);
+  font-size: var(--h-secondario);
+  font-weight: 500;
+}
+
+.tabella-stima tbody th {
+  font-weight: 400;
+}
+
+.tabella-stima td,
+.tabella-stima thead th:not(:first-child) {
+  width: 30%;
+  padding-left: var(--s4);
+  text-align: right;
+}
+
+.tabella-stima td {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+@media (max-width: 699px) {
+  .tabella-stima {
+    font-size: var(--h-secondario);
+  }
+
+  .tabella-stima td,
+  .tabella-stima thead th:not(:first-child) {
+    width: auto;
+    padding-left: 10px;
+    white-space: normal;
+  }
+}
+
+/* =====================================================================
+   Forbice: scala da 0 a un valore tondo; banda tratteggiata tra peggiore e target con segni di 2 px.
+   --punto: valori fissati dal contratto, un segno solo. .forbice__fatto: il realizzato, sul bianco.
+   ===================================================================== */
+
+.forbice {
+  margin-top: var(--s4);
+}
+
+.forbice__scala {
+  position: relative;
+  height: 46px;
+  background: var(--carta);
+}
+
+.forbice__scala::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 15px;
+  border-top: 1px solid var(--fumo);
+}
+
+.forbice__scala::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 10px;
+  height: 11px;
+  border-inline: 1px solid var(--fumo);
+}
+
+.forbice__banda {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  height: 15px;
+  left: var(--da);
+  width: max(4px, calc(var(--a) - var(--da)));
+  background: var(--tratteggio);
+  border-inline: 2px solid var(--inchiostro);
+}
+
+.forbice--punto .forbice__banda {
+  top: 4px;
+  height: 23px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--inchiostro);
+  border: 0;
+}
+
+.forbice__capo {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  font-size: var(--h-minimo);
+  line-height: 1.2;
+  color: var(--grafite);
+}
+
+.forbice__capo:last-child {
+  left: auto;
+  right: 0;
+}
+
+.forbice__fatto {
+  position: relative;
+  height: 40px;
+  background: var(--fondo);
+}
+
+.forbice__fatto::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: var(--r);
+  width: 2px;
+  height: 22px;
+  margin-left: -1px;
+  background: var(--inchiostro);
+}
+
+.forbice__testo {
+  position: absolute;
+  top: 16px;
+  left: var(--r);
+  font-size: var(--h-secondario);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.forbice__fatto--destra .forbice__testo {
+  left: auto;
+  right: calc(100% - var(--r));
+}
+
+.forbice__nota {
+  margin-top: var(--s2);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+/* =====================================================================
+   Glifo delle tappe: quadratini di 8 px; fatti pieni, quello in corso a metà, i futuri vuoti (filo fumo).
+   Prende il colore del testo.
+   ===================================================================== */
+
+.passi {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.passi__q {
+  display: inline-grid;
+  grid-auto-flow: column;
+  gap: 2px;
+}
+
+.passi__q i {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--fumo);
+}
+
+.passi__q .f {
+  background: currentColor;
+  border-color: currentColor;
+}
+
+.passi__q .c {
+  border-color: currentColor;
+}
+
+.passi__q .c::before {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 0;
+  background: currentColor;
+}
+
+/* =====================================================================
+   Tappe: cinque tappe in fila; barra di 4 px piena se fatta, a metà se in corso. Le tappe future stanno
+   sulla carta con «Stima» e le due date, scenario peggiore prima.
+   ===================================================================== */
+
+.tappe {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0 4px;
+}
+
+.tappe li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 10px 12px 0;
+  border-top: 1px solid var(--fumo);
+  font-size: var(--h-secondario);
+  line-height: 1.35;
+}
+
+.tappe li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -1px;
+  height: 4px;
+  width: 0;
+  background: var(--inchiostro);
+}
+
+.tappe .fatta,
+.tappe .in-corso {
+  border-top-color: var(--inchiostro);
+}
+
+.tappe .fatta::before {
+  width: 100%;
+}
+
+.tappe .in-corso::before {
+  width: 50%;
+}
+
+.tappe .da-fare {
+  padding-left: 10px;
+  background: var(--carta);
+}
+
+.tappe__nome {
+  font-weight: 600;
+}
+
+.tappe .da-fare .tappe__nome {
+  font-weight: 500;
+}
+
+.tappe__data {
+  color: var(--grafite);
+}
+
+.tappe .in-corso .tappe__data {
+  color: var(--inchiostro);
+}
+
+.tappe__data .etichetta {
+  align-self: flex-start;
+  margin-bottom: 4px;
+}
+
+.tappe__stima {
+  display: grid;
+  gap: 2px;
+}
+
+.tappe .da-fare .tappe__data {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+@media (max-width: 699px) {
+  .tappe--compatte {
+    gap: 0 2px;
+  }
+
+  .tappe--compatte li {
+    padding-right: 4px;
+    font-size: var(--h-minimo);
+  }
+
+  .tappe--compatte .da-fare {
+    padding-left: 4px;
+  }
+
+  .tappe--compatte .tappe__data {
+    display: none !important;
+  }
+
+  /* Nella scheda: le tappe in colonna, nome a sinistra, data o stima a destra. */
+  .tappe:not(.tappe--compatte) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .tappe:not(.tappe--compatte) li {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 12px 12px 18px;
+    border-top: 0;
+    border-left: 1px solid var(--fumo);
+  }
+
+  .tappe:not(.tappe--compatte) .fatta,
+  .tappe:not(.tappe--compatte) .in-corso {
+    border-left-color: var(--inchiostro);
+  }
+
+  .tappe:not(.tappe--compatte) li::before {
+    left: -1px;
+    top: 0;
+    width: 4px;
+    height: 0;
+  }
+
+  .tappe:not(.tappe--compatte) .fatta::before {
+    width: 4px;
+    height: 100%;
+  }
+
+  .tappe:not(.tappe--compatte) .in-corso::before {
+    width: 4px;
+    height: 50%;
+  }
+
+  .tappe:not(.tappe--compatte) .tappe__data {
+    align-items: flex-end;
+    text-align: right;
+  }
+}
+
+/* =====================================================================
+   Avanzamento lavori: parte fatta piena, tacca sul previsto a oggi (sporge sopra e sotto). aria-hidden.
+   ===================================================================== */
+
+.barra {
+  position: relative;
+  height: 10px;
+  margin: 12px 0 8px;
+  border: 1px solid var(--fumo);
+}
+
+.barra__fatto {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--inchiostro);
+}
+
+.barra__previsto {
+  position: absolute;
+  top: -7px;
+  bottom: -7px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--inchiostro);
+}
+
+/* =====================================================================
+   Tabelle: intestazione 13 px grafite con filo nero sotto, fili chiari tra le righe, importi a destra.
+   ===================================================================== */
+
+.tabella {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--h-interfaccia);
+}
+
+.tabella caption {
+  padding-bottom: var(--s3);
+  text-align: left;
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.tabella th,
+.tabella td {
+  padding: 12px 16px 13px 0;
+  text-align: left;
+  vertical-align: baseline;
+  border-bottom: 1px solid var(--filo);
+}
+
+.tabella th:last-child,
+.tabella td:last-child {
+  padding-right: 0;
+}
+
+.tabella thead th {
+  padding-top: 0;
+  padding-bottom: 10px;
+  font-size: var(--h-secondario);
+  font-weight: 500;
+  color: var(--grafite);
+  border-bottom-color: var(--inchiostro);
+}
+
+.tabella tbody th {
+  font-weight: 500;
+}
+
+.tabella .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tabella .sotto {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.tabella td.vuota {
+  color: var(--grafite);
+}
+
+.tabella tbody tr {
+  transition: background-color var(--veloce) ease-out;
+}
+
+.solo-telefono,
+.tabella .solo-telefono {
+  display: none;
+}
+
+/* Riquadro che scorre: solo dentro una regione che prende il fuoco. */
+.scorre {
+  overflow-x: auto;
+}
+
+@media (max-width: 699px) {
+  .tabella th,
+  .tabella td {
+    padding-right: 10px;
+  }
+
+  .solo-telefono,
+  .tabella .solo-telefono {
+    display: block;
+  }
+
+  .tabella .via-telefono {
+    display: none;
+  }
+
+  /* --impila: ogni riga diventa un blocco; ogni cella mostra la sua intestazione (data-etichetta). */
+  .tabella--impila thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .tabella--impila tbody tr {
+    display: block;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--filo);
+  }
+
+  .tabella--impila tbody td,
+  .tabella--impila tbody th {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 3px 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .tabella--impila td[data-etichetta]::before {
+    content: attr(data-etichetta);
+    color: var(--grafite);
+    text-align: left;
+  }
+}
+
+/* =====================================================================
+   Documenti (pezzi.rigaDocumento): icona, nome, dati, «Scarica».
+   ===================================================================== */
+
+.documenti > li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--filo);
+}
+
+.documenti > li:first-child {
+  border-top: 1px solid var(--inchiostro);
+}
+
+.documenti__ico {
+  grid-row: 1 / span 2;
+  align-self: start;
+  margin-top: 1px;
+  color: var(--grafite);
+}
+
+.documenti__nome {
+  grid-column: 2;
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+}
+
+.documenti__dati {
+  grid-column: 2;
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.documenti__dati .etichetta {
+  margin-left: 8px;
+}
+
+.documenti > li > a,
+.documenti__scarica {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  white-space: nowrap;
+}
+
+@media (max-width: 699px) {
+  .documenti > li {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+
+  .documenti > li > a,
+  .documenti__scarica {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: 8px;
+  }
+
+  .documenti__dati .etichetta {
+    margin: 4px 0 0;
+    white-space: normal;
+  }
+}
+
+/* =====================================================================
+   Aggiornamenti dal cantiere: data (e operazione), testo; il non letto ha «Nuovo» e un filo di 4 px.
+   ===================================================================== */
+
+.aggiornamenti > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px var(--colonna);
+  padding: 14px 0 16px;
+  border-bottom: 1px solid var(--filo);
+  font-size: var(--h-interfaccia);
+}
+
+.aggiornamenti > li:first-child {
+  border-top: 1px solid var(--inchiostro);
+}
+
+.aggiornamenti > li.nuovo {
+  padding-left: 16px;
+  border-left: 4px solid var(--inchiostro);
+}
+
+.aggiornamenti time,
+.aggiornamenti__quando {
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.aggiornamenti__quando {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.aggiornamenti__quando span:not(.etichetta) {
+  color: var(--inchiostro);
+  font-weight: 500;
+}
+
+@container colonna (min-width: 640px) {
+  .aggiornamenti > li {
+    grid-template-columns: 11em minmax(0, 1fr);
+  }
+
+  .aggiornamenti__quando {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* =====================================================================
+   Fotografie: in grigi, 3:2, didascalia sotto. Fase senza foto: cornice carta con «Stima» e i mesi.
+   ===================================================================== */
+
+.foto {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.foto img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.foto figcaption {
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.foto__vuota,
+.foto-mancante {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  padding: 14px 16px;
+  background: var(--carta);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+/* =====================================================================
+   Scheletri (caricamento): barre neutre in --filo (mai carta: la carta vuol dire stima).
+   ===================================================================== */
+
+.scheletro {
+  display: block;
+  background: var(--filo);
+}
+
+.scheletro--titolo {
+  width: min(100%, 640px);
+  height: 44px;
+}
+
+.scheletro--testo {
+  width: min(100%, 420px);
+  height: 14px;
+  margin-top: 10px;
+}
+
+.scheletro--riga {
+  position: relative;
+  height: 64px;
+  border-bottom: 1px solid var(--filo);
+  background: transparent;
+}
+
+.scheletro--riga::before,
+.scheletro--riga::after {
+  content: "";
+  position: absolute;
+  top: 24px;
+  height: 14px;
+  background: var(--filo);
+}
+
+.scheletro--riga::before {
+  left: 0;
+  width: 38%;
+}
+
+.scheletro--riga::after {
+  right: 0;
+  width: 16%;
+}
+
+/* =====================================================================
+   Linea di oggi dentro la pagina (pezzi.diviso). Sotto 1180 px: fascia carta a tutta larghezza con filo
+   nero di 2 px sopra (la linea, orizzontale). Da 1180 px, in una pagina con oggi: la colonna delle stime
+   comincia sulla linea della cornice. In una pagina senza oggi: la colonna delle stime ha la sua carta.
+   ===================================================================== */
+
+.diviso {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.diviso__fatti {
+  min-width: 0;
+}
+
+.diviso__stime {
+  min-width: 0;
+  margin: var(--s6) calc(-1 * var(--margine)) 0;
+  padding: var(--s5) var(--margine) var(--s6);
+  background: var(--carta);
+  border-top: 2px solid var(--inchiostro);
+}
+
+.diviso__banda {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: var(--s5);
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+}
+
+.diviso__stime .stima {
+  padding: 0;
+  background: none;
+}
+
+.diviso__stime .stima + .stima {
+  margin-top: var(--s7);
+}
+
+@media (min-width: 1180px) {
+  .diviso {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .diviso__stime {
+    margin: 0;
+    padding: var(--s5);
+    border-top: 0;
+    border-left: 2px solid var(--inchiostro);
+  }
+
+  .diviso__banda {
+    display: none;
+  }
+
+  .colonna--oggi .diviso {
+    grid-template-columns: calc(var(--x-oggi) - var(--margine)) minmax(0, 1fr);
+  }
+
+  .colonna--oggi .diviso__fatti {
+    padding-right: var(--s7);
+  }
+
+  .colonna--oggi .diviso__stime {
+    padding: 0 0 0 calc(var(--s6) + 2px);
+    background: none;
+    border-left: 0;
+  }
+}
+
+/* Linea di oggi dentro una riga: le stime della riga sulla carta, filo di 2 px a sinistra (sopra, se stretta). */
+.riga-oggi {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.riga-oggi__fatti {
+  min-width: 0;
+  padding: var(--s4) 0;
+}
+
+.riga-oggi__stime {
+  min-width: 0;
+  padding: var(--s4);
+  background: var(--carta);
+  border-top: 2px solid var(--inchiostro);
+}
+
+@container colonna (min-width: 720px) {
+  .riga-oggi {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .riga-oggi__fatti {
+    padding-right: var(--s5);
+  }
+
+  .riga-oggi__stime {
+    border-top: 0;
+    border-left: 2px solid var(--inchiostro);
+  }
+}
+
+/* In una pagina con oggi, da 1180 px, una riga a tutta larghezza taglia sulla linea della cornice. */
+@media (min-width: 1180px) {
+  .colonna--oggi .riga-oggi {
+    grid-template-columns: calc(var(--x-oggi) - var(--margine)) minmax(0, 1fr);
+  }
+
+  .colonna--oggi .riga-oggi__stime {
+    border-left: 0;
+    background: none;
+    padding-left: calc(var(--s5) + 2px);
+  }
+}
+
+/* ===== 30-panoramica.css ===== */
+
+/*
+ * Panoramica (it/index.html, pagine/panoramica.mjs). Regole della pagina vecchia, spostate così come erano
+ * dal vecchio 00-attuale.css perché la pagina si legga nella cornice nuova. Le rifà chi costruisce la Panoramica.
+ */
 
 /* ---------- Panoramica ---------- */
+
+/* La data dei dati è nella striscia della cornice. */
+.corpo-app:not(.corpo-app--cliente) .apertura > .aggiornato {
+  display: none;
+}
 
 .apertura {
   display: flex;
@@ -674,140 +2786,6 @@ a {
 
 .apertura .grande {
   max-width: 36em;
-}
-
-/* Registro: voce e nota a sinistra, importo a destra. Come le righe di un rendiconto. */
-.registro > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 4px 24px;
-  padding: 16px 0 18px;
-  border-bottom: 1px solid var(--filo);
-}
-
-.registro > li:first-child {
-  border-top: 1px solid var(--nero);
-}
-
-.registro > li:last-child {
-  border-bottom-color: var(--nero);
-}
-
-.registro__voce {
-  font-weight: 500;
-}
-
-.registro__nota {
-  grid-column: 1;
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-.registro .cifra {
-  grid-row: 1;
-  grid-column: 2;
-  text-align: right;
-}
-
-.registro--testo .cifra {
-  font-size: clamp(1.25rem, 1.8vw, 1.625rem);
-}
-
-/* Stima: fondo carta, scenario peggiore e target affiancati e con lo stesso peso. */
-.stima {
-  padding: clamp(20px, 2.4vw, 32px);
-  background: var(--carta);
-}
-
-.stima__testa {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 16px;
-}
-
-.stima__testa h2,
-.stima__testa h3 {
-  font-family: var(--titoli);
-  font-weight: 500;
-  font-variation-settings: "opsz" 14;
-  font-size: clamp(1.25rem, 1.6vw, 1.5rem);
-  line-height: 1.15;
-}
-
-.stima__testo {
-  margin-top: 12px;
-  max-width: 42em;
-  font-size: 0.9375rem;
-  color: var(--grigio);
-}
-
-.scenari {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 var(--colonna);
-  margin-top: 24px;
-}
-
-.scenari > div {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 14px;
-  border-top: 1px solid var(--nero);
-}
-
-.scenari dt {
-  font-size: 0.875rem;
-}
-
-.scenari dd {
-  font-family: var(--titoli);
-  font-weight: 500;
-  font-variation-settings: "opsz" 24;
-  font-size: clamp(1.5rem, 2.4vw, 2.25rem);
-  line-height: 1.05;
-}
-
-/* Tabella di stime: voce, peggiore, target. */
-.tabella-stima {
-  width: 100%;
-  margin-top: 20px;
-  border-collapse: collapse;
-}
-
-.tabella-stima th,
-.tabella-stima td {
-  padding: 12px 0;
-  border-top: 1px solid var(--nero);
-  text-align: left;
-  vertical-align: baseline;
-}
-
-.tabella-stima thead th {
-  border-top: 0;
-  padding-top: 0;
-  font-size: 0.875rem;
-  font-weight: 400;
-}
-
-.tabella-stima td,
-.tabella-stima thead th:not(:first-child) {
-  width: 30%;
-  padding-left: 16px;
-  text-align: right;
-}
-
-.tabella-stima td {
-  font-weight: 500;
-}
-
-.stima__nota {
-  margin-top: 16px;
-  font-size: 0.875rem;
-  color: var(--grigio);
 }
 
 .prossimo {
@@ -928,179 +2906,6 @@ a {
   margin-top: 14px;
 }
 
-/* ---------- Tappe dell'operazione ---------- */
-
-.tappe {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0 6px;
-  counter-reset: tappa;
-}
-
-.tappe li {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-top: 14px;
-  border-top: 1px solid var(--nero);
-  font-size: 0.875rem;
-  line-height: 1.35;
-}
-
-.tappe li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: -1px;
-  height: 5px;
-  width: 0;
-  background: var(--nero);
-}
-
-.tappe .fatta::before {
-  width: 100%;
-}
-
-.tappe .in-corso::before {
-  width: 50%;
-}
-
-.tappe__nome {
-  font-weight: 500;
-}
-
-.tappe .da-fare .tappe__nome {
-  font-weight: 400;
-}
-
-.tappe__data {
-  color: var(--grigio);
-}
-
-.tappe .in-corso .tappe__data {
-  color: var(--nero);
-}
-
-/* Al telefono le date delle tappe future non ci stanno: resta il nome, la data è nella scheda. */
-@media (max-width: 599px) {
-  .tappe {
-    gap: 0 4px;
-  }
-
-  .tappe li {
-    font-size: 0.75rem;
-  }
-
-  .tappe--compatte .tappe__data {
-    display: none;
-  }
-}
-
-/* ---------- Avanzamento lavori ---------- */
-
-.barra {
-  position: relative;
-  height: 6px;
-  margin-top: 10px;
-  background: var(--filo);
-}
-
-.barra__fatto {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  background: var(--nero);
-}
-
-/* Il previsto a oggi: una tacca verticale sopra la barra. */
-.barra__previsto {
-  position: absolute;
-  top: -6px;
-  bottom: -6px;
-  width: 2px;
-  background: var(--nero);
-  transform: translateX(-1px);
-}
-
-/* ---------- Le mie operazioni ---------- */
-
-.operazione {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 22px var(--colonna);
-  padding: clamp(28px, 3vw, 40px) 0;
-  border-top: 1px solid var(--nero);
-}
-
-.operazione:last-child {
-  border-bottom: 1px solid var(--nero);
-}
-
-.operazione__testa {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px 24px;
-}
-
-.operazione__testa a {
-  text-decoration: none;
-}
-
-.operazione__testa a:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 6px;
-}
-
-.fatti {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px var(--colonna);
-}
-
-.fatti dt {
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-.fatti dd {
-  font-weight: 500;
-}
-
-.fatti dd .piccolo {
-  display: block;
-  font-weight: 400;
-  color: var(--grigio);
-}
-
-@media (min-width: 900px) {
-  .fatti {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .operazione {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-  }
-
-  .operazione > * {
-    grid-column: 1 / -1;
-  }
-
-  .operazione > .operazione__lavori {
-    grid-column: 1 / span 7;
-  }
-
-  .operazione > .operazione__azione {
-    grid-column: 9 / span 4;
-    justify-self: end;
-    align-self: end;
-  }
-}
-
 /* Elenco breve in panoramica. */
 .righe-operazioni > li {
   border-top: 1px solid var(--filo);
@@ -1134,444 +2939,25 @@ a {
 
 /* ---------- Scheda operazione ---------- */
 
-.scheda-testa {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  padding-bottom: clamp(28px, 3.4vw, 48px);
+/* L'ultima data dell'asse orizzontale si allinea a destra, per non uscire dal grafico. */
+.grafico__x--ultima {
+  transform: translateX(-100%);
 }
 
-.scheda-testa .grande {
-  max-width: 38em;
-}
-
-.colonne-numeri {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--colonna);
-}
-
-@media (min-width: 1100px) {
-  .colonne-numeri {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-}
-
-.colonne-numeri h3 {
-  margin-bottom: 4px;
-  font-family: var(--titoli);
-  font-weight: 500;
-  font-variation-settings: "opsz" 14;
-  font-size: clamp(1.25rem, 1.6vw, 1.5rem);
-}
-
-.realizzato {
-  padding: clamp(20px, 2.4vw, 32px) 0;
-}
-
-.esito {
-  padding-top: 0;
-  border-top: 0;
-  font-weight: 500;
-}
-
-.aggiornamenti > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px var(--colonna);
-  padding: 16px 0 18px;
-  border-top: 1px solid var(--filo);
-}
-
-.aggiornamenti > li:first-child {
-  border-top-color: var(--nero);
-}
-
-.aggiornamenti time {
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-@media (min-width: 700px) {
-  .aggiornamenti > li {
-    grid-template-columns: 9em minmax(0, 1fr);
-  }
-
-  .aggiornamenti time {
-    padding-top: 2px;
-  }
-}
-
-.foto-fasi {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px var(--colonna);
-}
-
-@media (min-width: 700px) {
-  .foto-fasi {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-.foto-fasi figure {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.foto-fasi img,
-.foto-fasi .foto-mancante {
-  width: 100%;
-  aspect-ratio: 3 / 2;
-  object-fit: cover;
-}
-
-.foto-mancante {
-  display: flex;
-  align-items: flex-end;
-  padding: 14px 16px;
-  border: 1px dashed var(--nero);
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-.foto-fasi figcaption {
-  font-size: 0.875rem;
-}
-
-/* ---------- Tabelle ---------- */
-
-.tabella {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9375rem;
-}
-
-.tabella caption {
-  padding-bottom: 12px;
-  text-align: left;
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-.tabella th,
-.tabella td {
-  padding: 14px 16px 14px 0;
-  text-align: left;
-  vertical-align: baseline;
-  border-bottom: 1px solid var(--filo);
-}
-
-.tabella th:last-child,
-.tabella td:last-child {
-  padding-right: 0;
-}
-
-.tabella thead th {
-  padding-top: 0;
-  font-size: 0.8125rem;
-  font-weight: 400;
-  color: var(--grigio);
-  border-bottom-color: var(--nero);
-}
-
-.tabella tbody tr:last-child > * {
-  border-bottom-color: var(--nero);
-}
-
-.tabella .num {
-  text-align: right;
-  white-space: nowrap;
-}
-
-.tabella .sotto {
-  display: block;
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-.tabella td.vuota {
-  color: var(--filo);
-}
-
-.tabella .solo-telefono,
-.solo-telefono {
-  display: none;
-}
-
+/* Al telefono restano solo le date principali dell'asse. */
 @media (max-width: 599px) {
-  .tabella {
-    font-size: 0.875rem;
-  }
-
-  .tabella th,
-  .tabella td {
-    padding-right: 10px;
-  }
-
-  .tabella .solo-telefono,
-  .solo-telefono {
-    display: block;
-  }
-
-  .tabella .via-telefono {
+  .grafico__x--secondaria {
     display: none;
   }
 }
 
-.scorre {
-  overflow-x: auto;
-}
+/* ===== 40-accesso.css ===== */
 
-/* ---------- Movimenti: filtri senza JavaScript ---------- */
-
-.totali {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 var(--colonna);
-}
-
-.totali > div {
-  padding-top: 14px;
-  border-top: 1px solid var(--nero);
-}
-
-.totali dt {
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-.filtri {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px 48px;
-}
-
-.filtri legend {
-  padding: 0 0 8px;
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-.scelte {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-}
-
-/* Le scelte dei filtri sembrano link: quella attiva è sottolineata. Il radio resta per tastiera e lettori. */
-.scelta-testo {
-  position: relative;
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  cursor: pointer;
-}
-
-.scelta-testo input {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-  height: 1px;
-}
-
-.scelta-testo span {
-  border-bottom: 2px solid transparent;
-  padding-bottom: 2px;
-}
-
-.scelta-testo:hover span {
-  border-bottom-color: var(--filo);
-}
-
-.scelta-testo input:checked + span {
-  border-bottom-color: var(--nero);
-  font-weight: 500;
-}
-
-.scelta-testo input:focus-visible + span {
-  outline: 2px solid var(--nero);
-  outline-offset: 4px;
-}
-
-.movimenti:has(#tipo-versamento:checked) tbody tr:not([data-tipo="versamento"]),
-.movimenti:has(#tipo-rimborso:checked) tbody tr:not([data-tipo="rimborso"]),
-.movimenti:has(#tipo-interessi:checked) tbody tr:not([data-tipo="interessi"]),
-.movimenti:has(#tipo-utile:checked) tbody tr:not([data-tipo="utile"]),
-.movimenti:has(#op-cagliari:checked) tbody tr:not([data-op="cagliari"]),
-.movimenti:has(#op-quartu:checked) tbody tr:not([data-op="quartu"]),
-.movimenti:has(#op-sassari:checked) tbody tr:not([data-op="sassari"]) {
-  display: none;
-}
-
-/* ---------- Documenti ---------- */
-
-.documenti > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 4px 24px;
-  padding: 16px 0 18px;
-  border-top: 1px solid var(--filo);
-}
-
-.documenti > li:first-child {
-  border-top-color: var(--nero);
-}
-
-.documenti > li:last-child {
-  border-bottom: 1px solid var(--nero);
-}
-
-.documenti__nome {
-  font-weight: 500;
-}
-
-.documenti__dati {
-  grid-column: 1;
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-.documenti__dati .etichetta {
-  margin-left: 8px;
-  color: var(--nero);
-}
-
-.documenti a {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-self: center;
-  white-space: nowrap;
-}
-
-/* ---------- Profilo ---------- */
-
-.dati > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px var(--colonna);
-  padding: 14px 0;
-  border-top: 1px solid var(--filo);
-}
-
-.dati > div:first-child {
-  border-top-color: var(--nero);
-}
-
-.dati > div:last-child {
-  border-bottom: 1px solid var(--nero);
-}
-
-.dati dt {
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-.dati dd {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.dati dd .azioni {
-  margin-top: 10px;
-}
-
-@media (min-width: 700px) {
-  .dati > div {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    align-items: baseline;
-  }
-}
-
-.azioni {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 20px;
-  align-items: center;
-}
-
-.scelta {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  min-height: 40px;
-  cursor: pointer;
-}
-
-/* ---------- Avvisi ---------- */
-
-.avvisi > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px var(--colonna);
-  padding: 18px 0 20px;
-  border-top: 1px solid var(--filo);
-}
-
-.avvisi > li:first-child {
-  border-top-color: var(--nero);
-}
-
-.avvisi > li:last-child {
-  border-bottom: 1px solid var(--nero);
-}
-
-.avvisi .nuovo {
-  padding-left: 16px;
-  border-left: 4px solid var(--nero);
-}
-
-.avvisi__tipo {
-  font-weight: 600;
-}
-
-.avvisi__op a {
-  font-size: 0.9375rem;
-}
-
-.avvisi time {
-  font-size: 0.875rem;
-  color: var(--grigio);
-}
-
-@media (min-width: 700px) {
-  .avvisi > li {
-    grid-template-columns: 9em minmax(0, 1fr);
-  }
-
-  .avvisi > li > :not(time) {
-    grid-column: 2;
-  }
-
-  .avvisi time {
-    grid-row: 1;
-    grid-column: 1;
-    padding-top: 2px;
-  }
-}
-
-/* ---------- Accesso ---------- */
-
-.accesso {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  flex: 1;
-}
-
-.accesso__testo {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-  padding: clamp(32px, 6vw, 96px) var(--margine) 56px;
-  max-width: 640px;
-}
-
-.accesso__foto {
-  display: none;
-}
+/*
+ * Accesso, codice, invito, password (accesso*.html, codice*.html, invito-*.html, password-*.html).
+ * La cornice delle pagine di accesso è in 10-cornice.css. Qui le regole vecchie del contenuto, spostate dal
+ * vecchio 00-attuale.css; le rifà chi ridisegna il gruppo.
+ */
 
 .accesso form {
   display: flex;
@@ -1584,41 +2970,18 @@ a {
   min-width: 200px;
 }
 
+/* Al telefono il bottone principale prende tutta la larghezza, in fondo al modulo. */
+@media (max-width: 699px) {
+  .accesso form .bottone:not(.bottone--filo) {
+    align-self: stretch;
+  }
+}
+
 .accesso__righe {
   display: flex;
   flex-direction: column;
   gap: 10px;
   font-size: 0.9375rem;
-}
-
-@media (min-width: 960px) {
-  .accesso {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    column-gap: var(--colonna);
-  }
-
-  .accesso__testo {
-    grid-column: 1 / span 6;
-    padding-right: 0;
-  }
-
-  .accesso__foto {
-    display: block;
-    grid-column: 8 / span 5;
-    position: relative;
-  }
-
-  .accesso__foto img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-}
-
-.testa--accesso {
-  position: static;
 }
 
 .passaggi {
@@ -1700,6 +3063,389 @@ a {
   padding: 6px 0;
 }
 
+/* ===== 50-operazioni.css ===== */
+
+/*
+ * Le mie operazioni (operazioni.html) e scheda operazione (operazione-*.html). Regole vecchie, spostate dal
+ * vecchio 00-attuale.css con piccoli ritocchi; le rifà chi ridisegna il gruppo.
+ */
+
+/* ---------- Le mie operazioni ---------- */
+
+.operazione {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px var(--colonna);
+  padding: clamp(28px, 3vw, 40px) 0;
+  border-top: 1px solid var(--nero);
+}
+
+.operazione:last-child {
+  border-bottom: 1px solid var(--nero);
+}
+
+.operazione__testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.operazione__testa a {
+  text-decoration: none;
+}
+
+.operazione__testa a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+
+@media (min-width: 900px) {
+  .operazione {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .operazione > * {
+    grid-column: 1 / -1;
+  }
+
+  .operazione > .operazione__lavori {
+    grid-column: 1 / span 7;
+  }
+
+  .operazione > .operazione__azione {
+    grid-column: 9 / span 4;
+    justify-self: end;
+    align-self: end;
+  }
+}
+
+/* Il ritorno all'elenco: c'è già nella striscia della cornice (pagina madre), qui non serve. */
+.torna {
+  display: none !important;
+}
+
+.torna {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 8px;
+  font-size: var(--h-interfaccia);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---------- Scheda operazione ---------- */
+
+.scheda-testa {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-bottom: clamp(28px, 3.4vw, 48px);
+}
+
+.scheda-testa .grande {
+  max-width: 38em;
+}
+
+.colonne-numeri {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--colonna);
+}
+
+@media (min-width: 1100px) {
+  .colonne-numeri {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.colonne-numeri h3 {
+  margin-bottom: 4px;
+  font-family: var(--titoli);
+  font-weight: 500;
+  font-variation-settings: "opsz" 14;
+  font-size: clamp(1.25rem, 1.6vw, 1.5rem);
+}
+
+.realizzato {
+  padding: clamp(20px, 2.4vw, 32px) 0;
+}
+
+.esito {
+  padding-top: 0;
+  border-top: 0;
+  font-weight: 500;
+}
+
+.foto-fasi {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px var(--colonna);
+}
+
+@media (min-width: 700px) {
+  .foto-fasi {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.foto-fasi figure {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.foto-fasi img,
+.foto-fasi .foto-mancante {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.foto-fasi figcaption {
+  font-size: 0.875rem;
+}
+
+/* Le griglie dentro una sezione hanno già il loro spazio: niente margine tra i figli. */
+.sezione__corpo:is(.coppia, .colonne-numeri, .foto-fasi) > * + * {
+  margin-top: 0;
+}
+
+/* ===== 60-movimenti.css ===== */
+
+/*
+ * Movimenti (movimenti.html). Totali e filtri senza JavaScript. Regole vecchie con un ritocco: le scelte
+ * dei filtri hanno già l'aspetto del controllo segmentato (.segmenti in 20-componenti.css). Le rifà chi
+ * ridisegna il gruppo, passando a pezzi.segmenti().
+ */
+
+/* ---------- Movimenti: filtri senza JavaScript ---------- */
+
+.totali {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--colonna);
+}
+
+.totali > div {
+  padding-top: 14px;
+  border-top: 1px solid var(--nero);
+}
+
+.totali dt {
+  font-size: 0.875rem;
+  color: var(--grigio);
+}
+
+.filtri {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s5) var(--s7);
+}
+
+.filtri legend {
+  margin-bottom: var(--s2);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+/* Le scelte dei filtri come controllo segmentato: radio veri (tastiera e frecce), segmento scelto pieno. */
+.scelte {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 1px 0 0 1px;
+}
+
+.scelta-testo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--controllo);
+  margin: -1px 0 0 -1px;
+  padding: 0 14px;
+  border: 1px solid var(--inchiostro);
+  background: var(--fondo);
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--veloce) ease-out,
+    color var(--veloce) ease-out;
+}
+
+@media (max-width: 699px) {
+  .scelta-testo {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+.scelta-testo input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.scelta-testo:hover span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.scelta-testo:has(input:checked) {
+  z-index: 1;
+  background: var(--inchiostro);
+  color: var(--fondo);
+}
+
+.scelta-testo:has(input:checked) span {
+  text-decoration: none;
+}
+
+.scelta-testo:has(input:focus-visible) {
+  z-index: 2;
+  outline: 2px solid var(--inchiostro);
+  outline-offset: 3px;
+}
+
+.movimenti:has(#tipo-versamento:checked) tbody tr:not([data-tipo="versamento"]),
+.movimenti:has(#tipo-rimborso:checked) tbody tr:not([data-tipo="rimborso"]),
+.movimenti:has(#tipo-interessi:checked) tbody tr:not([data-tipo="interessi"]),
+.movimenti:has(#tipo-utile:checked) tbody tr:not([data-tipo="utile"]),
+.movimenti:has(#op-cagliari:checked) tbody tr:not([data-op="cagliari"]),
+.movimenti:has(#op-quartu:checked) tbody tr:not([data-op="quartu"]),
+.movimenti:has(#op-sassari:checked) tbody tr:not([data-op="sassari"]) {
+  display: none;
+}
+
+/* ===== 62-documenti.css ===== */
+
+/*
+ * Documenti (documenti.html). L'elenco dei documenti è un componente condiviso (.documenti in
+ * 20-componenti.css, pezzi.rigaDocumento). Qui vanno solo le regole proprie della pagina, quando servono.
+ */
+
+
+
+/* ===== 70-profilo.css ===== */
+
+/*
+ * Profilo e sicurezza (profilo.html). Regole vecchie, spostate dal vecchio 00-attuale.css; le rifà chi
+ * ridisegna il gruppo.
+ */
+
+/* ---------- Profilo ---------- */
+
+.dati > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px var(--colonna);
+  padding: 14px 0;
+  border-top: 1px solid var(--filo);
+}
+
+.dati > div:first-child {
+  border-top-color: var(--nero);
+}
+
+.dati > div:last-child {
+  border-bottom: 1px solid var(--nero);
+}
+
+.dati dt {
+  font-size: 0.875rem;
+  color: var(--grigio);
+}
+
+.dati dd {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.dati dd .azioni {
+  margin-top: 10px;
+}
+
+@media (min-width: 700px) {
+  .dati > div {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: baseline;
+  }
+}
+
+/* ===== 72-avvisi.css ===== */
+
+/*
+ * Avvisi (avvisi.html). Regole vecchie, spostate dal vecchio 00-attuale.css; le rifà chi ridisegna il gruppo.
+ */
+
+/* ---------- Avvisi ---------- */
+
+.avvisi > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px var(--colonna);
+  padding: 18px 0 20px;
+  border-top: 1px solid var(--filo);
+}
+
+.avvisi > li:first-child {
+  border-top-color: var(--nero);
+}
+
+.avvisi > li:last-child {
+  border-bottom: 1px solid var(--nero);
+}
+
+.avvisi .nuovo {
+  padding-left: 16px;
+  border-left: 4px solid var(--nero);
+}
+
+.avvisi__tipo {
+  font-weight: 600;
+}
+
+.avvisi__op a {
+  font-size: 0.9375rem;
+}
+
+.avvisi time {
+  font-size: 0.875rem;
+  color: var(--grigio);
+}
+
+@media (min-width: 700px) {
+  .avvisi > li {
+    grid-template-columns: 9em minmax(0, 1fr);
+  }
+
+  .avvisi > li > :not(time) {
+    grid-column: 2;
+  }
+
+  .avvisi time {
+    grid-row: 1;
+    grid-column: 1;
+    padding-top: 2px;
+  }
+}
+
+/* ===== 80-stati.css ===== */
+
+/*
+ * Stati: vuoto, caricamento, errore (vuoto.html, caricamento.html, errore.html). Gli scheletri sono un
+ * componente (.scheletro in 20-componenti.css). Regole vecchie della pagina; le rifà chi ridisegna il gruppo.
+ */
+
 /* ---------- Stati ---------- */
 
 .stato-pagina {
@@ -1709,43 +3455,6 @@ a {
   gap: 24px;
   max-width: 40em;
   padding: clamp(24px, 6vw, 96px) 0 0;
-}
-
-/* Caricamento: blocchi fermi grigio chiaro, nessuna animazione che lampeggia. */
-.scheletro {
-  display: block;
-  background: var(--carta);
-}
-
-.scheletro--titolo {
-  width: min(100%, 760px);
-  height: clamp(80px, 10vw, 150px);
-}
-
-.scheletro--riga {
-  height: 72px;
-  border-bottom: 1px solid var(--filo);
-  background: transparent;
-  position: relative;
-}
-
-.scheletro--riga::before,
-.scheletro--riga::after {
-  content: "";
-  position: absolute;
-  top: 24px;
-  height: 18px;
-  background: var(--carta);
-}
-
-.scheletro--riga::before {
-  left: 0;
-  width: 38%;
-}
-
-.scheletro--riga::after {
-  right: 0;
-  width: 18%;
 }
 
 .caricamento__testo {
@@ -1778,6 +3487,13 @@ a {
     }
   }
 }
+
+/* ===== 90-cliente.css ===== */
+
+/*
+ * Area cliente Ragoni Renovation (cliente.html, cliente-pagamenti.html). Regole vecchie, spostate dal
+ * vecchio 00-attuale.css; le rifà chi ridisegna il gruppo.
+ */
 
 /* ---------- Area cliente Ragoni Renovation ---------- */
 
@@ -1825,6 +3541,13 @@ a {
   font-weight: 500;
 }
 
+/* ===== 95-copertina.css ===== */
+
+/*
+ * Copertina del prototipo (index.html nella cartella principale, scritta da genera.mjs): non fa parte
+ * dell'area, elenca le schermate.
+ */
+
 /* ---------- Indice del prototipo ---------- */
 
 .indice {
@@ -1863,101 +3586,4 @@ a {
   display: flex;
   gap: 16px;
   font-size: 0.9375rem;
-}
-
-/* Le griglie dentro una sezione hanno già il loro spazio: niente margine tra i figli. */
-.sezione__corpo:is(.coppia, .colonne-numeri, .foto-fasi) > * + * {
-  margin-top: 0;
-}
-
-/* L'ultima data dell'asse orizzontale si allinea a destra, per non uscire dal grafico. */
-.grafico__x--ultima {
-  transform: translateX(-100%);
-}
-
-/* Al telefono restano solo le date principali dell'asse. */
-@media (max-width: 599px) {
-  .grafico__x--secondaria {
-    display: none;
-  }
-}
-
-/* Al telefono, nella scheda, le tappe vanno in colonna: nome a sinistra, data o stima a destra. */
-@media (max-width: 599px) {
-  .tappe:not(.tappe--compatte) {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-
-  .tappe:not(.tappe--compatte) li {
-    flex-direction: row;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 10px 0 12px 18px;
-    border-top: 0;
-    border-left: 1px solid var(--nero);
-    font-size: 0.875rem;
-  }
-
-  .tappe:not(.tappe--compatte) li::before {
-    left: -3px;
-    top: 0;
-    width: 5px;
-    height: 0;
-  }
-
-  .tappe:not(.tappe--compatte) .fatta::before {
-    width: 5px;
-    height: 100%;
-  }
-
-  .tappe:not(.tappe--compatte) .in-corso::before {
-    width: 5px;
-    height: 50%;
-  }
-
-  .tappe:not(.tappe--compatte) .tappe__data {
-    text-align: right;
-  }
-
-  .tabella-stima {
-    font-size: 0.875rem;
-  }
-
-  .tabella-stima td,
-  .tabella-stima thead th:not(:first-child) {
-    width: auto;
-    padding-left: 10px;
-  }
-
-  .tabella-stima td {
-    white-space: nowrap;
-  }
-}
-
-/* Le date negli scenari sono più lunghe delle cifre: un corpo più piccolo, perché stiano affiancate anche al telefono. */
-.scenari--date dd {
-  font-size: clamp(1.25rem, 2vw, 1.75rem);
-}
-
-/* Al telefono il nome dell'area va sotto il marchio, così non tocca «Menu». */
-@media (max-width: 599px) {
-  .testa__nome {
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .testa__area {
-    font-size: 0.8125rem;
-  }
-}
-
-.scenari__sotto {
-  display: block;
-  margin-top: 6px;
-  font-family: var(--testi);
-  font-size: 0.875rem;
-  font-weight: 400;
-  font-variation-settings: normal;
-  color: var(--grigio);
 }

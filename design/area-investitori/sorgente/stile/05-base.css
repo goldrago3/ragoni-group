@@ -1,0 +1,265 @@
+/*
+ * Base: azzeramento, scala dei caratteri, link, fuoco, link «Vai al contenuto», testo per i lettori di schermo,
+ * movimento ridotto. Nessun componente qui.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--fondo);
+  color: var(--inchiostro);
+  font-family: var(--testi);
+  font-size: var(--h-corpo);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+fieldset,
+blockquote {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+legend {
+  padding: 0;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+img {
+  height: auto;
+}
+
+/* Le fotografie sono sempre in grigi, in tutti e due i temi, e non si rovesciano mai. */
+img {
+  filter: grayscale(1);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+table {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+a {
+  color: inherit;
+}
+
+code {
+  font-family: var(--testi);
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 2px solid var(--inchiostro);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--inchiostro);
+  color: var(--fondo);
+}
+
+/* ---------- Scala dei caratteri ---------- */
+
+/* Bodoni: frase d'apertura, titolo della pagina, titolo di sezione, cifra chiave, luogo. Peso 500, opsz fissato. */
+.enunciato,
+.t1,
+.t2,
+.t3,
+.cifra {
+  font-family: var(--titoli);
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+.enunciato {
+  font-size: var(--b-enunciato);
+  font-variation-settings: var(--o-enunciato);
+  line-height: 1.04;
+  letter-spacing: -0.018em;
+  max-width: 16em;
+}
+
+.t1 {
+  font-size: var(--b-titolo);
+  font-variation-settings: var(--o-titolo);
+  line-height: 1.08;
+  letter-spacing: -0.012em;
+}
+
+.t2 {
+  font-size: var(--b-sezione);
+  font-variation-settings: var(--o-sezione);
+  line-height: 1.12;
+  letter-spacing: -0.006em;
+}
+
+.t3 {
+  font-size: var(--b-luogo);
+  font-variation-settings: var(--o-luogo);
+  line-height: 1.2;
+}
+
+.cifra {
+  font-size: var(--b-cifra);
+  font-variation-settings: var(--o-cifra);
+  line-height: 1.05;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  text-wrap: nowrap;
+}
+
+/* Hanken: guida 18, corpo 16, interfaccia 14, secondario 13, minimo 12. */
+.grande {
+  font-size: var(--h-guida);
+  line-height: 1.5;
+}
+
+.piccolo {
+  font-size: var(--h-interfaccia);
+}
+
+.secondario {
+  font-size: var(--h-secondario);
+}
+
+.grigio {
+  color: var(--grafite);
+}
+
+/* ---------- Link ---------- */
+
+.link {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  text-decoration-color: currentColor;
+}
+
+.link:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* ---------- Accessibilità ---------- */
+
+.solo-lettori {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* «Vai al contenuto»: il primo elemento raggiungibile con Tab, visibile solo con il fuoco. */
+.salta {
+  position: fixed;
+  left: var(--s3);
+  top: var(--s3);
+  z-index: 100;
+  padding: var(--s3) var(--s4);
+  background: var(--inchiostro);
+  color: var(--fondo);
+  font-size: var(--h-interfaccia);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(calc(-100% - 24px));
+}
+
+.salta:focus {
+  transform: none;
+}
+
+.salta:focus-visible {
+  outline-color: var(--inchiostro);
+}
+
+/* Parti che cambiano con la larghezza: .solo-largo da 1180 px (barra laterale), .solo-stretto sotto. */
+.solo-stretto {
+  display: none;
+}
+
+@media (max-width: 1179px) {
+  .solo-largo {
+    display: none;
+  }
+
+  .solo-stretto {
+    display: inline;
+  }
+
+  svg.solo-stretto {
+    display: block;
+  }
+}
+
+/* ---------- Movimento ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

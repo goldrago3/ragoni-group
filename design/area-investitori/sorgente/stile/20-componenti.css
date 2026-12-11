@@ -1,0 +1,1530 @@
+/*
+ * Componenti condivisi (SISTEMA.md, sezione 5). Le funzioni che li scrivono sono in pezzi.mjs.
+ * Indice:
+ *   testa della pagina e sezioni · etichette, contatori, segni · bottoni · campi e scelte · controllo segmentato
+ *   registro · fatti · pannello di stima e scenari · tabella di stima · forbice · glifo delle tappe · tappe
+ *   avanzamento · tabelle · documenti · aggiornamenti · fotografie · scheletri · linea di oggi (diviso, riga-oggi)
+ */
+
+/* =====================================================================
+   Testa della pagina e sezioni
+   ===================================================================== */
+
+/* Testa: h1 (.t1, o .enunciato sulla panoramica), una frase guida (.intro.grande), eventuali azioni. */
+.pagina__testa {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding-bottom: var(--s6);
+}
+
+.pagina__testa .intro {
+  max-width: 40em;
+}
+
+.pagina__testa .intro.grande {
+  margin-top: var(--s1);
+}
+
+.pagina__testa .azioni {
+  margin-top: var(--s3);
+}
+
+/* La data dei dati la scrive la cornice (striscia): le pagine non la ripetono nella testa. */
+.pagina__testa > .aggiornato {
+  display: none;
+}
+
+.aggiornato {
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.intro {
+  color: var(--inchiostro);
+}
+
+/* Sezione: titolo (h2 .t2) sopra, corpo sotto. .sezione__testa mette sulla stessa riga titolo e un link. */
+.sezione {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--s4);
+  padding-top: var(--sezione);
+}
+
+.sezione--prima {
+  padding-top: 0;
+}
+
+.sezione__testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2) var(--s5);
+}
+
+.sezione__titolo {
+  min-width: 0;
+}
+
+.sezione__corpo {
+  min-width: 0;
+}
+
+.sezione__corpo > * + * {
+  margin-top: var(--s5);
+}
+
+.sezione__largo {
+  min-width: 0;
+}
+
+/* Riga di azioni: bottoni e link affiancati, vanno a capo. */
+.azioni {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3) var(--s5);
+}
+
+/* =====================================================================
+   Etichette, contatori, segni
+   ===================================================================== */
+
+/* Etichetta: filo di 1 px, 12 px. --piena: nera («Nuovo»). --stima: con il quadratino tratteggiato. */
+.etichetta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px 3px;
+  border: 1px solid var(--inchiostro);
+  color: var(--inchiostro);
+  font-family: var(--testi);
+  font-size: var(--h-minimo);
+  font-weight: 500;
+  font-variation-settings: normal;
+  line-height: 1.25;
+  letter-spacing: 0;
+  white-space: nowrap;
+  vertical-align: 0.1em;
+}
+
+.etichetta--piena {
+  background: var(--inchiostro);
+  color: var(--fondo);
+}
+
+.etichetta--stima::before {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--inchiostro);
+  background: var(--tratteggio);
+}
+
+/* «Oggi» sull'asse del tempo: blocco nero, testo bianco. */
+.segno-oggi {
+  display: inline-block;
+  padding: 2px 6px 3px;
+  background: var(--inchiostro);
+  color: var(--fondo);
+  font-size: var(--h-minimo);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+/* Contatore: quadratino nero con la cifra bianca (bianco con cifra nera nel tema scuro). */
+.contatore {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  background: var(--inchiostro);
+  color: var(--fondo);
+  font-size: var(--h-minimo);
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Segno di uno scenario: due corsie, quella dello scenario tratteggiata (sopra: peggiore; sotto: target). */
+.segno {
+  flex: none;
+  display: inline-grid;
+  gap: 2px;
+  width: 18px;
+  margin-top: 0.2em;
+}
+
+.segno i {
+  height: 6px;
+  border: 1px solid var(--inchiostro);
+}
+
+.segno--peggiore i:first-child,
+.segno--target i:last-child {
+  background: var(--tratteggio);
+}
+
+/* =====================================================================
+   Bottoni: principale pieno (uno per schermata), --filo secondario, --testo terziario. Angoli vivi.
+   Al passaggio si rovesciano.
+   ===================================================================== */
+
+.bottone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--controllo);
+  padding: 0 20px;
+  border: 1px solid var(--inchiostro);
+  border-radius: 0;
+  background: var(--inchiostro);
+  color: var(--fondo);
+  font-family: var(--testi);
+  font-size: var(--h-interfaccia);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color var(--veloce) ease-out,
+    color var(--veloce) ease-out;
+}
+
+.bottone:hover {
+  background: var(--fondo);
+  color: var(--inchiostro);
+}
+
+.bottone--filo {
+  background: transparent;
+  color: var(--inchiostro);
+}
+
+.bottone--filo:hover {
+  background: var(--inchiostro);
+  color: var(--fondo);
+}
+
+.bottone--testo {
+  min-height: var(--controllo);
+  padding: 0 2px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--inchiostro);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.bottone--testo:hover {
+  background: transparent;
+  color: var(--inchiostro);
+  text-decoration-thickness: 2px;
+}
+
+.bottone--piccolo {
+  padding: 0 14px;
+}
+
+@media (max-width: 699px) {
+  .bottone:not(.bottone--piccolo):not(.bottone--testo) {
+    min-height: 48px;
+  }
+}
+
+/* =====================================================================
+   Campi: etichetta sopra, riquadro di 1 px (fumo), 2 px d'inchiostro al fuoco; nota ed errore sotto.
+   ===================================================================== */
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.campo label,
+.campo .etichetta-campo {
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+}
+
+.campo input,
+.campo select,
+.campo textarea {
+  width: 100%;
+  min-height: var(--campo);
+  padding: 0 14px;
+  border: 1px solid var(--fumo);
+  border-radius: 0;
+  background: var(--fondo);
+  color: var(--inchiostro);
+  font-size: var(--h-corpo);
+  appearance: none;
+}
+
+.campo input:hover {
+  border-color: var(--inchiostro);
+}
+
+.campo input:focus-visible {
+  outline: 2px solid var(--inchiostro);
+  outline-offset: -2px;
+  border-color: var(--inchiostro);
+}
+
+.campo input[readonly] {
+  border-style: dashed;
+  color: var(--grafite);
+}
+
+.campo input[aria-invalid="true"] {
+  border: 2px solid var(--inchiostro);
+}
+
+.campo__nota {
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.campo__errore {
+  display: flex;
+  gap: 8px;
+  font-size: var(--h-secondario);
+  font-weight: 600;
+}
+
+.campo__errore::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  margin: 2px 0;
+  background: var(--inchiostro);
+}
+
+/* Codice a 6 cifre: un solo campo, Bodoni grande, cifre larghe. */
+.campo--codice input {
+  min-height: 72px;
+  padding: 0 16px;
+  font-family: var(--titoli);
+  font-size: 2.25rem;
+  font-weight: 500;
+  font-variation-settings: var(--o-titolo);
+  letter-spacing: 0.32em;
+}
+
+/* Casella e radio vero (profilo, invito). */
+.spunta,
+.scelta {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: var(--controllo);
+  padding-top: 10px;
+  font-size: var(--h-interfaccia);
+  cursor: pointer;
+}
+
+.spunta input,
+.scelta input[type="radio"] {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--inchiostro);
+  border-radius: 0;
+  background: var(--fondo);
+  appearance: none;
+  cursor: pointer;
+}
+
+.scelta input[type="radio"] {
+  border-radius: 50%;
+}
+
+.spunta input:checked,
+.scelta input[type="radio"]:checked {
+  background: var(--inchiostro);
+  box-shadow: inset 0 0 0 4px var(--fondo);
+}
+
+/* Avviso d'errore in testa a un modulo: filo di 4 px a sinistra. */
+.avviso-errore {
+  padding: 14px 16px;
+  border: 1px solid var(--inchiostro);
+  border-left-width: 4px;
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+}
+
+/* =====================================================================
+   Controllo segmentato: filo di 1 px, segmento scelto pieno, 44 px. Per radio (pezzi.segmenti) e per link
+   (cambio di lingua: la voce corrente ha aria-current). Va a capo senza rompere i fili.
+   ===================================================================== */
+
+.segmenti-campo legend {
+  margin-bottom: var(--s2);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.segmenti {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 1px 0 0 1px;
+}
+
+.segmenti__voce {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--controllo);
+  margin: -1px 0 0 -1px;
+  padding: 0 14px;
+  border: 1px solid var(--inchiostro);
+  background: var(--fondo);
+  color: var(--inchiostro);
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--veloce) ease-out,
+    color var(--veloce) ease-out;
+}
+
+.segmenti__voce:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.segmenti__voce[aria-current],
+.segmenti__voce:has(input:checked) {
+  z-index: 1;
+  background: var(--inchiostro);
+  color: var(--fondo);
+  text-decoration: none;
+}
+
+.segmenti__voce input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+@media (max-width: 699px) {
+  .segmenti__voce {
+    flex: 1 1 auto;
+  }
+}
+
+.segmenti__voce:has(input:focus-visible) {
+  z-index: 2;
+  outline: 2px solid var(--inchiostro);
+  outline-offset: 3px;
+}
+
+/* =====================================================================
+   Registro: voce e nota a sinistra, cifra in Bodoni a destra; filo nero sopra, fili chiari tra le righe.
+   --colonne: da 1180 px quattro colonne sotto un solo filo nero, divise da fili verticali; al telefono 2 x 2.
+   --testo: cifre più piccole (righe con importi lunghi o testo).
+   ===================================================================== */
+
+.registro > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px var(--s5);
+  padding: 14px 0 16px;
+  border-bottom: 1px solid var(--filo);
+}
+
+.registro > li:first-child {
+  border-top: 1px solid var(--inchiostro);
+}
+
+.registro__voce {
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+}
+
+.registro__nota {
+  grid-column: 1;
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.registro .cifra {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  text-align: right;
+}
+
+.registro--testo .cifra {
+  font-size: var(--b-luogo);
+  font-variation-settings: var(--o-luogo);
+}
+
+.registro--colonne {
+  container: registro / inline-size;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--inchiostro);
+}
+
+/* Stretto: 2 x 2 (ogni voce prende due delle quattro colonne). Ogni voce occupa tre righe della griglia
+   (subgrid): le cifre stanno alla stessa altezza anche quando un'etichetta va a capo. */
+.registro--colonne > li,
+.registro--colonne > li:first-child {
+  grid-column: span 2;
+  grid-row: span 3;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  align-content: start;
+  align-items: start;
+  gap: 0;
+  padding: 14px 16px 18px;
+  border-top: 0;
+}
+
+.registro--colonne .registro__voce {
+  margin-bottom: 6px;
+}
+
+.registro--colonne .registro__nota {
+  margin-top: 6px;
+}
+
+.registro--colonne > li:nth-child(odd) {
+  padding-left: 0;
+  border-right: 1px solid var(--filo);
+}
+
+.registro--colonne .cifra {
+  grid-row: auto;
+  grid-column: 1;
+  text-align: left;
+}
+
+/* Largo (il registro stesso da 640 px, non lo schermo): quattro colonne divise da fili verticali. */
+@container registro (min-width: 640px) {
+  .registro--colonne > li,
+  .registro--colonne > li:first-child {
+    grid-column: span 1;
+    border-bottom: 0;
+  }
+
+  .registro--colonne > li:not(:first-child) {
+    padding-left: 16px;
+  }
+
+  .registro--colonne > li:not(:last-child) {
+    border-right: 1px solid var(--filo);
+  }
+
+  .registro--colonne > li:last-child {
+    border-right: 0;
+  }
+}
+
+/* =====================================================================
+   Fatti di un'operazione: tipo, formula, capitale, stato. Quattro colonne sotto un filo nero; due al telefono.
+   ===================================================================== */
+
+.fatti {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s4) var(--colonna);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--inchiostro);
+}
+
+.fatti dt {
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.fatti dd {
+  margin-top: 2px;
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+}
+
+.fatti dd .piccolo {
+  display: block;
+  font-size: var(--h-secondario);
+  font-weight: 400;
+  color: var(--grafite);
+}
+
+.fatti__stato {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (min-width: 900px) {
+  .fatti {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* =====================================================================
+   Pannello di stima: fondo carta, titolo con «Stima», coppia di scenari, spiegazione.
+   Dentro la colonna carta della linea di oggi il fondo c'è già: niente riquadro.
+   ===================================================================== */
+
+.stima {
+  padding: var(--s5);
+  background: var(--carta);
+}
+
+.stima__testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+}
+
+.stima__testa h2,
+.stima__testa h3 {
+  font-family: var(--titoli);
+  font-weight: 500;
+  font-size: var(--b-luogo);
+  font-variation-settings: var(--o-luogo);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.stima__testa h2 {
+  font-size: var(--b-sezione);
+  font-variation-settings: var(--o-sezione);
+}
+
+.stima__testo {
+  margin-top: var(--s2);
+  max-width: 42em;
+  font-size: var(--h-interfaccia);
+  color: var(--grafite);
+}
+
+.stima__nota {
+  margin-top: var(--s4);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+/* Coppia di scenari: peggiore a sinistra, target a destra; i due valori sulla stessa riga della griglia. */
+.scenari {
+  container: scenari / inline-size;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--s5);
+  margin-top: var(--s5);
+}
+
+.scenari > div {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: var(--s2);
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--inchiostro);
+}
+
+.scenari dt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--h-secondario);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.scenari dd {
+  min-width: 0;
+}
+
+.scenari__valore {
+  display: block;
+  font-family: var(--titoli);
+  font-size: clamp(1.375rem, 11cqw, 1.875rem);
+  font-weight: 500;
+  font-variation-settings: var(--o-cifra);
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.scenari--date .scenari__valore {
+  font-size: var(--b-luogo);
+  font-variation-settings: var(--o-luogo);
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.scenari__sotto {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--testi);
+  font-size: var(--h-secondario);
+  font-weight: 400;
+  font-variation-settings: normal;
+  color: var(--grafite);
+}
+
+/* Addendi: le parti per operazione sotto ogni valore, visibili. */
+.addendi {
+  display: grid;
+  margin-top: var(--s3);
+  border-top: 1px solid var(--filo);
+  font-size: var(--h-secondario);
+}
+
+.addendi > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0 6px;
+  border-bottom: 1px solid var(--filo);
+}
+
+.addendi > span > span:first-child {
+  min-width: 0;
+  color: var(--grafite);
+}
+
+.addendi > span > span:last-child {
+  white-space: nowrap;
+}
+
+/* Sotto i 300 px di contenitore i due scenari si impilano, peggiore sopra. */
+@container scenari (max-width: 299px) {
+  .scenari > div {
+    grid-column: 1 / -1;
+  }
+
+  .scenari > div + div {
+    margin-top: var(--s4);
+  }
+}
+
+/* Tabella di stima: voce, peggiore, target, su più righe. */
+.tabella-stima {
+  width: 100%;
+  margin-top: var(--s4);
+  border-collapse: collapse;
+  font-size: var(--h-interfaccia);
+}
+
+.tabella-stima th,
+.tabella-stima td {
+  padding: 10px 0 11px;
+  border-bottom: 1px solid var(--filo);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.tabella-stima thead th {
+  padding-top: 0;
+  border-bottom: 1px solid var(--inchiostro);
+  font-size: var(--h-secondario);
+  font-weight: 500;
+}
+
+.tabella-stima tbody th {
+  font-weight: 400;
+}
+
+.tabella-stima td,
+.tabella-stima thead th:not(:first-child) {
+  width: 30%;
+  padding-left: var(--s4);
+  text-align: right;
+}
+
+.tabella-stima td {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+@media (max-width: 699px) {
+  .tabella-stima {
+    font-size: var(--h-secondario);
+  }
+
+  .tabella-stima td,
+  .tabella-stima thead th:not(:first-child) {
+    width: auto;
+    padding-left: 10px;
+    white-space: normal;
+  }
+}
+
+/* =====================================================================
+   Forbice: scala da 0 a un valore tondo; banda tratteggiata tra peggiore e target con segni di 2 px.
+   --punto: valori fissati dal contratto, un segno solo. .forbice__fatto: il realizzato, sul bianco.
+   ===================================================================== */
+
+.forbice {
+  margin-top: var(--s4);
+}
+
+.forbice__scala {
+  position: relative;
+  height: 46px;
+  background: var(--carta);
+}
+
+.forbice__scala::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 15px;
+  border-top: 1px solid var(--fumo);
+}
+
+.forbice__scala::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 10px;
+  height: 11px;
+  border-inline: 1px solid var(--fumo);
+}
+
+.forbice__banda {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  height: 15px;
+  left: var(--da);
+  width: max(4px, calc(var(--a) - var(--da)));
+  background: var(--tratteggio);
+  border-inline: 2px solid var(--inchiostro);
+}
+
+.forbice--punto .forbice__banda {
+  top: 4px;
+  height: 23px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--inchiostro);
+  border: 0;
+}
+
+.forbice__capo {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  font-size: var(--h-minimo);
+  line-height: 1.2;
+  color: var(--grafite);
+}
+
+.forbice__capo:last-child {
+  left: auto;
+  right: 0;
+}
+
+.forbice__fatto {
+  position: relative;
+  height: 40px;
+  background: var(--fondo);
+}
+
+.forbice__fatto::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: var(--r);
+  width: 2px;
+  height: 22px;
+  margin-left: -1px;
+  background: var(--inchiostro);
+}
+
+.forbice__testo {
+  position: absolute;
+  top: 16px;
+  left: var(--r);
+  font-size: var(--h-secondario);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.forbice__fatto--destra .forbice__testo {
+  left: auto;
+  right: calc(100% - var(--r));
+}
+
+.forbice__nota {
+  margin-top: var(--s2);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+/* =====================================================================
+   Glifo delle tappe: quadratini di 8 px; fatti pieni, quello in corso a metà, i futuri vuoti (filo fumo).
+   Prende il colore del testo.
+   ===================================================================== */
+
+.passi {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.passi__q {
+  display: inline-grid;
+  grid-auto-flow: column;
+  gap: 2px;
+}
+
+.passi__q i {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--fumo);
+}
+
+.passi__q .f {
+  background: currentColor;
+  border-color: currentColor;
+}
+
+.passi__q .c {
+  border-color: currentColor;
+}
+
+.passi__q .c::before {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 0;
+  background: currentColor;
+}
+
+/* =====================================================================
+   Tappe: cinque tappe in fila; barra di 4 px piena se fatta, a metà se in corso. Le tappe future stanno
+   sulla carta con «Stima» e le due date, scenario peggiore prima.
+   ===================================================================== */
+
+.tappe {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0 4px;
+}
+
+.tappe li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 10px 12px 0;
+  border-top: 1px solid var(--fumo);
+  font-size: var(--h-secondario);
+  line-height: 1.35;
+}
+
+.tappe li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -1px;
+  height: 4px;
+  width: 0;
+  background: var(--inchiostro);
+}
+
+.tappe .fatta,
+.tappe .in-corso {
+  border-top-color: var(--inchiostro);
+}
+
+.tappe .fatta::before {
+  width: 100%;
+}
+
+.tappe .in-corso::before {
+  width: 50%;
+}
+
+.tappe .da-fare {
+  padding-left: 10px;
+  background: var(--carta);
+}
+
+.tappe__nome {
+  font-weight: 600;
+}
+
+.tappe .da-fare .tappe__nome {
+  font-weight: 500;
+}
+
+.tappe__data {
+  color: var(--grafite);
+}
+
+.tappe .in-corso .tappe__data {
+  color: var(--inchiostro);
+}
+
+.tappe__data .etichetta {
+  align-self: flex-start;
+  margin-bottom: 4px;
+}
+
+.tappe__stima {
+  display: grid;
+  gap: 2px;
+}
+
+.tappe .da-fare .tappe__data {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+@media (max-width: 699px) {
+  .tappe--compatte {
+    gap: 0 2px;
+  }
+
+  .tappe--compatte li {
+    padding-right: 4px;
+    font-size: var(--h-minimo);
+  }
+
+  .tappe--compatte .da-fare {
+    padding-left: 4px;
+  }
+
+  .tappe--compatte .tappe__data {
+    display: none !important;
+  }
+
+  /* Nella scheda: le tappe in colonna, nome a sinistra, data o stima a destra. */
+  .tappe:not(.tappe--compatte) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .tappe:not(.tappe--compatte) li {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 12px 12px 18px;
+    border-top: 0;
+    border-left: 1px solid var(--fumo);
+  }
+
+  .tappe:not(.tappe--compatte) .fatta,
+  .tappe:not(.tappe--compatte) .in-corso {
+    border-left-color: var(--inchiostro);
+  }
+
+  .tappe:not(.tappe--compatte) li::before {
+    left: -1px;
+    top: 0;
+    width: 4px;
+    height: 0;
+  }
+
+  .tappe:not(.tappe--compatte) .fatta::before {
+    width: 4px;
+    height: 100%;
+  }
+
+  .tappe:not(.tappe--compatte) .in-corso::before {
+    width: 4px;
+    height: 50%;
+  }
+
+  .tappe:not(.tappe--compatte) .tappe__data {
+    align-items: flex-end;
+    text-align: right;
+  }
+}
+
+/* =====================================================================
+   Avanzamento lavori: parte fatta piena, tacca sul previsto a oggi (sporge sopra e sotto). aria-hidden.
+   ===================================================================== */
+
+.barra {
+  position: relative;
+  height: 10px;
+  margin: 12px 0 8px;
+  border: 1px solid var(--fumo);
+}
+
+.barra__fatto {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--inchiostro);
+}
+
+.barra__previsto {
+  position: absolute;
+  top: -7px;
+  bottom: -7px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--inchiostro);
+}
+
+/* =====================================================================
+   Tabelle: intestazione 13 px grafite con filo nero sotto, fili chiari tra le righe, importi a destra.
+   ===================================================================== */
+
+.tabella {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--h-interfaccia);
+}
+
+.tabella caption {
+  padding-bottom: var(--s3);
+  text-align: left;
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.tabella th,
+.tabella td {
+  padding: 12px 16px 13px 0;
+  text-align: left;
+  vertical-align: baseline;
+  border-bottom: 1px solid var(--filo);
+}
+
+.tabella th:last-child,
+.tabella td:last-child {
+  padding-right: 0;
+}
+
+.tabella thead th {
+  padding-top: 0;
+  padding-bottom: 10px;
+  font-size: var(--h-secondario);
+  font-weight: 500;
+  color: var(--grafite);
+  border-bottom-color: var(--inchiostro);
+}
+
+.tabella tbody th {
+  font-weight: 500;
+}
+
+.tabella .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tabella .sotto {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.tabella td.vuota {
+  color: var(--grafite);
+}
+
+.tabella tbody tr {
+  transition: background-color var(--veloce) ease-out;
+}
+
+.solo-telefono,
+.tabella .solo-telefono {
+  display: none;
+}
+
+/* Riquadro che scorre: solo dentro una regione che prende il fuoco. */
+.scorre {
+  overflow-x: auto;
+}
+
+@media (max-width: 699px) {
+  .tabella th,
+  .tabella td {
+    padding-right: 10px;
+  }
+
+  .solo-telefono,
+  .tabella .solo-telefono {
+    display: block;
+  }
+
+  .tabella .via-telefono {
+    display: none;
+  }
+
+  /* --impila: ogni riga diventa un blocco; ogni cella mostra la sua intestazione (data-etichetta). */
+  .tabella--impila thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .tabella--impila tbody tr {
+    display: block;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--filo);
+  }
+
+  .tabella--impila tbody td,
+  .tabella--impila tbody th {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 3px 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .tabella--impila td[data-etichetta]::before {
+    content: attr(data-etichetta);
+    color: var(--grafite);
+    text-align: left;
+  }
+}
+
+/* =====================================================================
+   Documenti (pezzi.rigaDocumento): icona, nome, dati, «Scarica».
+   ===================================================================== */
+
+.documenti > li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--filo);
+}
+
+.documenti > li:first-child {
+  border-top: 1px solid var(--inchiostro);
+}
+
+.documenti__ico {
+  grid-row: 1 / span 2;
+  align-self: start;
+  margin-top: 1px;
+  color: var(--grafite);
+}
+
+.documenti__nome {
+  grid-column: 2;
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+}
+
+.documenti__dati {
+  grid-column: 2;
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.documenti__dati .etichetta {
+  margin-left: 8px;
+}
+
+.documenti > li > a,
+.documenti__scarica {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  white-space: nowrap;
+}
+
+@media (max-width: 699px) {
+  .documenti > li {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+
+  .documenti > li > a,
+  .documenti__scarica {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: 8px;
+  }
+
+  .documenti__dati .etichetta {
+    margin: 4px 0 0;
+    white-space: normal;
+  }
+}
+
+/* =====================================================================
+   Aggiornamenti dal cantiere: data (e operazione), testo; il non letto ha «Nuovo» e un filo di 4 px.
+   ===================================================================== */
+
+.aggiornamenti > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px var(--colonna);
+  padding: 14px 0 16px;
+  border-bottom: 1px solid var(--filo);
+  font-size: var(--h-interfaccia);
+}
+
+.aggiornamenti > li:first-child {
+  border-top: 1px solid var(--inchiostro);
+}
+
+.aggiornamenti > li.nuovo {
+  padding-left: 16px;
+  border-left: 4px solid var(--inchiostro);
+}
+
+.aggiornamenti time,
+.aggiornamenti__quando {
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.aggiornamenti__quando {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.aggiornamenti__quando span:not(.etichetta) {
+  color: var(--inchiostro);
+  font-weight: 500;
+}
+
+@container colonna (min-width: 640px) {
+  .aggiornamenti > li {
+    grid-template-columns: 11em minmax(0, 1fr);
+  }
+
+  .aggiornamenti__quando {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* =====================================================================
+   Fotografie: in grigi, 3:2, didascalia sotto. Fase senza foto: cornice carta con «Stima» e i mesi.
+   ===================================================================== */
+
+.foto {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.foto img {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.foto figcaption {
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.foto__vuota,
+.foto-mancante {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  padding: 14px 16px;
+  background: var(--carta);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+/* =====================================================================
+   Scheletri (caricamento): barre neutre in --filo (mai carta: la carta vuol dire stima).
+   ===================================================================== */
+
+.scheletro {
+  display: block;
+  background: var(--filo);
+}
+
+.scheletro--titolo {
+  width: min(100%, 640px);
+  height: 44px;
+}
+
+.scheletro--testo {
+  width: min(100%, 420px);
+  height: 14px;
+  margin-top: 10px;
+}
+
+.scheletro--riga {
+  position: relative;
+  height: 64px;
+  border-bottom: 1px solid var(--filo);
+  background: transparent;
+}
+
+.scheletro--riga::before,
+.scheletro--riga::after {
+  content: "";
+  position: absolute;
+  top: 24px;
+  height: 14px;
+  background: var(--filo);
+}
+
+.scheletro--riga::before {
+  left: 0;
+  width: 38%;
+}
+
+.scheletro--riga::after {
+  right: 0;
+  width: 16%;
+}
+
+/* =====================================================================
+   Linea di oggi dentro la pagina (pezzi.diviso). Sotto 1180 px: fascia carta a tutta larghezza con filo
+   nero di 2 px sopra (la linea, orizzontale). Da 1180 px, in una pagina con oggi: la colonna delle stime
+   comincia sulla linea della cornice. In una pagina senza oggi: la colonna delle stime ha la sua carta.
+   ===================================================================== */
+
+.diviso {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.diviso__fatti {
+  min-width: 0;
+}
+
+.diviso__stime {
+  min-width: 0;
+  margin: var(--s6) calc(-1 * var(--margine)) 0;
+  padding: var(--s5) var(--margine) var(--s6);
+  background: var(--carta);
+  border-top: 2px solid var(--inchiostro);
+}
+
+.diviso__banda {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: var(--s5);
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+}
+
+.diviso__stime .stima {
+  padding: 0;
+  background: none;
+}
+
+.diviso__stime .stima + .stima {
+  margin-top: var(--s7);
+}
+
+@media (min-width: 1180px) {
+  .diviso {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .diviso__stime {
+    margin: 0;
+    padding: var(--s5);
+    border-top: 0;
+    border-left: 2px solid var(--inchiostro);
+  }
+
+  .diviso__banda {
+    display: none;
+  }
+
+  .colonna--oggi .diviso {
+    grid-template-columns: calc(var(--x-oggi) - var(--margine)) minmax(0, 1fr);
+  }
+
+  .colonna--oggi .diviso__fatti {
+    padding-right: var(--s7);
+  }
+
+  .colonna--oggi .diviso__stime {
+    padding: 0 0 0 calc(var(--s6) + 2px);
+    background: none;
+    border-left: 0;
+  }
+}
+
+/* Linea di oggi dentro una riga: le stime della riga sulla carta, filo di 2 px a sinistra (sopra, se stretta). */
+.riga-oggi {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.riga-oggi__fatti {
+  min-width: 0;
+  padding: var(--s4) 0;
+}
+
+.riga-oggi__stime {
+  min-width: 0;
+  padding: var(--s4);
+  background: var(--carta);
+  border-top: 2px solid var(--inchiostro);
+}
+
+@container colonna (min-width: 720px) {
+  .riga-oggi {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+
+  .riga-oggi__fatti {
+    padding-right: var(--s5);
+  }
+
+  .riga-oggi__stime {
+    border-top: 0;
+    border-left: 2px solid var(--inchiostro);
+  }
+}
+
+/* In una pagina con oggi, da 1180 px, una riga a tutta larghezza taglia sulla linea della cornice. */
+@media (min-width: 1180px) {
+  .colonna--oggi .riga-oggi {
+    grid-template-columns: calc(var(--x-oggi) - var(--margine)) minmax(0, 1fr);
+  }
+
+  .colonna--oggi .riga-oggi__stime {
+    border-left: 0;
+    background: none;
+    padding-left: calc(var(--s5) + 2px);
+  }
+}

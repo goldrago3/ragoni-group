@@ -1,0 +1,55 @@
+/*
+ * Avvisi (avvisi.html). Regole vecchie, spostate dal vecchio 00-attuale.css; le rifà chi ridisegna il gruppo.
+ */
+
+/* ---------- Avvisi ---------- */
+
+.avvisi > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px var(--colonna);
+  padding: 18px 0 20px;
+  border-top: 1px solid var(--filo);
+}
+
+.avvisi > li:first-child {
+  border-top-color: var(--nero);
+}
+
+.avvisi > li:last-child {
+  border-bottom: 1px solid var(--nero);
+}
+
+.avvisi .nuovo {
+  padding-left: 16px;
+  border-left: 4px solid var(--nero);
+}
+
+.avvisi__tipo {
+  font-weight: 600;
+}
+
+.avvisi__op a {
+  font-size: 0.9375rem;
+}
+
+.avvisi time {
+  font-size: 0.875rem;
+  color: var(--grigio);
+}
+
+@media (min-width: 700px) {
+  .avvisi > li {
+    grid-template-columns: 9em minmax(0, 1fr);
+  }
+
+  .avvisi > li > :not(time) {
+    grid-column: 2;
+  }
+
+  .avvisi time {
+    grid-row: 1;
+    grid-column: 1;
+    padding-top: 2px;
+  }
+}

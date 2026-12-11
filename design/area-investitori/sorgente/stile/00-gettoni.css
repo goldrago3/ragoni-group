@@ -1,0 +1,119 @@
+/*
+ * Area riservata Ragoni Group: gettoni (SISTEMA.md, sezione 3).
+ * Ogni colore, corpo e misura del foglio passa da qui: il tema scuro cambia solo questi valori.
+ *
+ * Colori: nero, bianco, grigi neutri e la carta, riservata alle stime. Nessun'altra tinta, nessun velo
+ * trasparente, nessuna ombra, nessun angolo arrotondato, nessuna sfumatura (tranne il tratteggio a stacco netto).
+ */
+
+/* La linea di oggi: posizione dal bordo sinistro della colonna del contenuto. Registrata come lunghezza
+   perché si calcola una volta (in cqw della colonna) e scende ai discendenti già in pixel. Vedi 10-cornice.css. */
+@property --x-oggi {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+:root {
+  color-scheme: light;
+
+  /* ---------- Colori (chiaro, il tema di base) ---------- */
+  --inchiostro: #000000; /* testo, fasi fatte, linea di oggi, voce corrente, bottone principale, fuoco */
+  --fondo: #ffffff; /* fondo di tutto ciò che è realizzato */
+  --grafite: #5c5c5c; /* testo secondario: 6,7:1 sul bianco, 6,0:1 sulla carta */
+  --fumo: #8a8a8a; /* bordi dei controlli, tacche, caselle vuote dei glifi; mai testo */
+  --filo: #d6d6d6; /* fili tra le righe, griglia dei grafici; mai testo, mai unico portatore di un'informazione */
+  --carta: #f3f3f1; /* SOLO il fondo delle stime (e il lato futuro della linea di oggi) */
+  --tratteggio: repeating-linear-gradient(-45deg, var(--inchiostro) 0 1px, transparent 1px 5px);
+
+  /* Nomi vecchi, per le regole delle pagine non ancora rifatte: puntano ai gettoni nuovi. */
+  --nero: var(--inchiostro);
+  --bianco: var(--fondo);
+  --grigio: var(--grafite);
+
+  /* ---------- Caratteri ---------- */
+  /* «Euro Ragoni» viene prima: il € di Bodoni sembra una C ai corpi grandi (vedi 01-caratteri.css). */
+  --titoli: "Euro Ragoni", "Bodoni Moda", "Bodoni 72", Didot, "Times New Roman", serif;
+  --testi: "Hanken Grotesk", "Helvetica Neue", Arial, sans-serif;
+
+  /* Scala: cinque corpi Bodoni, cinque Hanken. Niente fuori scala. */
+  --b-enunciato: clamp(2.125rem, 1.25rem + 2.3vw, 3.5rem); /* 34-56: frase d'apertura (h1 della panoramica, area cliente) */
+  --b-titolo: 2.25rem; /* 36: titolo della pagina (h1) */
+  --b-sezione: 1.625rem; /* 26: titolo di sezione (h2) */
+  --b-cifra: 1.875rem; /* 30: cifra chiave */
+  --b-luogo: 1.25rem; /* 20: nome di luogo, cifra piccola; mai Bodoni sotto 18 px */
+
+  --h-guida: 1.125rem; /* 18: testo d'apertura */
+  --h-corpo: 1rem; /* 16: testo */
+  --h-interfaccia: 0.875rem; /* 14: interfaccia, tabelle */
+  --h-secondario: 0.8125rem; /* 13: testo secondario */
+  --h-minimo: 0.75rem; /* 12: etichette delle schede, assi; niente di essenziale sotto */
+
+  /* Corpo ottico di Bodoni, fissato per corpo: le grazie sottili restano visibili a 1x. */
+  --o-enunciato: "opsz" 32;
+  --o-titolo: "opsz" 28;
+  --o-sezione: "opsz" 24;
+  --o-cifra: "opsz" 24;
+  --o-luogo: "opsz" 18;
+
+  /* ---------- Spazi: base 4 px ---------- */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 64px;
+  --s9: 96px;
+
+  --margine: 16px; /* margine laterale della pagina: 16 telefono, 24 tablet, 40 scrivania */
+  --colonna: 24px; /* spazio tra le colonne della griglia */
+  --sezione: var(--s7); /* spazio tra le sezioni */
+
+  /* ---------- Cornice ---------- */
+  --lato: 240px; /* barra laterale, da 1180 px */
+  --striscia: 56px; /* striscia in alto (scrivania) e barra in alto (telefono) */
+  --schede: 60px; /* barra delle schede, sotto 1180 px, senza l'area sicura */
+  --controllo: 44px; /* altezza di bottoni, segmenti, bersagli */
+  --campo: 48px; /* altezza dei campi */
+
+  /* ---------- Movimento ---------- */
+  --veloce: 140ms;
+}
+
+@media (min-width: 700px) {
+  :root {
+    --margine: 24px;
+    --sezione: var(--s8);
+  }
+}
+
+@media (min-width: 1180px) {
+  :root {
+    --margine: 40px;
+  }
+}
+
+@media (max-width: 699px) {
+  :root {
+    --b-titolo: 2rem; /* 32 */
+    --b-sezione: 1.5rem; /* 24 */
+    --b-cifra: 1.75rem; /* 28 */
+    --b-luogo: 1.125rem; /* 18 */
+  }
+}
+
+/* ---------- Tema scuro: lo stesso sistema, rovesciato solo nei gettoni ---------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --inchiostro: #ffffff;
+    --fondo: #000000;
+    --grafite: #a3a3a3;
+    --fumo: #6e6e6e;
+    --filo: #2a2a2a;
+    --carta: #161615;
+    --tratteggio: repeating-linear-gradient(-45deg, var(--inchiostro) 0 1px, transparent 1px 5px);
+  }
+}

@@ -1,0 +1,44 @@
+/*
+ * Copertina del prototipo (index.html nella cartella principale, scritta da genera.mjs): non fa parte
+ * dell'area, elenca le schermate.
+ */
+
+/* ---------- Indice del prototipo ---------- */
+
+.indice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 40px var(--colonna);
+}
+
+@media (min-width: 900px) {
+  .indice {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.indice h2 {
+  margin-bottom: 8px;
+}
+
+.indice ul > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  padding: 12px 0 13px;
+  border-top: 1px solid var(--filo);
+}
+
+.indice ul > li:first-child {
+  border-top-color: var(--nero);
+}
+
+.indice ul > li:last-child {
+  border-bottom: 1px solid var(--nero);
+}
+
+.indice .lingue-voce {
+  display: flex;
+  gap: 16px;
+  font-size: 0.9375rem;
+}

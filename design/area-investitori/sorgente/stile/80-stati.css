@@ -1,0 +1,46 @@
+/*
+ * Stati: vuoto, caricamento, errore (vuoto.html, caricamento.html, errore.html). Gli scheletri sono un
+ * componente (.scheletro in 20-componenti.css). Regole vecchie della pagina; le rifà chi ridisegna il gruppo.
+ */
+
+/* ---------- Stati ---------- */
+
+.stato-pagina {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+  max-width: 40em;
+  padding: clamp(24px, 6vw, 96px) 0 0;
+}
+
+.caricamento__testo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.9375rem;
+  color: var(--grigio);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .caricamento__testo::before {
+    content: "";
+    width: 40px;
+    height: 2px;
+    background: var(--nero);
+    transform-origin: left;
+    animation: carica 1.6s ease-in-out infinite;
+  }
+
+  @keyframes carica {
+    0% {
+      transform: scaleX(0.1);
+    }
+    50% {
+      transform: scaleX(1);
+    }
+    100% {
+      transform: scaleX(0.1);
+    }
+  }
+}

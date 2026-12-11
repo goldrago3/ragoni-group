@@ -1,0 +1,108 @@
+/*
+ * Movimenti (movimenti.html). Totali e filtri senza JavaScript. Regole vecchie con un ritocco: le scelte
+ * dei filtri hanno già l'aspetto del controllo segmentato (.segmenti in 20-componenti.css). Le rifà chi
+ * ridisegna il gruppo, passando a pezzi.segmenti().
+ */
+
+/* ---------- Movimenti: filtri senza JavaScript ---------- */
+
+.totali {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--colonna);
+}
+
+.totali > div {
+  padding-top: 14px;
+  border-top: 1px solid var(--nero);
+}
+
+.totali dt {
+  font-size: 0.875rem;
+  color: var(--grigio);
+}
+
+.filtri {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s5) var(--s7);
+}
+
+.filtri legend {
+  margin-bottom: var(--s2);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+/* Le scelte dei filtri come controllo segmentato: radio veri (tastiera e frecce), segmento scelto pieno. */
+.scelte {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 1px 0 0 1px;
+}
+
+.scelta-testo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--controllo);
+  margin: -1px 0 0 -1px;
+  padding: 0 14px;
+  border: 1px solid var(--inchiostro);
+  background: var(--fondo);
+  font-size: var(--h-interfaccia);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--veloce) ease-out,
+    color var(--veloce) ease-out;
+}
+
+@media (max-width: 699px) {
+  .scelta-testo {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
+.scelta-testo input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.scelta-testo:hover span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.scelta-testo:has(input:checked) {
+  z-index: 1;
+  background: var(--inchiostro);
+  color: var(--fondo);
+}
+
+.scelta-testo:has(input:checked) span {
+  text-decoration: none;
+}
+
+.scelta-testo:has(input:focus-visible) {
+  z-index: 2;
+  outline: 2px solid var(--inchiostro);
+  outline-offset: 3px;
+}
+
+.movimenti:has(#tipo-versamento:checked) tbody tr:not([data-tipo="versamento"]),
+.movimenti:has(#tipo-rimborso:checked) tbody tr:not([data-tipo="rimborso"]),
+.movimenti:has(#tipo-interessi:checked) tbody tr:not([data-tipo="interessi"]),
+.movimenti:has(#tipo-utile:checked) tbody tr:not([data-tipo="utile"]),
+.movimenti:has(#op-cagliari:checked) tbody tr:not([data-op="cagliari"]),
+.movimenti:has(#op-quartu:checked) tbody tr:not([data-op="quartu"]),
+.movimenti:has(#op-sassari:checked) tbody tr:not([data-op="sassari"]) {
+  display: none;
+}

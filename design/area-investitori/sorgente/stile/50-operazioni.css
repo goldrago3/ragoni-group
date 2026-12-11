@@ -1,0 +1,149 @@
+/*
+ * Le mie operazioni (operazioni.html) e scheda operazione (operazione-*.html). Regole vecchie, spostate dal
+ * vecchio 00-attuale.css con piccoli ritocchi; le rifà chi ridisegna il gruppo.
+ */
+
+/* ---------- Le mie operazioni ---------- */
+
+.operazione {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px var(--colonna);
+  padding: clamp(28px, 3vw, 40px) 0;
+  border-top: 1px solid var(--nero);
+}
+
+.operazione:last-child {
+  border-bottom: 1px solid var(--nero);
+}
+
+.operazione__testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.operazione__testa a {
+  text-decoration: none;
+}
+
+.operazione__testa a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+
+@media (min-width: 900px) {
+  .operazione {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .operazione > * {
+    grid-column: 1 / -1;
+  }
+
+  .operazione > .operazione__lavori {
+    grid-column: 1 / span 7;
+  }
+
+  .operazione > .operazione__azione {
+    grid-column: 9 / span 4;
+    justify-self: end;
+    align-self: end;
+  }
+}
+
+/* Il ritorno all'elenco: c'è già nella striscia della cornice (pagina madre), qui non serve. */
+.torna {
+  display: none !important;
+}
+
+.torna {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: 8px;
+  font-size: var(--h-interfaccia);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---------- Scheda operazione ---------- */
+
+.scheda-testa {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-bottom: clamp(28px, 3.4vw, 48px);
+}
+
+.scheda-testa .grande {
+  max-width: 38em;
+}
+
+.colonne-numeri {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--colonna);
+}
+
+@media (min-width: 1100px) {
+  .colonne-numeri {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.colonne-numeri h3 {
+  margin-bottom: 4px;
+  font-family: var(--titoli);
+  font-weight: 500;
+  font-variation-settings: "opsz" 14;
+  font-size: clamp(1.25rem, 1.6vw, 1.5rem);
+}
+
+.realizzato {
+  padding: clamp(20px, 2.4vw, 32px) 0;
+}
+
+.esito {
+  padding-top: 0;
+  border-top: 0;
+  font-weight: 500;
+}
+
+.foto-fasi {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px var(--colonna);
+}
+
+@media (min-width: 700px) {
+  .foto-fasi {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.foto-fasi figure {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.foto-fasi img,
+.foto-fasi .foto-mancante {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+}
+
+.foto-fasi figcaption {
+  font-size: 0.875rem;
+}
+
+/* Le griglie dentro una sezione hanno già il loro spazio: niente margine tra i figli. */
+.sezione__corpo:is(.coppia, .colonne-numeri, .foto-fasi) > * + * {
+  margin-top: 0;
+}

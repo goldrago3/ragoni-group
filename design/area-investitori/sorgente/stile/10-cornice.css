@@ -1,0 +1,784 @@
+/*
+ * Cornice (SISTEMA.md, sezione 4): l'applicazione e le pagine di accesso. HTML in cornice.mjs.
+ *
+ * Da 1180 px: barra laterale bianca di 240 px, ferma; a destra la colonna del contenuto con la striscia in alto
+ * (56 px, ferma) e il piede. Sotto 1180 px: barra in alto (56 px, ferma) con il marchio e la sigla che apre il
+ * foglio del conto, e la barra delle schede fissa in basso.
+ *
+ * La linea di oggi (paginaApp con oggi): da 1180 px una riga nera di 2 px attraversa la colonna dalla striscia
+ * al piede, a --x-oggi dal bordo sinistro della colonna; tutto ciò che sta a destra è carta. La colonna è un
+ * contenitore (container: colonna): dentro la colonna 100cqw è la sua larghezza.
+ */
+
+/* =====================================================================
+   Marchio e controlli comuni della cornice
+   ===================================================================== */
+
+.marchio {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.marchio__nome {
+  font-family: var(--titoli);
+  font-size: 1.125rem; /* 18: il corpo minimo di Bodoni */
+  font-weight: 500;
+  font-variation-settings: var(--o-luogo);
+  line-height: 1;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+
+.marchio__area {
+  font-size: var(--h-secondario);
+  line-height: 1.2;
+  color: var(--grafite);
+}
+
+/* Sigla della persona: quadrato di 32 px con le iniziali. Piena (nera) sulla barra del telefono. */
+.sigla {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--inchiostro);
+  font-size: var(--h-minimo);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+.sigla--piena {
+  background: var(--inchiostro);
+  color: var(--fondo);
+}
+
+/* Le icone della cornice. */
+.ico {
+  flex: none;
+}
+
+/* =====================================================================
+   Applicazione: struttura comune
+   ===================================================================== */
+
+.colonna {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  container: colonna / inline-size;
+}
+
+.principale {
+  flex: 1 0 auto;
+}
+
+.pagina {
+  padding: var(--s5) var(--margine) 0;
+}
+
+/* Striscia in alto: (pagina madre,) titolo e data dei dati. */
+.striscia {
+  display: flex;
+  align-items: center;
+  min-height: var(--striscia);
+}
+
+.striscia__fatto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  min-width: 0;
+  flex: 1;
+}
+
+.striscia__dove {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--h-interfaccia);
+  font-weight: 600;
+}
+
+.striscia__madre {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  color: var(--grafite);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.striscia__madre:hover {
+  color: var(--inchiostro);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.striscia__sep {
+  color: var(--fumo);
+}
+
+.striscia__quando {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+/* Il quadratino: i dati sono fermi a quell'ora. */
+.striscia__quando::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  background: var(--inchiostro);
+}
+
+.striscia__stima {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--h-secondario);
+  line-height: 1.35;
+}
+
+/* Piede: la riga in fondo all'area. */
+.piede {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 32px;
+  margin-top: var(--s8);
+  padding: var(--s5) var(--margine);
+  border-top: 1px solid var(--filo);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.piede a {
+  color: var(--inchiostro);
+}
+
+/* Le voci del menu: comuni a barra laterale e schede. */
+.nav__link,
+.nav__op {
+  text-decoration: none;
+  transition:
+    background-color var(--veloce) ease-out,
+    color var(--veloce) ease-out,
+    border-color var(--veloce) ease-out;
+}
+
+.nav__link[aria-current] .riempi {
+  fill: currentColor;
+}
+
+/* Cambio di lingua e altri link a segmenti: vedi .segmenti in 20-componenti.css. */
+
+/* =====================================================================
+   Da 1180 px: barra laterale, striscia ferma
+   ===================================================================== */
+
+@media (min-width: 1180px) {
+  .app {
+    display: grid;
+    grid-template-columns: var(--lato) minmax(0, 1fr);
+    min-height: 100vh;
+  }
+
+  .lato {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+    padding: 22px var(--s3) var(--s4);
+    background: var(--fondo);
+  }
+
+  /* Il filo tra barra laterale e contenuto sta sulla colonna: arriva fino in fondo alla pagina. */
+  .colonna {
+    border-left: 1px solid var(--filo);
+  }
+
+  .lato .marchio {
+    padding: 0 var(--s3) var(--s6);
+  }
+
+  .conto {
+    display: none;
+  }
+
+  .nav__voci {
+    display: grid;
+    gap: 2px;
+  }
+
+  .nav__link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 40px;
+    padding: 0 10px 0 10px;
+    border-left: 2px solid transparent;
+    font-size: var(--h-interfaccia);
+    font-weight: 500;
+    line-height: 1.25;
+  }
+
+  .nav__nome {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .nav__link:hover {
+    border-left-color: var(--inchiostro);
+  }
+
+  /* La voce corrente: blocco nero, testo bianco. */
+  .nav__link[aria-current="page"] {
+    background: var(--inchiostro);
+    border-left-color: var(--inchiostro);
+    color: var(--fondo);
+  }
+
+  /* La voce madre di una pagina figlia: filo nero a sinistra, testo pieno. */
+  .nav__link[aria-current="true"] {
+    border-left-color: var(--inchiostro);
+    font-weight: 650;
+  }
+
+  .nav__link .contatore {
+    margin-left: auto;
+  }
+
+  .nav__link[aria-current="page"] .contatore {
+    background: var(--fondo);
+    color: var(--inchiostro);
+  }
+
+  .nav__link[aria-current="page"]:focus-visible {
+    outline-color: var(--inchiostro);
+  }
+
+  /* Le operazioni sotto «Le mie operazioni»: nome e glifo delle tappe. */
+  .nav__operazioni {
+    display: grid;
+    gap: 2px;
+    margin: 2px 0 var(--s2);
+    padding-left: 22px;
+  }
+
+  .nav__op {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 34px;
+    padding: 0 8px 0 10px;
+    border-left: 2px solid transparent;
+    font-size: var(--h-secondario);
+    color: var(--grafite);
+  }
+
+  .nav__op-nome {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
+  .nav__op:hover {
+    color: var(--inchiostro);
+    border-left-color: var(--inchiostro);
+  }
+
+  .nav__op[aria-current="page"] {
+    background: var(--inchiostro);
+    border-left-color: var(--inchiostro);
+    color: var(--fondo);
+    font-weight: 500;
+  }
+
+  .nav__op[aria-current="page"] .passi__q i:not(.f):not(.c) {
+    border-color: var(--fondo);
+  }
+
+  /* In fondo: la persona, la lingua, Esci. */
+  .persona {
+    display: grid;
+    gap: var(--s3);
+    margin-top: auto;
+    padding: var(--s4) var(--s3) 0;
+    border-top: 1px solid var(--filo);
+  }
+
+  .persona__chi {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .persona__testo {
+    display: grid;
+    min-width: 0;
+    line-height: 1.3;
+  }
+
+  .persona__nome {
+    font-size: var(--h-interfaccia);
+    font-weight: 600;
+  }
+
+  .persona__riga {
+    font-size: var(--h-minimo);
+    color: var(--grafite);
+    overflow-wrap: anywhere;
+  }
+
+  .persona .segmenti {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .persona .segmenti__voce {
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: var(--h-secondario);
+  }
+
+  .persona__esci {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 36px;
+    padding: 0 2px;
+    font-size: var(--h-interfaccia);
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .persona__esci:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  /* Striscia ferma in alto. */
+  .striscia {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    gap: 16px 24px;
+    padding: 0 var(--margine);
+    background: var(--fondo);
+    border-bottom: 1px solid var(--filo);
+  }
+
+  .pagina {
+    padding-top: var(--s7);
+  }
+
+  /* Pagine senza stime: il contenuto non supera i 1200 px, allineato a sinistra. */
+  .colonna:not(.colonna--oggi) .pagina {
+    max-width: calc(1200px + 2 * var(--margine));
+  }
+
+  /* ---------- La linea di oggi ---------- */
+
+  /* Posizione della linea: di base la colonna delle stime è larga 440 px (almeno il 40%). Una pagina la sposta
+     con paginaApp({ oggi: "<espressione>" }), che scrive --oggi sulla colonna. Calcolata in ogni figlio della
+     colonna (dove 100cqw è la larghezza della colonna) e ereditata in pixel. */
+  .colonna--oggi > *,
+  .colonna--oggi::before,
+  .colonna--oggi::after {
+    --x-oggi: var(--oggi, max(60cqw, calc(100cqw - 440px)));
+  }
+
+  /* A destra della linea, dalla striscia al piede: carta. */
+  .colonna--oggi::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--x-oggi) + 2px);
+    right: 0;
+    background: var(--carta);
+  }
+
+  /* La linea: 2 px di inchiostro. */
+  .colonna--oggi::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    left: var(--x-oggi);
+    width: 2px;
+    background: var(--inchiostro);
+  }
+
+  .striscia--oggi {
+    display: grid;
+    gap: 0;
+    grid-template-columns: var(--x-oggi) minmax(0, 1fr);
+    align-items: stretch;
+    padding: 0;
+    background: transparent;
+  }
+
+  .striscia--oggi .striscia__fatto {
+    padding: 0 var(--s5) 0 var(--margine);
+    background: var(--fondo);
+  }
+
+  /* Sopra la carta, la legenda delle stime. */
+  .striscia--oggi .striscia__stima {
+    padding: var(--s2) var(--margine) var(--s2) var(--s5);
+    background: var(--carta);
+    border-left: 2px solid var(--inchiostro);
+  }
+
+  .piede {
+    padding-top: var(--s4);
+    padding-bottom: var(--s5);
+  }
+}
+
+/* =====================================================================
+   Sotto 1180 px: barra in alto, foglio del conto, barra delle schede
+   ===================================================================== */
+
+@media (max-width: 1179px) {
+  .lato {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s4);
+    min-height: var(--striscia);
+    padding: 0 calc(var(--margine) - 6px) 0 var(--margine);
+    background: var(--fondo);
+    border-bottom: 1px solid var(--filo);
+  }
+
+  .lato .marchio {
+    gap: 4px;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .marchio__area {
+    font-size: var(--h-minimo);
+  }
+
+  .persona {
+    display: none;
+  }
+
+  /* La sigla apre il foglio del conto. */
+  .conto {
+    display: block;
+  }
+
+  .conto__apri {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .conto__apri::-webkit-details-marker {
+    display: none;
+  }
+
+  .conto[open] .sigla--piena {
+    background: var(--fondo);
+    color: var(--inchiostro);
+  }
+
+  /* Il foglio: pieno, bianco, sotto la barra, a tutta larghezza; filo nero di 1 px sotto. Nessun velo. */
+  .conto__foglio {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    display: grid;
+    padding: 0 var(--margine) var(--s4);
+    background: var(--fondo);
+    border-top: 1px solid var(--filo);
+    border-bottom: 1px solid var(--inchiostro);
+  }
+
+  .conto__chi {
+    display: grid;
+    gap: 2px;
+    padding: var(--s4) 0;
+    border-bottom: 1px solid var(--filo);
+  }
+
+  .conto__nome {
+    font-weight: 600;
+  }
+
+  .conto__riga {
+    font-size: var(--h-secondario);
+    color: var(--grafite);
+    overflow-wrap: anywhere;
+  }
+
+  .conto__voce {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    border-bottom: 1px solid var(--filo);
+    font-weight: 500;
+    text-decoration: none;
+  }
+
+  .conto__voce[aria-current="page"] {
+    font-weight: 650;
+  }
+
+  .conto__voce:last-child {
+    border-bottom: 0;
+  }
+
+  .conto__lingua {
+    padding: var(--s3) 0;
+    border-bottom: 1px solid var(--filo);
+  }
+
+  .conto__lingua .segmenti {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* Barra delle schede: bianca, fissa in basso, filo sopra, area sicura sotto. */
+  .nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--fondo);
+    border-top: 1px solid var(--filo);
+  }
+
+  .nav__voci {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    max-width: 640px;
+    margin: 0 auto;
+  }
+
+  .nav__voce--profilo,
+  .nav__operazioni {
+    display: none;
+  }
+
+  .nav__link {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: var(--schede);
+    padding: 6px 1px 6px;
+    color: var(--grafite);
+    font-size: var(--h-minimo);
+    font-weight: 500;
+    line-height: 1.15;
+    text-align: center;
+  }
+
+  .nav__link .ico {
+    width: 24px;
+    height: 24px;
+  }
+
+  .nav__nome {
+    max-width: 100%;
+    hyphens: auto;
+  }
+
+  /* Sotto 360 px cinque schede hanno 64 px l'una: «Notifications» ci sta solo stringendo appena la spaziatura. */
+  @media (max-width: 359px) {
+    .nav__link {
+      padding-inline: 0;
+      letter-spacing: -0.02em;
+    }
+  }
+
+  .nav__link:hover {
+    color: var(--inchiostro);
+  }
+
+  /* La scheda corrente: etichetta e icona nere (icona piena), indicatore di 2 px sul bordo alto. */
+  .nav__link[aria-current] {
+    color: var(--inchiostro);
+    font-weight: 650;
+  }
+
+  .nav__link[aria-current]::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: 14%;
+    right: 14%;
+    height: 2px;
+    background: var(--inchiostro);
+  }
+
+  .nav__link:focus-visible {
+    outline-offset: -4px;
+  }
+
+  .nav__link .contatore {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 7px);
+  }
+
+  /* Il contenuto lascia spazio alla barra delle schede. */
+  .colonna {
+    padding-bottom: calc(var(--schede) + env(safe-area-inset-bottom) + var(--s5));
+  }
+
+  /* La striscia diventa una riga quieta sopra il corpo: pagina madre e data dei dati; il titolo è l'h1. */
+  .striscia {
+    min-height: 0;
+    padding: var(--s3) var(--margine) 0;
+  }
+
+  .striscia__titolo,
+  .striscia__dove:not(:has(.striscia__madre)),
+  .striscia__stima {
+    display: none;
+  }
+
+  .striscia__fatto {
+    gap: 0 16px;
+  }
+
+  .striscia__madre {
+    min-height: 44px;
+    margin-left: -4px;
+    color: var(--inchiostro);
+  }
+
+  .piede {
+    flex-direction: column;
+    margin-top: var(--s7);
+  }
+}
+
+/* =====================================================================
+   Pagine di accesso
+   ===================================================================== */
+
+.accesso-cornice {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.accesso-testa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3) var(--s5);
+  min-height: 72px;
+  padding: var(--s3) var(--margine);
+  border-bottom: 1px solid var(--filo);
+}
+
+.accesso {
+  display: block;
+}
+
+.accesso__testo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s5);
+  width: 100%;
+  max-width: calc(480px + 2 * var(--margine));
+  padding: var(--s6) var(--margine) var(--s7);
+}
+
+.accesso__foto {
+  display: none;
+}
+
+.accesso-piede {
+  padding: var(--s4) var(--margine) var(--s5);
+  font-size: var(--h-secondario);
+  color: var(--grafite);
+}
+
+.accesso-piede a {
+  color: var(--inchiostro);
+}
+
+@media (min-width: 700px) {
+  .accesso__testo {
+    padding-top: var(--s8);
+  }
+}
+
+/* Da 1180 px: il modulo in una colonna calma sul bianco, la scala in grigi a destra, a tutta altezza. */
+@media (min-width: 1180px) {
+  .corpo-accesso:not(.corpo-accesso--senza-foto) .accesso-cornice {
+    margin-right: 42vw;
+  }
+
+  .accesso-testa {
+    border-bottom: 0;
+    padding-top: var(--s5);
+  }
+
+  .accesso__testo {
+    max-width: calc(520px + 2 * var(--margine));
+    margin-left: clamp(0px, 8vw - 60px, 120px);
+    padding-top: clamp(48px, 10vh, 120px);
+  }
+
+  .accesso__foto {
+    display: block;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 42vw;
+    border-left: 1px solid var(--filo);
+  }
+
+  .accesso__foto img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}

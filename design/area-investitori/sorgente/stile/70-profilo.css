@@ -1,0 +1,43 @@
+/*
+ * Profilo e sicurezza (profilo.html). Regole vecchie, spostate dal vecchio 00-attuale.css; le rifà chi
+ * ridisegna il gruppo.
+ */
+
+/* ---------- Profilo ---------- */
+
+.dati > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px var(--colonna);
+  padding: 14px 0;
+  border-top: 1px solid var(--filo);
+}
+
+.dati > div:first-child {
+  border-top-color: var(--nero);
+}
+
+.dati > div:last-child {
+  border-bottom: 1px solid var(--nero);
+}
+
+.dati dt {
+  font-size: 0.875rem;
+  color: var(--grigio);
+}
+
+.dati dd {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.dati dd .azioni {
+  margin-top: 10px;
+}
+
+@media (min-width: 700px) {
+  .dati > div {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: baseline;
+  }
+}

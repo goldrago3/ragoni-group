@@ -2,21 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
 <title>First sign-in, step 1 of 3 | Private area, Ragoni Group</title>
 <link rel="stylesheet" href="../stile.css">
 </head>
-<body>
+<body class="corpo-accesso">
 <a class="salta" href="#contenuto">Skip to content</a>
-<header class="testa testa--accesso">
-  <div class="testa__riga">
-    <p class="testa__nome"><a class="marchio" href="accesso.html">RAGONI GROUP</a><span class="testa__area">Private area</span></p>
-    <a href="../it/invito.html" hreflang="it" lang="it">Italiano</a>
-  </div>
-</header>
-<main id="contenuto" class="accesso">
-  <div class="accesso__testo">
+<div class="accesso-cornice">
+  <header class="accesso-testa">
+    <a class="marchio" href="accesso.html"><span class="marchio__nome">RAGONI GROUP</span><span class="marchio__area">Private area</span></a>
+    <div class="segmenti segmenti--lingue" role="group" aria-label="Language"><a class="segmenti__voce" href="../it/invito.html" hreflang="it" lang="it">Italiano</a><span class="segmenti__voce" aria-current="true" lang="en">English</span></div>
+  </header>
+  <main id="contenuto" class="accesso">
+    <div class="accesso__testo">
     <ol class="passaggi" aria-label="Step 1 of 3">
       <li aria-current="step">Password</li>
       <li>Two-step verification</li>
@@ -42,8 +42,12 @@
     </div>
       <button class="bottone" type="submit">Continue</button>
     </form>
-  </div>
-  <div class="accesso__foto"><img src="../foto/accesso.jpg" alt="Staircase of a historic building with an iron railing" width="1000" height="1400"></div>
-</main>
+    </div>
+    <div class="accesso__foto"><img src="../foto/accesso.jpg" alt="Staircase of a historic building with an iron railing" width="1000" height="1400"></div>
+  </main>
+  <footer class="accesso-piede">
+    <p>Ragoni Group, Cagliari. <a class="link" href="https://ragonigroup.com/en/privacy">Privacy</a></p>
+  </footer>
+</div>
 </body>
 </html>

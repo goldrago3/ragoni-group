@@ -1,0 +1,186 @@
+/*
+ * Panoramica (it/index.html, pagine/panoramica.mjs). Regole della pagina vecchia, spostate così come erano
+ * dal vecchio 00-attuale.css perché la pagina si legga nella cornice nuova. Le rifà chi costruisce la Panoramica.
+ */
+
+/* ---------- Panoramica ---------- */
+
+/* La data dei dati è nella striscia della cornice. */
+.corpo-app:not(.corpo-app--cliente) .apertura > .aggiornato {
+  display: none;
+}
+
+.apertura {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(16px, 2vw, 28px);
+  padding-bottom: var(--sezione);
+  border-bottom: 1px solid var(--nero);
+}
+
+.apertura .grande {
+  max-width: 36em;
+}
+
+.prossimo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prossimo__data {
+  font-family: var(--titoli);
+  font-weight: 500;
+  font-variation-settings: "opsz" 20;
+  font-size: clamp(1.375rem, 2vw, 1.75rem);
+  line-height: 1.1;
+}
+
+.coppia {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--colonna);
+}
+
+@media (min-width: 900px) {
+  .coppia {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  .coppia > .prossimo {
+    padding: clamp(20px, 2.4vw, 32px) 0 0;
+  }
+}
+
+/* Grafico: due scalini in SVG, scritte in HTML perché restino leggibili a ogni larghezza. */
+.grafico {
+  position: relative;
+  margin-top: 28px;
+  padding: 0 0 34px 72px;
+}
+
+.grafico svg {
+  display: block;
+  width: 100%;
+  height: clamp(200px, 22vw, 280px);
+  overflow: visible;
+}
+
+.grafico__y {
+  position: absolute;
+  left: 0;
+  width: 64px;
+  font-size: 0.8125rem;
+  color: var(--grigio);
+  text-align: right;
+  transform: translateY(-50%);
+}
+
+.grafico__x {
+  position: absolute;
+  bottom: 0;
+  font-size: 0.8125rem;
+  color: var(--grigio);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.grafico__serie {
+  position: absolute;
+  right: 0;
+  padding-left: 8px;
+  background: var(--bianco);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+
+.grafico__serie--rientrato {
+  font-weight: 400;
+}
+
+.legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin-top: 16px;
+  font-size: 0.875rem;
+}
+
+.legenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.legenda i {
+  display: inline-block;
+  width: 28px;
+  height: 0;
+  border-top: 3px solid var(--nero);
+}
+
+.legenda i.tratteggio {
+  border-top: 2px dashed var(--nero);
+}
+
+.dati-grafico {
+  margin-top: 18px;
+  font-size: 0.9375rem;
+}
+
+.dati-grafico summary {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+.dati-grafico table {
+  margin-top: 14px;
+}
+
+/* Elenco breve in panoramica. */
+.righe-operazioni > li {
+  border-top: 1px solid var(--filo);
+}
+
+.righe-operazioni > li:first-child {
+  border-top-color: var(--nero);
+}
+
+.righe-operazioni > li:last-child {
+  border-bottom: 1px solid var(--nero);
+}
+
+.righe-operazioni a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 24px;
+  padding: 18px 0 20px;
+  text-decoration: none;
+}
+
+.righe-operazioni a:hover .t3 {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 6px;
+}
+
+.righe-operazioni .destra {
+  text-align: right;
+}
+
+/* ---------- Scheda operazione ---------- */
+
+/* L'ultima data dell'asse orizzontale si allinea a destra, per non uscire dal grafico. */
+.grafico__x--ultima {
+  transform: translateX(-100%);
+}
+
+/* Al telefono restano solo le date principali dell'asse. */
+@media (max-width: 599px) {
+  .grafico__x--secondaria {
+    display: none;
+  }
+}

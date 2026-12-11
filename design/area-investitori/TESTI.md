@@ -12,9 +12,12 @@ Le parentesi graffe (`{nome}`) sono i valori da inserire. Le chiavi sono citate 
 | `menu` | Menu | Menu |
 | `chiudi` | Chiudi | Close |
 | `esci` | Esci | Sign out |
+| `linguaEtichetta` | Lingua | Language |
+| `conto` | Il tuo account | Your account |
 | `nav.etichetta` | Area riservata | Private area |
 | `nav.panoramica` | Panoramica | Overview |
 | `nav.operazioni` | Le mie operazioni | My deals |
+| `nav.operazioniBreve` | Operazioni | Deals |
 | `nav.movimenti` | Movimenti | Transactions |
 | `nav.documenti` | Documenti | Documents |
 | `nav.avvisi` | Avvisi | Notifications |
@@ -37,6 +40,11 @@ Le parentesi graffe (`{nome}`) sono i valori da inserire. Le chiavi sono citate 
 | `comune.daFare` | da fare | to come |
 | `comune.mesi` | {n} mesi | {n} months |
 | `comune.salva` | Salva | Save |
+| `comune.fase` | fase {n} di {tot} | stage {n} of {tot} |
+| `comune.oggi` | Oggi | Today |
+| `comune.legendaOggi` | Da oggi in avanti ogni cifra ha due valori: scenario peggiore e target. | From today onwards every figure has two values: worst case and target. |
+| `comune.bandaOggi` | Da oggi in avanti sono stime: ogni cifra ha due valori, lo scenario peggiore e il target. | From today onwards these are estimates: every figure has two values, the worst case and the target. |
+| `comune.realizzato` | Realizzato | Actual |
 | `tappe.acquisto` | Acquisto | Purchase |
 | `tappe.lavori` | Lavori | Works |
 | `tappe.inVendita` | In vendita | On sale |

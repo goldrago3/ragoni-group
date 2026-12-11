@@ -1,0 +1,109 @@
+/*
+ * Accesso, codice, invito, password (accesso*.html, codice*.html, invito-*.html, password-*.html).
+ * La cornice delle pagine di accesso è in 10-cornice.css. Qui le regole vecchie del contenuto, spostate dal
+ * vecchio 00-attuale.css; le rifà chi ridisegna il gruppo.
+ */
+
+.accesso form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.accesso .bottone {
+  align-self: flex-start;
+  min-width: 200px;
+}
+
+/* Al telefono il bottone principale prende tutta la larghezza, in fondo al modulo. */
+@media (max-width: 699px) {
+  .accesso form .bottone:not(.bottone--filo) {
+    align-self: stretch;
+  }
+}
+
+.accesso__righe {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.9375rem;
+}
+
+.passaggi {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 6px;
+}
+
+.passaggi li {
+  padding-top: 10px;
+  border-top: 1px solid var(--nero);
+  font-size: 0.8125rem;
+  color: var(--grigio);
+}
+
+.passaggi li[aria-current="step"] {
+  border-top-width: 4px;
+  padding-top: 7px;
+  color: var(--nero);
+  font-weight: 500;
+}
+
+.passaggi li.fatto {
+  border-top-width: 4px;
+  padding-top: 7px;
+}
+
+.passi-qr {
+  counter-reset: passo;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.passi-qr li {
+  counter-increment: passo;
+  display: grid;
+  grid-template-columns: 1.6em minmax(0, 1fr);
+}
+
+.passi-qr li::before {
+  content: counter(passo) ".";
+  font-weight: 600;
+}
+
+.qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 20px 28px;
+}
+
+.qr svg {
+  width: 168px;
+  height: 168px;
+  padding: 10px;
+  border: 1px solid var(--nero);
+}
+
+.chiave {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  word-spacing: 0.3em;
+}
+
+.codici {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--colonna);
+  padding: 18px 20px;
+  border: 1px solid var(--nero);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+.codici li {
+  padding: 6px 0;
+}

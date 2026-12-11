@@ -1,0 +1,50 @@
+/*
+ * Area cliente Ragoni Renovation (cliente.html, cliente-pagamenti.html). Regole vecchie, spostate dal
+ * vecchio 00-attuale.css; le rifà chi ridisegna il gruppo.
+ */
+
+/* ---------- Area cliente Ragoni Renovation ---------- */
+
+.fasi {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 6px;
+}
+
+@media (min-width: 700px) {
+  .fasi {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.fasi li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 14px;
+  border-top: 1px solid var(--nero);
+  font-size: 0.875rem;
+}
+
+.fasi li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -1px;
+  height: 5px;
+  width: 0;
+  background: var(--nero);
+}
+
+.fasi .fatta::before {
+  width: 100%;
+}
+
+.fasi .in-corso::before {
+  width: 50%;
+}
+
+.fasi .nome {
+  font-weight: 500;
+}
