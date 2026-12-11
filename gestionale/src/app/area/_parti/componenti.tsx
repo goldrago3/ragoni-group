@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import type { Lingua } from "@/lib/formato";
 import type { DocumentoArea } from "@/server/moduli/area";
-import { Assente, Avviso, BarraAvanzamento, EtichettaStima, IntestazionePagina, PERCORSI_AREA, Pila } from "@/ui";
+import { Assente, Avviso, BarraAvanzamento, EtichettaStima, IntestazionePagina, PERCORSI_AREA, Pila, Pulsante } from "@/ui";
 import { percorsoScalini, scalaGrafico, tacche, type MovimentoArea, type OperazioneArea, type PuntoGrafico, type RigaStima, type Tappa } from "./calcoli";
 import {
   dataBreve,
@@ -56,6 +56,59 @@ export function SenzaOperazioni({ t }: { t: TestiArea }) {
   );
 }
 
+/**
+ * Mentre arrivano i dati (specifica §6.5, «Caricamento»): il titolo per i lettori di schermo, la
+ * riga «Carichiamo i tuoi dati» annunciata con calma, gli scheletri su carta della forma del
+ * titolo e del registro. Si vede solo dopo 300 ms (CSS), così una pagina veloce non lampeggia; il
+ * trattino si muove solo per chi non ha chiesto meno movimento.
+ */
+export function CaricamentoArea({ t }: { t: TestiArea }) {
+  return (
+    <div aria-busy="true" className={stili.caricamento}>
+      <h1 className="solo-lettori">{t.stati.caricamento.titoloPagina}</h1>
+      <p role="status" className={stili.caricamentoRiga}>
+        <span className={stili.trattino} aria-hidden="true" />
+        {t.stati.caricamento.testo}
+      </p>
+      <div className={stili.scheletri} aria-hidden="true">
+        <span className={stili.scheletroTitolo} />
+        <span className={stili.scheletroTitoloCorto} />
+        {[1, 2, 3, 4].map((riga) => (
+          <span key={riga} className={stili.scheletroRiga} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * I dati non si sono letti (specifica §6.5, «Errore»): annunciato subito, dice che i dati sono al
+ * sicuro, poi Riprova (rilegge la pagina) e Scrivici. Nessuna cifra vecchia mostrata come attuale:
+ * l'area non tiene copie dei dati, quindi non c'è un «ultimo aggiornamento riuscito» da mostrare.
+ */
+export function ErroreCaricamento({ t, titolo, riprova }: { t: TestiArea; titolo: string; riprova: string }) {
+  return (
+    <Pila spazio="largo">
+      <IntestazionePagina titolo={titolo} />
+      <Avviso
+        tipo="errore"
+        ruolo="alert"
+        titolo={t.stati.errore.titolo}
+        azioni={
+          <>
+            <Pulsante href={riprova}>{t.stati.errore.riprova}</Pulsante>
+            <a href={t.contatti} className={stili.link}>
+              {t.stati.errore.scrivici}
+            </a>
+          </>
+        }
+      >
+        {t.stati.errore.testo}
+      </Avviso>
+    </Pila>
+  );
+}
+
 // ─── Stime ──────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -72,14 +125,14 @@ export function BloccoStima({
 }: {
   titolo: ReactNode;
   etichetta: string;
-  livello?: 2 | 3;
+  livello?: 2 | 3 | 4;
   descrizione?: ReactNode;
   children: ReactNode;
   /** Righe in piccolo sotto gli scenari: perché coincidono, che cosa c'è nel peggiore. */
   note?: readonly (string | null | false | undefined)[];
 }) {
   const id = useId();
-  const Titolo = livello === 3 ? "h3" : "h2";
+  const Titolo = livello === 4 ? "h4" : livello === 3 ? "h3" : "h2";
   const righe = (note ?? []).filter((n): n is string => typeof n === "string" && n !== "");
   return (
     <section className={stili.stima} aria-labelledby={id}>
@@ -345,7 +398,7 @@ export function Grafico({ serie, t, lingua }: { serie: readonly PuntoGrafico[]; 
           </div>
         </div>
       </div>
-      <p className={stili.legenda} aria-hidden="true">
+      <p className={stili.legendaGrafico} aria-hidden="true">
         <span className={stili.legendaVoce}>
           <span className={stili.segnoVersato} />
           {g.versato} {euro(ultimo.versato, lingua)}
@@ -528,38 +581,6 @@ export function FotoFase({ foto, etichetta, nuovaScheda }: { foto: readonly Foto
         </li>
       ))}
     </ul>
-  );
-}
-
-// ─── Filtri ─────────────────────────────────────────────────────────────────────────────────
-
-export interface VoceFiltro {
-  etichetta: string;
-  href: string;
-  attiva: boolean;
-}
-
-/**
- * Un filtro come riga di scelte scritte (la scelta attiva sottolineata): sono collegamenti, così
- * il filtro sta nell'indirizzo, si combina con l'altro e funziona anche senza JavaScript.
- */
-export function Filtro({ titolo, voci }: { titolo: string; voci: readonly VoceFiltro[] }) {
-  const id = useId();
-  return (
-    <div className={stili.filtro} role="group" aria-labelledby={id}>
-      <span id={id} className={stili.filtroTitolo}>
-        {titolo}
-      </span>
-      <ul className={stili.filtroVoci}>
-        {voci.map((voce) => (
-          <li key={voce.href}>
-            <Link href={voce.href} className={stili.filtroVoce} aria-current={voce.attiva ? "true" : undefined} scroll={false}>
-              {voce.etichetta}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

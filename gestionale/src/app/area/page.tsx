@@ -3,17 +3,21 @@
 // rientrato e le sue operazioni. Tutte le cifre vengono dai movimenti registrati (calcoli.ts).
 // Il cliente di Ragoni Renovation ha la sua area: va al suo cantiere.
 // Nessun invito a investire, nemmeno senza operazioni (specifica §1, regola 3).
+// Gli stati della specifica (§6.5): mentre i dati arrivano, gli scheletri (dopo 300 ms); se non si
+// leggono, l'errore nella lingua della persona, senza cifre vecchie.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { Suspense } from "react";
 import { anniDelRiepilogo } from "@/app/(interno)/investitori/valori";
 import { adesso, dataIso } from "@/lib/formato";
-import { richiediUtente, utenteCorrente } from "@/server/contesto";
-import { datiArea } from "@/server/moduli/area";
+import { richiediUtente, utenteCorrente, type Utente } from "@/server/contesto";
+import { datiArea, type DatiArea } from "@/server/moduli/area";
 import { Colonne, Dato, ElencoDati, EtichettaStima, IntestazionePagina, PERCORSI_AREA, Pila, Sezione, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import {
   numeriPanoramica,
+  operazioniPerFiltro,
   ordinaPartecipazioni,
   previstoAperte,
   prossimoIncasso,
@@ -23,7 +27,7 @@ import {
   type Incasso,
   type ScenarioIncasso,
 } from "./_parti/calcoli";
-import { BloccoStima, Codice, Grafico, NonCollegato, Scenari, SenzaOperazioni } from "./_parti/componenti";
+import { BloccoStima, CaricamentoArea, Codice, ErroreCaricamento, Grafico, NonCollegato, Scenari, SenzaOperazioni } from "./_parti/componenti";
 import {
   aggiornatoAl,
   cosaIncasso,
@@ -64,7 +68,7 @@ function ProssimoIncasso({ incasso, t, lingua, nome }: { incasso: Incasso; t: Te
         <>
           {cosaIncasso(t, incasso.cosa)} ·{" "}
           <Link href={`${PERCORSI_AREA.operazioni}/${p.operazioneId}`} className={stili.link}>
-            {nome}
+            {nome} <Codice codice={p.operazioneCodice} t={t} />
           </Link>
         </>
       }
@@ -82,11 +86,29 @@ function ProssimoIncasso({ incasso, t, lingua, nome }: { incasso: Incasso; t: Te
 export default async function PaginaPanoramica({ searchParams }: { searchParams: Promise<Parametri> }) {
   const utente = await richiediUtente({ ruoli: ["investitore", "cliente"] }, PERCORSI_AREA.riepilogo);
   if (utente.ruolo === "cliente") redirect(PERCORSI_AREA.cantiere);
+  return (
+    <Suspense fallback={<CaricamentoArea t={testiArea(utente.lingua)} />}>
+      <Panoramica utente={utente} searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+/** La panoramica vera e propria: legge i dati mentre la pagina mostra già il caricamento. */
+async function Panoramica({ utente, searchParams }: { utente: Utente; searchParams: Promise<Parametri> }) {
   const parametri = await searchParams;
   const lingua = utente.lingua;
   const t = testiArea(lingua);
 
-  const dati = await datiArea(utente);
+  let dati: DatiArea | null;
+  try {
+    dati = await datiArea(utente);
+  } catch (errore) {
+    // I segnali di Next (rendering dinamico, redirect) non sono errori: passano oltre.
+    unstable_rethrow(errore);
+    // Nel log solo il tipo dell'errore, mai dati della persona.
+    console.error("[area] dati della panoramica non letti:", errore instanceof Error ? errore.name : typeof errore);
+    return <ErroreCaricamento t={t} titolo={t.stati.errore.titoloPagina} riprova={PERCORSI_AREA.riepilogo} />;
+  }
   if (!dati) return <NonCollegato t={t} titolo={t.panoramica.titoloPagina} />;
   const { partecipazioni, operazioni } = dati;
   if (partecipazioni.length === 0) return <SenzaOperazioni t={t} />;
@@ -106,7 +128,9 @@ export default async function PaginaPanoramica({ searchParams }: { searchParams:
   const annoInCorso = Number(oggi.slice(0, 4));
   const annoRiepilogo = anni.includes(annoInCorso - 1) ? annoInCorso - 1 : anni[0];
 
-  const senzaStima = previsto.senzaStima.map((x) => operazioni[x.posizione.operazioneId]?.comune ?? x.posizione.operazioneNome);
+  // Le operazioni ancora senza stima col nome corto dei filtri: il Comune, col codice se si ripete.
+  const nomiCorti = new Map(operazioniPerFiltro(partecipazioni, operazioni).map((o) => [o.codice, o.etichetta]));
+  const senzaStima = [...new Set(previsto.senzaStima.map((x) => nomiCorti.get(x.posizione.operazioneCodice) ?? x.posizione.operazioneNome))];
   const p = t.panoramica;
   const bloccoPrevisto = (
     <BloccoStima
@@ -115,6 +139,8 @@ export default async function PaginaPanoramica({ searchParams }: { searchParams:
       etichetta={t.comune.stima}
       descrizione={p.previsto.testo}
       note={[
+        // Specifica §1, regola 2: se i due scenari coincidono si mostrano tutti e due, e una riga dice perché.
+        previsto.scenari && previsto.scenari.peggiore === previsto.scenari.target ? t.comune.uguali : null,
         previsto.scenari && senzaStima.length > 0 ? riempi(p.previstoMancanti, { operazioni: senzaStima.join(", ") }) : null,
         previsto.daContratto ? p.previstoContratto : null,
       ]}

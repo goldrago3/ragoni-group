@@ -46,10 +46,12 @@
   font-size: var(--t-piccolo);
 }
 
+/* Le righe di dettaglio restano leggere anche dentro la cella che nomina la riga (in grassetto). */
 .dettaglio {
   display: block;
   color: var(--grigio);
   font-size: var(--t-piccolo);
+  font-weight: 400;
 }
 
 .collegamenti,
@@ -95,20 +97,27 @@
   font-weight: 650;
 }
 
-/* ---------- Elenco delle scadenze: tutta la riga porta alla scheda ---------- */
+/* ---------- Elenchi a righe (scadenze e offerte): tutta la riga porta alla scheda ---------- */
 
-.scadenze {
+/* Ogni elenco è un contenitore: le righe si dispongono secondo la sua larghezza, non quella della
+   finestra. In mezza pagina, sul computer piccolo come sul telefono, la data va sopra e il resto
+   prende tutta la riga; dove c'è posto la data sta in una colonna a sinistra. */
+.scadenze,
+.offerte {
+  container-type: inline-size;
   list-style: none;
   margin: 0;
   padding: 0;
   border-top: var(--filo);
 }
 
-.scadenze > li {
+.scadenze > li,
+.offerte > li {
   border-bottom: var(--filo);
 }
 
-.scadenza {
+.scadenza,
+.offerta {
   display: grid;
   grid-template-columns: 9rem minmax(0, 1fr) auto;
   gap: var(--spazio-1) var(--spazio-3);
@@ -119,16 +128,27 @@
   text-decoration: none;
 }
 
-a.scadenza:hover {
+.offerta {
+  grid-template-columns: 9rem minmax(0, 1fr);
+}
+
+a.scadenza:hover,
+a.offerta:hover {
   background: var(--carta);
 }
 
 .scadenzaQuando,
-.scadenzaCosa {
+.scadenzaCosa,
+.offertaQuando,
+.offertaCosa {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+
+.offertaCosa {
+  gap: var(--spazio-1);
 }
 
 .scadenzaTitolo {
@@ -140,12 +160,41 @@ a.scadenza:hover {
   white-space: nowrap;
 }
 
-/* ---------- Offerte ---------- */
-
-.mossa {
+.offertaStato {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-1) var(--spazio-2);
+}
+
+/* Prezzo e offerta max: ogni numero col suo nome resta intero, i numeri vanno a capo tra loro. */
+.prezzi {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--spazio-4);
+}
+
+.prezzo {
+  white-space: nowrap;
+}
+
+.prezzoNome {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+@container (max-width: 28rem) {
+  .scadenza {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .scadenzaQuando {
+    grid-column: 1 / -1;
+  }
+
+  .offerta {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ---------- Imbuto della pipeline: ogni stato porta all'elenco filtrato ---------- */
@@ -207,7 +256,8 @@ a.scadenza:hover {
   gap: var(--spazio-2);
 }
 
-/* ---------- Cantieri: una scheda per cantiere, il titolo porta alla scheda ---------- */
+/* ---------- Cantieri: una scheda per cantiere, il titolo porta alla scheda; operazione e cliente
+   hanno i loro collegamenti in una riga a parte (.collegamenti), alti quanto un pollice ---------- */
 
 .cantieri {
   list-style: none;
@@ -265,14 +315,6 @@ a.scadenza:hover {
 }
 
 @media (max-width: 699px) {
-  .scadenza {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .scadenzaQuando {
-    grid-column: 1 / -1;
-  }
-
   .passo {
     grid-template-columns: minmax(0, 1fr) 5rem 3rem;
   }

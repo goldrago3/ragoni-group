@@ -44,7 +44,7 @@ export default async function PaginaProfilo({ searchParams }: { searchParams: Pr
 
       <Sezione titolo={p.dati.titolo}>
         <Pila spazio="medio">
-          {profilo ? null : <Avviso tipo="info" titolo={t.stati.nonCollegato} />}
+          {profilo ? null : <Avviso tipo="info" titolo={utente.ruolo === "cliente" ? t.stati.nonCollegatoCliente : t.stati.nonCollegato} />}
           <ElencoDati etichetta={p.dati.titolo}>
             <Dato termine={p.dati.nome}>{profilo?.nome ?? utente.nome}</Dato>
             <Dato termine={p.dati.email}>{profilo?.email ?? utente.email}</Dato>

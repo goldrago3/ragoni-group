@@ -10,6 +10,7 @@ import {
   mesiEffettivi,
   nomeTipoScadenza,
   ordinaOfferte,
+  quandoDellOfferta,
   somma,
   totaliScadenze,
   versoScostamento,
@@ -100,8 +101,33 @@ describe("scadenzario", () => {
         { tipo: "incasso", importo: 3510 },
         { tipo: "attivita", importo: null },
       ]),
-    ).toEqual({ daPagare: 31500.5, daIncassare: 3510 });
-    expect(totaliScadenze([{ tipo: "prossima_mossa", importo: null }])).toEqual({ daPagare: null, daIncassare: null });
+    ).toEqual({
+      daPagare: 31500.5,
+      daIncassare: 3510,
+      pagamenti: { numero: 3, senzaImporto: 1 },
+      incassi: { numero: 1, senzaImporto: 0 },
+    });
+    expect(totaliScadenze([{ tipo: "prossima_mossa", importo: null }])).toEqual({
+      daPagare: null,
+      daIncassare: null,
+      pagamenti: { numero: 0, senzaImporto: 0 },
+      incassi: { numero: 0, senzaImporto: 0 },
+    });
+  });
+
+  it("i pagamenti senza importo si contano anche quando la somma manca: non sono «nessun pagamento»", () => {
+    expect(
+      totaliScadenze([
+        { tipo: "pagamento", importo: null },
+        { tipo: "pagamento", importo: null },
+        { tipo: "incasso", importo: null },
+      ]),
+    ).toEqual({
+      daPagare: null,
+      daIncassare: null,
+      pagamenti: { numero: 2, senzaImporto: 2 },
+      incassi: { numero: 1, senzaImporto: 1 },
+    });
   });
 });
 
@@ -111,6 +137,14 @@ describe("offerte aperte", () => {
     // Le 23:30 UTC del 14 sono già il 15 a Roma.
     expect(dataDellOfferta({ quando: null, dataAsta: "2026-12-14T23:30:00Z" })).toBe("2026-12-15");
     expect(dataDellOfferta({ quando: null, dataAsta: null })).toBeNull();
+  });
+
+  it("dice se la data è della prossima mossa o del giorno dell'asta", () => {
+    expect(quandoDellOfferta({ quando: "2026-12-12", dataAsta: "2026-12-20T09:00:00Z" })).toEqual({ data: "2026-12-12", di: "mossa" });
+    // Una mossa senza data (o con una data non valida) non prende il giorno dell'asta come suo.
+    expect(quandoDellOfferta({ quando: null, dataAsta: "2026-12-20T09:00:00Z" })).toEqual({ data: "2026-12-20", di: "asta" });
+    expect(quandoDellOfferta({ quando: "domani", dataAsta: "2026-12-20T09:00:00Z" })).toEqual({ data: "2026-12-20", di: "asta" });
+    expect(quandoDellOfferta({ quando: null, dataAsta: null })).toBeNull();
   });
 
   it("mette prima le date vicine, in fondo quelle senza data, a parità per codice", () => {

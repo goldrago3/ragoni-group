@@ -5,7 +5,8 @@
 // - le date dell'andamento della cassa (l'ultimo giorno di ogni mese, e oggi);
 // - il capitale ancora impegnato nelle operazioni, dagli apporti calcolati dal motore dei conti;
 // - i mesi effettivi di un'operazione, arrotondati come nel Consuntivo della scheda operazione;
-// - i nomi dei tipi dello scadenzario, quanto c'è da pagare e da incassare, l'ordine delle offerte.
+// - i nomi dei tipi dello scadenzario, quanto c'è da pagare e da incassare (e quante scadenze senza
+//   importo restano fuori dalle somme), la data che conta per un'offerta e il loro ordine.
 // I conti veri (saldi, quadratura, consuntivo, margine dei cantieri, esiti) restano nel motore:
 // qui solo come si raccolgono e si mettono in fila.
 import {
@@ -149,21 +150,50 @@ export function nomeTipoScadenza(tipo: string): string {
   return tipi.includes(tipo) ? NOMI_TIPI_SCADENZARIO[tipo as TipoScadenzario] : "Scadenza";
 }
 
-/** Quanto c'è da pagare e da incassare tra le scadenze date: null se nessuna di quel verso ha un importo. */
-export function totaliScadenze(righe: readonly { tipo: string; importo: number | null }[]): { daPagare: number | null; daIncassare: number | null } {
-  const di = (tipo: string): number | null => {
-    const importi = righe.filter((r) => r.tipo === tipo && r.importo !== null).map((r) => r.importo);
-    return importi.length > 0 ? somma(importi) : null;
+/** Quante scadenze di un verso (pagamenti o incassi) ci sono, e quante non hanno un importo. */
+export type ConteggioVerso = { numero: number; senzaImporto: number };
+
+/**
+ * Quanto c'è da pagare e da incassare tra le scadenze date. Le somme valgono null se nessuna
+ * scadenza di quel verso ha un importo; i conteggi dicono quante ce ne sono e quante restano fuori
+ * dalla somma perché senza importo, così la pagina non scrive «nessun pagamento» quando ce ne sono.
+ */
+export type TotaliScadenze = {
+  daPagare: number | null;
+  daIncassare: number | null;
+  pagamenti: ConteggioVerso;
+  incassi: ConteggioVerso;
+};
+
+export function totaliScadenze(righe: readonly { tipo: string; importo: number | null }[]): TotaliScadenze {
+  const di = (tipo: string): { totale: number | null; conteggio: ConteggioVerso } => {
+    const delVerso = righe.filter((r) => r.tipo === tipo);
+    const importi = delVerso.filter((r) => r.importo !== null).map((r) => r.importo);
+    return {
+      totale: importi.length > 0 ? somma(importi) : null,
+      conteggio: { numero: delVerso.length, senzaImporto: delVerso.length - importi.length },
+    };
   };
-  return { daPagare: di("pagamento"), daIncassare: di("incasso") };
+  const pagare = di("pagamento");
+  const incassare = di("incasso");
+  return { daPagare: pagare.totale, daIncassare: incassare.totale, pagamenti: pagare.conteggio, incassi: incassare.conteggio };
 }
 
 // ─── Offerte aperte ─────────────────────────────────────────────────────────────────────────────
 
-/** La data che conta per un'offerta: la prossima mossa, se c'è, altrimenti il giorno dell'asta (a Roma). */
+/**
+ * La data che conta per un'offerta, e di che cosa è: la prossima mossa, se ha una data, altrimenti il
+ * giorno dell'asta (a Roma). La pagina lo dice, perché una mossa senza data non sembri fissata per
+ * il giorno dell'asta.
+ */
+export function quandoDellOfferta(offerta: { quando: string | null; dataAsta: string | null }): { data: DataIso; di: "mossa" | "asta" } | null {
+  if (offerta.quando && eDataIso(offerta.quando)) return { data: offerta.quando, di: "mossa" };
+  return offerta.dataAsta ? { data: dataIso(offerta.dataAsta), di: "asta" } : null;
+}
+
+/** Solo la data che conta per un'offerta (quandoDellOfferta): serve a metterle in ordine. */
 export function dataDellOfferta(offerta: { quando: string | null; dataAsta: string | null }): DataIso | null {
-  if (offerta.quando && eDataIso(offerta.quando)) return offerta.quando;
-  return offerta.dataAsta ? dataIso(offerta.dataAsta) : null;
+  return quandoDellOfferta(offerta)?.data ?? null;
 }
 
 /** Prima le offerte con la data più vicina, poi quelle senza data; a parità, per codice. */

@@ -16,7 +16,7 @@ import type { AggiornamentoCantiere, OperazioneArea, UnitaArea } from "@/app/are
 import type { TipoAvvisoArea } from "@/app/area/_parti/frasi";
 import type { Lingua } from "@/lib/formato";
 import { comeUtente, type Utente } from "@/server/contesto";
-import { ErroreDati, sql } from "@/server/db";
+import { come, ErroreDati, servizio, sql } from "@/server/db";
 import { linkFoto } from "@/server/documenti";
 import { eUuid, vistaDiGruppo, type PosizioneConConti } from "./investitori";
 
@@ -436,12 +436,38 @@ export async function salvaLinguaArea(utente: Utente, lingua: Lingua): Promise<v
 }
 
 /**
+ * Al massimo una richiesta dei propri dati al giorno per persona (ASVS V11.1.4): il registro non si
+ * cancella né si corregge, e un doppio clic o uno script non devono riempirlo e nascondere
+ * all'amministratore le richieste vere.
+ */
+const RICHIESTA_DATI_OGNI_SECONDI = 86_400;
+
+/**
  * La richiesta dei propri dati (GDPR, articoli 15 e 20): resta nel registro come evento
  * «richiesta_dati», e da lì la vede l'amministratore. Non parte nessuna email.
+ * Restituisce true se la richiesta è stata scritta ora, false se una sua è già nel registro da meno
+ * di un giorno: alla persona si risponde allo stesso modo, perché la prima vale.
  */
-export async function richiediMieiDati(utente: Utente): Promise<void> {
+export async function richiediMieiDati(utente: Utente): Promise<boolean> {
   if (!esternoConContatto(utente)) throw new ErroreDati("permesso");
-  await comeUtente(utente, (tx) =>
-    tx.esegui(sql`select public.registra_evento('richiesta_dati', ${JSON.stringify({ contatto: utente.contattoId })}::jsonb)`),
+  const chiave = `registro:richiesta_dati:${utente.id}`;
+  // Il contatore non è un dato della persona: lo tiene il ruolo di servizio, come per gli eventi di
+  // permesso negato (src/server/contesto.ts). L'evento invece lo scrive la persona, con i suoi permessi.
+  const entro = await come(servizio("limite delle richieste dei propri dati"), (tx) =>
+    tx.una<{ ok: boolean }>(sql`select public.consuma_frequenza(${chiave}, 1, ${RICHIESTA_DATI_OGNI_SECONDI}) as ok`),
   );
+  if (!entro?.ok) return false;
+  try {
+    await comeUtente(utente, (tx) =>
+      tx.esegui(sql`select public.registra_evento('richiesta_dati', ${JSON.stringify({ contatto: utente.contattoId })}::jsonb)`),
+    );
+  } catch (errore) {
+    // Se l'evento non si scrive il contatore torna libero: la persona riprova subito, e una
+    // richiesta vera non si perde dietro una conferma data a vuoto.
+    await come(servizio("limite delle richieste dei propri dati"), (tx) =>
+      tx.esegui(sql`delete from public.contatori_frequenza where chiave = ${chiave}`),
+    ).catch(() => undefined);
+    throw errore;
+  }
+  return true;
 }

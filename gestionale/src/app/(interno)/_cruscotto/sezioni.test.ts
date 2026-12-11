@@ -119,6 +119,8 @@ const pieno: DatiCruscotto = {
     totaleProssime: 2,
     daPagare: 20000,
     daIncassare: null,
+    pagamenti: { numero: 1, senzaImporto: 0 },
+    incassi: { numero: 0, senzaImporto: 0 },
   },
   cassa: {
     salvadanai: 3,
@@ -130,7 +132,7 @@ const pieno: DatiCruscotto = {
     cassaOperazioni: 90000,
     bloccato: 5000,
     impegnato: 50000,
-    operazioni: [{ operazioneId: "op1", codice: "OP-001", nome: "Città Finta - Via Prova 1", stato: "in_vendita", impegnato: 50000, saldo: 90000 }],
+    operazioni: [{ operazioneId: "op1", codice: "OP-001", nome: "Città Finta - Via Prova 1", impegnato: 50000, saldo: 90000 }],
     andamento: ["2026-10-31", "2026-11-30", OGGI].map((data, indice) => ({ data, somma: 80000 + indice * 10000 })),
   },
   cantieri: [
@@ -284,6 +286,7 @@ describe("il cruscotto con i dati", () => {
       "/cassa/salvadanai",
       "/scadenze",
       "/cantieri/c1",
+      "/rubrica/k1",
       "/immobili/b2",
       "/immobili/b1",
       "/aste/l1",
@@ -371,5 +374,77 @@ describe("il cruscotto con i dati", () => {
     expect(html).toContain("tempo trascorso: 100");
     expect(html).toContain("Scostamento dal computo");
     expect(html).toContain("Cliente: Cliente Esempio");
+  });
+});
+
+describe("impaginazione e parole, dopo la revisione", () => {
+  it("le offerte sono un elenco a righe e non una tabella; la data dice se è della mossa o dell'asta", () => {
+    const [mercato, asta] = pieno.offerte;
+    if (!mercato || !asta) throw new Error("Offerte di prova mancanti");
+    const html = renderToStaticMarkup(
+      createElement(RiquadroOfferte, { offerte: [mercato, { ...asta, prossimaMossa: "Chiamare il delegato" }], oggi: OGGI }),
+    );
+    expect(html).not.toContain("<table");
+    // La mossa con la data: la data è sua. La mossa senza data non prende il giorno dell'asta.
+    expect(html).toContain("Prossima mossa</span>");
+    expect(html).toContain("Asta, ore 11:00");
+    expect(html).toContain("Prossima mossa, senza data: Chiamare il delegato");
+    // Prezzi col loro nome; per i lotti anche il prezzo base.
+    for (const nome of ["Prezzo richiesto", "Offerta minima", "Base", "Offerta max"]) expect(html).toContain(nome);
+    expect(collegamento(html, "/immobili/b1")).toBeDefined();
+    expect(collegamento(html, "/aste/l1")).toBeDefined();
+    expect(profonditaCollegamenti(html)).toBe(1);
+  });
+
+  it("le scadenze non dicono «nessun pagamento» quando ci sono pagamenti senza importo", () => {
+    const soloSenza: DatiCruscotto = { ...pieno, scadenze: { ...pieno.scadenze, daPagare: null, pagamenti: { numero: 2, senzaImporto: 2 } } };
+    const kpi = renderToStaticMarkup(createElement(NumeriInAlto, { dati: soloSenza }));
+    expect(kpi).toContain("2 pagamenti senza importo");
+    expect(kpi).not.toContain("Nessun pagamento");
+
+    const misti: DatiCruscotto = { ...pieno, scadenze: { ...pieno.scadenze, pagamenti: { numero: 2, senzaImporto: 1 } } };
+    expect(renderToStaticMarkup(createElement(NumeriInAlto, { dati: misti }))).toContain(", più 1 pagamento senza importo");
+    const piede = renderToStaticMarkup(createElement(RiquadroScadenze, { scadenze: misti.scadenze, entro: "7", parametri: {} }));
+    expect(piede).toContain(", più 1 pagamento senza importo");
+
+    const incassi = { ...pieno.scadenze, incassi: { numero: 1, senzaImporto: 1 } };
+    expect(renderToStaticMarkup(createElement(RiquadroScadenze, { scadenze: incassi, entro: "7", parametri: {} }))).toContain(
+      "Da incassare: 1 incasso senza importo",
+    );
+  });
+
+  it("nelle mezze colonne e nelle schede i dati stanno su una colonna; la tabella dei rendimenti scorre nel riquadro", () => {
+    expect(cruscotto(pieno)).not.toContain('data-colonne="2"');
+    const html = renderToStaticMarkup(createElement(RiquadroRendimenti, { rendimenti: pieno.rendimenti, parametriEsempio: [] }));
+    expect(html).toContain("data-larga");
+  });
+
+  it("il realizzato incompleto dice perché a parole, non solo con il bordo della riga", () => {
+    const primo = pieno.rendimenti[0];
+    if (!primo?.realizzato) throw new Error("Rendimento di prova mancante");
+    const incompleto = { ...primo, realizzato: { ...primo.realizzato, roeAnnuo: null, mesi: null, avvisi: ["Mancano i mesi effettivi."] } };
+    const html = renderToStaticMarkup(createElement(RiquadroRendimenti, { rendimenti: [incompleto], parametriEsempio: [] }));
+    expect(html).toContain("Realizzato incompleto. Mancano i mesi effettivi.");
+    expect(html).toContain("data-evidenziata");
+    const senzaMesi = { ...primo, realizzato: { ...primo.realizzato, mesi: null } };
+    expect(renderToStaticMarkup(createElement(RiquadroRendimenti, { rendimenti: [senzaMesi], parametriEsempio: [] }))).toContain(
+      "Realizzato senza la durata",
+    );
+  });
+
+  it("il cantiere porta alla sua operazione e al suo cliente, fuori dal collegamento del titolo", () => {
+    const [cantiere] = pieno.cantieri;
+    if (!cantiere) throw new Error("Cantiere di prova mancante");
+    const html = renderToStaticMarkup(createElement(RiquadroCantieri, { cantieri: [{ ...cantiere, operazioneId: "op9", operazioneCodice: "OP-009" }] }));
+    expect(collegamento(html, "/operazioni/op9")).toBeDefined();
+    expect(collegamento(html, "/rubrica/k1")).toBeDefined();
+    expect(html).toContain("Operazione OP-009");
+    expect(html).toContain("Fine prevista 01/12/2026");
+    expect(profonditaCollegamenti(html)).toBe(1);
+  });
+
+  it("il capitale vuoto ha il comando che lo risolve", () => {
+    const html = renderToStaticMarkup(createElement(RiquadroCapitale, { cassa: vuoto.cassa }));
+    expect(collegamento(html, "/cassa/salvadanai/nuovo")).toBeDefined();
   });
 });

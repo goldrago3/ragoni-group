@@ -43,6 +43,7 @@ import {
   ordinaOfferte,
   somma,
   totaliScadenze,
+  type TotaliScadenze,
 } from "@/app/(interno)/_cruscotto/valori";
 import { CON_RISERVATI } from "@/server/beni-riservati";
 import { comeUtente, type Utente } from "@/server/contesto";
@@ -196,7 +197,8 @@ export type RigaScadenza = {
   href: string | null;
 };
 
-export interface Scadenze {
+/** Con le somme e i conteggi di pagamenti e incassi delle prossime (TotaliScadenze). */
+export interface Scadenze extends TotaliScadenze {
   oggi: string;
   /** L'ultimo giorno compreso. */
   fino: string;
@@ -207,9 +209,6 @@ export interface Scadenze {
   /** Da oggi a `fino` compresi, in ordine di data (al massimo MAX_PROSSIME). */
   prossime: RigaScadenza[];
   totaleProssime: number;
-  /** Somme delle prossime: null se nessuna di quel verso ha un importo. */
-  daPagare: number | null;
-  daIncassare: number | null;
 }
 
 export const MAX_SCADUTE = 5;
@@ -302,7 +301,6 @@ type SalvadanaioDb = {
   operazione_id: string | null;
   operazione_codice: string | null;
   operazione_nome: string | null;
-  operazione_stato: string | null;
   budget: number | null;
 };
 
@@ -353,7 +351,6 @@ export type CapitaleOperazione = {
   operazioneId: string;
   codice: string;
   nome: string;
-  stato: string | null;
   /** Capitale messo dalle persone e non ancora tornato. */
   impegnato: number;
   /** Quanto c'è ancora nel salvadanaio dell'operazione. */
@@ -388,7 +385,7 @@ export interface Cassa {
 export async function leggiCassa(tx: Transazione, oggi: DataIso): Promise<Cassa> {
   const salvadanai = await tx.righe<SalvadanaioDb>(sql`
     select s.id, s.tipo, s.nome, s.contatto_id, s.operazione_id, o.codice as operazione_codice, o.nome as operazione_nome,
-      o.stato as operazione_stato, s.budget::float8 as budget
+      s.budget::float8 as budget
     from public.salvadanai s
     left join public.operazioni o on o.id = s.operazione_id
     order by s.tipo, coalesce(o.codice, s.nome), s.id
@@ -429,7 +426,6 @@ export async function leggiCassa(tx: Transazione, oggi: DataIso): Promise<Cassa>
       operazioneId: s.operazione_id as string,
       codice: s.operazione_codice ?? s.nome,
       nome: s.operazione_nome ?? s.nome,
-      stato: s.operazione_stato,
       impegnato: impegnatoPer.get(s.id) ?? 0,
       saldo: saldoDi(s),
     }))
@@ -865,8 +861,7 @@ export function cruscottoVuoto(opzioni: OpzioniCruscotto): DatiCruscotto {
       totaleScadute: 0,
       prossime: [],
       totaleProssime: 0,
-      daPagare: null,
-      daIncassare: null,
+      ...totaliScadenze([]),
     },
     cassa: {
       salvadanai: 0,

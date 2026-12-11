@@ -77,12 +77,15 @@ function NumeriPartecipazione({
   const avvio = risultatoPrevisto(p.stimeAvvio);
   const esito = conclusa && avvio ? esitoRispettoAvvio(guadagnoRealizzato(p), avvio) : null;
   const s = t.scheda;
+  // Con più partecipazioni ognuna ha il suo titolo (h3): Realizzato e Stima scendono di un livello.
+  const livello = titolo ? 4 : 3;
+  const TitoloRealizzato = titolo ? "h4" : "h3";
   return (
     <Pila spazio="medio">
       {titolo ? <h3 className={stili.titoloBlocco}>{titolo}</h3> : null}
       <Colonne schema="1-1">
         <section className={stili.realizzato}>
-          <h3 className={stili.titoloBlocco}>{s.realizzato}</h3>
+          <TitoloRealizzato className={stili.titoloBlocco}>{s.realizzato}</TitoloRealizzato>
           <ElencoDati>
             {righe.map((riga) => {
               const valore = valoreRealizzato(t, lingua, riga);
@@ -107,7 +110,7 @@ function NumeriPartecipazione({
         </section>
         <BloccoStima
           titolo={conclusa ? s.stimaAvvio : s.stima}
-          livello={3}
+          livello={livello}
           etichetta={t.comune.stima}
           note={voci.length > 0 ? [scenariUguali(voci) ? t.comune.uguali : null, ...noteStime(stime)] : []}
         >

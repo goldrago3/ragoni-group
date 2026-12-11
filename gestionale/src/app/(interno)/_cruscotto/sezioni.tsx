@@ -3,7 +3,11 @@
 // (src/server/moduli/cruscotto.ts, con il motore dei conti): qui non si fanno conti, si mostrano.
 // Sul telefono i riquadri vanno uno sotto l'altro nell'ordine della pagina: prima le scadenze e le
 // offerte aperte, le cose da fare oggi; poi pipeline, cassa, cantieri, rendimenti ed esiti.
+// Sul computer scadenze e offerte stanno in mezza pagina: sono elenchi a righe che vanno a capo
+// secondo la larghezza del riquadro (non tabelle a più colonne), e i dati nelle mezze colonne e
+// nelle schede dei cantieri stanno su una colonna sola, perché i numeri abbiano il loro spazio.
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { formatoData, formatoEuro, formatoNumero, formatoOra, formatoPercentuale } from "@/lib/formato";
 import type {
   CantiereAttivo,
@@ -43,14 +47,14 @@ import {
   type Tono,
 } from "@/ui";
 import { NomeImmobile } from "../_parti/NomeImmobile";
-import parti from "../_parti/parti.module.css";
 import { NOMI_STATO } from "../aste/_parti/regole";
 import type { Margine } from "../cantieri/_lib/margine";
 import { NOMI_STATI_CANTIERE } from "../cantieri/_lib/nomi";
+import { NomeCantiere } from "../cantieri/_parti/parti";
+import { NomeOperazione } from "../cassa/_parti/parti";
 import { giudizioPrezzo, NOMI_STATI as NOMI_STATI_MERCATO, TONI_STATI as TONI_STATI_MERCATO } from "../mercato/valori";
 import { NOMI_STATI as NOMI_STATI_OPERAZIONE, TONI_STATI as TONI_STATI_OPERAZIONE } from "../operazioni/valori";
 import {
-  dataDellOfferta,
   NOMI_ORIZZONTI,
   NOMI_PERIODI_ESITI,
   nomeTipoScadenza,
@@ -58,7 +62,9 @@ import {
   ORIZZONTI,
   PERIODI_ESITI,
   PERIODO_ESITI_PREDEFINITO,
+  quandoDellOfferta,
   versoScostamento,
+  type ConteggioVerso,
   type Orizzonte,
   type PeriodoEsiti,
 } from "./valori";
@@ -72,16 +78,6 @@ const APPUNTAMENTI = new Set(["appuntamento", "asta_gara", "visita"]);
 
 function plurale(numero: number, uno: string, tanti: string): string {
   return `${numero} ${numero === 1 ? uno : tanti}`;
-}
-
-/** Codice e nome come in tutto il gestionale (gli stessi stili di NomeImmobile), senza collegamento: lo ha già la riga. */
-function CodiceENome({ codice, nome }: { codice: string; nome: string }) {
-  return (
-    <span className={parti.immobile}>
-      <span className={parti.immobileCodice}>{codice}</span>
-      <span className={parti.immobileNome}>{nome}</span>
-    </span>
-  );
 }
 
 /** Un comando piccolo in testa a un riquadro: la pagina del modulo. */
@@ -142,6 +138,23 @@ function giudizioQuadratura(cassa: Cassa): { tono: Tono | undefined; giudizio: s
   return ultima.differenza === 0 ? { tono: "positivo", giudizio: "quadra" } : { tono: "negativo", giudizio: "non quadra" };
 }
 
+/**
+ * La nota del numero delle scadenze: quanto c'è da pagare. I pagamenti senza importo non entrano
+ * nella somma e si dicono a parte: con soli pagamenti senza importo non c'è «nessun pagamento».
+ */
+function notaPagamenti(scadenze: Scadenze): ReactNode {
+  const { numero, senzaImporto } = scadenze.pagamenti;
+  if (numero === 0) return "Nessun pagamento in scadenza";
+  const senza = senzaImporto > 0 ? `${plurale(senzaImporto, "pagamento", "pagamenti")} senza importo` : null;
+  if (scadenze.daPagare === null) return senza;
+  return (
+    <>
+      Da pagare <Importo valore={scadenze.daPagare} decimali={0} />
+      {senza ? `, più ${senza}` : null}
+    </>
+  );
+}
+
 export function NumeriInAlto({ dati }: { dati: DatiCruscotto }) {
   const { scadenze, offerte, cassa } = dati;
   const scadute = scadenze.totaleScadute;
@@ -159,15 +172,7 @@ export function NumeriInAlto({ dati }: { dati: DatiCruscotto }) {
         valore={<Numero valore={scadenze.totaleProssime} />}
         tono={scadute > 0 ? "negativo" : undefined}
         giudizio={scadute > 0 ? plurale(scadute, "scaduta", "scadute") : undefined}
-        nota={
-          scadenze.daPagare !== null ? (
-            <>
-              Da pagare <Importo valore={scadenze.daPagare} decimali={0} />
-            </>
-          ) : (
-            "Nessun pagamento in scadenza"
-          )
-        }
+        nota={notaPagamenti(scadenze)}
         href="#scadenze"
       />
       <Kpi
@@ -264,21 +269,23 @@ function ElencoScadenze({ righe, oggi }: { righe: readonly RigaScadenza[]; oggi:
   );
 }
 
+/** «Da pagare 61.500 €» nel piede: le scadenze di quel verso senza importo non entrano nella somma e si contano a parte. */
+function TotaleVerso({ etichetta, totale, conteggio, nomi }: { etichetta: string; totale: number | null; conteggio: ConteggioVerso; nomi: [string, string] }) {
+  if (conteggio.numero === 0) return null;
+  const senza = conteggio.senzaImporto > 0 ? `${plurale(conteggio.senzaImporto, nomi[0], nomi[1])} senza importo` : null;
+  if (totale === null) return <span>{`${etichetta}: ${senza ?? ""}`}</span>;
+  return (
+    <span>
+      {etichetta} <Importo valore={totale} />
+      {senza ? `, più ${senza}` : null}
+    </span>
+  );
+}
+
 export function RiquadroScadenze({ scadenze, entro, parametri }: { scadenze: Scadenze; entro: Orizzonte; parametri: Parametri }) {
   const inElenco = scadenze.prossime.slice(0, SCADENZE_IN_ELENCO);
   const altre = scadenze.totaleProssime - inElenco.length;
-  const totali = [
-    scadenze.daPagare !== null ? (
-      <span key="pagare">
-        Da pagare <Importo valore={scadenze.daPagare} />
-      </span>
-    ) : null,
-    scadenze.daIncassare !== null ? (
-      <span key="incassare">
-        Da incassare <Importo valore={scadenze.daIncassare} />
-      </span>
-    ) : null,
-  ].filter((voce) => voce !== null);
+  const conTotali = scadenze.pagamenti.numero > 0 || scadenze.incassi.numero > 0;
   return (
     <div id="scadenze" className={stili.ancora}>
       <Riquadro
@@ -287,9 +294,10 @@ export function RiquadroScadenze({ scadenze, entro, parametri }: { scadenze: Sca
         className={stili.pieno}
         azioni={<VaiA href="/scadenze">Scadenzario</VaiA>}
         piede={
-          totali.length > 0 ? (
+          conTotali ? (
             <p className={stili.totali}>
-              {totali}
+              <TotaleVerso etichetta="Da pagare" totale={scadenze.daPagare} conteggio={scadenze.pagamenti} nomi={["pagamento", "pagamenti"]} />
+              <TotaleVerso etichetta="Da incassare" totale={scadenze.daIncassare} conteggio={scadenze.incassi} nomi={["incasso", "incassi"]} />
               <span className={stili.dettaglio}>fino al {formatoData(scadenze.fino)}</span>
             </p>
           ) : undefined
@@ -364,56 +372,88 @@ function statoOfferta(o: OffertaAperta): { etichetta: string; tono: Tono } {
   return { etichetta: NOMI_STATI_MERCATO[o.stato], tono: TONI_STATI_MERCATO[o.stato] };
 }
 
-function colonneOfferte(oggi: string): Colonna<OffertaAperta>[] {
-  return [
-    {
-      chiave: "immobile",
-      titolo: "Immobile",
-      principale: true,
-      larghezza: "larga",
-      cella: (o) => (
-        <>
-          <NomeImmobile beneId={o.beneId} codice={o.codice} nome={o.nome} collegamento={false} />
-          <span className={stili.dettaglio}>{o.tipo === "asta" ? "Asta" : "Mercato libero"}</span>
-        </>
-      ),
-    },
-    {
-      chiave: "stato",
-      titolo: "Stato",
-      telefono: "testa",
-      cella: (o) => {
+/**
+ * La data che conta e di che cosa è: la prossima mossa, se ha una data, se no il giorno dell'asta,
+ * detto come tale. Una mossa senza data non deve sembrare fissata per il giorno dell'asta.
+ */
+function QuandoOfferta({ o, oggi }: { o: OffertaAperta; oggi: string }) {
+  const quando = quandoDellOfferta(o);
+  if (!quando) {
+    return (
+      <>
+        <Assente />
+        <span className={stili.dettaglio}>Nessuna data</span>
+      </>
+    );
+  }
+  if (quando.di === "mossa") {
+    return (
+      <>
+        <DataRelativa valore={quando.data} tipo="scadenza" oggi={oggi} />
+        <span className={stili.dettaglio}>Prossima mossa</span>
+      </>
+    );
+  }
+  return (
+    <>
+      <DataRelativa valore={quando.data} oggi={oggi} />
+      <span className={stili.dettaglio}>{o.dataAsta ? `Asta, ore ${formatoOra(o.dataAsta)}` : "Asta"}</span>
+    </>
+  );
+}
+
+/** Il prezzo e la nostra offerta max, ognuno col suo nome: in una riga stretta vanno a capo. */
+function PrezziOfferta({ o }: { o: OffertaAperta }) {
+  // Mercato: il segno dice dove sta il prezzo richiesto rispetto ai nostri conti, come nella Pipeline.
+  const giudizio = o.tipo === "mercato" ? giudizioPrezzo(o.prezzo, o.offertaMax, o.prezzoLimite) : null;
+  return (
+    <span className={stili.prezzi}>
+      <span className={stili.prezzo}>
+        <span className={stili.prezzoNome}>{o.tipo === "asta" ? "Offerta minima" : "Prezzo richiesto"}</span>{" "}
+        <Importo valore={o.prezzo} decimali={0} tono={giudizio?.tono} descrizione={giudizio?.parola ?? undefined} />
+      </span>
+      {o.tipo === "asta" ? (
+        <span className={stili.prezzo}>
+          <span className={stili.prezzoNome}>Base</span> <Importo valore={o.base} decimali={0} />
+        </span>
+      ) : null}
+      <span className={stili.prezzo}>
+        <span className={stili.prezzoNome}>Offerta max</span> <Importo valore={o.offertaMax} decimali={0} />
+      </span>
+    </span>
+  );
+}
+
+function ElencoOfferte({ offerte, oggi }: { offerte: readonly OffertaAperta[]; oggi: string }) {
+  return (
+    <ul className={stili.offerte} aria-label="Offerte aperte, dalla data più vicina">
+      {offerte.map((o) => {
         const stato = statoOfferta(o);
-        return <EtichettaStato tono={stato.tono}>{stato.etichetta}</EtichettaStato>;
-      },
-    },
-    {
-      chiave: "prezzo",
-      titolo: "Prezzo",
-      tipo: "numero",
-      cella: (o) => {
-        if (o.tipo === "asta") return <Importo valore={o.prezzo} decimali={0} />;
-        // Il segno dice dove sta il prezzo richiesto rispetto ai nostri conti, come nella Pipeline.
-        const giudizio = giudizioPrezzo(o.prezzo, o.offertaMax, o.prezzoLimite);
-        return <Importo valore={o.prezzo} decimali={0} tono={giudizio.tono} descrizione={giudizio.parola ?? undefined} />;
-      },
-    },
-    { chiave: "max", titolo: "Offerta max", tipo: "numero", cella: (o) => <Importo valore={o.offertaMax} decimali={0} /> },
-    {
-      chiave: "mossa",
-      titolo: "Prossima mossa",
-      cella: (o) => {
-        const data = dataDellOfferta(o);
-        const testo = o.prossimaMossa ?? (o.tipo === "asta" && !o.quando && o.dataAsta ? "Giorno dell'asta" : null);
+        const conData = quandoDellOfferta(o)?.di === "mossa";
+        // Un collegamento per riga: tutta la riga porta al lotto o alla scheda dell'immobile, il codice dentro è testo.
         return (
-          <span className={stili.mossa}>
-            {data ? <DataRelativa valore={data} tipo="scadenza" oggi={oggi} mostraData /> : <Assente />}
-            {testo ? <span className={stili.dettaglio}>{testo}</span> : null}
-          </span>
+          <li key={`${o.tipo}:${o.id}`}>
+            <Link href={o.tipo === "asta" ? `/aste/${o.id}` : `/immobili/${o.beneId}`} className={stili.offerta}>
+              <span className={stili.offertaQuando}>
+                <QuandoOfferta o={o} oggi={oggi} />
+              </span>
+              <span className={stili.offertaCosa}>
+                <NomeImmobile beneId={o.beneId} codice={o.codice} nome={o.nome} collegamento={false} />
+                <span className={stili.offertaStato}>
+                  <EtichettaStato tono={stato.tono}>{stato.etichetta}</EtichettaStato>
+                  <span className={stili.nota}>{o.tipo === "asta" ? "Asta" : "Mercato libero"}</span>
+                </span>
+                <PrezziOfferta o={o} />
+                {o.prossimaMossa ? (
+                  <span className={stili.dettaglio}>{conData ? o.prossimaMossa : `Prossima mossa, senza data: ${o.prossimaMossa}`}</span>
+                ) : null}
+              </span>
+            </Link>
+          </li>
         );
-      },
-    },
-  ];
+      })}
+    </ul>
+  );
 }
 
 export function RiquadroOfferte({ offerte, oggi }: { offerte: readonly OffertaAperta[]; oggi: string }) {
@@ -445,14 +485,13 @@ export function RiquadroOfferte({ offerte, oggi }: { offerte: readonly OffertaAp
             risposta.
           </Vuoto>
         ) : (
-          <Tabella
-            didascalia="Offerte aperte, dalla prossima mossa più vicina"
-            colonne={colonneOfferte(oggi)}
-            righe={offerte}
-            chiave={(o) => `${o.tipo}:${o.id}`}
-            collegamento={(o) => (o.tipo === "asta" ? `/aste/${o.id}` : `/immobili/${o.beneId}`)}
-            nota="Prezzo: per il mercato libero il prezzo richiesto, con il segno rispetto all'offerta max e al prezzo limite; per le aste l'offerta minima."
-          />
+          <div className={stili.corpo}>
+            <ElencoOfferte offerte={offerte} oggi={oggi} />
+            <p className={stili.nota}>
+              Dalla data più vicina. Il segno sul prezzo richiesto lo confronta con la nostra offerta max e con il prezzo limite, come nella
+              Pipeline.
+            </p>
+          </div>
         )}
       </Riquadro>
     </div>
@@ -642,12 +681,22 @@ export function RiquadroCapitale({ cassa }: { cassa: Cassa }) {
   return (
     <Riquadro titolo="Capitale" livello={2} azioni={<VaiA href="/cassa/salvadanai">Salvadanai</VaiA>}>
       {cassa.salvadanai === 0 ? (
-        <Vuoto livello={3} compatto titolo="Nessun capitale registrato">
+        <Vuoto
+          livello={3}
+          compatto
+          titolo="Nessun capitale registrato"
+          azione={
+            <Pulsante href="/cassa/salvadanai/nuovo" variante="secondario" icona="piu">
+              Crea un salvadanaio
+            </Pulsante>
+          }
+        >
           Il capitale libero e quello impegnato vengono dai salvadanai: quelli delle persone e quelli delle operazioni.
         </Vuoto>
       ) : (
         <div className={stili.corpo}>
-          <ElencoDati colonne={2} etichetta="Il capitale a oggi">
+          {/* Una colonna sola: il riquadro sta in mezza pagina, e in due colonne ai numeri resterebbero pochi pixel. */}
+          <ElencoDati colonne={1} etichetta="Il capitale a oggi">
             <Dato numero termine="Libero" nota="Nei salvadanai delle persone: non ancora in un'operazione">
               <Importo valore={cassa.libero} decimali={0} />
             </Dato>
@@ -717,11 +766,24 @@ function SchedaCantiere({ c }: { c: CantiereAttivo }) {
   const temporale = m.avanzamentoTemporale;
   // Indietro rispetto al tempo: i lavori maturati sono meno del tempo passato (scarto negativo).
   const indietro = m.scarto !== null && m.scarto < 0;
+  // L'operazione e il cliente portano alle loro schede: collegamenti a parte, fuori da quello del titolo.
+  const legami = [
+    c.operazioneId && c.operazioneCodice ? (
+      <Link key="operazione" href={`/operazioni/${c.operazioneId}`}>
+        {`Operazione ${c.operazioneCodice}`}
+      </Link>
+    ) : null,
+    c.clienteId && c.clienteNome ? (
+      <Link key="cliente" href={`/rubrica/${c.clienteId}`}>
+        {`Cliente: ${c.clienteNome}`}
+      </Link>
+    ) : null,
+  ].filter((legame) => legame !== null);
   return (
     <article className={stili.cantiere}>
       <h3 className={stili.cantiereTitolo}>
         <Link href={`/cantieri/${c.id}`} className={stili.cantiereLink}>
-          <CodiceENome codice={c.codice} nome={c.nome} />
+          <NomeCantiere id={c.id} codice={c.codice} nome={c.nome} collegamento={false} />
         </Link>
       </h3>
       <p className={stili.etichette}>
@@ -731,11 +793,9 @@ function SchedaCantiere({ c }: { c: CantiereAttivo }) {
             In ritardo
           </EtichettaStato>
         ) : null}
-        <span className={stili.dettaglio}>
-          {c.operazioneCodice ? `Operazione ${c.operazioneCodice}` : c.clienteNome ? `Cliente: ${c.clienteNome}` : null}
-          {c.finePrevista ? ` · fine prevista ${formatoData(c.finePrevista)}` : null}
-        </span>
+        {c.finePrevista ? <span className={stili.nota}>{`Fine prevista ${formatoData(c.finePrevista)}`}</span> : null}
       </p>
+      {legami.length > 0 ? <p className={stili.collegamenti}>{legami}</p> : null}
       {economico === null ? (
         <p className={stili.nota}>
           <strong>Lavori maturati</strong>: <Assente /> manca la spesa prevista (un preventivo scelto o i prezzi del computo).
@@ -756,7 +816,8 @@ function SchedaCantiere({ c }: { c: CantiereAttivo }) {
           }
         />
       )}
-      <ElencoDati colonne={2}>
+      {/* Una colonna sola: la scheda è larga almeno 20rem, in due colonne ai numeri resterebbero pochi pixel. */}
+      <ElencoDati colonne={1}>
         <Dato numero termine="Scostamento dal computo" nota={notaScostamento(m)}>
           <Importo valore={m.scostamentoContratto} decimali={0} segno tono={tonoScostamento(m.scostamentoContratto)} />
         </Dato>
@@ -818,10 +879,15 @@ function fonteDelPrevisto(r: RendimentoOperazione): string {
   return `${tipo} v${r.calcolo.versione}${r.calcolo.parametriEsempio ? ", con parametri di esempio" : ""}`;
 }
 
-function fonteDelRealizzato(r: RendimentoOperazione): string | null {
+/** Da dove viene il realizzato, o perché manca: si legge nella riga, non solo nel bordo che la fa notare. */
+function fonteDelRealizzato(r: RendimentoOperazione): string {
   if (r.senzaCassa) return "Senza salvadanaio: il realizzato non si calcola";
   if (!r.realizzato) return "Realizzato quando ci sono spese e incassi delle vendite";
-  return r.realizzato.mesi !== null ? `Realizzato in ${formatoNumero(r.realizzato.mesi, { decimali: 1 })} mesi` : null;
+  const avviso = r.realizzato.avvisi[0];
+  if (avviso) return `Realizzato incompleto. ${avviso}`;
+  return r.realizzato.mesi !== null
+    ? `Realizzato in ${formatoNumero(r.realizzato.mesi, { decimali: 1 })} mesi`
+    : "Realizzato senza la durata: controlla le date dell'operazione";
 }
 
 const COLONNE_RENDIMENTI: Colonna<RendimentoOperazione>[] = [
@@ -830,18 +896,13 @@ const COLONNE_RENDIMENTI: Colonna<RendimentoOperazione>[] = [
     titolo: "Operazione",
     principale: true,
     larghezza: "larga",
-    cella: (r) => {
-      const realizzato = fonteDelRealizzato(r);
-      return (
-        <>
-          <CodiceENome codice={r.codice} nome={r.nome} />
-          <span className={stili.dettaglio}>
-            {fonteDelPrevisto(r)}
-            {realizzato ? ` · ${realizzato}` : null}
-          </span>
-        </>
-      );
-    },
+    cella: (r) => (
+      <>
+        <NomeOperazione id={r.id} codice={r.codice} nome={r.nome} collegamento={false} />
+        <span className={stili.dettaglio}>{fonteDelPrevisto(r)}</span>
+        <span className={stili.dettaglio}>{fonteDelRealizzato(r)}</span>
+      </>
+    ),
   },
   {
     chiave: "stato",
@@ -863,6 +924,9 @@ const COLONNE_RENDIMENTI: Colonna<RendimentoOperazione>[] = [
 export function RiquadroRendimenti({ rendimenti, parametriEsempio }: { rendimenti: readonly RendimentoOperazione[]; parametriEsempio: readonly string[] }) {
   const calcoliDiEsempio = rendimenti.filter((r) => r.calcolo?.parametriEsempio).map((r) => r.codice);
   const conEsempio = calcoliDiEsempio.length > 0 || parametriEsempio.length > 0;
+  // Sei colonne: dove il riquadro è stretto (computer piccolo) la tabella scorre di lato dentro il
+  // riquadro (larga), invece di allargare la pagina; sul telefono resta a schede. Le righe con il
+  // realizzato incompleto si fanno notare, e il perché è scritto nella cella dell'operazione.
   return (
     <Riquadro titolo="ROI e ROE delle operazioni" livello={2} azioni={<VaiA href="/operazioni">Operazioni</VaiA>}>
       <div className={stili.corpo}>
@@ -896,7 +960,8 @@ export function RiquadroRendimenti({ rendimenti, parametriEsempio }: { rendiment
             righe={rendimenti}
             chiave={(r) => r.id}
             collegamento={(r) => `/operazioni/${r.id}`}
-            evidenzia={(r) => r.realizzato?.avvisi[0] ?? false}
+            evidenzia={(r) => (r.realizzato !== null && r.realizzato.avvisi.length > 0 ? "da rivedere" : false)}
+            larga
             nota={
               <>
                 Previsti: lo scenario target dell&apos;ultimo Calcolo ROI (il definitivo, se c&apos;è), con le imposte stimate: <EtichettaStima />. Realizzati: dal

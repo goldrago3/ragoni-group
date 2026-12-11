@@ -12,7 +12,8 @@ import { datiArea, documentiArea, type DocumentoArea, type GruppoDocumento } fro
 import { conParametri, EtichettaStima, IntestazionePagina, parametroTra, PERCORSI_AREA, Pila, Sezione, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import { operazioniPerFiltro } from "../_parti/calcoli";
-import { ElencoDocumenti, Filtro, NonCollegato } from "../_parti/componenti";
+import { ElencoDocumenti, NonCollegato } from "../_parti/componenti";
+import { FiltriScelte } from "../_parti/FiltriScelte";
 import { riempi } from "../_parti/frasi";
 import { testiArea } from "../_parti/testi";
 import stili from "../_parti/area.module.css";
@@ -59,15 +60,19 @@ export default async function PaginaDocumenti({ searchParams }: { searchParams: 
       <MessaggioFlash parametri={parametri} />
 
       {scelte.length > 1 ? (
-        <Filtro
-          titolo={d.filtro}
-          voci={[
-            { etichetta: d.tutte, href: PERCORSI_AREA.documenti, attiva: codice === undefined },
-            ...scelte.map((s) => ({
-              etichetta: s.etichetta,
-              href: conParametri(PERCORSI_AREA.documenti, {}, { operazione: s.codice }),
-              attiva: codice === s.codice,
-            })),
+        <FiltriScelte
+          azione={PERCORSI_AREA.documenti}
+          invia={t.comune.mostra}
+          gruppi={[
+            {
+              nome: "operazione",
+              titolo: d.filtro,
+              attivo: codice ?? "",
+              scelte: [
+                { etichetta: d.tutte, valore: "", href: PERCORSI_AREA.documenti },
+                ...scelte.map((s) => ({ etichetta: s.etichetta, valore: s.codice, href: conParametri(PERCORSI_AREA.documenti, {}, { operazione: s.codice }) })),
+              ],
+            },
           ]}
         />
       ) : null}

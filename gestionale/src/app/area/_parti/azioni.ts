@@ -123,7 +123,10 @@ export async function salvaLinguaAzione(dati: FormData): Promise<void> {
   redirect(PERCORSI_AREA.profilo);
 }
 
-/** «Richiedi i tuoi dati»: la richiesta resta nel registro per l'amministratore. Nessuna email. */
+/**
+ * «Richiedi i tuoi dati»: la richiesta resta nel registro per l'amministratore. Nessuna email.
+ * Una al giorno per persona: oltre, la conferma è la stessa, perché la prima è già nel registro.
+ */
 export async function richiediDatiAzione(dati: FormData): Promise<void> {
   const utente = await richiediUtente({ ruoli: ["investitore", "cliente"] }, PERCORSI_AREA.profilo);
   const t = testiArea(utente.lingua);

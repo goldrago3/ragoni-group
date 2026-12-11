@@ -176,6 +176,9 @@ describe("sui dati di prova", () => {
     // Le scadenze con un importo e il verso giusto: SAL, acconti, la fattura passiva.
     expect(scadenze.daPagare).toBe(61500);
     expect(scadenze.daIncassare).toBeNull();
+    // Quanti pagamenti e incassi ci sono, e quanti senza importo (fuori dalle somme).
+    expect(scadenze.pagamenti).toEqual({ numero: 4, senzaImporto: 0 });
+    expect(scadenze.incassi).toEqual({ numero: 0, senzaImporto: 0 });
   });
 
   it("con 30 giorni entrano la direzione lavori, la fattura da incassare, l'IMU e le altre attività", async () => {

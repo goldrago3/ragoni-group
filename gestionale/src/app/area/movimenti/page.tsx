@@ -9,7 +9,8 @@ import { datiArea } from "@/server/moduli/area";
 import { conParametri, IntestazionePagina, parametro, parametroTra, PERCORSI_AREA, Pila, Vuoto, type ModificheParametri, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import { filtraMovimenti, movimentiDi, operazioniPerFiltro, totaliMovimenti, TIPI_MOVIMENTO } from "../_parti/calcoli";
-import { Filtro, NonCollegato, TabellaMovimenti } from "../_parti/componenti";
+import { NonCollegato, TabellaMovimenti } from "../_parti/componenti";
+import { FiltriScelte } from "../_parti/FiltriScelte";
 import { euro, riempi } from "../_parti/frasi";
 import { testiArea } from "../_parti/testi";
 import stili from "../_parti/area.module.css";
@@ -86,24 +87,36 @@ export default async function PaginaMovimenti({ searchParams }: { searchParams: 
         {conFiltri ? <p className={stili.notaPiccola}>{m.conFiltri}</p> : null}
       </div>
 
-      <section className={stili.filtri} aria-label={m.filtri}>
-        <Filtro
-          titolo={m.tipo}
-          voci={[
-            { etichetta: m.tutti, href: indirizzo({ tipo: undefined, quanti: undefined }), attiva: tipo === undefined },
-            ...TIPI_MOVIMENTO.map((valore) => ({ etichetta: m.tipiFiltro[valore], href: indirizzo({ tipo: valore, quanti: undefined }), attiva: tipo === valore })),
-          ]}
-        />
-        {scelteOperazione.length > 1 ? (
-          <Filtro
-            titolo={m.operazione}
-            voci={[
-              { etichetta: m.tutte, href: indirizzo({ operazione: undefined, quanti: undefined }), attiva: operazione === undefined },
-              ...scelteOperazione.map((o) => ({ etichetta: o.etichetta, href: indirizzo({ operazione: o.codice, quanti: undefined }), attiva: operazione === o.codice })),
-            ]}
-          />
-        ) : null}
-      </section>
+      <FiltriScelte
+        azione={PERCORSI_AREA.movimenti}
+        etichetta={m.filtri}
+        invia={t.comune.mostra}
+        gruppi={[
+          {
+            nome: "tipo",
+            titolo: m.tipo,
+            attivo: tipo ?? "",
+            scelte: [
+              { etichetta: m.tutti, valore: "", href: indirizzo({ tipo: undefined, quanti: undefined }) },
+              ...TIPI_MOVIMENTO.map((valore) => ({ etichetta: m.tipiFiltro[valore], valore, href: indirizzo({ tipo: valore, quanti: undefined }) })),
+            ],
+          },
+          // Con una sola operazione il filtro per operazione non serve.
+          ...(scelteOperazione.length > 1
+            ? [
+                {
+                  nome: "operazione",
+                  titolo: m.operazione,
+                  attivo: operazione ?? "",
+                  scelte: [
+                    { etichetta: m.tutte, valore: "", href: indirizzo({ operazione: undefined, quanti: undefined }) },
+                    ...scelteOperazione.map((o) => ({ etichetta: o.etichetta, valore: o.codice, href: indirizzo({ operazione: o.codice, quanti: undefined }) })),
+                  ],
+                },
+              ]
+            : []),
+        ]}
+      />
 
       {filtrati.length === 0 ? (
         <p className={stili.nessuno}>
