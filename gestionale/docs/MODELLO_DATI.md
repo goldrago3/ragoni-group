@@ -2592,9 +2592,9 @@ Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il
 4 e 6. La 0037 (cruscotto) e la 0038 (integrazione di area e cruscotto) non esistono: non sono
 servite (D-056, D-057). I numeri che seguono non cambiano (D-046): Renovation 0039, documenti e
 fatture 0040, area del cliente 0042, importazione 0043, sito 0045; 0041, 0044 e 0046 restano per le
-integrazioni. 0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni di sicurezza
-(D-049): non è di un modulo, vale per tutto il database ed è descritta anche nelle sezioni 1, 2,
-4.0, 4.12, 6 e 8.
+integrazioni. 0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni
+di sicurezza (D-049): non è di un modulo, vale per tutto il database ed è descritta anche nelle
+sezioni 1, 2, 4.0, 4.12, 6 e 8.
 
 | file | cosa aggiunge |
 |---|---|

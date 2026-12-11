@@ -1645,8 +1645,9 @@ Il cruscotto (`src/app/(interno)/page.tsx`, `src/app/(interno)/_cruscotto/`,
 rivisto e corretto in 38086b6. Il revisore ha trovato due problemi importanti (la tabella delle
 offerte allargava la pagina oltre lo schermo; nei mezzi riquadri i dati stavano su due colonne) e
 sette minori, corretti tutti. Restano due scelte dette qui sotto: la tabella di ROI e ROE scorre di
-lato tra 1024 e circa 1200 px, e i collegamenti a `/scadenze` e `/fatture/<id>` aspettano la coppia
-7. Il cruscotto non ha una migrazione (la 0037 non c'è) e all'integrazione non è cambiato (D-057).
+lato tra 1024 e circa 1200 px, e i collegamenti a `/scadenze` e `/fatture/<id>` si provano con
+l'integrazione della coppia 7. Il cruscotto non ha una migrazione (la 0037 non c'è) e
+all'integrazione non è cambiato (D-057).
 
 - **Nessuna migrazione: `datiCruscotto` legge con `comeUtente` le tabelle e la vista `scadenzario`
   che ci sono già.** *Alternativa:* Una vista o una funzione SQL apposta. *Motivo:* Valgono le RLS
@@ -1710,10 +1711,10 @@ lato tra 1024 e circa 1200 px, e i collegamenti a `/scadenze` e `/fatture/<id>` 
   non dà il titolo a chi legge, si mostra il nome del tipo.** *Alternativa:* Collegarle a una pagina
   generica. *Motivo:* Quella scheda non esiste ancora: basterà aggiungere il percorso in
   `indirizzoScadenza`.
-- **Collegamenti a `/scadenze` e `/fatture/<id>` anche se le pagine non ci sono ancora: fino alla
-  coppia 7 rispondono «pagina non trovata».** *Alternativa:* Nasconderli finché i moduli non
-  arrivano. *Motivo:* La specifica lo chiede. Il giro nel browser li salta (`NON_ANCORA` in
-  `e2e/giro.ts`); all'arrivo dei moduli si controlla che i percorsi coincidano.
+- **Collegamenti a `/scadenze` e `/fatture/<id>` anche prima delle loro pagine: in 38086b6
+  rispondono «pagina non trovata».** *Alternativa:* Nasconderli finché i moduli non arrivano.
+  *Motivo:* La specifica lo chiede. Il giro nel browser li salta (`NON_ANCORA` in `e2e/giro.ts`);
+  all'integrazione dei moduli si controlla che i percorsi coincidano.
 
 ## D-057 · Integrazione di area e cruscotto
 
@@ -1755,10 +1756,10 @@ importante e cinque minori: sono corretti tutti. Prima del commit sono passati t
   pagina per ogni numero conta una volta sola. Il tetto è di 400 pagine; la prova chiede che non
   resti nessuna forma di pagina da aprire (`rimaste` vuoto), più di 60 pagine e nessun problema,
   entro 20 minuti. `/` e `/area` sono usciti da `NON_ANCORA`; `/scadenze` e `/fatture` restano fuori
-  fino alla coppia 7, con `/renovation`, `/documenti`, `/importa` e `/sito`.** *Alternativa:*
-  Partire solo da `/`; alzare soltanto il tetto delle 150 pagine. *Motivo:* Il giro si esauriva
-  nelle pagine del registro (ogni numero una pagina nuova) e non arrivava a tutti i moduli.
-  `rimaste` vuoto è la garanzia vera.
+  fino all'integrazione della coppia 7, con `/renovation`, `/documenti`, `/importa` e `/sito`.**
+  *Alternativa:* Partire solo da `/`; alzare soltanto il tetto delle 150 pagine. *Motivo:* Il giro
+  si esauriva nelle pagine del registro (ogni numero una pagina nuova) e non arrivava a tutti i
+  moduli. `rimaste` vuoto è la garanzia vera.
 - **Il numero degli avvisi da leggere nel menu dell'area. Lo legge il layout (`contaAvvisiNonLetti`)
   e lo passa al guscio (`contatori`). È un quadratino scuro, nascosto ai lettori di schermo, che
   leggono «1 nuovo», «N nuovi» o «N new»; oltre 99 dice «99+». Con zero, o se il conteggio non
@@ -1842,12 +1843,12 @@ importante e cinque minori: sono corretti tutti. Prima del commit sono passati t
   Next scrive «localhost» anche per una pagina aperta su 127.0.0.1: il browser arrivava su un'altra
   origine, senza i cookie della sessione. L'ha trovato la prova nel browser dell'area in inglese.
 - **Cruscotto invariato. I collegamenti a `/scadenze` e `/fatture/<id>` restano.** *Alternativa:*
-  Nasconderli. *Motivo:* Il giro non ha trovato altro da correggere, e quelle pagine arriveranno con
-  i loro moduli.
+  Nasconderli. *Motivo:* Il giro non ha trovato altro da correggere, e quelle pagine sono dei moduli
+  della coppia 7.
 
-Restano aperti, senza un giro fissato: la regola della persona vale per i caricamenti nuovi, e nel
-gestionale non c'è ancora un comando per cambiare la visibilità di un documento o cancellarlo
-(arriva con i documenti, coppia 7), quindi contratti, ricevute ed estratti conto caricati prima
+Restano aperti, senza un giro fissato: la regola della persona vale per i caricamenti nuovi, e in
+ccac5f4 non c'è un comando per cambiare la visibilità di un documento o cancellarlo (arriva con
+l'archivio dei documenti, coppia 7), quindi contratti, ricevute ed estratti conto caricati prima
 vanno controllati a mano (DA_FARE_LUCA, punto 24); con un'operazione senza nessuna posizione la
 scelta della persona non compare, e un contratto caricato allora vale per tutti gli investitori
 (SICUREZZA.md, C33); la casella del diario compare solo nei cantieri legati a un'operazione, e le
@@ -1855,6 +1856,6 @@ voci scritte prima del legame vanno segnate a mano; Privacy › «Ultime richies
 e cancellazioni, non le richieste arrivate dall'area (C35); `cambiaPasswordAzione` dell'area non ha
 una prova sua (la funzione del server sì, in `test/db/accesso.test.ts`); per i prezzi attesi interni
 la prova copre solo i testi dimostrativi, per i dati veri vale la regola per chi scrive (GUIDA.md,
-C34); la coppia 7 tocca anche `src/app/(interno)/_parti/documenti`, quindi alla sua integrazione la
-regola della persona va tenuta. GUIDA.md ora c'è, con cruscotto e area: la regola del telefono
-condiviso (D-054) entra con la sezione del sopralluogo.
+C34); la coppia 7 tocca anche `src/app/(interno)/_parti/documenti` e porta la modifica dei documenti
+nell'archivio: alla sua integrazione la regola della persona va tenuta anche lì. GUIDA.md ora c'è,
+con cruscotto e area: la regola del telefono condiviso (D-054) entra con la sezione del sopralluogo.

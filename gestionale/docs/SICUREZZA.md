@@ -683,7 +683,7 @@ Aperte, o chiuse solo in parte:
 | C30 | bassa | La CSP non ha `report-to` né `report-uri` (`src/proxy.ts`): una violazione in produzione (script bloccato, tentativo di XSS) non arriva a nessuno, e la prova nel browser usa la CSP di sviluppo (C15). | Secondo giro (D-051). `report-to` verso una rotta `/api/csp` che scrive una riga di log con un limite di frequenza; per provare una modifica, prima `Content-Security-Policy-Report-Only`. | V3.4.3, V16.3.3 |
 | C31 | bassa | `esciOvunque` (`src/server/auth/supabase.ts`) non guarda l'esito di `signOut({ scope: "global" })`. Se in quel momento Supabase non risponde, le sessioni sugli altri dispositivi restano aperte ma la pagina dice «uscito da tutti i dispositivi»; sul dispositivo in uso `Clear-Site-Data` toglie lo stesso i cookie. Trovata dal correttore del primo giro (D-051). Con la sessione già scaduta, «Esci da tutti i dispositivi» pulisce questo dispositivo ma non chiude le altre sessioni (`chiudiSessione` in `src/proxy.ts` esce solo da qui); dopo l'accesso si torna a Sicurezza, senza un messaggio che dica di ripetere l'uscita (D-054). | Secondo giro (D-051), con C28. `fermaSeGuasto` anche in `esciOvunque` e, su `/esci` con `ovunque=1`, ritorno a `/sicurezza` con un messaggio d'errore; prove in `supabase.test.ts` e `src/app/esci/route.test.ts`. A sessione scaduta, con `ovunque=1`, `signOut` globale anche in `chiudiSessione` finché Supabase accetta la sessione, oppure il messaggio in Sicurezza dopo l'accesso. | V7.5.2, V7.4.1 |
 | C32 | bassa | I caricamenti delle foto del sopralluogo vivono quanto la scheda del browser (`src/app/(interno)/sopralluogo/_lib/registro.ts`), e la rete che torna li fa ripartire tutti, di qualunque persona. Se la sessione scade e un altro interno entra dalla stessa scheda senza ricaricarla, le foto della prima persona rimaste in coda salgono a nome della seconda: `preparaFotoAzione` (`src/app/(interno)/sopralluogo/azioni.ts`) chiede solo che chi carica sia interno, non che la foto sia sua. Servono lo stesso telefono e la stessa scheda; le foto le vedono comunque solo gli interni. Segnalata come rischio rimasto da chi ha integrato i due moduli (c'era già prima dell'integrazione) e confermata leggendo il codice; non provata nel browser. | `preparaFotoAzione` riceve l'id della persona scritto nella foto e rifiuta se non è quella della sessione, oppure `registro.ts` ferma e scarta i caricamenti quando cambia la persona del guscio; prova nel motore e controllo a mano del §7, punto 21. | V14.3.1 |
-| C33 | bassa | Un contratto, una ricevuta o un estratto conto di un'operazione, visibile agli investitori, caricato quando l'operazione non ha ancora nessuna posizione (nemmeno in bozza) resta senza persona: la scelta «Di quale investitore è» non compare (`ModuloDocumento`) e `erroreInvestitore` chiede la persona solo se ci sono investitori. Lo vedono allora tutti gli investitori che entrano dopo. Lo stesso per i documenti caricati prima della regola (D-057). Nel gestionale non c'è ancora un comando per cambiare la visibilità di un documento o cancellarlo. | Chiedere la persona per i tipi personali anche senza investitori, oppure non lasciarli visibili finché non c'è una posizione (`src/app/(interno)/_parti/documenti/valori.ts`); un comando per cambiare la visibilità con il modulo dei documenti (coppia 7). Fino ad allora il controllo a mano di DA_FARE 24 e la regola in GUIDA (creare la posizione prima di caricare il contratto). | V8.2.2 |
+| C33 | bassa | Un contratto, una ricevuta o un estratto conto di un'operazione, visibile agli investitori, caricato quando l'operazione non ha ancora nessuna posizione (nemmeno in bozza) resta senza persona: la scelta «Di quale investitore è» non compare (`ModuloDocumento`) e `erroreInvestitore` chiede la persona solo se ci sono investitori. Lo vedono allora tutti gli investitori che entrano dopo. Lo stesso per i documenti caricati prima della regola (D-057). In `ccac5f4` non c'è un comando per cambiare la visibilità di un documento o cancellarlo. | Chiedere la persona per i tipi personali anche senza investitori, oppure non lasciarli visibili finché non c'è una posizione (`src/app/(interno)/_parti/documenti/valori.ts`); la stessa regola nella modifica dei documenti dell'archivio, all'integrazione della coppia 7. Fino ad allora il controllo a mano di DA_FARE 24 e la regola in GUIDA (creare la posizione prima di caricare il contratto). | V8.2.2 |
 | C34 | bassa | Le note delle stime e gli aggiornamenti dal cantiere segnati per gli investitori sono testo libero che l'investitore legge: nessun controllo impedisce di scriverci il prezzo atteso interno o un altro dato interno. La prova controlla solo i testi dimostrativi (`src/server/demo/area.test.ts`). | Per ora una regola per chi scrive (GUIDA, «Cosa non scrivere nei testi che l'investitore legge»). Se serve, un avviso nel modulo quando il testo contiene una cifra uguale a un prezzo atteso dell'operazione. | V8.2.3 |
 | C35 | bassa | Le richieste dei propri dati dall'area (`richiesta_dati`) restano nel registro, ma niente segna quali sono state evase e quando: il termine di un mese (GDPR, art. 12) si controlla a mano, e Impostazioni › Privacy, «Ultime richieste», elenca solo esportazioni e cancellazioni. Il contatore che torna libero se l'evento non si scrive non ha una prova. | Un evento o uno stato «evasa» con la data, e le richieste dell'area nell'elenco di Privacy; una prova del contatore che torna libero (`richiediMieiDati` in `src/server/moduli/area.ts`). Fino ad allora il comando «Richieste dei propri dati» del registro e GUIDA. | V14.2.4 |
 
@@ -906,25 +906,25 @@ delle bozze e il conteggio prima di «Esci» vedono le stesse); `rubrica.test.ts
 `e2e/uscita.spec.ts` (quattro prove dal computer) ed `e2e/uscita-telefono.spec.ts` (una dal
 telefono).
 
-Cosa provano le prove nuove di area dell'investitore e cruscotto (`38086b6`, `ccac5f4`; Vitest ora
-2317 prove in 124 file): `test/db/moduli/area.test.ts` (isolamento tra due investitori anche
-passando gli id dell'altra, documenti di un'operazione legati alla persona, mai i documenti
-d'identità né le bozze, avvisi che si leggono e si segnano solo propri, dati riservati del profilo
-solo come presenza, una richiesta dei propri dati al giorno, funzioni dell'area vuote per gli altri
-ruoli e senza canale); `src/server/demo/area.test.ts` (dati dimostrativi dell'area, niente prezzi
-attesi interni nei testi che l'investitore legge); `test/db/moduli/condivisi.test.ts`
+Cosa provano le prove nuove di area dell'investitore e cruscotto (`38086b6`, `ccac5f4`; a `ccac5f4`
+le prove Vitest sono 2317 in 124 file): `test/db/moduli/area.test.ts` (isolamento tra due
+investitori anche passando gli id dell'altra, documenti di un'operazione legati alla persona, mai i
+documenti d'identità né le bozze, avvisi che si leggono e si segnano solo propri, dati riservati del
+profilo solo come presenza, una richiesta dei propri dati al giorno, funzioni dell'area vuote per
+gli altri ruoli e senza canale); `src/server/demo/area.test.ts` (dati dimostrativi dell'area, niente
+prezzi attesi interni nei testi che l'investitore legge); `test/db/moduli/condivisi.test.ts`
 (`investitoriOperazione` solo per gli interni, anche nel codice); `test/db/moduli/cantieri.test.ts`
 (il collaboratore non segna una voce del diario per gli investitori); `valori.test.ts`,
 `azioni.test.ts` e `ModuloDocumento.test.ts` dei documenti (la regola della persona, nel server
 prima del link firmato, e i valori rimessi dopo un errore); `src/app/area/error.test.ts` e
-`layout.test.ts` (pagina d'errore con il solo codice, numero degli avvisi); `src/app/area/lingua/route.test.ts`
-(il cambio della lingua torna con un percorso, e da un altro sito non scrive niente); le prove del
-cruscotto (`src/app/(interno)/_cruscotto/valori.test.ts`, `sezioni.test.ts`,
-`test/db/moduli/cruscotto.test.ts`: chi non è interno non legge niente). Nel browser
-`e2e/investitore.spec.ts` (10 prove dal computer: anche lo stesso 404 per il contratto di un'altra
-investitrice e per un documento inventato, e le pagine interne che rimandano all'area) ed
-`e2e/investitore-telefono.spec.ts` (2 prove dal telefono); il giro delle pagine (`e2e/giro.ts`) parte
-ora da ogni voce del menu, fino a 400 pagine.
+`layout.test.ts` (pagina d'errore con il solo codice, numero degli avvisi);
+`src/app/area/lingua/route.test.ts` (il cambio della lingua torna con un percorso, e da un altro
+sito non scrive niente); le prove del cruscotto (`src/app/(interno)/_cruscotto/valori.test.ts`,
+`sezioni.test.ts`, `test/db/moduli/cruscotto.test.ts`: chi non è interno non legge niente). Nel
+browser `e2e/investitore.spec.ts` (10 prove dal computer: anche lo stesso 404 per il contratto di
+un'altra investitrice e per un documento inventato, e le pagine interne che rimandano all'area) ed
+`e2e/investitore-telefono.spec.ts` (2 prove dal telefono); il giro delle pagine (`e2e/giro.ts`)
+parte ora da ogni voce del menu, fino a 400 pagine.
 
 Segreti nel repository (atteso: solo i segnaposto di `.env.example`, `docs/DA_FARE_LUCA.md` e di questo
 documento, più l'indirizzo finto `postgres://utente:segreto-finto@db.esempio.test…` delle prove

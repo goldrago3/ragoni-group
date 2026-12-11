@@ -64,7 +64,9 @@ applicano con lo stesso strumento del sito, prima su staging e poi su produzione
    eventi del registro fallirebbero; la prima stesura della `0033` e della `0034` aveva altre
    funzioni e colonne (per esempio `sopralluoghi.stato` invece di `in_corso`). La `0035` prima si
    chiamava `0038_gestionale_integrazione_rubrica_sopralluogo.sql`: anche quel nome non deve
-   comparire. In tutti questi casi sistemo io, con una migrazione nuova.
+   comparire. In tutti questi casi sistemo io, con una migrazione nuova. Dopo la
+   `0036_gestionale_area.sql` non ci sono la `0037` e la `0038`: non sono servite (D-057), non
+   mancano.
 4. `npm run db:migra`: le applica in ordine, ognuna in una transazione.
 5. Supabase → **Advisors → Security Advisor**: gli avvisi su Auth (password violate, scadenza dei
    codici) si risolvono al punto 4; gli altri scrivimeli («continua» con il testo dell'avviso).
@@ -123,9 +125,14 @@ Nel pannello di Supabase del progetto (prima staging, poi produzione):
    - Il link porta a una pagina con un bottone: i programmi di posta che aprono i link da soli non
      consumano l'invito (D-024).
 4. **Authentication → Multi-Factor**: TOTP **attivo** (è obbligatorio per amministratori e soci).
-5. **Authentication → Emails → SMTP Settings**: il servizio di Supabase manda pochissime email l'ora.
-   Per gli inviti veri serve un SMTP tuo (un fornitore europeo con un piano gratuito basta per i volumi
-   di un gestionale interno). È una scelta tua: io non ho creato account.
+5. **Authentication → Emails → SMTP Settings**: il servizio di Supabase manda pochissime email
+   l'ora. Per gli inviti veri serve un SMTP tuo (un fornitore europeo con un piano gratuito basta
+   per i volumi di un gestionale interno). È una scelta tua: io non ho creato account. Lo stesso
+   fornitore servirà agli avvisi dell'area dell'investitore: oggi, in «Avvisi», l'investitore
+   sceglie quali vuole anche per email («Mandami un'email per»: «Nuovo avanzamento lavori», «Unità
+   venduta», «Pagamento effettuato») e la scelta si salva, ma non parte nessuna email (DECISIONI.md,
+   D-055). Quando hai scelto il fornitore, scrivimi quale e da quale indirizzo devono partire
+   («continua»): collego l'invio.
 6. **Authentication → Rate Limits** (SICUREZZA.md, K10): sono l'unica difesa contro chi prova
    password e codici chiamando Supabase direttamente, senza passare dal gestionale. Il gestionale
    arriva a Supabase sempre dagli indirizzi di Vercel, quindi questi limiti contano tutte le persone
@@ -362,6 +369,11 @@ Da far vedere all'**avvocato** (in Impostazioni → Privacy sono marcati BOZZA):
   (Supabase: Organization → Legal Documents; Vercel: Settings → Legal);
 - le frasi dell'area riservata: «non è un'offerta di investimento»; Ragoni Renovation consulente, non
   impresa né direttore dei lavori;
+- i testi dell'area dell'investitore, in italiano e in inglese (D-055): «Non sono una promessa»
+  sotto «Risultato previsto delle operazioni aperte», la nota del riepilogo annuale in Documenti
+  («…è una bozza: prima di usarlo fallo controllare al tuo commercialista.») e la risposta a
+  «Richiedi i tuoi dati» («Prepariamo l'archivio e ti scriviamo quando è pronto.»). Vale la regola
+  dell'ultima voce: niente che sembri un'offerta o una promessa di rendimento;
 - **prima di inserire posizioni vere:** se il modo in cui raccogliete capitale da soci e investitori
   rispetta le regole sulla raccolta del risparmio, e i contratti delle tre formule (prestito a
   rendimento fisso, quota dell'utile, operazione per conto dell'investitore). Nei testi delle pagine e
@@ -468,17 +480,20 @@ Poi, a mano:
 1. **Rubrica**: categoria «socio» o «investitore» e lingua del profilo (it o en) alle persone giuste;
    delegati e custodi delle aste con categoria «delegato» o «custode» e telefono, così compaiono
    nell'elenco del modulo del lotto.
-2. **Soci e investitori**: dalla pagina della persona carica i contratti firmati (tipo «contratto»).
-   Poi Nuova posizione (nasce in bozza) → Modifica (collega il contratto) → Firma, con le stime
-   all'avvio (peggiore e target). Per i prestiti: «Metti in calendario il piano», poi segna i
-   pagamenti quando avvengono davvero.
-3. **Accesso degli investitori**: invita l'utente e collegalo al suo contatto in rubrica. Solo così
-   vede le sue posizioni firmate e scarica il riepilogo annuale.
+2. **Soci e investitori**: Nuova posizione (nasce in bozza). Poi carica il contratto firmato, tipo
+   «Contratto»: per chi entrerà nell'area dell'investitore dalla scheda dell'operazione →
+   **Documenti**, con la persona (punto 24, passo 3); per gli altri anche dalla pagina della
+   persona, dove i documenti restano interni. Poi «Modifica le condizioni» (collega il contratto) →
+   Firma, con le stime all'avvio (peggiore e target). Per i prestiti: «Metti in calendario il
+   piano», poi segna i pagamenti quando avvengono davvero.
+3. **Accesso degli investitori**: i passi sono al punto 24. Solo con l'accesso legato alla sua
+   scheda in rubrica l'investitore vede le sue posizioni firmate e scarica il riepilogo annuale.
 4. Gli annunci nuovi della Pipeline entrano da Mercato → Nuovo annuncio oppure dal tuo Claude con lo
    strumento `aggiungi_annuncio`: il controllo dei doppioni è lo stesso.
 5. **Imprese dei cantieri**: ogni utente di un'impresa va collegato al contatto della sua impresa in
-   rubrica (Impostazioni → Utenti → la persona → contatto). Senza, l'impresa non può preparare né
-   presentare un SAL, e la pagina glielo dice.
+   rubrica, nell'invito (campo «Scheda in rubrica»): dopo l'invito il collegamento non si cambia dal
+   gestionale, quindi se manca scrivimelo. Senza, l'impresa non può preparare né presentare un SAL,
+   e la pagina glielo dice.
 6. **Prezziario**: i prezzi di riferimento del Prezzario regionale (fonte «Prezzario regionale», con
    codice e data) per le lavorazioni più usate, così il confronto con le imprese ha una base.
 
@@ -496,7 +511,7 @@ GitHub → Settings → Branches → regola per `main`: pull request obbligatori
 
 ## 21. Scelte da confermare e prove dal telefono [quando vuoi]
 
-Ho deciso io per non fermare il lavoro (DECISIONI.md, D-036-D-054). Se una non va, dimmelo: sono
+Ho deciso io per non fermare il lavoro (DECISIONI.md, D-036-D-057). Se una non va, dimmelo: sono
 modifiche piccole.
 
 1. **Chi elimina una versione di un Calcolo ROI**: oggi amministratore e soci, come per salvare. Se
