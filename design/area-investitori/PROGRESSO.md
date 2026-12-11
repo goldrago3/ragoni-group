@@ -40,7 +40,7 @@ Ramo `area-riservata`, creato da `main`. Se arriva «continua», si riparte dall
 ### 5. Rifinitura del front end («deve sembrare un bellissimo software»)
 Il sistema visivo scelto è in `sorgente/SISTEMA.md` (documento di lavoro per chi genera le pagine; alla fine confluisce in SPEC §2 e §5).
 - [x] tre direzioni costruite sulla Panoramica e giudicate: vince «La linea di oggi», con innesti dalle altre due
-- [ ] fondamenta: gettoni chiari e scuri, caratteri, cornice desktop e iPhone, icone, componenti condivisi
+- [x] fondamenta: gettoni chiari e scuri, caratteri, cornice desktop e iPhone, icone, componenti condivisi
 - [ ] Panoramica sul nuovo sistema, poi critica (mestiere visivo, accessibilità, investitore) e correzioni
 - [ ] le altre 22 schermate, per gruppi: accesso; operazioni; movimenti e documenti; profilo e avvisi; stati e area cliente
 - [ ] revisione d'insieme: coerenza, indice, prova completa anche in scuro, schermate rigenerate
