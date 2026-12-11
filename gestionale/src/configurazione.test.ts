@@ -3,10 +3,14 @@
 // scrive il proxy, con il nonce, e una seconda intestazione con lo stesso nome dipenderebbe
 // dall'ordine in cui la piattaforma le applica. I percorsi si confrontano con il matcher di Next
 // (getPathMatch, come per le regole di next.config) e con config.matcher di src/proxy.ts.
+// Lo schema FatturaPA nel pacchetto: le chiavi di outputFileTracingIncludes si confrontano con le
+// voci vere dell'app, come fa il build.
 import { readdir } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 import { modifyRouteRegex } from "next/dist/lib/redirect-status";
+import { normalizeAppPath } from "next/dist/shared/lib/router/utils/app-paths";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { describe, expect, it } from "vitest";
 import configurazione, { SCHEMA_FATTURAPA } from "../next.config";
@@ -21,6 +25,15 @@ async function regole() {
     vale: getPathMatch(regola.source, { strict: true, removeUnnamedParams: true, regexModifier: (r) => modifyRouteRegex(r) }),
   }));
 }
+
+/**
+ * Il picomatch compilato dentro Next, lo stesso che usa il build (senza tipi, per questo con
+ * require): niente librerie in più, e il confronto è quello vero.
+ */
+const picomatch = createRequire(__filename)("next/dist/compiled/picomatch") as (
+  glob: string,
+  opzioni: { dot: boolean; contains: boolean },
+) => (percorso: string) => boolean;
 
 /** Il proxy vede il percorso? (stessa lettura di config.matcher che fa src/proxy.test.ts) */
 const vistoDalProxy = (percorso: string) => new RegExp(`^${config.matcher[0]?.source ?? ""}$`).test(percorso);
@@ -56,21 +69,60 @@ describe("intestazioni fisse", () => {
 });
 
 describe("schema FatturaPA nel pacchetto di produzione", () => {
-  // Le rotte che validano un file FatturaPA (validaFatturaPA, anche dallo SDI simulato) e quelle che
-  // importano le stesse azioni. Una rotta nuova del modulo che valida va aggiunta qui.
-  const ROTTE = ["/fatture", "/fatture/nuova", "/fatture/[id]", "/fatture/[id]/modifica", "/fatture/[id]/xml"];
+  const inclusi = () => configurazione(PHASE_DEVELOPMENT_SERVER).outputFileTracingIncludes ?? {};
 
-  it("ogni rotta che valida ha una chiave che la prende per intero, con gli schemi", () => {
-    const inclusi = configurazione(PHASE_DEVELOPMENT_SERVER).outputFileTracingIncludes ?? {};
-    for (const rotta of ROTTE) {
-      // Confronto su tutto il percorso (il più severo): se vale qui, vale anche con «contiene».
-      const chiavi = Object.keys(inclusi).filter((chiave) => path.posix.matchesGlob(rotta, chiave));
-      expect(chiavi, rotta).not.toEqual([]);
-      for (const chiave of chiavi) expect(inclusi[chiave], rotta).toEqual(SCHEMA_FATTURAPA);
+  /** Le pagine e le rotte dell'app con il nome che dà loro il build: «app/(interno)/fatture/[id]/page». */
+  async function vociDellApp(): Promise<string[]> {
+    const file = await readdir(path.join(__dirname, "app"), { recursive: true });
+    return file
+      .map((nome) => nome.split(path.sep).join("/"))
+      .filter((nome) => /(^|\/)(page|route)\.tsx?$/.test(nome))
+      .map((nome) => `app/${nome.replace(/\.tsx?$/, "")}`)
+      .sort();
+  }
+
+  // Le voci che validano un file FatturaPA (validaFatturaPA, anche dallo SDI simulato): la scheda della
+  // fattura, con le azioni Emetti e Invia allo SDI, e il download. Tutte le altre sotto /fatture
+  // importano le stesse azioni. Nessun'altra rotta valida (lo controlla chi aggiunge una rotta che lo fa).
+  const VALIDANO = ["app/(interno)/fatture/[id]/page", "app/(interno)/fatture/[id]/xml/route"];
+
+  it("build con webpack: gli schemi vanno a tutte e sole le voci sotto /fatture (picomatch «contains», come collect-build-traces.js)", async () => {
+    const voci = await vociDellApp();
+    expect(voci).toEqual(expect.arrayContaining(VALIDANO));
+    const conSchemi: string[] = [];
+    for (const voce of voci) {
+      // Il build confronta normalizeAppPath del nome della voce, che tiene il prefisso: «/app/fatture/[id]».
+      const rotta = normalizeAppPath(voce);
+      const chiavi = Object.keys(inclusi()).filter((chiave) => picomatch(chiave, { dot: true, contains: true })(rotta));
+      for (const chiave of chiavi) expect(inclusi()[chiave], voce).toEqual(SCHEMA_FATTURAPA);
+      if (chiavi.length > 0) conSchemi.push(voce);
     }
-    // Le altre rotte non si portano dietro gli schemi.
-    for (const rotta of ["/", "/scadenze", "/documenti/[id]"]) {
-      expect(Object.keys(inclusi).filter((chiave) => path.posix.matchesGlob(rotta, chiave)), rotta).toEqual([]);
+    // Con «contains» la chiave «/fatture» prenderebbe anche una rotta futura che contiene /fatture
+    // altrove: nessun danno (qualche file in più nel pacchetto), ma questa prova lo fa notare.
+    expect(conSchemi).toEqual(voci.filter((voce) => voce.startsWith("app/(interno)/fatture/")));
+  });
+
+  // La regola dei documenti di Next (next/dist/docs/app/api-reference/config/next-config-js/output.md):
+  // picomatch sul percorso della rotta («/products/[id]»), tutto intero; è quella che dovrebbe seguire
+  // Turbopack, il build di next build in Next 16, che però si verifica solo dopo un build, nei file
+  // .nft.json. In più un glob dove «/fatture/**» vuole almeno un segmento dopo (node:path): con
+  // picomatch prende anche «/fatture», con altri motori no, e per questo c'è anche la chiave «/fatture».
+  it("anche su tutto il percorso della rotta: con picomatch, come dicono i documenti di Next, e con un glob più severo", async () => {
+    for (const voce of await vociDellApp()) {
+      const rotta = normalizeAppPath(voce.slice("app".length));
+      const confronti: [string, (chiave: string) => boolean][] = [
+        ["picomatch", (chiave) => picomatch(chiave, { dot: true, contains: false })(rotta)],
+        ["severo", (chiave) => path.posix.matchesGlob(rotta, chiave)],
+      ];
+      for (const [nome, vale] of confronti) {
+        const chiavi = Object.keys(inclusi()).filter(vale);
+        if (voce.startsWith("app/(interno)/fatture/")) {
+          expect(chiavi, `${nome} ${rotta}`).not.toEqual([]);
+          for (const chiave of chiavi) expect(inclusi()[chiave], `${nome} ${rotta}`).toEqual(SCHEMA_FATTURAPA);
+        } else {
+          expect(chiavi, `${nome} ${rotta}`).toEqual([]);
+        }
+      }
     }
   });
 

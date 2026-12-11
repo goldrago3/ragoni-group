@@ -80,7 +80,8 @@ export default async function PaginaCancellazione({ searchParams }: { searchPara
           </Avviso>
         ) : (
           <Avviso tipo="info" titolo="Cancellazione completa">
-            Nessuna fattura degli ultimi {durata(persona.anniFatture, "anni")} e nessun investimento in corso: i dati della persona si cancellano tutti.
+            Nessuna fattura degli ultimi {durata(persona.anniFatture, "anni")}, nessun investimento o incarico Renovation in corso e nessun cantiere aperto
+            di cui è committente: i dati della persona si cancellano tutti.
           </Avviso>
         )}
 

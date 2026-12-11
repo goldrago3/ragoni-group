@@ -17,7 +17,8 @@ import {
   richiestePrivacy,
   riservatiInChiaro,
 } from "@/server/moduli/privacy";
-import { CONTATTI, OPERAZIONI, POSIZIONI, UTENTI, come, comeEConferma } from "../aiuto";
+import { cercaOvunque } from "@/server/ricerca";
+import { BENI, CONTATTI, OPERAZIONI, POSIZIONI, UTENTI, come, comeEConferma } from "../aiuto";
 import { chiudiModuli, preparaModuli, utenteDiProva } from "./aiuto-moduli";
 
 let pg: PGlite;
@@ -59,14 +60,24 @@ async function quantiEventi(evento: string): Promise<number> {
 
 describe("regole senza database", () => {
   it("gli obblighi che fermano la cancellazione completa", () => {
-    expect(obblighiDa({ fattureDaConservare: 0, anniFatture: 10, posizioniAperte: 0 })).toEqual([]);
-    expect(obblighiDa({ fattureDaConservare: 1, anniFatture: 10, posizioniAperte: 1 })).toEqual([
+    const nessuno = { fattureDaConservare: 0, anniFatture: 10, posizioniAperte: 0, incarichiAperti: 0, cantieriAperti: 0 };
+    expect(obblighiDa(nessuno)).toEqual([]);
+    expect(obblighiDa({ ...nessuno, fattureDaConservare: 1, posizioniAperte: 1 })).toEqual([
       "C'è una fattura degli ultimi 10 anni: le scritture contabili si conservano per legge.",
       "C'è una posizione d'investimento in bozza o attiva: il contratto è in corso.",
     ]);
-    expect(obblighiDa({ fattureDaConservare: 3, anniFatture: 11, posizioniAperte: 2 })).toEqual([
+    expect(obblighiDa({ ...nessuno, fattureDaConservare: 3, anniFatture: 11, posizioniAperte: 2 })).toEqual([
       "Ci sono 3 fatture degli ultimi 11 anni: le scritture contabili si conservano per legge.",
       "Ci sono 2 posizioni d'investimento in bozza o attive: i contratti sono in corso.",
+    ]);
+    // 0041: anche gli incarichi Renovation non chiusi e i cantieri aperti di cui è committente.
+    expect(obblighiDa({ ...nessuno, incarichiAperti: 1, cantieriAperti: 1 })).toEqual([
+      "C'è un incarico Renovation in corso o con tranche ancora da incassare: il contratto non è chiuso.",
+      "C'è un cantiere non chiuso di cui è committente: i lavori sono in corso.",
+    ]);
+    expect(obblighiDa({ ...nessuno, incarichiAperti: 2, cantieriAperti: 3 })).toEqual([
+      "Ci sono 2 incarichi Renovation in corso o con tranche ancora da incassare: i contratti non sono chiusi.",
+      "Ci sono 3 cantieri non chiusi di cui è committente: i lavori sono in corso.",
     ]);
   });
 
@@ -104,9 +115,14 @@ describe("che cosa sappiamo di una persona", () => {
     expect(investitore?.obblighi).toEqual(["Ci sono 2 posizioni d'investimento in bozza o attive: i contratti sono in corso."]);
     expect((await personaPrivacy(admin(), CONTATTI.investitore))?.riservati).toBe(true);
 
+    // Il cliente del cantiere A ha anche l'incarico attivo che lo segue (0041).
     const cliente = await personaPrivacy(socio(), CONTATTI.cliente);
-    expect(cliente).toMatchObject({ fatture: 1, fattureDaConservare: 1, clienteRenovation: true });
-    expect(cliente?.obblighi).toEqual(["C'è una fattura degli ultimi 10 anni: le scritture contabili si conservano per legge."]);
+    expect(cliente).toMatchObject({ fatture: 1, fattureDaConservare: 1, clienteRenovation: true, incarichiAperti: 1, cantieriAperti: 1 });
+    expect(cliente?.obblighi).toEqual([
+      "C'è una fattura degli ultimi 10 anni: le scritture contabili si conservano per legge.",
+      "C'è un incarico Renovation in corso o con tranche ancora da incassare: il contratto non è chiuso.",
+      "C'è un cantiere non chiuso di cui è committente: i lavori sono in corso.",
+    ]);
   });
 
   it("chi è esterno, o non ha fatto la seconda verifica, non vede niente", async () => {
@@ -173,6 +189,19 @@ describe("esportazione dei dati", () => {
     expect(investitore.posizioni.find((p) => p.id === POSIZIONI.investitoreO1)?.stime).toEqual([
       expect.objectContaining({ voce: "utile", nota: "Stima di prova per l'esportazione" }),
     ]);
+  });
+
+  it("per un partner, i clienti di Renovation che ha segnalato, senza i loro dati personali (0041)", async () => {
+    const partner = JSON.parse((await esportaDatiContatto(admin(), CONTATTI.partner)).contenuto) as { contatto: { nome: string }; segnalati: unknown[] };
+    expect(partner.contatto.nome).toBe("Partner Fittizio");
+    expect(partner.segnalati).toEqual([
+      { cliente_renovation_id: "90000000-0000-4000-8000-000000000001", servizio: "project_management", stato: "in_cantiere" },
+    ]);
+    // Del cliente segnalato né il nome né la trattativa: è un'altra persona.
+    for (const dato of ["Cliente Uno Esempio", "cliente@esempio.test", "Passaparola"]) expect(JSON.stringify(partner)).not.toContain(dato);
+    // Chi non ha segnalato nessuno ha l'elenco vuoto.
+    const cliente = JSON.parse((await esportaDatiContatto(admin(), CONTATTI.cliente)).contenuto) as { segnalati: unknown[] };
+    expect(cliente.segnalati).toEqual([]);
   });
 
   it("il socio non esporta; una persona che non c'è non lascia eventi", async () => {
@@ -353,6 +382,130 @@ describe("cancellazione dei dati", () => {
     expect(registroAi.rows).toHaveLength(2);
     expect(registroAi.rows.map((r) => r.testo).join(" ")).not.toContain("Nota AI di prova");
     expect(registroAi.rows.map((r) => r.testo).join(" ")).toContain("***");
+  });
+
+  it("completa: via nota delle fatture, avvisi, note AI, email degli avvisi e note di offerte e incarichi; il vecchio nome non trova più niente (0041)", async () => {
+    const id = await personaDiProva("Zebedeo Inventatissimo", "zebedeo.inventatissimo@esempio.test");
+    // Una fattura di 12 anni fa: fuori dai 10 anni di conservazione, non ferma la cancellazione completa.
+    const fattura = randomUUID();
+    await pg.query(
+      "insert into public.fatture (id, direzione, societa, numero, data, controparte_id, imponibile, iva, stato) values ($1, 'attiva', 'renovation', 'VECCHIA-1', (current_date - interval '12 years')::date, $2, 1000, 220, 'emessa')",
+      [fattura, id],
+    );
+    await pg.query("insert into public.fatture_interne (id, note, sdi_messaggio) values ($1, 'Nota interna di prova su Zebedeo', 'Consegnata al destinatario.')", [fattura]);
+    const notaAi = (
+      await pg.query<{ id: string }>("insert into public.note_ai (contatto_id, testo, autore) values ($1, 'Nota AI di prova su Zebedeo', 'Routine di prova') returning id", [id])
+    ).rows[0]?.id;
+    await pg.query(
+      "insert into public.avvisi (contatto_id, operazione_id, tipo, dettagli) values ($1, $2, 'lavori', '{\"realizzato\": 40, \"previsto\": 50}')",
+      [id, OPERAZIONI.o1],
+    );
+    const accesso = randomUUID();
+    await pg.query("insert into auth.users (id, email) values ($1, 'zebedeo.accesso@esempio.test')", [accesso]);
+    await pg.query(
+      "insert into public.profili (id, nome, email, ruolo, lingua, attivo, contatto_id, avvisi_email) values ($1, 'Zebedeo Inventatissimo', 'zebedeo.accesso@esempio.test', 'cliente', 'it', true, $2, '{lavori}')",
+      [accesso, id],
+    );
+    // Cliente di Renovation di anni fa: offerta accettata, incarico concluso con la tranche incassata.
+    const cliente = (
+      await pg.query<{ id: string }>("insert into public.clienti_renovation (contatto_id, servizio, stato) values ($1, 'project_management', 'concluso') returning id", [id])
+    ).rows[0]?.id;
+    const offerta = (
+      await pg.query<{ id: string }>(
+        "insert into public.offerte_renovation (cliente_id, numero, data, stato, budget_lavori, imponibile, note) values ($1, '2014-901', (current_date - interval '12 years')::date, 'accettata', 50000, 5000, 'Nota per il cliente di prova: sopralluogo con Zebedeo') returning id",
+        [cliente],
+      )
+    ).rows[0]?.id;
+    const incarico = (
+      await pg.query<{ id: string }>(
+        "insert into public.incarichi (cliente_id, offerta_id, servizio, data_firma, fee_concordata, stato, note) values ($1, $2, 'project_management', (current_date - interval '12 years')::date, 5000, 'concluso', 'Nota per il cliente di prova: chiavi da Zebedeo') returning id",
+        [cliente, offerta],
+      )
+    ).rows[0]?.id;
+    await pg.query("insert into public.incarichi_tranche (incarico_id, numero, descrizione, importo, stato) values ($1, 1, 'Alla firma', 5000, 'incassata')", [incarico]);
+
+    // Prima il nome trova la scheda, la fattura, l'offerta e l'incarico.
+    const trovati = async () => (await cercaOvunque(socio(), "zebedeo inventatissimo")).map((r) => r.tipo).sort();
+    expect(await trovati()).toEqual(["contatto", "fattura", "incarico", "offerta"]);
+    expect((await personaPrivacy(admin(), id))?.obblighi).toEqual([]);
+
+    expect((await cancellaDatiContatto(admin(), id)).esito).toBe("completa");
+
+    // Il vecchio nome non trova più niente, nemmeno la fattura che si conserva: il suo testo di
+    // ricerca ora ha il nome nuovo.
+    expect(await trovati()).toEqual([]);
+    const testo = (await pg.query<{ testo_ricerca: string }>("select testo_ricerca from public.fatture where id = $1", [fattura])).rows[0]?.testo_ricerca;
+    expect(testo).toContain("persona cancellata");
+    expect(testo).not.toContain("zebedeo");
+    // La fattura resta, senza la nota interna; il messaggio dello SDI parla del file e resta.
+    expect((await pg.query("select note, sdi_messaggio from public.fatture_interne where id = $1", [fattura])).rows).toEqual([
+      { note: null, sdi_messaggio: "Consegnata al destinatario." },
+    ]);
+    // Avvisi e note AI via; l'accesso sospeso, senza avvisi via email.
+    expect(
+      (await pg.query("select (select count(*) from public.avvisi where contatto_id = $1)::int as avvisi, (select count(*) from public.note_ai where contatto_id = $1)::int as note_ai", [id])).rows[0],
+    ).toEqual({ avvisi: 0, note_ai: 0 });
+    expect((await pg.query("select attivo, avvisi_email from public.profili where id = $1", [accesso])).rows[0]).toEqual({ attivo: false, avvisi_email: [] });
+    // Offerta, incarico e tranche restano per i conti, senza le note per il cliente.
+    expect(
+      (await pg.query("select (select note from public.offerte_renovation where id = $1) as offerta, (select note from public.incarichi where id = $2) as incarico", [offerta, incarico])).rows[0],
+    ).toEqual({ offerta: null, incarico: null });
+    expect((await pg.query("select stato from public.incarichi_tranche where incarico_id = $1", [incarico])).rows).toEqual([{ stato: "incassata" }]);
+
+    // Nel registro nessuno di quei testi, solo «***»; il testo di ricerca della fattura non ci entra.
+    const registro = await pg.query<{ tabella: string; azione: string; testo: string }>(
+      "select tabella, azione, coalesce(prima::text, '') || coalesce(dopo::text, '') as testo from public.registro where riga_id in ($1, $2, $3, $4) order by id",
+      [fattura, notaAi, offerta, incarico],
+    );
+    const tutto = registro.rows.map((r) => r.testo).join(" ");
+    for (const dato of ["Nota interna di prova", "Nota AI di prova", "Nota per il cliente di prova", "Zebedeo", "zebedeo"]) expect(tutto).not.toContain(dato);
+    expect(registro.rows.filter((r) => r.tabella === "fatture").map((r) => r.azione)).toEqual(["inserimento"]);
+    for (const tabella of ["offerte_renovation", "incarichi"]) {
+      const righe = registro.rows.filter((r) => r.tabella === tabella);
+      expect(righe.map((r) => r.azione), tabella).toEqual(["inserimento", "modifica"]);
+      expect(righe.map((r) => r.testo).join(" "), tabella).toContain("***");
+    }
+  });
+
+  it("parziale con un incarico Renovation non chiuso o con un cantiere aperto di cui è committente (0041)", async () => {
+    // Un incarico attivo, firmato, con la tranche ancora da fatturare e nessuna fattura.
+    const id = await personaDiProva("Prova Incarico Aperto Esempio", "incarico.aperto@esempio.test");
+    const cliente = (
+      await pg.query<{ id: string }>("insert into public.clienti_renovation (contatto_id, servizio, stato) values ($1, 'project_management', 'incarico_firmato') returning id", [id])
+    ).rows[0]?.id;
+    const incarico = (
+      await pg.query<{ id: string }>(
+        "insert into public.incarichi (cliente_id, servizio, data_firma, fee_concordata, stato) values ($1, 'project_management', current_date - 10, 6000, 'attivo') returning id",
+        [cliente],
+      )
+    ).rows[0]?.id;
+    const tranche = (
+      await pg.query<{ id: string }>("insert into public.incarichi_tranche (incarico_id, numero, descrizione, importo) values ($1, 1, 'Alla firma', 6000) returning id", [incarico])
+    ).rows[0]?.id;
+    const incaricoAperto = "C'è un incarico Renovation in corso o con tranche ancora da incassare: il contratto non è chiuso.";
+    expect((await personaPrivacy(admin(), id))?.obblighi).toEqual([incaricoAperto]);
+    expect((await cancellaDatiContatto(admin(), id)).esito).toBe("parziale");
+    expect(await personaPrivacy(admin(), id)).toMatchObject({ nome: "Prova Incarico Aperto Esempio", anonimizzatoIl: null, incarichiAperti: 1 });
+
+    // Concluso, ma con la tranche ancora da incassare: il contratto non è chiuso.
+    await pg.query("update public.incarichi set stato = 'concluso' where id = $1", [incarico]);
+    expect((await personaPrivacy(admin(), id))?.obblighi).toEqual([incaricoAperto]);
+    expect((await cancellaDatiContatto(admin(), id)).esito).toBe("parziale");
+    // Incassata anche quella, la cancellazione si completa.
+    await pg.query("update public.incarichi_tranche set stato = 'incassata' where id = $1", [tranche]);
+    expect((await personaPrivacy(admin(), id))?.obblighi).toEqual([]);
+    expect((await cancellaDatiContatto(admin(), id)).esito).toBe("completa");
+
+    // Un cantiere non chiuso (anche sospeso) di cui è committente, anche senza incarico.
+    const committente = await personaDiProva("Prova Committente Esempio", "committente@esempio.test");
+    const cantiere = (
+      await pg.query<{ id: string }>("insert into public.cantieri (bene_id, cliente_id, stato) values ($1, $2, 'sospeso') returning id", [BENI.mercato, committente])
+    ).rows[0]?.id;
+    expect((await personaPrivacy(admin(), committente))?.obblighi).toEqual(["C'è un cantiere non chiuso di cui è committente: i lavori sono in corso."]);
+    expect((await cancellaDatiContatto(admin(), committente)).esito).toBe("parziale");
+    await pg.query("update public.cantieri set stato = 'chiuso' where id = $1", [cantiere]);
+    expect((await personaPrivacy(admin(), committente))?.obblighi).toEqual([]);
+    expect((await cancellaDatiContatto(admin(), committente)).esito).toBe("completa");
   });
 
   it("solo l'amministratore con la seconda verifica, e mai la scheda del proprio accesso", async () => {

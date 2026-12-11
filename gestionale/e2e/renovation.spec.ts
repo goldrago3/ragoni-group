@@ -53,6 +53,7 @@ test("offerta dal listino con la fee, inviata e accettata; l'incarico nasce con 
   // 3. L'incarico, con le tranche del listino: tante quante ne mostrava l'offerta.
   await page.getByRole("button", { name: "Crea l'incarico" }).click();
   await expect(page).toHaveURL(/\/renovation\/incarichi\/[0-9a-f-]{36}$/);
+  const incarico = new URL(page.url()).pathname;
   await expect(page.getByRole("status").filter({ hasText: "Incarico creato in bozza, con le tranche del listino." })).toBeVisible();
   await expect(page.getByRole("heading", { level: 1, name: "Project management" })).toBeVisible();
   const tranche = page.getByRole("table", { name: `Tranche dell'incarico di ${NOME}` });
@@ -60,9 +61,16 @@ test("offerta dal listino con la fee, inviata e accettata; l'incarico nasce con 
   await expect(tranche.locator("tbody tr")).toHaveCount(quanteRate);
   await expect(page.getByText("Nessuna tranche")).toHaveCount(0);
 
-  // L'offerta ora porta al suo incarico, e non ne crea un secondo.
+  // L'offerta ora porta al suo incarico, e non ne crea un secondo. I collegamenti «Apri l'incarico»
+  // sono due, tutti e due visibili: il comando principale nella testa e il dato «Incarico» della
+  // scheda; vanno tutti e due all'incarico appena creato.
   await page.goto(offerta);
-  await expect(page.getByRole("link", { name: "Apri l'incarico" })).toBeVisible();
+  const apri = page.getByRole("link", { name: "Apri l'incarico" });
+  await expect(apri).toHaveCount(2);
+  for (const collegamento of await apri.all()) {
+    await expect(collegamento).toBeVisible();
+    await expect(collegamento).toHaveAttribute("href", incarico);
+  }
   await expect(page.getByRole("button", { name: "Crea l'incarico" })).toHaveCount(0);
 
   // 4. Il foglio da stampare, dal menu dell'offerta: numero, cliente e niente avviso di bozza.

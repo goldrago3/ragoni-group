@@ -2121,7 +2121,7 @@ async function seminaRenovation(pg: PGlite, c: Calendario): Promise<void> {
       ],
     },
     {
-      fattura: { id: F.direttrice, direzione: "passiva", tipo_documento: "TD06", numero: `12/${c.anno(-10)}`, data: c.g(-10), controparte_id: K.dora, operazione_id: O.asta, descrizione: "Direzione lavori: acconto", ritenuta: 400, scadenza: c.g(20), stato: "ricevuta" },
+      fattura: { id: F.direttrice, direzione: "passiva", tipo_documento: "TD06", numero: `12/${c.anno(-10)}`, data: c.g(-10), controparte_id: K.dora, operazione_id: O.asta, cantiere_id: C.asta, descrizione: "Direzione lavori: acconto", ritenuta: 400, scadenza: c.g(20), stato: "ricevuta" },
       righe: [["Direzione lavori: acconto", 1, 2000, 22, null, null]],
     },
     {

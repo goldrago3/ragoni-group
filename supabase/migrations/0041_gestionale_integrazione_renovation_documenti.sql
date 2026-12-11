@@ -29,17 +29,32 @@
 --      posizione ancora in corso (cancellazione parziale) i trigger della 0036 ne scrivono di nuovi
 --      ai prossimi pagamenti: raccontano il suo investimento, che va avanti per contratto;
 --    - le note AI sulla persona (note_ai con contatto_id, 0005) si cancellano: parlano di lei come
---      le note della scheda, che si toglievano già.
---    Nel registro il testo delle note AI entra come «***» (sezione 4), come il testo dello storico
---    (0005) e le note dei collegamenti (0033): il trigger della 0005 non mascherava niente, e il
---    testo di una nota su una persona sarebbe rimasto per sempre nel registro, che non si cancella,
---    anche dopo questa cancellazione (che ne scrive la riga tolta). Le righe del registro già
---    scritte prima della 0041 restano come sono: vedi D-060.
+--      le note della scheda, che si toglievano già;
+--    - gli obblighi che rendono la cancellazione parziale sono anche i contratti di Renovation non
+--      chiusi e i lavori in corso: un incarico in bozza o attivo, o concluso con tranche ancora da
+--      incassare (la prossima fattura va a lei, con i suoi dati), e un cantiere non chiuso di cui è
+--      committente (cantieri.cliente_id). Prima la cancellazione era completa con un incarico attivo:
+--      la tranche successiva si sarebbe fatturata a «Persona cancellata …». La stessa regola, detta
+--      prima, sta in privacy.ts (obblighiDa e personaPrivacy);
+--    - con la cancellazione completa il testo di ricerca delle sue fatture si rifà con il nome
+--      nuovo: il trigger prepara_fattura (0009) ci mette il nome della controparte, ma solo quando
+--      la fattura cambia, e il vecchio nome la ritrovava in /cerca accanto alla scheda cancellata;
+--    - con la cancellazione completa si tolgono anche le note per il cliente delle sue offerte e
+--      dei suoi incarichi (testo libero che parla di lei); offerte, righe, incarichi e tranche
+--      restano per i conti, come le fatture vecchie.
+--    Nel registro il testo delle note AI e le note di offerte e incarichi entrano come «***»
+--    (sezioni 4 e 5), come il testo dello storico (0005) e le note dei collegamenti (0033): i
+--    trigger della 0005 e della 0008 non mascheravano niente, e il testo di una nota su una persona
+--    sarebbe rimasto per sempre nel registro, che non si cancella, anche dopo questa cancellazione
+--    (che ne scrive la riga tolta o cambiata). Le righe del registro già scritte prima della 0041
+--    restano come sono: vedi D-060.
 --    esporta_dati_contatto, dall'ultima versione (0040), in più: gli avvisi, le note AI sulla
 --    persona, le stime delle sue posizioni (stime_posizioni, 0019: le legge anche lei) e, per un
 --    cliente di Renovation, le sue offerte con le righe e i suoi incarichi con le tranche (le
 --    trattative e i contratti fatti con lei). Il partner che l'ha segnalato resta fuori: è un'altra
---    persona, e il suo compenso non si salva (0039).
+--    persona, e il suo compenso non si salva (0039). Per un partner, invece, i clienti che ha
+--    segnalato (clienti_renovation.partner_id, come li mostra la sua scheda in rubrica): quale
+--    scheda, servizio e stato, senza i dati personali di quelle persone.
 --    Le altre tabelle e colonne nate dopo la 0019 non hanno dati legati a una persona della rubrica:
 --    beni_riservati (0030) è del bene; i presenti di un sopralluogo (0034) sono un testo libero senza
 --    legame con la rubrica; diario.visibile_investitori (0036) è una scelta sulla riga; le colonne
@@ -134,7 +149,20 @@ create or replace function public.cancella_dati_contatto(p_contatto uuid) return
           where f.controparte_id = p_contatto and f.data > current_date - make_interval(years => v_anni))
         or exists (
           select 1 from public.posizioni p
-          where p.contatto_id = p_contatto and p.stato in ('bozza', 'attiva'));
+          where p.contatto_id = p_contatto and p.stato in ('bozza', 'attiva'))
+        -- 0041: un incarico di Renovation non chiuso (in bozza, attivo, o concluso con tranche
+        -- ancora da incassare): le prossime fatture vanno a lei.
+        or exists (
+          select 1 from public.incarichi i
+          join public.clienti_renovation cr on cr.id = i.cliente_id
+          where cr.contatto_id = p_contatto
+            and (i.stato in ('bozza', 'attivo')
+              or (i.stato = 'concluso' and exists (
+                select 1 from public.incarichi_tranche t where t.incarico_id = i.id and t.stato <> 'incassata'))))
+        -- 0041: un cantiere non chiuso di cui è committente: i lavori vanno avanti per lei.
+        or exists (
+          select 1 from public.cantieri c
+          where c.cliente_id = p_contatto and c.stato <> 'chiuso');
 
       delete from public.contatti_storico where contatto_id = p_contatto;
       -- 0033: le note dei collegamenti parlano della persona; il ruolo (agente, impresa…) resta.
@@ -178,6 +206,18 @@ create or replace function public.cancella_dati_contatto(p_contatto uuid) return
             indirizzo = null, cap = null, comune = null, provincia = null, nazionalita = null,
             note = null, archiviato = true, anonimizzato_il = now()
         where id = p_contatto;
+      -- 0041: il testo di ricerca delle sue fatture si rifà con il nome nuovo, dopo l'update qui
+      -- sopra: lo riscrive il trigger prepara_fattura (0009), che con qualsiasi update lo ricalcola.
+      -- Nel registro non entra niente: testo_ricerca e aggiornato_il ne sono esclusi (0004).
+      update public.fatture set testo_ricerca = '' where controparte_id = p_contatto;
+      -- 0041: le note per il cliente delle sue offerte e dei suoi incarichi parlano di lei; le righe
+      -- restano per i conti. Nel registro la nota entra come «***» (sezione 5).
+      update public.offerte_renovation set note = null
+        where note is not null
+          and cliente_id in (select cr.id from public.clienti_renovation cr where cr.contatto_id = p_contatto);
+      update public.incarichi set note = null
+        where note is not null
+          and cliente_id in (select cr.id from public.clienti_renovation cr where cr.contatto_id = p_contatto);
       perform public.registra_evento('cancellazione_dati', jsonb_build_object('contatto_id', p_contatto, 'esito', 'completa'));
       return 'completa';
     end
@@ -227,6 +267,11 @@ create or replace function public.esporta_dati_contatto(p_contatto uuid) returns
           from public.incarichi i
           join public.clienti_renovation c on c.id = i.cliente_id
           where c.contatto_id = k.id), '[]'::jsonb),
+        -- 0041: per un partner, i clienti di Renovation che ha segnalato: quale scheda, servizio e
+        -- stato, senza i dati personali di quelle persone (sono altre persone).
+        'segnalati', coalesce((select jsonb_agg(jsonb_build_object(
+            'cliente_renovation_id', c.id, 'servizio', c.servizio, 'stato', c.stato) order by c.primo_contatto, c.id)
+          from public.clienti_renovation c where c.partner_id = k.id), '[]'::jsonb),
         'fatture', coalesce((select jsonb_agg((to_jsonb(f) - 'testo_ricerca') || jsonb_build_object(
             'note', (select n.note from public.fatture_interne n where n.id = f.id)) order by f.data)
           from public.fatture f where f.controparte_id = k.id), '[]'::jsonb),
@@ -258,3 +303,16 @@ grant execute on function public.esporta_dati_contatto(uuid) to authenticated;
 drop trigger note_ai_registro on public.note_ai;
 create trigger note_ai_registro after insert or update or delete on public.note_ai
   for each row execute function public.registra_modifica('testo');
+
+-- ---------------------------------------------------------------------------------------
+-- 5. Le note per il cliente di offerte e incarichi nel registro: «***» (i trigger sono della 0008)
+-- ---------------------------------------------------------------------------------------
+
+-- Sono testo libero che parla della persona («sopralluogo con la signora il martedì»), e la
+-- cancellazione completa le toglie: nel registro, che non si cancella, resta solo che sono cambiate.
+drop trigger offerte_renovation_registro on public.offerte_renovation;
+create trigger offerte_renovation_registro after insert or update or delete on public.offerte_renovation
+  for each row execute function public.registra_modifica('note');
+drop trigger incarichi_registro on public.incarichi;
+create trigger incarichi_registro after insert or update or delete on public.incarichi
+  for each row execute function public.registra_modifica('note');

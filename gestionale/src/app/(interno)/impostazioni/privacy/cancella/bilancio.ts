@@ -19,15 +19,23 @@ export function bilancio(p: PersonaPrivacy): { siCancella: string[]; resta: stri
     siCancella.push("Telefono, email, PEC, LinkedIn, sito, nazionalità e note della scheda.");
     siCancella.push("IBAN e documento d'identità cifrati.");
     resta.push("Nome, azienda e ruolo, indirizzo e dati fiscali (codice fiscale compreso): servono alle fatture e ai contratti in corso.");
-    resta.push("Fatture, posizioni, movimenti e documenti collegati.");
+    resta.push(
+      p.clienteRenovation
+        ? "Fatture, posizioni, movimenti e documenti collegati; offerte e incarichi Renovation, con le note per il cliente."
+        : "Fatture, posizioni, movimenti e documenti collegati.",
+    );
     resta.push("Quando gli obblighi finiscono, si torna qui e si completa la cancellazione.");
   } else {
-    siCancella.push("Nome (la scheda diventa «Persona cancellata …»), recapiti, azienda e ruolo, indirizzo, nazionalità e note.");
+    // 0041: con il nome cambia anche il testo di ricerca delle sue fatture, che lo copiava.
+    const nome = p.fatture > 0 ? "«Persona cancellata …» e il vecchio nome non trova più nemmeno le sue fatture" : "«Persona cancellata …»";
+    siCancella.push(`Nome (la scheda diventa ${nome}), recapiti, azienda e ruolo, indirizzo, nazionalità e note.`);
     siCancella.push("Codice fiscale, IBAN e documento d'identità cifrati.");
     if (p.posizioni > 0) siCancella.push("Le note interne delle sue posizioni e dei loro pagamenti.");
-    resta.push(
-      `Le righe che servono ai conti (movimenti, fatture più vecchie di ${durata(p.anniFatture, "anni")}, posizioni chiuse), legate alla scheda senza più i dati della persona; la scheda si archivia.`,
-    );
+    // 0041: testo libero che parla di lei; offerte e incarichi restano per il conto della fee.
+    if (p.clienteRenovation) siCancella.push("Le note per il cliente delle sue offerte e dei suoi incarichi Renovation.");
+    const conti = ["movimenti", `fatture più vecchie di ${durata(p.anniFatture, "anni")}`, "posizioni chiuse"];
+    if (p.clienteRenovation) conti.push("offerte e incarichi Renovation");
+    resta.push(`Le righe che servono ai conti (${conti.join(", ")}), legate alla scheda senza più i dati della persona; la scheda si archivia.`);
     resta.push("Partita IVA e codice destinatario, se ci sono: per il database sono dati pubblici d'impresa.");
   }
   if (p.accessi.length > 0) {
@@ -55,6 +63,9 @@ export function bilancio(p: PersonaPrivacy): { siCancella: string[]; resta: stri
   if (p.clienteRenovation) {
     resta.push("Del cliente Renovation: servizio, stato e date, che servono al conto della fee.");
     nascosti.push("profilo, richieste, zona, budget, prossimo passo e note del cliente Renovation");
+    // Dalla 0041, come le note AI: il trigger della 0008 le scriveva in chiaro, ma offerte e
+    // incarichi li scrivono le pagine di Renovation, che arrivano con la 0039 insieme alla 0041.
+    nascosti.push("le note per il cliente delle sue offerte e dei suoi incarichi");
     leggibili.push("servizio, stato e date del cliente Renovation");
   }
   if (p.documenti > 0) leggibili.push("titolo e nome del file dei documenti");

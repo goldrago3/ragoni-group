@@ -49,10 +49,13 @@ const SENZA_PROXY = "/:escluso((?:_next/static|_next/image|favicon.ico|icona|rob
  *
  * Le chiavi sono glob confrontati con il percorso della rotta: "/fatture" per l'elenco e
  * "/fatture/**" per tutto ciò che sta sotto. Niente segmenti dinamici scritti per esteso: in un
- * glob «[id]» è una classe di caratteri (i oppure d), non il nome della cartella. Due chiavi e non
- * una perché il build con webpack confronta «contiene» (picomatch con contains) e quello con
- * Turbopack potrebbe confrontare tutto il percorso: così vale in tutti e due i casi.
- * src/configurazione.test.ts lo controlla rotta per rotta.
+ * glob «[id]» è una classe di caratteri (i oppure d), non il nome della cartella. Il build con
+ * webpack confronta «contiene» (picomatch con contains, sul nome della voce «/app/fatture/[id]»); i
+ * documenti di Next dicono picomatch su tutto il percorso della rotta («/fatture/[id]»), ed è
+ * quello che dovrebbe fare Turbopack, il build di `next build` in Next 16. Con picomatch basterebbe
+ * "/fatture/**", che prende anche "/fatture"; la seconda chiave serve se il motore dei glob vuole
+ * almeno un segmento dopo «/**», come node:path. src/configurazione.test.ts lo controlla voce per
+ * voce, con il picomatch di Next; per Turbopack lo dicono solo i .nft.json dopo un build.
  */
 export const SCHEMA_FATTURAPA = ["./src/server/fatturapa/schema/**/*"];
 

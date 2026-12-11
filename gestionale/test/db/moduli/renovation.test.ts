@@ -202,6 +202,13 @@ describe("chi legge e chi scrive", () => {
     for (const [nome, chi] of ESCLUSI) expect(await incarichiDelCantiere(chi, CANTIERI.a), nome).toEqual([]);
   });
 
+  it("la guardia sugli interni sta anche nel codice: un ruolo esterno non legge, anche se il database lo lascerebbe fare", async () => {
+    // Per il database è il socio (la RLS gli darebbe l'incarico); il ruolo dell'utente dice altro.
+    for (const ruolo of ["collaboratore", "cliente", "investitore"] as const) {
+      expect(await incarichiDelCantiere({ ...socio, ruolo }, CANTIERI.a), ruolo).toEqual([]);
+    }
+  });
+
   it("collaboratori, investitori, clienti e chi non ha la seconda verifica non leggono niente del modulo", async () => {
     for (const [nome, chi] of ESCLUSI) {
       expect(await elencoClienti(chi, TUTTI), nome).toEqual({ righe: [], totale: 0 });

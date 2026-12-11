@@ -77,6 +77,10 @@ export interface PersonaPrivacy {
   accessi: AccessoCollegato[];
   posizioni: number;
   posizioniAperte: number;
+  /** Incarichi Renovation non chiusi: in bozza, attivi, o conclusi con tranche da incassare. */
+  incarichiAperti: number;
+  /** Cantieri non chiusi di cui la persona è committente. */
+  cantieriAperti: number;
   fatture: number;
   fattureDaConservare: number;
   ultimaFattura: string | null;
@@ -106,6 +110,8 @@ type RigaPersona = {
   anni: number;
   posizioni: number;
   posizioni_aperte: number;
+  incarichi_aperti: number;
+  cantieri_aperti: number;
   fatture: number;
   fatture_da_conservare: number;
   ultima_fattura: string | null;
@@ -118,10 +124,18 @@ type RigaPersona = {
 };
 
 /**
- * Gli obblighi di legge che fermano la cancellazione completa: la stessa regola di
- * cancella_dati_contatto (fatture recenti, posizioni in bozza o attive), detta prima.
+ * Gli obblighi che fermano la cancellazione completa: la stessa regola di cancella_dati_contatto
+ * (ultima versione 0041), detta prima. Fatture recenti; contratti non chiusi (posizioni in bozza o
+ * attive, incarichi Renovation in bozza o attivi o conclusi con tranche da incassare); cantieri
+ * non chiusi di cui è committente.
  */
-export function obblighiDa(dati: { fattureDaConservare: number; anniFatture: number; posizioniAperte: number }): string[] {
+export function obblighiDa(dati: {
+  fattureDaConservare: number;
+  anniFatture: number;
+  posizioniAperte: number;
+  incarichiAperti: number;
+  cantieriAperti: number;
+}): string[] {
   const obblighi: string[] = [];
   if (dati.fattureDaConservare > 0) {
     const quante = dati.fattureDaConservare === 1 ? "C'è una fattura" : `Ci sono ${dati.fattureDaConservare} fatture`;
@@ -132,6 +146,22 @@ export function obblighiDa(dati: { fattureDaConservare: number; anniFatture: num
       dati.posizioniAperte === 1
         ? "C'è una posizione d'investimento in bozza o attiva: il contratto è in corso."
         : `Ci sono ${dati.posizioniAperte} posizioni d'investimento in bozza o attive: i contratti sono in corso.`,
+    );
+  }
+  // 0041: senza questi la cancellazione era completa con un incarico attivo, e la tranche dopo si
+  // sarebbe fatturata a «Persona cancellata …».
+  if (dati.incarichiAperti > 0) {
+    obblighi.push(
+      dati.incarichiAperti === 1
+        ? "C'è un incarico Renovation in corso o con tranche ancora da incassare: il contratto non è chiuso."
+        : `Ci sono ${dati.incarichiAperti} incarichi Renovation in corso o con tranche ancora da incassare: i contratti non sono chiusi.`,
+    );
+  }
+  if (dati.cantieriAperti > 0) {
+    obblighi.push(
+      dati.cantieriAperti === 1
+        ? "C'è un cantiere non chiuso di cui è committente: i lavori sono in corso."
+        : `Ci sono ${dati.cantieriAperti} cantieri non chiusi di cui è committente: i lavori sono in corso.`,
     );
   }
   return obblighi;
@@ -147,6 +177,12 @@ export async function personaPrivacy(utente: Utente, id: string): Promise<Person
         k.anonimizzato_il::text as anonimizzato_il, regole.anni,
         (select count(*)::integer from public.posizioni p where p.contatto_id = k.id) as posizioni,
         (select count(*)::integer from public.posizioni p where p.contatto_id = k.id and p.stato in ('bozza', 'attiva')) as posizioni_aperte,
+        (select count(*)::integer from public.incarichi i join public.clienti_renovation cr on cr.id = i.cliente_id
+          where cr.contatto_id = k.id
+            and (i.stato in ('bozza', 'attivo')
+              or (i.stato = 'concluso' and exists (
+                select 1 from public.incarichi_tranche t where t.incarico_id = i.id and t.stato <> 'incassata')))) as incarichi_aperti,
+        (select count(*)::integer from public.cantieri c where c.cliente_id = k.id and c.stato <> 'chiuso') as cantieri_aperti,
         (select count(*)::integer from public.fatture f where f.controparte_id = k.id) as fatture,
         (select count(*)::integer from public.fatture f
           where f.controparte_id = k.id and f.data > current_date - make_interval(years => regole.anni)) as fatture_da_conservare,
@@ -177,6 +213,8 @@ export async function personaPrivacy(utente: Utente, id: string): Promise<Person
       accessi: accessi.flatMap((a) => (eRuolo(a.ruolo) ? [{ id: a.id, nome: a.nome, ruolo: a.ruolo, attivo: a.attivo }] : [])),
       posizioni: r.posizioni,
       posizioniAperte: r.posizioni_aperte,
+      incarichiAperti: r.incarichi_aperti,
+      cantieriAperti: r.cantieri_aperti,
       fatture: r.fatture,
       fattureDaConservare: r.fatture_da_conservare,
       ultimaFattura: r.ultima_fattura,
@@ -187,7 +225,13 @@ export async function personaPrivacy(utente: Utente, id: string): Promise<Person
       clienteRenovation: r.cliente_renovation,
       riservati: r.riservati,
       anniFatture: r.anni,
-      obblighi: obblighiDa({ fattureDaConservare: r.fatture_da_conservare, anniFatture: r.anni, posizioniAperte: r.posizioni_aperte }),
+      obblighi: obblighiDa({
+        fattureDaConservare: r.fatture_da_conservare,
+        anniFatture: r.anni,
+        posizioniAperte: r.posizioni_aperte,
+        incarichiAperti: r.incarichi_aperti,
+        cantieriAperti: r.cantieri_aperti,
+      }),
     };
   });
 }
@@ -304,8 +348,9 @@ export interface Cancellazione {
 
 /**
  * Cancella i dati di una persona (diritto all'oblio). Completa se non ci sono obblighi di
- * conservazione; parziale (restano nome, indirizzo, dati fiscali) se ci sono fatture recenti o
- * posizioni in corso. Solo l'amministratore; l'evento cancellazione_dati lo scrive il database.
+ * conservazione; parziale (restano nome, indirizzo, dati fiscali) se ci sono fatture recenti,
+ * posizioni o incarichi Renovation non chiusi, o cantieri aperti di cui è committente (obblighiDa).
+ * Solo l'amministratore; l'evento cancellazione_dati lo scrive il database.
  */
 export async function cancellaDatiContatto(utente: Utente, id: string): Promise<Cancellazione> {
   soloAmministratore(utente, "Solo l'amministratore cancella i dati di una persona.");

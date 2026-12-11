@@ -50,6 +50,22 @@ describe("documenti di una scheda", () => {
     expect((await documentiDi(utenteDiProva("admin"), persona)).map((d) => d.tipo)).toContain("identita");
     expect((await documentiDi(utenteDiProva("socio"), persona)).map((d) => d.tipo)).not.toContain("identita");
   });
+
+  it("il filtro sul tipo «Identità» sta anche nel codice, non solo nella policy del database", async () => {
+    // Per il database è ancora l'amministratore (la RLS gli darebbe il documento): lo toglie il
+    // controllo di documentiDi, che guarda eAdmin di chi chiede.
+    await comeEConferma(
+      pg,
+      "admin",
+      `insert into public.documenti (titolo, tipo, percorso, nome_file, mime, dimensione, impronta, contatto_id)
+       values ('Contratto di prova', 'contratto', 'contatti/x/contratto.pdf', 'contratto.pdf', 'application/pdf', 1000, repeat('e', 64), $1)`,
+      [CONTATTI.investitore],
+    );
+    const persona = { contattoId: CONTATTI.investitore };
+    expect((await documentiDi(utenteDiProva("admin"), persona)).map((d) => d.tipo).sort()).toEqual(["contratto", "identita"]);
+    const senzaPermessoAdmin = { ...utenteDiProva("admin"), eAdmin: false };
+    expect((await documentiDi(senzaPermessoAdmin, persona)).map((d) => d.tipo)).toEqual(["contratto"]);
+  });
 });
 
 describe("investitori di un'operazione, per dire di chi è un documento", () => {
