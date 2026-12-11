@@ -1826,8 +1826,9 @@ Indice `diario_cantiere_idx` (cantiere_id, data desc).
 voci. `diario_scrittura_collaboratori` (insert) e `diario_modifica_collaboratori` (update):
 assegnato al cantiere, `autore_id = auth.uid()`, `visibile_cliente = false` e, dalla 0036,
 `visibile_investitori = false`, prima e dopo (un collaboratore che prova riceve 42501; il server
-ignora già il suo valore, `salvaVoceDiario`). Nessuna policy di delete per i collaboratori. `diario_cliente` (select): `visibile_cliente` e cliente del
-cantiere. I nomi di chi ha scritto: `persone_cantiere()` (migrazione 0020, sezione 9).
+ignora già il suo valore, `salvaVoceDiario`). Nessuna policy di delete per i collaboratori.
+`diario_cliente` (select): `visibile_cliente` e cliente del cantiere. I nomi di chi ha scritto:
+`persone_cantiere()` (migrazione 0020, sezione 9).
 
 **Trigger.** Aggiornato. Registro.
 

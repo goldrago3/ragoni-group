@@ -1576,11 +1576,11 @@ la scelta della persona per i documenti: le righe qui sotto dicono già come fun
   apertura; salvare il testo già scritto. *Motivo:* Lo storico resta stabile, e l'avviso nasce
   qualunque sia la via di registrazione: gestionale, MCP, importazioni.
 - **Lavori: al massimo un avviso al giorno per persona (aggiornato se nello stesso giorno cambia
-  ancora) e nessuno a 0%. Le vendite avvisano chi ha una posizione attiva nell'operazione. I
-  pagamenti avvisano chi ha una posizione non in bozza. I versamenti non avvisano. L'avviso nasce
-  per il contatto, ma lo legge solo chi entra con il ruolo di investitore.** *Alternativa:* Un
-  avviso a ogni modifica di un'attività. *Motivo:* Tono calmo, senza raffiche. L'avviso c'è già
-  quando la persona riceve l'accesso.
+  ancora), e il primo solo quando i lavori superano lo 0%. Le vendite avvisano chi ha una posizione
+  attiva nell'operazione. I pagamenti avvisano chi ha una posizione non in bozza. I versamenti non
+  avvisano. L'avviso nasce per il contatto, ma lo legge solo chi entra con il ruolo di
+  investitore.** *Alternativa:* Un avviso a ogni modifica di un'attività. *Motivo:* Tono calmo,
+  senza raffiche. L'avviso c'è già quando la persona riceve l'accesso.
 - **Avvisi via email: si salva solo la scelta della persona (`profili.avvisi_email`, con
   `imposta_miei_avvisi_email`), e la pagina dice che per ora gli avvisi arrivano solo nell'area. Non
   parte nessuna email.** *Alternativa:* Inviarle da subito. *Motivo:* Il servizio di posta non è
@@ -1600,8 +1600,8 @@ la scelta della persona per i documenti: le righe qui sotto dicono già come fun
   foto rispetto alle date dei lavori.** *Alternativa:* La policy della 0007. *Motivo:* In
   un'operazione con più investitori il contratto dell'uno non deve vederlo l'altra. Le prove sul
   database lo verificano.
-- **Profilo in sola lettura, con «Scrivici» per far correggere i dati. Codice fiscale e IBAN
-  compaiono solo come «Registrato», e dell'IBAN le ultime tre cifre (•••• 123), da
+- **Profilo in sola lettura, con «Scrivici» per far correggere i dati. Il codice fiscale compare
+  solo come «Registrato» o «Non registrato», l'IBAN solo con le ultime tre cifre (•••• 123), da
   `area_mio_profilo()`. Nel profilo ci sono anche «Cambia password» ed «Esci da tutti i
   dispositivi»: un modulo verso POST `/esci` con `ovunque=1` (`ModuloUscita`), dentro un dialogo di
   conferma.** *Alternativa:* Mostrare o lasciar modificare i dati riservati; un'azione del server
@@ -1644,10 +1644,11 @@ Il cruscotto (`src/app/(interno)/page.tsx`, `src/app/(interno)/_cruscotto/`,
 `src/server/moduli/cruscotto.ts`) è la pagina iniziale di amministratori e soci. È stato costruito,
 rivisto e corretto in 38086b6. Il revisore ha trovato due problemi importanti (la tabella delle
 offerte allargava la pagina oltre lo schermo; nei mezzi riquadri i dati stavano su due colonne) e
-sette minori, corretti tutti. Restano due scelte dette qui sotto: la tabella di ROI e ROE scorre di
-lato tra 1024 e circa 1200 px, e i collegamenti a `/scadenze` e `/fatture/<id>` si provano con
-l'integrazione della coppia 7. Il cruscotto non ha una migrazione (la 0037 non c'è) e
-all'integrazione non è cambiato (D-057).
+sette minori. Sono corretti i due importanti e sei minori. Il settimo, i collegamenti a `/scadenze`
+e `/fatture/<id>` che rispondono «pagina non trovata», è una dipendenza dai moduli della coppia 7 e
+si prova con la sua integrazione (ultima riga qui sotto). Resta anche una scelta: la tabella di ROI
+e ROE scorre di lato tra 1024 e circa 1200 px. Il cruscotto non ha una migrazione (la 0037 non c'è)
+e all'integrazione non è cambiato (D-057).
 
 - **Nessuna migrazione: `datiCruscotto` legge con `comeUtente` le tabelle e la vista `scadenzario`
   che ci sono già.** *Alternativa:* Una vista o una funzione SQL apposta. *Motivo:* Valgono le RLS
@@ -1668,11 +1669,11 @@ all'integrazione non è cambiato (D-057).
   specifica chiede la settimana; le scadute sono le più urgenti e non devono sparire; i 30 giorni
   servono a pianificare i pagamenti. «Nessun pagamento» con importi mancanti sarebbe falso.
 - **Offerte aperte: annunci in «Offerta fatta» e «Trattativa», più i lotti con l'offerta depositata,
-  in ordine di prossima mossa (quelli senza data in fondo). Per le aste il prezzo è l'offerta
-  minima. È un elenco a righe: ogni riga porta a `/aste/[id]` o `/immobili/[id]`, e la data dice se
-  è della prossima mossa o dell'asta.** *Alternativa:* Solo il mercato libero; una tabella.
-  *Motivo:* La specifica parla di mercato libero e di aste. La tabella nel mezzo riquadro allargava
-  la pagina e nascondeva la prossima mossa.
+  in ordine di data: la prossima mossa o, se la mossa non ha data, il giorno dell'asta (quelli senza
+  data in fondo). Per le aste il prezzo è l'offerta minima. È un elenco a righe: ogni riga porta a
+  `/aste/[id]` o `/immobili/[id]`, e la data dice se è della prossima mossa o dell'asta.**
+  *Alternativa:* Solo il mercato libero; una tabella. *Motivo:* La specifica parla di mercato libero
+  e di aste. La tabella nel mezzo riquadro allargava la pagina e nascondeva la prossima mossa.
 - **Elenchi di scadenze e offerte che vanno a capo secondo la loro larghezza, non quella della
   finestra (`@container`, 28rem). Nei mezzi riquadri e nelle schede i dati stanno su una colonna.**
   *Alternativa:* Una media query sulla finestra. *Motivo:* Nel riquadro a metà pagina la finestra è
@@ -1721,10 +1722,13 @@ all'integrazione non è cambiato (D-057).
 Ogni riga: la scelta, l'alternativa scartata, il motivo.
 
 Area dell'investitore (D-055) e cruscotto (D-056), rivisti e corretti in 38086b6, sono entrati nel
-resto del gestionale con ccac5f4 (prima due istantanee, b9e1490 ed e51b5bc), senza migrazioni. Un
-revisore interno ha letto l'integrazione, con prove e mutazioni, e ha trovato sei problemi, uno
-importante e cinque minori: sono corretti tutti. Prima del commit sono passati tipi, lint,
-`db:prova` e il build; le prove Vitest sono 2317 in 124 file.
+resto del gestionale con ccac5f4 (prima tre istantanee: 12e6acb, b9e1490 ed e51b5bc), senza
+migrazioni. Un revisore interno ha letto l'integrazione, con prove e mutazioni, e ha trovato sei
+problemi, uno importante e cinque minori: sono corretti tutti. Poi sono passati tipi, lint,
+`db:prova` e il build, e nel browser 29 prove su 30: quella dell'area in inglese ha trovato il
+difetto del cambio di lingua (penultima riga qui sotto). Dopo la correzione, che tocca solo
+`route.ts` e la sua prova, sono passate tutte le 12 prove nel browser dell'investitore e le prove
+Vitest, 2317 in 124 file.
 
 - **Nessuna migrazione. La 0037 del cruscotto e la 0038 di questa integrazione, tenute da D-046, non
   sono servite e restano vuote. I numeri dopo non cambiano: Renovation 0039, documenti 0040,

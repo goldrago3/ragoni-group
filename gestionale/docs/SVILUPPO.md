@@ -780,11 +780,11 @@ Funzioni pure: prove unitarie accanto al file (`src/app/(interno)/esempio/_lib/c
 con `import { describe, expect, it } from "vitest";`.
 
 Il giro delle pagine (`e2e/giro.ts`, `e2e/giro.spec.ts`, `e2e/telefono.spec.ts`) apre nel
-browser ogni pagina raggiungibile dal menu, una per forma di indirizzo, dal computer (1280 px) e
-dal telefono: risposta sotto 400, un `h1`, nessun errore del browser o del server, nessuna
-violazione della CSP, niente scorrimento di lato. Si ferma però a 150 pagine (`massimo` di
-`giro()`), e con rubrica e sopralluogo ci arriva sia dal computer sia dal telefono: le pagine oltre
-la 150ª non si aprono. Le prove con Vitest non aprono le pagine: un errore che si vede solo dal
+browser ogni pagina raggiungibile dal menu, una per forma di indirizzo, partendo da ogni voce del
+menu, dal computer (1280 px) e dal telefono: risposta sotto 400, un `h1`, nessun errore del
+browser o del server, nessuna violazione della CSP, niente scorrimento di lato. Il tetto è di 400
+pagine (`massimo` di `giro()`), e la prova chiede che non resti nessuna forma di pagina da aprire
+(`rimaste` vuoto; D-057). Le prove con Vitest non aprono le pagine: un errore che si vede solo dal
 server vero lo trova il giro. Lo lancia l'integrazione della coppia, non tu. Perché passi: ogni
 pagina ha `IntestazionePagina` (l'`h1`), niente `style`, tabelle
 larghe con `larga`, `notFound()` solo per id sbagliati o righe invisibili; quando il tuo modulo

@@ -624,3 +624,79 @@ Restano due cose a mano:
    cantiere o una persona. Se vuoi conservarli lì, si aggiunge il legame al salvadanaio.
 9. **Dal telefono e dal computer**: il tabellone, una scheda, un passaggio di stato, un gate, un
    movimento da «Cassa e soci», la stampa su A4 di un prospetto di ripartizione.
+
+## 24. Area dell'investitore, prima di aprirla [prima di dare l'accesso al primo investitore]
+
+L'area è costruita e provata con i dati dimostrativi (DECISIONI.md, D-055 e D-057). Prima di
+invitare il primo investitore vero, in quest'ordine. Come si usa ogni giorno è in GUIDA.md, «L'area
+dell'investitore».
+
+1. **Migrazioni**: la `0036_gestionale_area.sql` si applica con le altre, al punto 3 (prima staging,
+   poi produzione).
+2. **Stime**: a ogni rendiconto, per ogni posizione firmata, Soci e investitori → la persona → la
+   posizione → «Aggiorna le stime», con scenario peggiore e target di ogni voce. L'area mostra le
+   stime in vigore: finché non le aggiorni, quelle all'avvio.
+3. **Contratti, ricevute ed estratti conto**: dalla scheda dell'operazione → **Documenti** → «Carica
+   un documento», con «Visibile agli investitori dell'operazione» e, in «Di quale investitore è», la
+   persona. La scelta compare solo se l'operazione ha almeno una posizione, anche in bozza: crea
+   prima la posizione (punto 18, passo 2). Se l'operazione ha già investitori, il gestionale rifiuta
+   questi documenti senza persona; se non ne ha ancora nessuno, li accetta, e poi li vedono tutti
+   gli investitori dell'operazione, anche chi entra dopo (SICUREZZA.md, C33).
+4. **I documenti caricati prima**: nella scheda Documenti di ogni operazione guarda l'etichetta dei
+   documenti visibili agli investitori. Un contratto, una ricevuta o un estratto conto con
+   «Investitori» invece di «Solo per <nome>» lo leggono tutti: caricalo di nuovo con la persona, poi
+   scrivimi titolo e operazione («continua») e ti dico come togliere quello vecchio.
+5. **Foto, diario e lavori**: le foto si caricano nella stessa scheda Documenti, tipo «Foto», con
+   «Visibile agli investitori dell'operazione»; la «Data del documento» decide se stanno in «Prima»,
+   «Durante» o «Dopo». Nel diario dei cantieri dell'operazione spunta «Visibile agli investitori»
+   sulle voci da raccontare: nell'area, in «Dal cantiere», si leggono giorno e testo, non foto né
+   presenze. L'avanzamento dei lavori viene dalle attività del cronoprogramma segnate «Visibile al
+   cliente».
+6. **Mai numeri interni nei testi**: nelle note delle stime e nelle voci del diario per gli
+   investitori non scrivere prezzi attesi, offerte max o altri numeri interni. L'investitore legge
+   il testo così com'è, e nessun controllo lo ferma (SICUREZZA.md, C34).
+7. **Inviti**: Impostazioni → «Utenti e inviti» → «Invita una persona»: ruolo «Investitore», la sua
+   lingua e la sua «Scheda in rubrica» (per questo ruolo è obbligatoria) → «Manda l'invito». Dopo
+   l'invito la scheda non si cambia dal gestionale: se è sbagliata, scrivimelo.
+8. **Conti che tornano**: in Soci e investitori → la persona non deve comparire «Nella sua area i
+   conti non tornano». Se compare, l'investitore vedrebbe un capitale diverso da quello dei
+   contratti: l'avviso dà le tre cifre, e di solito manca un versamento o un rimborso non segnato
+   come fatto. Sistemalo prima dell'invito.
+9. **Testi e riepilogo annuale**: con l'avvocato e il commercialista, al punto 12.
+10. **Richieste dei propri dati**: decidi chi risponde. Non arriva nessuna email: le richieste si
+    vedono solo in Impostazioni → «Registro attività» → «Richieste dei propri dati», e solo
+    dall'amministratore, quindi guardalo una volta alla settimana. Per ognuna, entro 30 giorni: «Vai
+    a Privacy» → «Cerca in rubrica» → la persona → «Esporta i dati (JSON)», e consegna il file in
+    modo sicuro (di persona o con un link protetto), non per email in chiaro. Il gestionale non
+    segna le richieste evase: tieni tu la data (SICUREZZA.md, C35).
+11. **Avvisi via email**: al punto 4, passo 5.
+12. **Prova su staging, dal computer e dal telefono**: il controllo a mano 22 di SICUREZZA.md, §7,
+    con due investitori di prova. Poi, con uno dei due, guarda Panoramica, una scheda, Movimenti,
+    Documenti («Scarica»), Avvisi e «Profilo e sicurezza», anche in inglese. Se qualcosa non torna,
+    scrivimelo («continua» con la pagina e quello che vedi).
+13. **Una persona sia investitore sia cliente di Ragoni Renovation: come la vuoi?** Oggi un accesso
+    ha un ruolo solo: con «Investitore» vede le sue operazioni, con «Cliente Renovation» il suo
+    cantiere (l'area del cliente è in costruzione). Proposta: un accesso solo, legato alla stessa
+    scheda in rubrica, con le due parti nella stessa area. Due accessi separati vorrebbero due email
+    diverse. Dimmi se la proposta va bene.
+14. I collegamenti «Scrivici» e «Privacy» dell'area portano alle pagine del sito: li controlla già
+    una prova, non c'è niente da fare.
+
+## 25. Cruscotto con i dati veri [al primo uso]
+
+Il cruscotto non ha niente da impostare: legge i numeri degli altri moduli, quindi è giusto quando
+lo sono i loro dati (DECISIONI.md, D-056). Come si legge è in GUIDA.md, «Il cruscotto».
+
+1. **ROI e ROE**: finché i parametri sono di esempio, il riquadro «ROI e ROE delle operazioni» lo
+   dice con l'avviso «Parametri di esempio». Con i parametri veri rifai i Calcoli ROI come al punto
+   9, passo 7. I previsti contengono imposte stimate («Stima, da validare col commercialista»): si
+   controllano con il commercialista, al punto 12.
+2. **Cassa**: «Somma dei salvadanai» dice «mai controllata» finché non c'è una quadratura con la
+   banca. Saldo di partenza e prima quadratura come al punto 23, passo 4; dal cruscotto c'è anche
+   «Registra» → «Quadratura con la banca».
+3. **Esiti delle aste**: prima di registrare l'esito di un'asta (la scheda del lotto → «Registra
+   l'esito»), il lotto deve avere il nostro max, dal max veloce o dal Calcolo ROI. L'esito lo tiene
+   com'è quel giorno, e «Il nostro max avrebbe vinto» conta solo le aste aggiudicate con il max
+   registrato.
+4. Se un collegamento del cruscotto porta a «Pagina non trovata», scrivimelo («continua» con il
+   collegamento).
