@@ -1866,3 +1866,369 @@ la prova copre solo i testi dimostrativi, per i dati veri vale la regola per chi
 C34); la coppia 7 tocca anche `src/app/(interno)/_parti/documenti` e porta la modifica dei documenti
 nell'archivio: alla sua integrazione la regola della persona va tenuta anche lì. GUIDA.md ora c'è,
 con cruscotto e area: la regola del telefono condiviso (D-054) entra con la sezione del sopralluogo.
+
+## D-058 · Ragoni Renovation: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+Ragoni Renovation è consulente di chi ristruttura: imprese e direttore dei lavori lavorano e
+fatturano direttamente al cliente, e Renovation fattura solo i suoi servizi. Il modulo tiene
+clienti, offerte, incarichi con le tranche e il listino. Sta in `src/app/(interno)/renovation`,
+`src/server/moduli/renovation.ts` e nella migrazione `0039_gestionale_renovation.sql`. È stato
+costruito, rivisto e corretto in un worktree a parte ed è entrato con f7ca9a6. Il revisore non ha
+trovato problemi di sicurezza. Ha trovato due problemi importanti sui dati: un incarico firmato, con
+tranche fatturate, si poteva cancellare passando da annullato a bozza, e poi ricreare con tranche da
+fatturare di nuovo; l'incarico nato da un'offerta teneva solo le voci del servizio principale. Ha
+trovato anche otto problemi minori: il messaggio d'errore dei comandi sempre generico, due link per
+riga in tre tabelle (contro D-042), una seconda voce di project management accettata, un vicolo
+cieco con un doppione archiviato, la frase sugli acquisti «scalati» stampata anche senza niente di
+scalato, un centesimo di differenza nell'IVA del calcolatore, piccole formule nelle pagine e un po'
+di codice morto. Sono corretti tutti e dieci. L'area del cliente Renovation (le sue offerte e i suoi
+incarichi in `/area`) arriva con la coppia 8. L'integrazione è in D-060.
+
+- **Il cliente non legge più la sua scheda di trattativa (`clienti_renovation`): la 0039 toglie la
+  sua policy. Le policy del cliente su offerte e incarichi passano da `mio_cliente_renovation()`,
+  `security definer` con `search_path` vuoto e con la sua voce in `FUNZIONI`; righe delle offerte e
+  tranche seguono a catena.** *Alternativa:* Una tabella accanto con le colonne interne, come
+  `beni_riservati` (0030, D-041). *Motivo:* Al cliente non serve nessuna colonna della scheda:
+  profilo, cosa cerca, note, budget, partner, prossimo passo. La tabella accanto avrebbe cambiato
+  dati di prova, dati dimostrativi, esportazione e cancellazione. La funzione è `security definer`
+  perché il cliente non legge più la tabella da cui viene il suo id.
+- **La frase «Ragoni Renovation è consulente, non impresa né direttore dei lavori; imprese e
+  direttore dei lavori lavorano e fatturano direttamente al cliente.» (`FRASE_CONSULENTE`) sta nella
+  scheda dell'offerta, in quella dell'incarico, nel listino e nel foglio stampato.** *Alternativa:*
+  Dirlo solo nel contratto. *Motivo:* Chi prepara l'offerta e il cliente che la legge devono sapere
+  che i lavori e la loro direzione non passano da Renovation. Il testo è da confermare con
+  l'avvocato (DA_FARE_LUCA, punto 12).
+- **Le note di offerte e incarichi sono «Note per il cliente»: il cliente le leggerà, e ogni modulo
+  lo dice sotto il campo. Le note interne stanno solo nella scheda del cliente («Note interne»,
+  «Solo per noi: il cliente non le vede.»).** *Alternativa:* Una colonna o una tabella per le note
+  interne di offerte e incarichi. *Motivo:* Il cliente legge quelle righe (0039); con una sola
+  regola chi scrive sa sempre chi legge.
+- **Nell'offerta la riga di project management porta la fee già scalata. Advisory e pacchetto
+  preventivi e computo sono righe a parte, con «si scala dalla fee se il cliente firma l'incarico»
+  nella descrizione. La call conoscitiva è una voce gratuita. L'imponibile è la somma delle righe.**
+  *Alternativa:* La fee lorda con una riga negativa di scomputo. *Motivo:* Il cliente paga
+  esattamente la somma delle voci; lo scomputo resta scritto nella descrizione e nell'incarico.
+- **L'incarico nasce in bozza dall'offerta accettata e fattura tutta l'offerta. La fee concordata è
+  l'imponibile dell'offerta: il project management si divide nelle tranche del listino, advisory e
+  pacchetto vanno in una tranche sola; il programma investitori non ha tranche finché non si conosce
+  il prezzo di vendita finale. Lo scomputo sono solo advisory e pacchetto pagati in offerte di
+  prima. L'incarico diventa attivo con la data della firma. Un'offerta dà un solo incarico (indice
+  unico `incarichi_offerta_unica`, 0039).** *Alternativa:* L'incarico subito attivo; solo le voci
+  del servizio principale, com'era prima della correzione. *Motivo:* Il contratto può non essere
+  ancora firmato, e la RLS nasconde la bozza al cliente. Nessuna voce dell'offerta resta fuori dalle
+  tranche, e niente si scala due volte. L'indice protegge anche dal doppio clic su «Crea
+  l'incarico».
+- **Un'offerta ha una sola voce di project management; il programma investitori, che si paga alla
+  vendita, va in un'offerta a sé, senza altre voci a pagamento. La regola è una sola,
+  `controllaVoci`: vale alla creazione, quando si aggiunge una voce, all'invio e alla creazione
+  dell'incarico. Un'offerta senza servizi da incarico (solo voci scritte a mano) non dà un incarico:
+  «L'offerta non ha servizi da incarico».** *Alternativa:* Controllare solo all'invio. *Motivo:* Due
+  fee di project management finivano sommate nella fee concordata, e il programma investitori ha
+  tempi di pagamento diversi dalle altre voci.
+- **Un incarico annullato torna in bozza solo se non è mai stato firmato; un incarico firmato
+  annullato si riapre come attivo. Un incarico con tranche fatturate o incassate, o con fatture
+  emesse, non si cancella: «L'incarico ha tranche o fatture già emesse: non si cancella, si
+  annulla». La regola dei passaggi è una sola, `passaggiIncarico`, usata dal server e dalla
+  scheda.** *Alternativa:* Controllare solo lo stato «bozza». *Motivo:* Altrimenti si potevano
+  cancellare e rifare tranche già fatturate, e fatturarle due volte.
+- **Il numero dell'offerta (AAAA-NNN, per esempio 2026-004) lo dà il codice: il massimo dell'anno
+  più uno, riprovando, al massimo tre tentativi in tutto, se due offerte prendono lo stesso
+  numero.** *Alternativa:* Una sequenza nel database. *Motivo:* Nessun oggetto nuovo; il vincolo
+  unico che c'è già impedisce i doppioni.
+- **Il compenso del partner si calcola tranche per tranche e non si salva: la percentuale del
+  listino sulle tranche che scadono entro i mesi dal primo contatto. Una tranche senza scadenza dà
+  «mancante», non zero.** *Alternativa:* Una tabella dei compensi. *Motivo:* Il compenso è sempre
+  coerente con parametri e tranche.
+- **Lo stato del cliente avanza da solo, ma solo in avanti: a offerta inviata diventa «Offerta
+  inviata», alla firma «Incarico firmato». Un cliente «Perso» che riceve un'offerta torna nella
+  trattativa; uno «Concluso» resta com'è.** *Alternativa:* Non toccarlo mai, o sovrascriverlo
+  sempre. *Motivo:* Un passaggio a mano in meno, senza perdere uno stato più avanzato scelto da chi
+  lavora.
+- **Prezzi, scaglioni, tranche e IVA vengono dal listino in vigore alla data dell'offerta o della
+  firma (`parametriInVigore`). I conti passano da `renovation/_lib/conti.ts`, che usa `@/conti`.
+  Nelle pagine non ci sono formule. Finché il listino è di esempio, ogni pagina lo dice («Valori di
+  esempio»).** *Alternativa:* Sempre il listino di oggi; formule nelle pagine. *Motivo:* Un'offerta
+  resta com'era anche se il listino cambia, e i conti si provano in un posto solo.
+- **Il calcolatore del listino è un modulo GET.** *Alternativa:* Un componente con lo stato in
+  memoria. *Motivo:* I numeri stanno nell'indirizzo: la pagina si può mandare e funziona anche senza
+  JavaScript.
+- **I recapiti si cambiano solo in rubrica («Modifica in rubrica»). Il cliente nuovo si sceglie tra
+  le persone o si crea con il controllo dei doppioni. Il controllo riconosce anche le persone
+  archiviate e dice come rimetterle in rubrica.** *Alternativa:* Recapiti modificabili nel modulo.
+  *Motivo:* Una sola fonte per i recapiti.
+- **Codice, nome e stato del cantiere vengono dai pezzi del modulo Cantieri (`NomeCantiere`,
+  `Stato`, `NOMI_STATI_CANTIERE`).** *Alternativa:* Una copia in Renovation. *Motivo:* I cantieri si
+  mostrano uguali ovunque, e il codice porta alla scheda.
+- **Le regole su stati e importi stanno nel server, con le righe bloccate (`for update`) e senza
+  trigger. Un id scritto male dà «non trovato»; un incarico firmato tiene la data della firma;
+  l'importo di una tranche fatturata o incassata non cambia; le tranche si rifanno dal listino solo
+  se sono tutte da fatturare.** *Alternativa:* Solo nelle pagine; trigger nel database. *Motivo:* Le
+  regole valgono per ogni chiamata (pagine, MCP, area) e le prove le verificano sul database. Dalla
+  0031 nessuno scrive nel database senza passare dal server.
+- **La versione da stampare è una pagina, `/renovation/offerte/[id]/stampa`, con il CSS di stampa e
+  i dati della società dal parametro «societa». Non contiene dati riservati (IBAN, codice fiscale).
+  La frase sugli acquisti scalati compare solo se ce ne sono, con l'importo.** *Alternativa:* Un PDF
+  fatto dal server. *Motivo:* Nessuna libreria nuova: il browser stampa o salva in PDF.
+
+## D-059 · Documenti, fatture e scadenze: scelte del modulo
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+Il modulo tiene l'archivio dei documenti, le fatture emesse e ricevute e lo scadenzario. Per le
+fatture c'è il file FatturaPA, controllato con lo schema ufficiale, e l'invio allo SDI, per ora
+simulato. Le fatture di Ragoni Renovation sono quelle della sua fee: imprese e direttore dei lavori
+fatturano direttamente al cliente (D-058). Il codice sta in `src/app/(interno)/documenti`, `fatture`
+e `scadenze` e in `src/server/moduli/archivio-documenti.ts` e `fatture.ts`; la migrazione è la
+`0040_gestionale_fatture.sql`. È stato costruito, rivisto e corretto in un worktree a parte ed è
+entrato con f7ca9a6. Sui permessi il revisore non ha trovato problemi. Ha trovato cinque problemi
+importanti: i dati dimostrativi scrivevano ancora `fatture.note`, che la 0040 toglie; il link
+«Scarica il file XML», con `download`, salvava la pagina d'errore; l'invio allo SDI poteva perdere
+l'identificativo e partire due volte; i prezzi con più di due decimali non tornavano; in una fattura
+scartata si potevano cambiare società e data. E cinque minori: il tipo «Identità» offerto ai soci
+nel caricamento comune, «Archivio» assente dal menu dei collaboratori, le somme dello scadenzario
+incomplete, il file di una scartata con il progressivo già usato, una frase che dava del voi. Il
+correttore li ha corretti tutti, tranne quelli fuori dai suoi percorsi (dati dimostrativi,
+`_parti/documenti`, menu e documenti), fatti all'integrazione (D-060).
+
+- **Nota interna e ultimo messaggio dello SDI stanno in una tabella a parte, `fatture_interne`, solo
+  per gli interni; `fatture.note` non c'è più.** *Alternativa:* Permessi per colonna su
+  `fatture.note`; nasconderla solo nelle pagine. *Motivo:* La RLS sceglie le righe e non le colonne:
+  il cliente legge le sue fatture emesse e con la riga leggeva anche la nota. Lo stesso schema c'è
+  già per `posizioni_note` e `beni_riservati` (D-041).
+- **Il numero definitivo si dà all'emissione («Emetti la fattura»), in una serie per società e anno.
+  La bozza ha un numero provvisorio `BOZZA-…`.** *Alternativa:* Il numero alla creazione della
+  bozza. *Motivo:* Le bozze si cancellano: la numerazione avrebbe dei buchi, che la legge non
+  ammette.
+- **Il progressivo d'invio allo SDI (`fatture.sdi_progressivo`, 5 caratteri esadecimali) viene da
+  una sequenza chiusa a tutti, attraverso `prossimo_progressivo_sdi()`. Non si riusa mai: a uno
+  scarto la fattura ne prende subito uno nuovo, quindi anche il file scaricato per correggerla ha un
+  nome mai usato.** *Alternativa:* Ricavarlo dal numero della fattura. *Motivo:* Lo SDI rifiuta un
+  file con un nome già usato, anche se era stato scartato.
+- **Un solo invio alla volta. Il segno `fatture.sdi_invio_dal` si mette con un update condizionato e
+  vale 10 minuti. Correzione, annullamento e ritorno in bozza lo rispettano («sta partendo per lo
+  SDI»). L'identificativo si salva subito, in una transazione sua; se la richiesta dell'esito non
+  risponde, l'invio resta salvato e si chiede dopo con «Controlla l'esito».** *Alternativa:* Nessun
+  blocco; salvare tutto alla fine. *Motivo:* Così la stessa fattura non parte due volte e non ci
+  sono falsi scarti.
+- **Il file XML si scarica da una route GET che lo rigenera e lo controlla con lo schema ufficiale a
+  ogni richiesta: allegato, `no-store`, `nosniff`. Il link non ha `download`, così un errore riporta
+  alla scheda con il messaggio.** *Alternativa:* Generare il file una volta e salvarlo. *Motivo:* Il
+  file è sempre quello valido per i dati di adesso.
+- **Il codice fiscale vero dei privati si legge solo per scaricare o inviare il file, e lo fa solo
+  l'amministratore: per i privati senza partita IVA solo lui vede il link e «Invia». Il file inviato
+  a un privato non va nell'archivio dei documenti, che leggono anche i soci.** *Alternativa:*
+  Leggere il codice fiscale a ogni apertura della scheda; archiviare ogni file. *Motivo:* Il codice
+  fiscale è un dato riservato (`contatti_riservati`).
+- **La ritenuta d'acconto c'è solo sulle fatture ricevute.** *Alternativa:* Ammetterla anche su
+  quelle emesse. *Motivo:* Le nostre società di norma non la subiscono; i casi particolari, come i
+  condomini, sono tra le verifiche col commercialista (DA_FARE_LUCA, punto 12).
+- **I decimali sono quelli del database: importi 2, quantità 3, aliquote 2. Il server rifiuta di più
+  con l'errore sul campo; righe e testata tornano al centesimo.** *Alternativa:* Arrotondare o
+  troncare in silenzio. *Motivo:* Righe e testata del file devono tornare.
+- **Una riga senza IVA vuole la natura (N1…N7). Il riferimento normativo
+  (`fatture_righe.riferimento_normativo`, 0040) nel modulo è facoltativo, al massimo 100 caratteri,
+  e va nel file; se manca, la preparazione del file lo segnala con un avviso.** *Alternativa:* Il
+  riferimento obbligatorio nel modulo. *Motivo:* Quale articolo scrivere lo dice il commercialista:
+  il modulo non blocca la bozza, l'avviso lo ricorda prima dell'invio.
+- **In una fattura scartata numero, società e data non cambiano («Per cambiarla annulla la fattura e
+  fanne una nuova»); il modulo le mostra come testo.** *Alternativa:* Correzione libera. *Motivo:*
+  Il numero è già stato dato in quella serie: spostarla di società o di anno avrebbe fatto
+  riassegnare lo stesso numero.
+- **Il modulo della fattura non si svuota dopo un errore e calcola i totali mentre si scrive, con la
+  stessa funzione del server. È `fatture/_lib/totali.ts`, che resta lì, pura e provata, e non va in
+  `src/conti`.** *Alternativa:* Modulo semplice, con i totali solo dopo il salvataggio. *Motivo:*
+  Con molte righe, perdere quello che si è scritto è grave.
+- **«Invia allo SDI» passa sempre da `scegliInvioSdi`. Senza intermediario è la simulazione: «Invia
+  allo SDI (simulato)», con «[Simulazione]» nei messaggi. Con i dati della società ancora di esempio
+  il server blocca l'invio vero, non la simulazione.** *Alternativa:* Nascondere il pulsante.
+  *Motivo:* Si prova tutto il percorso senza mandare niente a nessuno, e una fattura vera non parte
+  con dati finti.
+- **Nell'archivio entrano amministratore, soci e collaboratori. Il collaboratore vede e carica solo
+  sui suoi cantieri e filtra per tipo, cantiere e date.** *Alternativa:* Solo gli interni. *Motivo:*
+  Al collaboratore servono le carte dei suoi cantieri, e la RLS gli mostra solo quelle.
+- **I documenti d'identità esistono solo per l'amministratore (policy restrittiva
+  `documenti_identita_solo_admin`). Solo lui cancella documenti
+  (`documenti_cancellazione_solo_admin`); per gli altri una cancellazione non tocca niente. Ogni
+  cancellazione resta nel registro.** *Alternativa:* Le policy dei ruoli com'erano. *Motivo:* Una
+  scansione d'identità è il dato più delicato dell'archivio, e una cancellazione non si torna
+  indietro.
+- **Dall'archivio si carica in due passi: prima a che cosa legare il file («Che cosa riguarda»), poi
+  il modulo condiviso dei documenti.** *Alternativa:* Un modulo nuovo con tutti i legami insieme.
+  *Motivo:* Si riusa il caricamento che c'è già (link firmato, conferma, pulizia dei file mai
+  confermati) e ogni documento resta legato a qualcosa.
+- **Dalla scheda di un documento gli interni ne cambiano titolo, tipo, data, legami e visibilità
+  («Modifica», «Cambia chi lo vede»). Il file resta quello: se è sbagliato se ne carica uno giusto e
+  si elimina questo.** *Alternativa:* Solo caricare ed eliminare. *Motivo:* Un documento caricato
+  con un legame o una visibilità sbagliati si corregge senza ricaricarlo.
+- **«Chi lo vede» è scritto in parole, con un avviso quando una casella spuntata non raggiunge
+  nessuno.** *Alternativa:* Mostrare solo le tre caselle. *Motivo:* «Visibile al cliente» non vuol
+  dire niente se il documento non sta su un cantiere con un cliente.
+- **Per la privacy l'amministratore toglie insieme i documenti di una persona, dopo una conferma
+  («Elimina i documenti scelti»). Fatture, ricevute, contratti, preliminari, rogiti, estratti conto
+  e rendiconti partono non spuntati («Di solito da conservare.»).** *Alternativa:* Uno per uno.
+  *Motivo:* Una richiesta di cancellazione riguarda tutti i suoi documenti; gli obblighi di
+  conservazione si decidono caso per caso.
+- **Lo scadenzario è un'agenda per settimane, comprese quelle vuote; guarda avanti 8 settimane, o a
+  scelta 4 settimane, 3 mesi o 6 mesi. Le scadute stanno in cima: se ne mostrano fino a 200, con il
+  numero vero. I totali «Da pagare» (fisco compreso) e «Da incassare» li calcola il database su
+  tutte le voci fino all'orizzonte, in centesimi. Le voci senza importo si contano a parte.**
+  *Alternativa:* Una tabella unica per data. *Motivo:* Al telefono si legge come un'agenda, e le
+  scadute non si perdono in fondo.
+- **Ogni voce dello scadenzario ha codice e nome e porta alla sua scheda; le voci di Renovation alla
+  scheda dell'incarico o del cliente.** *Alternativa:* Solo il codice. *Motivo:* Il solo codice non
+  si riconosce.
+- **Una scadenza scritta a mano si chiude senza conferma: «Fatta» nell'elenco, «Segna fatta» nella
+  sua scheda. «Fatte o annullate di recente» serve a tornare indietro («Riapri»), e la conferma
+  resta solo per eliminare. Una scadenza scritta a mano riguarda una cosa sola: operazione, cantiere
+  o immobile.** *Alternativa:* Conferma a ogni chiusura; più legami insieme. *Motivo:* Chiudere non
+  distrugge niente, e la vista usa comunque un legame solo.
+
+## D-060 · Integrazione di Renovation e di documenti, fatture e scadenze
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+Ragoni Renovation (D-058) e Documenti, fatture e scadenze (D-059), entrati con f7ca9a6, sono
+collegati al resto del gestionale. La migrazione è la
+`0041_gestionale_integrazione_renovation_documenti.sql`, il numero che D-046 tiene per questa
+integrazione; le istantanee sono ec1dc25, 7cc1061 e 5b07910. Un revisore indipendente ha letto
+l'integrazione con prove, sonde e 20 mutazioni: 17 facevano fallire le prove, le 3 rimaste (M1, M11
+e M16) sono diventate prove nuove. Ha trovato nove problemi, due importanti e sette minori. Gli
+importanti: la prova nuova di Renovation nel browser falliva così com'era scritta, perché la scheda
+di un'offerta accettata ha due collegamenti «Apri l'incarico»; dopo una cancellazione completa il
+vecchio nome della persona ritrovava ancora le sue fatture nella ricerca. I minori: gli obblighi
+della cancellazione ignoravano incarichi e cantieri in corso; le aggiunte della 0041 alla
+cancellazione erano provate solo nel caso parziale (M11); due controlli del codice, in `documentiDi`
+e `incarichiDelCantiere`, non avevano una prova loro (M1, M16); la prova delle chiavi del pacchetto
+non usava il confronto di Next; una fattura dimostrativa aveva perso il cantiere; l'esportazione di
+un partner non diceva quali clienti aveva segnalato; questa decisione mancava. Sono corretti tutti,
+nella stessa 0041. Alla fine: tipi e lint puliti, Vitest 2527 prove in 139 file tutte verdi,
+`db:prova` «Tutto a posto», `next build` verde. Le prove nel browser nuove sono
+`e2e/renovation.spec.ts`, `e2e/fatture.spec.ts` ed `e2e/archivio.spec.ts`, più il giro con le pagine
+dei due moduli.
+
+- **I dati dimostrativi mostrano davvero i due moduli: offerte fatte dal listino con le funzioni del
+  modulo; un incarico firmato sul cantiere di Chloe, con una tranche incassata, una fatturata e una
+  da fatturare; fatture emesse e ricevute sulle tre operazioni, con una scaduta, una pagata e una
+  bozza, e le loro scadenze; documenti per immobile, operazione, cantiere e persona; la nota interna
+  delle fatture in `fatture_interne`. Gli id che c'erano non cambiano; i nuovi stanno in coda, e
+  `dati.test.ts` fissa quelli scritti per esteso nelle prove nel browser. La fattura della
+  direttrice dei lavori resta sul cantiere dell'asta.** *Alternativa:* Importi scritti a mano;
+  rinumerare. *Motivo:* Con le funzioni del modulo i dati restano coerenti con il listino, e le
+  prove contano sugli id. Il legame della fattura della direttrice era sparito senza motivo: senza,
+  non compariva tra le fatture del cantiere.
+- **Lo schema FatturaPA entra nel pacchetto di `/fatture` e di tutto ciò che sta sotto, con due
+  chiavi glob in `outputFileTracingIncludes` (`/fatture` e `/fatture/**`) e nessun segmento dinamico
+  scritto per esteso. La prova in `src/configurazione.test.ts` confronta le chiavi con il picomatch
+  di Next, con le sue opzioni (`dot`, `contains`), e anche su tutto il percorso della rotta. Il
+  build lo conferma: lo schema è nei `.nft.json` delle cinque rotte di `/fatture` (elenco, nuova,
+  scheda, modifica e file XML) e anche delle tre di `/scadenze` (elenco, nuova, scheda), che
+  importano il modulo delle fatture: Turbopack segue il percorso che
+  `src/server/fatturapa/valida.ts` costruisce con `process.cwd()`.** *Alternativa:* Le chiavi
+  `/fatture/[id]` e `/fatture/[id]/xml`; nella prova, `path.posix.matchesGlob`. *Motivo:* In un glob
+  `[id]` è una classe di caratteri. Con webpack Next confronta «contiene», Turbopack traccia i file
+  da sé: le due chiavi valgono in tutti e due i casi, e nessun'altra rotta valida il file.
+  `matchesGlob` non è il confronto di Next. Lo schema in più nelle pagine delle scadenze è innocuo:
+  è il file pubblico delle specifiche FatturaPA.
+- **Il tipo «Identità» è solo dell'amministratore anche nel codice: il caricamento comune non lo
+  propone agli altri, `documentiDi` lo filtra e l'azione lo rifiuta con «I documenti d'identità li
+  carica solo l'amministratore». La prova in `test/db/moduli/condivisi.test.ts` usa l'identità
+  dell'amministratore con `eAdmin` falso.** *Alternativa:* Solo la policy della 0040. *Motivo:* È
+  una seconda difesa, con un messaggio chiaro. Con l'identità vera di un socio la policy nasconde
+  già il documento, e la prova passava anche senza il filtro del codice (M1).
+- **«Archivio» nel menu anche ai collaboratori; Fatture e Scadenze restano ad amministratore e
+  soci.** *Alternativa:* Il menu com'era. *Motivo:* La pagina li faceva già entrare, con i soli
+  documenti dei loro cantieri.
+- **Il cantiere si apre dal cliente Renovation: «Apri un cantiere» porta a
+  `/cantieri/nuovo?cliente=`, che sceglie il committente solo se è tra le scelte del modulo. La
+  scheda del cantiere mostra il suo incarico («Incarico Renovation»); `incarichiDelCantiere`
+  risponde solo agli interni già nel codice, e la prova usa il socio con un ruolo esterno (M16). In
+  rubrica i legami cliente, partner e incarico portano a Renovation.** *Alternativa:* Fidarsi del
+  parametro; nessun collegamento. *Motivo:* Erano le richieste del modulo Renovation; un id
+  inventato non entra nel modulo.
+- **La ricerca globale (vista `ricerca_globale`, 0041) trova anche le offerte (per numero e cliente)
+  e gli incarichi (per servizio, cliente, numero dell'offerta e cantiere). Le fatture mostrano la
+  controparte e «Emessa il» o «Ricevuta il». Il testo di offerte e incarichi si costruisce nella
+  vista con `normalizza()`, senza indice. La vista resta `security_invoker`. Prove in
+  `test/db/ricerca.test.ts`.** *Alternativa:* Colonne `testo_ricerca` con i loro trigger; una
+  funzione `security definer`. *Motivo:* Sono poche righe, e ognuno trova solo quello che la RLS gli
+  dà. Il cliente non trova le sue offerte nella ricerca: le vedrà nella sua area (coppia 8).
+- **Cruscotto e scadenzario usano la stessa regola per i collegamenti (`indirizzoVoce`, in
+  `scadenze/tipi.ts`): anche le voci di Renovation portano alla scheda dell'incarico o del
+  cliente.** *Alternativa:* La regola propria del cruscotto. *Motivo:* Le stesse voci portano agli
+  stessi posti.
+- **Lo strumento MCP «Scadenze della settimana» (`scadenze_settimana`) legge con la stessa funzione
+  della pagina Scadenze (`leggiScadenzario`, in `src/server/scadenzario.ts`): da oggi a domenica, o
+  fino alla domenica di N settimane, con tutte le scadute aperte in cima e gli stessi gruppi.
+  L'ingresso è `settimane` (da 1 a 26), `gruppo` (`soldi`, `aste`, `lavori`) e `conScadute`;
+  `giorni` non c'è più, e lo schema stretto lo rifiuta con un errore.** *Alternativa:* Correggere a
+  parte la sua query. *Motivo:* Prima contava da oggi per un numero di giorni, con le sole scadute
+  degli ultimi 30 giorni e in un altro ordine: Claude e la pagina davano voci diverse.
+- **Gli obblighi che rendono parziale la cancellazione dei dati sono anche i contratti di Renovation
+  non chiusi e i lavori in corso: un incarico in bozza o attivo, o concluso con tranche ancora da
+  incassare, e un cantiere non chiuso di cui la persona è committente. La regola sta in
+  `cancella_dati_contatto` (0041) e, detta prima, in `privacy.ts` (`obblighiDa`,
+  `personaPrivacy`).** *Alternativa:* Gli obblighi di prima, cioè fatture recenti e posizioni in
+  corso. *Motivo:* Con un incarico attivo la cancellazione era completa, e la tranche dopo si
+  sarebbe fatturata a «Persona cancellata …»; un cantiere aperto ha bisogno del suo committente.
+- **`cancella_dati_contatto` in più, sempre: porta a null la nota interna delle fatture della
+  persona (fattura e messaggio dello SDI restano), cancella i suoi avvisi e le note AI su di lei e
+  svuota la scelta degli avvisi via email. Con la cancellazione completa: rifà il testo di ricerca
+  delle sue fatture con il nome nuovo e toglie le note per il cliente delle sue offerte e dei suoi
+  incarichi (righe, tranche e importi restano). Prove per tutti e due i casi in
+  `test/db/moduli/privacy.test.ts`, compresa la ricerca per vecchio nome, che non trova più
+  niente.** *Alternativa:* Lasciare la funzione com'era; un trigger su `contatti` per il testo delle
+  fatture. *Motivo:* Sono dati personali nati dopo la 0019 o che parlano della persona. Il testo di
+  ricerca lo scrive il trigger `prepara_fattura` (0009) solo quando la fattura cambia: un update che
+  lo svuota lo fa riscrivere, e nel registro non entra niente, perché `testo_ricerca` ne è escluso.
+  Un cambio di nome normale, come prima, lascia il nome vecchio nel testo finché la fattura non
+  cambia.
+- **`esporta_dati_contatto` in più: gli avvisi, le note AI sulla persona, le stime delle sue
+  posizioni e, per un cliente Renovation, le offerte con le righe e gli incarichi con le tranche,
+  senza il partner. Per un partner, i clienti che ha segnalato (`segnalati`: scheda, servizio e
+  stato), senza i dati personali di quelle persone.** *Alternativa:* Lasciare la funzione com'era.
+  *Motivo:* Sono dati suoi o su di lei; la rubrica mostra al partner i suoi segnalati, quindi anche
+  l'esportazione li dice.
+- **Il testo delle note AI entra nel registro come «***»: il trigger `note_ai_registro` è ricreato
+  con `registra_modifica('testo')`. Lo stesso per le note di offerte e incarichi
+  (`offerte_renovation_registro`, `incarichi_registro`, con `registra_modifica('note')`). Le righe
+  del registro scritte prima della 0041 restano come sono.** *Alternativa:* I trigger della 0005 e
+  della 0008, che non nascondevano niente. *Motivo:* Una nota su una persona sarebbe rimasta per
+  sempre nel registro, anche dopo la cancellazione. Nel gestionale vero le note AI arrivano con il
+  server MCP, dopo il lancio.
+- **La pagina della cancellazione dei dati dice le stesse cose della funzione: che cosa si cancella
+  e che cosa resta, persona per persona (`bilancio.ts`, puro e provato). Porta all'archivio della
+  persona per togliere documenti e file («Scegli i documenti da togliere»).** *Alternativa:* La
+  frase «il gestionale non cancella ancora i file». *Motivo:* Ora l'archivio li toglie, e chi
+  cancella deve sapere che cosa resta.
+- **Il giro nel browser apre ora anche `/renovation`, `/documenti`, `/fatture` e `/scadenze`; in
+  `NON_ANCORA` restano `/importa` e `/sito`. Il file `/fatture/[id]/xml` resta fuori dal giro. La
+  prova di Renovation controlla che i due «Apri l'incarico» della scheda dell'offerta portino tutti
+  e due all'incarico; quella delle scadute cerca l'avviso con «Attenzione:» davanti, come lo leggono
+  i lettori di schermo (`src/ui/avvisi.tsx`).** *Alternativa:* Seguire anche i download; cercare un
+  collegamento solo. *Motivo:* `page.goto` su un allegato fallisce, e il file è provato in
+  `e2e/fatture.spec.ts`. Con due collegamenti dallo stesso nome la ricerca stretta di Playwright
+  fallisce.
+- **Le tendine (il menu dell'utente e i menu dei comandi di `MenuAzioni`, come «Altri comandi») si
+  chiudono quando si cambia pagina, non quando la pagina arriva (`src/ui/guscio/AiutiGuscio.tsx`).**
+  *Alternativa:* Chiuderle anche al primo montaggio, come prima. *Motivo:* Una tendina aperta con un
+  clic prima che React sia pronto è una scelta della persona: chiuderla le farebbe sparire il menu
+  sotto il dito. L'ha trovato la prova di Renovation nel browser, con un clic appena aperta la
+  pagina.
+- **La 0041 non crea tabelle né funzioni nuove. La vista tiene le colonne e l'ordine della 0010; le
+  due funzioni ripartono dalle ultime versioni (`cancella_dati_contatto` dalla 0033,
+  `esporta_dati_contatto` dalla 0040).** *Alternativa:* — *Motivo:* La matrice di
+  `test/db/permessi.test.ts` non cambia, e nessuna regola di prima va persa.
+
+Restano aperti, senza un giro fissato: le note delle stime delle posizioni (`stime_posizioni.nota`)
+non le toglie nessuna cancellazione, e nel registro entrano in chiaro (SICUREZZA.md, C36); dopo la
+cancellazione completa restano partita IVA e codice destinatario, come dati pubblici d'impresa, da
+confermare con l'avvocato (C37); il compenso del partner e gli altri ruoli in un cantiere non
+contano come obblighi; il cliente trova le sue offerte e i suoi incarichi solo con l'area del
+cliente (coppia 8). Per scelta, con la cancellazione parziale restano le note per il cliente di
+offerte e incarichi, e i trigger della 0036 scrivono avvisi nuovi ai prossimi pagamenti di una
+posizione in corso: raccontano contratti che vanno avanti. Le righe del registro scritte prima della
+0041 tengono in chiaro note AI e note di offerte e incarichi: nel gestionale vero non dovrebbero
+essercene, perché la 0039 e la 0041 si applicano insieme e le note AI arrivano con il server MCP,
+dopo il lancio.
