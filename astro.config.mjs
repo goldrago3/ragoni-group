@@ -2,9 +2,21 @@
 import { defineConfig } from "astro/config";
 import vercel from "@astrojs/vercel";
 import sitemap from "@astrojs/sitemap";
+import { loadEnv } from "vite";
 
 // Stesso indirizzo di SITE_URL in src/lib/config.ts.
 const SITO = "https://ragonigroup.com";
+
+// L'host delle foto del gestionale: quello del progetto Supabase (src/lib/vetrina.ts), o i
+// progetti *.supabase.co se SUPABASE_URL non c'è. Astro scarica solo da qui.
+const ambiente = { ...loadEnv(process.env.NODE_ENV ?? "production", process.cwd(), ""), ...process.env };
+function hostFoto() {
+  try {
+    return new URL(ambiente.SUPABASE_URL ?? ambiente.PUBLIC_SUPABASE_URL ?? ambiente.NEXT_PUBLIC_SUPABASE_URL ?? "").hostname;
+  } catch {
+    return "**.supabase.co";
+  }
+}
 
 export default defineConfig({
   site: SITO,
@@ -25,6 +37,9 @@ export default defineConfig({
         !/\/(grazie|thank-you|privacy|cookie|cookies)\/?$/.test(new URL(pagina).pathname),
     }),
   ],
+  // Le foto degli immobili pubblicati dal gestionale stanno nel bucket pubblico «foto» di
+  // Supabase: Astro le scarica al build e ne fa le versioni ridotte, come per quelle in src/assets.
+  image: { remotePatterns: [{ protocol: "https", hostname: hostFoto(), pathname: "/storage/v1/object/public/foto/**" }] },
   server: { port: 4321 },
   devToolbar: { enabled: false },
 });

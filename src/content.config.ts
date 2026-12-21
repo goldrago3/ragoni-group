@@ -1,11 +1,14 @@
 // Immobili, progetti e articoli sono file Markdown dentro src/content.
 // I file che cominciano con «_» vengono ignorati: servono da modello.
+// Immobili e progetti arrivano anche dal gestionale: al build si aggiungono quelli pubblicati nel
+// database (src/lib/vetrina.ts), con gli stessi campi; le foto sono indirizzi del bucket «foto».
 import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
+import { vetrina } from "./lib/vetrina";
 
 const immobili = defineCollection({
-  loader: glob({ pattern: "**/[^_]*.md", base: "./src/content/immobili" }),
+  loader: vetrina("immobili", glob({ pattern: "**/[^_]*.md", base: "./src/content/immobili" })),
   schema: ({ image }) =>
     z.object({
       titolo: z.string(),
@@ -42,7 +45,7 @@ const immobili = defineCollection({
 });
 
 const progetti = defineCollection({
-  loader: glob({ pattern: "**/[^_]*.md", base: "./src/content/progetti" }),
+  loader: vetrina("progetti", glob({ pattern: "**/[^_]*.md", base: "./src/content/progetti" })),
   schema: ({ image }) =>
     z.object({
       titolo: z.string(),

@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { z } from "zod";
 import { campo, type StatoAzione } from "@/lib/moduli";
+import { aggiornaSito, fraseAggiornaSito } from "@/server/aggiorna-sito";
 import { richiediInterno } from "@/server/contesto";
 import { leggiModulo, messaggioDa } from "@/server/moduli/azioni";
 import { pubblicaVetrina, scriviImmobileSito, scriviProgettoSito } from "@/server/moduli/vetrina";
@@ -114,10 +115,26 @@ export async function pubblicaVetrinaAzione(dati: FormData): Promise<void> {
   const d = letto.dati;
   try {
     const { titolo } = await pubblicaVetrina(utente, d.tabella, d.id, d.pubblicato === "1");
-    await scriviFlash({ tipo: "successo", testo: d.pubblicato === "1" ? `«${titolo}» è online sul sito.` : `«${titolo}» tolto dal sito.` });
+    const sito = await aggiornaSito();
+    await scriviFlash({ tipo: "successo", testo: d.pubblicato === "1" ? `«${titolo}» è online sul sito.` : `«${titolo}» tolto dal sito.`, dettaglio: fraseAggiornaSito(sito) });
   } catch (errore) {
     await scriviFlash({ tipo: "errore", testo: messaggioDa(errore) });
   }
   aggiorna();
   redirect(`/sito/${d.tabella}/${d.id}`, RedirectType.replace);
+}
+
+const schemaAggiorna = z.object({ torna: z.string().regex(/^\/sito\/(immobili|progetti)(\/[0-9a-f-]{36})?$/).catch("/sito/immobili") });
+
+/** «Aggiorna il sito»: dopo aver cambiato testi o foto di una scheda già online. */
+export async function aggiornaSitoAzione(dati: FormData): Promise<void> {
+  await richiediInterno();
+  const letto = schemaAggiorna.parse({ torna: dati.get("torna") });
+  const esito = await aggiornaSito();
+  await scriviFlash(
+    esito === "avviato"
+      ? { tipo: "successo", testo: "Aggiornamento del sito avviato.", dettaglio: "In qualche minuto il sito mostra la vetrina di adesso." }
+      : { tipo: "errore", testo: esito === "errore" ? "Vercel non ha risposto: riprova tra poco." : "Il collegamento con Vercel non è configurato (SITO_DEPLOY_HOOK)." },
+  );
+  redirect(letto.torna, RedirectType.replace);
 }

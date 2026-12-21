@@ -8,7 +8,7 @@ import { schedaImmobileSito } from "@/server/moduli/vetrina";
 import { Avviso, IntestazionePagina, Pulsante, Sezione, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import { Storico } from "../../../_parti/Storico";
-import { pubblicaVetrinaAzione } from "../../azioni-vetrina";
+import { aggiornaSitoAzione, pubblicaVetrinaAzione } from "../../azioni-vetrina";
 import { FotoVetrina } from "../../FotoVetrina";
 import { ModuloImmobileSito } from "../../ModuloVetrina";
 import { numeroNelCampo } from "../../valori";
@@ -66,9 +66,23 @@ export default async function PaginaImmobileSito({ params, searchParams }: { par
       />
       <div className={stili.pagina}>
         <MessaggioFlash parametri={parametri} />
-        <Avviso tipo={s.pubblicato ? "successo" : "info"} titolo={s.pubblicato ? "Online sul sito" : "In bozza"}>
+        <Avviso
+          tipo={s.pubblicato ? "successo" : "info"}
+          titolo={s.pubblicato ? "Online sul sito" : "In bozza"}
+          azioni={
+            s.pubblicato ? (
+              <form action={aggiornaSitoAzione}>
+                <input type="hidden" name="torna" value={`/sito/immobili/${s.id}`} />
+                <Pulsante type="submit" variante="secondario" dimensione="piccolo">
+                  Aggiorna il sito
+                </Pulsante>
+              </form>
+            ) : undefined
+          }
+        >
           {s.pubblicato ? `Si vede sul sito alla pagina /immobili/${s.slug}` : `Non si vede sul sito. Quando è pronto, «Metti online»: la pagina sarà /immobili/${s.slug}`}
           {s.foto === 0 ? ". Ancora senza foto." : "."}
+          {s.pubblicato ? " Dopo un cambio di testi o foto, «Aggiorna il sito»." : null}
         </Avviso>
         <Sezione titolo="Foto">
           <FotoVetrina tabella="immobili" scheda={s.id} foto={await elencoFotoVetrina(utente, "immobili", s.id)} />

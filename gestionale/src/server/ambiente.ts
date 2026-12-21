@@ -22,6 +22,12 @@ const schema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url().optional(),
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().optional(),
   SUPABASE_SECRET_KEY: z.string().optional(),
+  /**
+   * Il Deploy Hook di Vercel del sito pubblico (Settings > Git > Deploy Hooks): il sito è statico
+   * e legge la vetrina al build, quindi dopo un cambio il gestionale chiede un build nuovo.
+   * Senza, la vetrina cambia sul sito solo al prossimo build.
+   */
+  SITO_DEPLOY_HOOK: z.url().refine((v) => v.startsWith("https://api.vercel.com/"), "Deve essere un Deploy Hook di Vercel.").optional(),
   /** Fornitore per l'invio delle fatture allo SDI: «finto» finché Luca non sceglie. */
   SDI_FORNITORE: z.string().optional(),
   /** La scrive Next durante `next build` («phase-production-build»); a server acceso non c'è. */

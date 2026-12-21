@@ -1,0 +1,13 @@
+---
+// Un'immagine del sito che può essere un file di src/assets o l'indirizzo di una foto del
+// gestionale: per gli indirizzi Astro legge le misure al build (inferSize).
+import { Image } from "astro:assets";
+import type { ComponentProps } from "astro/types";
+import type { Sorgente } from "../lib/foto";
+
+type Props = Omit<ComponentProps<typeof Image>, "src" | "inferSize" | "width" | "height"> & { src: Sorgente; width?: number };
+
+const { src, ...resto } = Astro.props;
+---
+
+{typeof src === "string" ? <Image src={src} inferSize {...(resto as object)} alt={resto.alt} /> : <Image src={src} {...(resto as object)} alt={resto.alt} />}

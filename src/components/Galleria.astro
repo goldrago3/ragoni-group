@@ -2,7 +2,7 @@
 // Galleria con l'immagine grande, l'anteprima della precedente a sinistra e il marchio
 // sopra la foto. Senza immagini mostra due riquadri segnaposto; con una sola immagine
 // spariscono frecce e anteprima.
-import { Image } from "astro:assets";
+import ImmagineSito from "./ImmagineSito.astro";
 import { testi } from "../lib/contenuti";
 import type { ImmagineGalleria } from "../lib/galleria";
 import type { Lingua } from "../lib/percorsi";
@@ -36,7 +36,7 @@ const toni = ["scura", "chiara"];
           data-anteprima
           data-attiva={i === totale - 1 ? "" : undefined}
         >
-          {!vuota && <Image src={immagini[i].src} alt="" width={360} loading="lazy" />}
+          {!vuota && <ImmagineSito src={immagini[i].src} alt="" width={360} loading="lazy" />}
         </div>
       ))
     }
@@ -62,7 +62,7 @@ const toni = ["scura", "chiara"];
         >
           {
             !vuota && (
-              <Image
+              <ImmagineSito
                 src={immagini[i].src}
                 alt={immagini[i].alt}
                 widths={[640, 960, 1440, 1920]}

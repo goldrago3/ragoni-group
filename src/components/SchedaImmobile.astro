@@ -2,6 +2,7 @@
 // La scheda di un immobile negli elenchi. I dati negli attributi data-* servono ai filtri.
 import { Image } from "astro:assets";
 import { testi } from "../lib/contenuti";
+import { misure } from "../lib/foto";
 import { daMostrareComeLocale, euro, numero, type Immobile } from "../lib/dati";
 import { percorsoScheda, type Lingua } from "../lib/percorsi";
 import Segnaposto from "./Segnaposto.astro";
@@ -42,7 +43,7 @@ const prezzo = dati.prezzo
   <div class="scheda__foto">
     {
       copertina ? (
-        <Image src={copertina} alt="" widths={[480, 720, 960]} sizes="(min-width: 1100px) 31vw, (min-width: 700px) 46vw, 92vw" />
+        <Image src={copertina} {...misure(copertina)} alt="" widths={[480, 720, 960]} sizes="(min-width: 1100px) 31vw, (min-width: 700px) 46vw, 92vw" />
       ) : (
         <Segnaposto testo={t.scheda.fotoSegnaposto} />
       )

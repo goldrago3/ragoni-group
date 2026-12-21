@@ -4,6 +4,7 @@
 // Finché la cartella è vuota la galleria mostra quattro immagini di src/lib/immagini.ts.
 import type { ImageMetadata } from "astro";
 import descrizioni from "../assets/galleria/descrizioni.json";
+import type { Sorgente } from "./foto";
 import { GALLERIA_PREDEFINITA, IMMAGINI } from "./immagini";
 import type { Lingua } from "./percorsi";
 
@@ -15,7 +16,8 @@ interface Descrizione {
 }
 
 export interface ImmagineGalleria {
-  src: ImageMetadata;
+  /** Un file di src/assets o l'indirizzo di una foto del gestionale. */
+  src: Sorgente;
   alt: string;
   render: boolean;
 }
