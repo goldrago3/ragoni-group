@@ -3,11 +3,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { richiediInterno } from "@/server/contesto";
+import { elencoFotoVetrina } from "@/server/moduli/foto-vetrina";
 import { schedaProgettoSito } from "@/server/moduli/vetrina";
 import { Avviso, IntestazionePagina, Pulsante, Sezione, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import { Storico } from "../../../_parti/Storico";
 import { pubblicaVetrinaAzione } from "../../azioni-vetrina";
+import { FotoVetrina } from "../../FotoVetrina";
 import { ModuloProgettoSito } from "../../ModuloVetrina";
 import { numeroNelCampo } from "../../valori";
 import stili from "../../sito.module.css";
@@ -62,6 +64,9 @@ export default async function PaginaProgettoSito({ params, searchParams }: { par
           {s.pubblicato ? `Si vede sul sito alla pagina /progetti/${s.slug}` : `Non si vede sul sito. Quando è pronto, «Metti online»: la pagina sarà /progetti/${s.slug}`}
           {s.foto === 0 ? ". Ancora senza foto." : "."}
         </Avviso>
+        <Sezione titolo="Foto">
+          <FotoVetrina tabella="progetti" scheda={s.id} foto={await elencoFotoVetrina(utente, "progetti", s.id)} />
+        </Sezione>
         <Sezione titolo="Correggi">
           <ModuloProgettoSito valori={valori} annulla="/sito/progetti" />
         </Sezione>

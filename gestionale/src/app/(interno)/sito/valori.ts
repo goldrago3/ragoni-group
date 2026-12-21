@@ -127,3 +127,6 @@ export const SLUG = /^[a-z0-9-]{1,120}$/;
 export function numeroNelCampo(n: number | null | undefined): string {
   return n === null || n === undefined ? "" : String(n).replace(".", ",");
 }
+
+/** Il momento di una foto di progetto: com'era, com'è venuto, o una della galleria. */
+export const NOMI_MOMENTI = { galleria: "Galleria", prima: "Prima dei lavori", dopo: "Dopo i lavori" } as const;

@@ -83,3 +83,72 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Le foto della vetrina: in alto il caricamento, sotto una scheda per foto. */
+.foto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-4);
+}
+
+.caricaFoto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+}
+
+.statoFoto {
+  margin: 0;
+  font-size: var(--t-piccolo);
+}
+
+.erroriFoto {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.elencoFoto {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--spazio-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.schedaFoto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+  padding: var(--spazio-3);
+  border: var(--filo);
+}
+
+.anteprima {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  align-items: flex-start;
+}
+
+.anteprima img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--grigio-chiaro);
+}
+
+.descrizioneFoto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-2);
+  align-items: flex-start;
+}
+
+.comandiFoto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+}

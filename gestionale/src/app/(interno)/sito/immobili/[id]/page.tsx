@@ -3,11 +3,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { richiediInterno } from "@/server/contesto";
+import { elencoFotoVetrina } from "@/server/moduli/foto-vetrina";
 import { schedaImmobileSito } from "@/server/moduli/vetrina";
 import { Avviso, IntestazionePagina, Pulsante, Sezione, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import { Storico } from "../../../_parti/Storico";
 import { pubblicaVetrinaAzione } from "../../azioni-vetrina";
+import { FotoVetrina } from "../../FotoVetrina";
 import { ModuloImmobileSito } from "../../ModuloVetrina";
 import { numeroNelCampo } from "../../valori";
 import stili from "../../sito.module.css";
@@ -68,6 +70,9 @@ export default async function PaginaImmobileSito({ params, searchParams }: { par
           {s.pubblicato ? `Si vede sul sito alla pagina /immobili/${s.slug}` : `Non si vede sul sito. Quando è pronto, «Metti online»: la pagina sarà /immobili/${s.slug}`}
           {s.foto === 0 ? ". Ancora senza foto." : "."}
         </Avviso>
+        <Sezione titolo="Foto">
+          <FotoVetrina tabella="immobili" scheda={s.id} foto={await elencoFotoVetrina(utente, "immobili", s.id)} />
+        </Sezione>
         <Sezione titolo="Correggi">
           <ModuloImmobileSito valori={valori} annulla="/sito/immobili" />
         </Sezione>
