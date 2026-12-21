@@ -2320,3 +2320,21 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   *Motivo:* Al 21/12 il foglio dei clienti ha una riga sola e la Check list è un modello da
   duplicare, senza dati: si scrivono a mano in un minuto.
 
+## D-063 · Il sito pubblico dentro il gestionale
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Richieste: senza filtro si vedono solo quelle da lavorare (nuove, contattate, in corso).**
+  *Alternativa:* Tutte, le ultime in cima. *Motivo:* Le chiuse e lo spam crescono e coprono
+  quelle da richiamare; sono a un tocco nelle scorciatoie per stato.
+- **«Aggiungi in rubrica» usa la regola dei doppioni della rubrica; una persona nuova entra
+  venditore (proposta di vendita) o cliente (le altre), con il messaggio nelle note.**
+  *Alternativa:* Creare sempre. *Motivo:* Chi scrive due volte dal sito è la stessa persona;
+  la richiesta non ha una colonna per il contatto, e la scheda lo ritrova con la stessa regola.
+- **Lo slug nasce dal titolo e poi non cambia da solo; con -2, -3 se è già preso.**
+  *Alternativa:* Rifarlo a ogni cambio di titolo. *Motivo:* Un link mandato a un cliente o
+  indicizzato smetterebbe di funzionare; si cambia solo scrivendolo a mano, con l'avviso.
+- **Prima testi e pubblicazione, le foto dopo.** *Alternativa:* Tutto insieme. *Motivo:* Le foto
+  vanno nel bucket pubblico `foto` con ridimensionamento e testo alternativo: è un pezzo a sé, e
+  intanto il sito di oggi legge ancora gli immobili da `src/content`.
+
