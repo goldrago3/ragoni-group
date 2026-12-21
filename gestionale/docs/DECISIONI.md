@@ -2338,3 +2338,32 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   vanno nel bucket pubblico `foto` con ridimensionamento e testo alternativo: è un pezzo a sé, e
   intanto il sito di oggi legge ancora gli immobili da `src/content`.
 
+## D-064 · Le foto della vetrina e il sito che legge dal gestionale
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Le foto si riducono nel browser (2400 px, JPEG, senza i dati dello scatto) e salgono una alla
+  volta dal server, con il tipo controllato sui byte.** *Alternativa:* Link firmato diretto al
+  bucket, come i documenti grandi. *Motivo:* Ridotta, una foto del telefono sta sotto i 4 MB del
+  server; il server può controllare che sia davvero un'immagine prima del bucket pubblico, e
+  toglie la posizione GPS che una foto di casa non deve portare sul sito.
+- **Il file entra nel bucket dentro la stessa transazione della riga.** *Alternativa:* Prima il
+  file, poi la riga. *Motivo:* Se il bucket non risponde non resta una riga senza foto; un file
+  rimasto senza riga è innocuo, una riga senza file è un buco sul sito.
+- **La prima foto è la copertina; l'ordine si cambia con «Prima» e «Dopo».** *Alternativa:*
+  Trascinamento, o un campo copertina. *Motivo:* Funziona dal telefono e senza JavaScript, e non
+  serve una colonna in più.
+- **Il sito resta statico e legge la vetrina al build, con la chiave pubblica.** *Alternativa:*
+  Pagine lette dal database a ogni visita, o la chiave segreta. *Motivo:* Pagine veloci e foto
+  ridotte da Astro come le altre; con la chiave pubblica la policy dà solo le schede pubblicate,
+  quindi una bozza non può uscire nemmeno per un errore del codice.
+- **Le schede del database si aggiungono ai file di `src/content`, nelle stesse collezioni.**
+  *Alternativa:* Togliere i file. *Motivo:* Le pagine non cambiano, gli esempi restano per lo
+  sviluppo, e senza database configurato il sito si costruisce come prima.
+- **Database configurato che non risponde = build fermo.** *Alternativa:* Build senza vetrina.
+  *Motivo:* Su Vercel resta online il sito di prima, invece di uno senza immobili.
+- **Il sito si aggiorna con il Deploy Hook di Vercel: da solo con «Metti online» e «Togli dal
+  sito», a mano con «Aggiorna il sito» dopo un cambio di testi o foto.** *Alternativa:* Un build a
+  ogni salvataggio o a ogni foto. *Motivo:* Dieci foto caricate farebbero dieci build; chi sistema
+  una scheda già online decide quando è pronta.
+
