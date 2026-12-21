@@ -65,3 +65,60 @@ export const NOMI_CAMPI_LAVORA = { stato: "Stato", note: "Note" } as const;
 
 /** Le note interne su una richiesta o un iscritto: al massimo 4.000 caratteri, come nel database. */
 export const MASSIMO_NOTE = 4000;
+
+// ---------------------------------------------------------------------------------------------
+// Vetrina: immobili in vendita o in affitto e progetti fatti (migrazione 0002)
+
+export const CONTRATTI = ["vendita", "affitto"] as const;
+export type Contratto = (typeof CONTRATTI)[number];
+export const NOMI_CONTRATTI: Record<Contratto, string> = { vendita: "Vendita", affitto: "Affitto" };
+
+export const STATI_VETRINA = ["disponibile", "in_trattativa", "venduto", "affittato"] as const;
+export type StatoVetrina = (typeof STATI_VETRINA)[number];
+export const NOMI_STATI_VETRINA: Record<StatoVetrina, string> = {
+  disponibile: "Disponibile",
+  in_trattativa: "In trattativa",
+  venduto: "Venduto",
+  affittato: "Affittato",
+};
+export const TONI_STATI_VETRINA: Record<StatoVetrina, Tono> = {
+  disponibile: "positivo",
+  in_trattativa: "attenzione",
+  venduto: "spento",
+  affittato: "spento",
+};
+
+export const TIPI_VETRINA = ["appartamento", "casa", "villa", "locale_commerciale", "ufficio", "terreno", "box"] as const;
+export type TipoVetrina = (typeof TIPI_VETRINA)[number];
+export const NOMI_TIPI_VETRINA: Record<TipoVetrina, string> = {
+  appartamento: "Appartamento",
+  casa: "Casa",
+  villa: "Villa",
+  locale_commerciale: "Locale commerciale",
+  ufficio: "Ufficio",
+  terreno: "Terreno",
+  box: "Box",
+};
+
+export const INTERVENTI = ["frazionamento", "cambio_destinazione_uso", "ristrutturazione_completa", "ristrutturazione_parziale"] as const;
+export type Intervento = (typeof INTERVENTI)[number];
+export const NOMI_INTERVENTI: Record<Intervento, string> = {
+  frazionamento: "Frazionamento",
+  cambio_destinazione_uso: "Cambio di destinazione d'uso",
+  ristrutturazione_completa: "Ristrutturazione completa",
+  ristrutturazione_parziale: "Ristrutturazione parziale",
+};
+
+/** L'indirizzo della pagina sul sito, dal titolo: «Bilocale in Via Roma» → «bilocale-in-via-roma». */
+export function slugDa(testo: string): string {
+  return testo
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 100)
+    .replace(/-+$/g, "");
+}
+
+export const SLUG = /^[a-z0-9-]{1,120}$/;
