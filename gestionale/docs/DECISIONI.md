@@ -2367,3 +2367,28 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   ogni salvataggio o a ogni foto. *Motivo:* Dieci foto caricate farebbero dieci build; chi sistema
   una scheda già online decide quando è pronta.
 
+## D-065 · L'area del cliente di Ragoni Renovation
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Nessuna migrazione: l'area legge con l'identità del cliente le funzioni del modulo Cantieri
+  (`leggiCantiere`, `salDi`, `variantiDi`, `pagamentiDi`, `cronoprogrammaCliente`, `diarioDi`).**
+  *Alternativa:* Una funzione `area_cantiere()` security definer come `area_operazioni()`.
+  *Motivo:* Le policy per il cliente ci sono già (0005, 0008, 0020) e sono provate; una funzione
+  nuova sarebbe un secondo posto dove decidere che cosa vede. Il modulo sceglie solo i campi da
+  mostrare: niente note, nota del direttore, ritenute.
+- **L'avanzamento si calcola dal cronoprogramma visibile al cliente con la regola di
+  `avanzamento_lavori` (0036).** *Alternativa:* Un numero scritto a mano. *Motivo:* Lo stesso
+  numero che vedono gli investitori sui cantieri delle operazioni, senza un dato in più da tenere.
+- **Preventivo approvato = budget lavori del cantiere; totale = più le varianti approvate; da
+  pagare = totale meno i pagamenti fatti.** *Alternativa:* Il preventivo scelto dell'impresa.
+  *Motivo:* Il budget è quello approvato dal committente (anche più imprese); senza budget non si
+  scrive un totale inventato.
+- **Il SAL si legge, non si approva dall'area: «In controllo dal direttore dei lavori»,
+  «Approvato, da pagare», «Approvato e pagato».** *Alternativa:* Il bottone «Controlla e approva»
+  della specifica. *Motivo:* Se il bottone basta come approvazione formale lo decidono Luca e
+  l'avvocato (specifica §8); oggi il SAL lo approva il direttore dei lavori.
+- **Con più cantieri si apre il primo in corso, e gli altri sono link (`?c=`). Un id che non è suo
+  riporta al suo.** *Alternativa:* Un elenco prima del cantiere. *Motivo:* Quasi sempre il
+  cliente ha un cantiere solo; un id d'altri non dice che quel cantiere esiste.
+

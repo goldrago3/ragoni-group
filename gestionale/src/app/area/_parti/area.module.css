@@ -1224,3 +1224,9 @@
     forced-color-adjust: none;
   }
 }
+
+/* Area del cliente: la colonna dello stato dopo un importo, staccata e a sinistra. */
+.tabella .stato {
+  padding-left: var(--spazio-5);
+  text-align: left;
+}
