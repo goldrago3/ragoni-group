@@ -2232,3 +2232,37 @@ posizione in corso: raccontano contratti che vanno avanti. Le righe del registro
 0041 tengono in chiaro note AI e note di offerte e incarichi: nel gestionale vero non dovrebbero
 essercene, perché la 0039 e la 0041 si applicano insieme e le note AI arrivano con il server MCP,
 dopo il lancio.
+
+## D-061 · Importazione: primo pezzo, il mercato libero
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Si comincia dai due preset del mercato libero, Pipeline e Archivio, costruiti sulle intestazioni
+  vere del foglio Mercato_Libero_Scouting (dicembre 2026).** *Alternativa:* Tutti i nove preset
+  insieme. *Motivo:* È il foglio che Luca usa ogni giorno; gli altri seguono lo stesso schema
+  (`importa/_lib/preset.ts`), uno alla volta.
+- **La prova senza scrivere fa l'importazione vera nella stessa transazione e poi la annulla.**
+  *Alternativa:* Un controllo a parte, che simula. *Motivo:* Doppioni (anche dentro lo stesso
+  foglio), vincoli e permessi sono quelli veri; i codici ML non si consumano perché il contatore è
+  una tabella (0004) che torna indietro con la transazione.
+- **Un savepoint per riga: la riga che il database rifiuta si annulla, le altre entrano.**
+  *Alternativa:* Tutto o niente. *Motivo:* Con 400 righe una sola sbagliata non deve fermare le
+  altre; l'esito la elenca con il messaggio.
+- **Gli annunci passano da `inserisciAnnuncio` (`src/server/annunci.ts`), con l'agenzia come
+  contatto nuovo trovato o creato con la regola dei doppioni.** *Alternativa:* Un insert proprio.
+  *Motivo:* Le regole di «Nuovo annuncio» e dello strumento MCP restano una sola: reimportare lo
+  stesso foglio non crea niente.
+- **Semaforo, Perché e Note AI del foglio vanno in una nota AI firmata «Importazione dal foglio»,
+  con la riga d'origine. Le Note mie entrano solo dall'amministratore; per il socio restano fuori
+  con un avviso.** *Alternativa:* Colonne nuove per il semaforo. *Motivo:* Nessuna migrazione, e il
+  semaforo oggi è un giudizio del Radar, non un dato dell'immobile.
+- **Un valore che non si capisce non si inventa: prezzo, superficie, data, occupazione o categoria
+  restano vuoti, stato e struttura prendono il valore di partenza («Da chiamare», «Da decidere»),
+  il motivo sconosciuto diventa «Altro», sempre con un avviso sulla riga.** *Alternativa:* Scartare
+  la riga. *Motivo:* La riga serve lo stesso; l'avviso dice che cosa sistemare a mano.
+- **La riga delle intestazioni si trova da sola (la prima, tra le prime 15, con tre colonne
+  riconosciute e Immobile o Comune). Le colonne non usate si elencano. La mappatura non si sceglie
+  ancora a mano.** *Alternativa:* La mappatura a tendine, come per gli estratti conto. *Motivo:* I
+  fogli sono i nostri e hanno intestazioni fisse; la scelta a mano arriva con i preset dei fogli
+  meno ordinati.
+

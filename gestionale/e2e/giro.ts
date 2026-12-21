@@ -151,4 +151,4 @@ export async function giro(page: Page, partenze: readonly string[], opzioni: { s
 // Moduli non ancora costruiti o in costruzione: i loro link ci sono già. Si toglie una voce
 // quando il modulo arriva (docs/PROGRESSO.md). Sono arrivati il cruscotto («/»), l'area, Ragoni
 // Renovation e documenti, fatture e scadenze: il giro apre anche le loro pagine.
-export const NON_ANCORA: readonly string[] = ["/importa", "/sito"];
+export const NON_ANCORA: readonly string[] = ["/sito"];

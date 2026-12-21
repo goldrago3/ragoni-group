@@ -1,0 +1,34 @@
+.pagina {
+  display: grid;
+  gap: var(--spazio-6);
+}
+
+.modulo {
+  max-width: 60rem;
+}
+
+.avvisi {
+  margin: var(--spazio-1) 0 0;
+  padding-left: var(--spazio-4);
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.dettagli summary {
+  cursor: pointer;
+  min-height: var(--tocco);
+  display: flex;
+  align-items: center;
+}
+
+.mappatura {
+  margin: 0;
+  padding-left: var(--spazio-5);
+  font-size: var(--t-piccolo);
+}
+
+@media (max-width: 699px) {
+  .pagina {
+    gap: var(--spazio-5);
+  }
+}
