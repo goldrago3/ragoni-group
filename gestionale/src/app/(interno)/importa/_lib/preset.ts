@@ -34,7 +34,7 @@ import { normalizzaLink } from "@/lib/link";
 // ---------------------------------------------------------------------------------------------
 // Preset
 
-export const PRESET = ["pipeline", "archivio", "lotti", "censimento", "rubrica", "movimenti"] as const;
+export const PRESET = ["pipeline", "archivio", "lotti", "censimento", "rubrica", "movimenti", "prezziario"] as const;
 export type Preset = (typeof PRESET)[number];
 
 export const CAMPI = [
@@ -89,6 +89,13 @@ export const CAMPI = [
   "importo",
   "documento",
   "noteMovimento",
+  "lavorazione",
+  "categoriaLavoro",
+  "unita",
+  "prezzoUnitario",
+  "impresa",
+  "cantiere",
+  "prezzoRegionale",
 ] as const;
 export type Campo = (typeof CAMPI)[number];
 
@@ -144,6 +151,13 @@ export const NOMI_CAMPI: Record<Campo, string> = {
   importo: "Importo",
   documento: "Documento",
   noteMovimento: "Note",
+  lavorazione: "Lavorazione",
+  categoriaLavoro: "Categoria",
+  unita: "Unità di misura",
+  prezzoUnitario: "Prezzo",
+  impresa: "Impresa",
+  cantiere: "Cantiere",
+  prezzoRegionale: "Prezzario Sardegna",
 };
 
 /** Le intestazioni che ogni campo riconosce, già normalizzate (normalizzaIntestazione). */
@@ -199,6 +213,13 @@ const ALIAS: Record<Campo, readonly string[]> = {
   importo: ["importo"],
   documento: ["documento"],
   noteMovimento: ["note", "nota"],
+  lavorazione: ["lavorazione", "voce"],
+  categoriaLavoro: ["categoria"],
+  unita: ["um", "unitadimisura", "unita"],
+  prezzoUnitario: ["prezzo", "prezzounitario"],
+  impresa: ["impresa", "ditta"],
+  cantiere: ["cantiere"],
+  prezzoRegionale: ["prezzariosardegna", "prezzariosardegna2024", "prezzarioregionale"],
 };
 
 export interface DefinizionePreset {
@@ -240,6 +261,13 @@ export const PRESET_IMPORT: Record<Preset, DefinizionePreset> = {
       "Il foglio Rubrica contatti: con il file Excel si leggono tutte le schede (Investitori, Agenti, Imprese, Impiantisti, Tecnici, Professionisti), con le righe incollate la scheda che incolli. Chi c'è già in rubrica non si crea due volte: prende la categoria nuova.",
     scheda: "Investitori",
     campi: ["nome", "azienda", "attivita", "ruolo", "zona", "telefono", "email", "conosciuto", "voto", "statoRapporto", "ultimoContatto", "noteContatto"],
+  },
+  prezziario: {
+    nome: "Prezziario",
+    descrizione:
+      "La scheda Prezziario della Rubrica contatti: ogni riga diventa un prezzo dell'impresa, che deve esserci già in rubrica (importa prima la Rubrica). Lo stesso prezzo (lavorazione, unità, prezzo, impresa e data) non entra due volte.",
+    scheda: "Prezziario",
+    campi: ["lavorazione", "categoriaLavoro", "unita", "prezzoUnitario", "impresa", "cantiere", "data", "prezzoRegionale", "noteMovimento"],
   },
   movimenti: {
   nome: "Movimenti di cassa",
@@ -307,6 +335,7 @@ function eIntestazione(m: { mappatura: Mappatura; riconosciute: number }, preset
   if (m.riconosciute < 3) return false;
   if (preset === "rubrica") return m.mappatura.nome !== undefined;
   if (preset === "movimenti") return m.mappatura.salvadanaio !== undefined && m.mappatura.importo !== undefined;
+  if (preset === "prezziario") return m.mappatura.lavorazione !== undefined && m.mappatura.prezzoUnitario !== undefined;
   return m.mappatura.immobile !== undefined || m.mappatura.comune !== undefined;
 }
 
@@ -493,6 +522,8 @@ export interface FoglioLetto {
   contatti: RigaContatto[];
   /** Solo con il preset «movimenti». */
   movimenti: RigaMovimentoFoglio[];
+  /** Solo con il preset «prezziario». */
+  prezzi: RigaPrezzo[];
   scartate: RigaScartata[];
   /** Le righe vuote o di soli spazi: si saltano senza dirlo riga per riga. */
   vuote: number;
@@ -514,7 +545,7 @@ function taglia(testo: string, massimo: number): string {
 /** Ogni riga del foglio, letta con la mappatura del preset. */
 export function leggiFoglio(righe: readonly (readonly string[])[], preset: Preset): FoglioLetto {
   const intestazione = trovaIntestazione(righe, preset);
-  const vuoto: FoglioLetto = { preset, intestazione, pronte: [], lotti: [], contatti: [], movimenti: [], scartate: [], vuote: 0, oltre: 0 };
+  const vuoto: FoglioLetto = { preset, intestazione, pronte: [], lotti: [], contatti: [], movimenti: [], prezzi: [], scartate: [], vuote: 0, oltre: 0 };
   let inWatchlist = false;
   if (intestazione.indice < 0) return vuoto;
   if (preset === "rubrica") return leggiRubrica(righe, vuoto);
@@ -529,6 +560,12 @@ export function leggiFoglio(righe: readonly (readonly string[])[], preset: Prese
     if (piene.length <= 1 && !piene.some((c) => /^https?:\/\//i.test(c.trim()))) {
       if (/^\s*watchlist\b/i.test(piene[0] ?? "")) inWatchlist = true;
       vuoto.vuote += 1;
+      return;
+    }
+    if (preset === "prezziario") {
+      const esito = leggiRigaPrezzo(riga, numero, intestazione.mappatura);
+      if ("errore" in esito) vuoto.scartate.push(esito);
+      else vuoto.prezzi.push(esito);
       return;
     }
     if (preset === "movimenti") {
@@ -1016,6 +1053,63 @@ export function leggiRigaMovimento(riga: readonly string[], numero: number, mapp
   const testo = cella("noteMovimento");
   if (testo) note.push(testo);
   if (note.length > 0) r.note = taglia(note.join("\n"), 2000);
+  return r;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Prezziario
+
+/** Un prezzo della scheda Prezziario: l'impresa è ancora un nome, la cerca il server in rubrica. */
+export interface RigaPrezzo {
+  numero: number;
+  etichetta: string;
+  lavorazione: string;
+  categoria: string;
+  unitaMisura: string;
+  prezzoUnitario: number;
+  impresa: string;
+  data: string;
+  note?: string;
+  avvisi: string[];
+}
+
+export function leggiRigaPrezzo(riga: readonly string[], numero: number, mappatura: Mappatura): RigaPrezzo | RigaScartata {
+  const cella = (c: Campo): string => {
+    const i = mappatura[c];
+    return i === undefined ? "" : (riga[i] ?? "").trim();
+  };
+  const lavorazione = cella("lavorazione");
+  const etichetta = taglia(lavorazione || `Riga ${numero}`, 80);
+  if (!lavorazione) return { numero, etichetta, errore: "Manca la lavorazione." };
+  if (lavorazione.length > 300) return { numero, etichetta, errore: "La lavorazione supera i 300 caratteri." };
+  const prezzo = leggiNumero(cella("prezzoUnitario"));
+  if (prezzo === null || prezzo < 0) return { numero, etichetta, errore: `Prezzo non valido: «${cella("prezzoUnitario")}».` };
+  const unita = cella("unita");
+  if (!unita) return { numero, etichetta, errore: "Manca l'unità di misura." };
+  if (unita.length > 12) return { numero, etichetta, errore: `Unità di misura troppo lunga: «${unita}» (al massimo 12 caratteri).` };
+  const impresa = cella("impresa");
+  if (!impresa) return { numero, etichetta, errore: "Manca l'impresa che ha fatto il prezzo." };
+  const data = leggiData(cella("data"));
+  if (!data) return { numero, etichetta, errore: `Data non valida: «${cella("data")}».` };
+  const avvisi: string[] = [];
+  let categoria = cella("categoriaLavoro");
+  if (!categoria) {
+    categoria = "Varie";
+    avvisi.push("Senza categoria nel foglio: entra in «Varie».");
+  }
+  const note: string[] = [];
+  const cantiere = cella("cantiere");
+  if (cantiere) note.push(`Cantiere: ${cantiere}`);
+  const regionale = cella("prezzoRegionale");
+  if (regionale) note.push(`Prezzario Sardegna: ${regionale}`);
+  const testo = cella("noteMovimento");
+  if (testo) note.push(testo);
+  const r: RigaPrezzo = { numero, etichetta, lavorazione, categoria: taglia(categoria, 80), unitaMisura: unita, prezzoUnitario: Math.round(prezzo * 100) / 100, impresa, data, avvisi };
+  if (note.length > 0) {
+    const tutto = note.join("\n");
+    r.note = taglia(tutto, 500);
+    if (tutto.length > 500) avvisi.push("Le note superano 500 caratteri: tagliate.");
+  }
   return r;
 }
 

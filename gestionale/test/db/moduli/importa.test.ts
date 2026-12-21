@@ -233,3 +233,32 @@ describe("movimenti di cassa", () => {
     expect(ancora.conteggi).toMatchObject({ creati: 0, doppioni: 3 });
   });
 });
+
+describe("prezziario", () => {
+  const righe = (): string[][] => [
+    ["PREZZIARIO"],
+    ["Prezzi unitari IVA esclusa."],
+    [],
+    ["Lavorazione", "Categoria", "U.M.", "Prezzo", "Impresa", "Cantiere", "Data", "Prezzario Sardegna 2024", "Note"],
+    ["Demolizione di prova", "Demolizioni e rimozioni", "mq", "25,00 €", "Prove Costruzioni Srl", "Via Prova 1", "09/10/2025", "28,06 €", "Trasporto escluso."],
+    ["Accantieramento di prova", "", "corpo", "1.200,00 €", "Prove Costruzioni Srl", "", "09/10/2025", "", ""],
+    ["Lavoro di nessuno", "Varie", "mq", "10", "Impresa Inesistente", "", "09/10/2025", "", ""],
+  ];
+  it("ogni riga è un prezzo dell'impresa in rubrica; quella che non c'è si dice; la seconda volta sono doppioni", async () => {
+    await importaFoglio(utenteDiProva("socio"), "rubrica", [["IMPRESE EDILI"], ["Nome", "Impresa", "Lavori che fa", "Zona"], ["Prove Costruzioni Srl", "", "Opere edili", "Cagliari"]], false);
+    const esito = await importaFoglio(utenteDiProva("socio"), "prezziario", righe(), false);
+    expect(esito.conteggi).toMatchObject({ creati: 2, doppioni: 0, scartati: 1 });
+    expect(esito.righe.find((r) => r.numero === 7)).toMatchObject({ esito: "scartato", errore: expect.stringContaining("Impresa Inesistente") });
+    const fatto = await come<{ lavorazione: string; categoria: string; prezzo: string; fonte: string; note: string | null }>(
+      pg,
+      "admin",
+      "select lavorazione, categoria, prezzo_unitario::text as prezzo, fonte, note from public.prezziario where lavorazione like '%di prova' order by lavorazione",
+    );
+    expect(fatto.righe).toEqual([
+      { lavorazione: "Accantieramento di prova", categoria: "Varie", prezzo: "1200.00", fonte: "preventivo", note: null },
+      { lavorazione: "Demolizione di prova", categoria: "Demolizioni e rimozioni", prezzo: "25.00", fonte: "preventivo", note: "Cantiere: Via Prova 1\nPrezzario Sardegna: 28,06 €\nTrasporto escluso." },
+    ]);
+    const ancora = await importaFoglio(utenteDiProva("socio"), "prezziario", righe(), false);
+    expect(ancora.conteggi).toMatchObject({ creati: 0, doppioni: 2 });
+  });
+});

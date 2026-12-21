@@ -23,6 +23,7 @@ import {
   normalizzaIntestazione,
   type RigaLotto,
   type RigaMovimentoFoglio,
+  type RigaPrezzo,
   type RigaPronta,
 } from "@/app/(interno)/importa/_lib/preset";
 import { nomeSalvadanaio } from "@/app/(interno)/cassa/valori";
@@ -261,6 +262,33 @@ async function importaMovimento(tx: Transazione, r: RigaMovimentoFoglio, salvada
 }
 
 /**
+ * Un prezzo della scheda Prezziario. L'impresa si cerca in rubrica per nome o per azienda (prima
+ * tra imprese e impiantisti); lo stesso prezzo non entra due volte.
+ */
+async function importaPrezzo(tx: Transazione, r: RigaPrezzo): Promise<EsitoRiga> {
+  const impresa = await tx.una<{ id: string; nome: string }>(sql`
+    select id, nome from public.contatti
+    where anonimizzato_il is null
+      and (public.normalizza(nome) = public.normalizza(${r.impresa}) or public.normalizza(coalesce(azienda, '')) = public.normalizza(${r.impresa}))
+    order by (categorie && array['impresa', 'impiantista']::text[]) desc, archiviato, creato_il, id
+    limit 1
+  `);
+  if (!impresa) throw new ErroreDati("regola", `L'impresa «${r.impresa}» non c'è in rubrica: importa prima la Rubrica contatti (o aggiungila), poi rifai la prova.`);
+  const gia = await tx.una<{ id: string }>(sql`
+    select id from public.prezziario
+    where public.normalizza(lavorazione) = public.normalizza(${r.lavorazione}) and lower(unita_misura) = lower(${r.unitaMisura})
+      and prezzo_unitario = ${r.prezzoUnitario} and impresa_id = ${impresa.id}::uuid and data = ${r.data}::date
+    limit 1
+  `);
+  if (gia) return { numero: r.numero, etichetta: r.etichetta, esito: "doppione", messaggio: `C'è già: ${impresa.nome}, stesso prezzo e stessa data.` };
+  await tx.esegui(sql`
+    insert into public.prezziario (lavorazione, categoria, unita_misura, prezzo_unitario, impresa_id, fonte, data, note)
+    values (${r.lavorazione}, ${r.categoria}, ${r.unitaMisura}, ${r.prezzoUnitario}, ${impresa.id}::uuid, 'preventivo', ${r.data}::date, ${r.note ?? null})
+  `);
+  return { numero: r.numero, etichetta: r.etichetta, esito: "creato", codice: impresa.nome, nome: r.lavorazione, avvisi: r.avvisi };
+}
+
+/**
  * Legge le righe con il preset e le scrive, una per una. Con `prova` tutto si annulla alla fine e
  * l'esito dice che cosa sarebbe successo.
  */
@@ -269,7 +297,7 @@ export async function importaFoglio(utente: Utente, preset: Preset, righe: reado
   if (foglio.intestazione.indice < 0) {
     throw new ErroreDati(
       "regola",
-      `Non trovo la riga delle intestazioni: servono almeno tre colonne del foglio, tra cui ${preset === "rubrica" ? "Nome" : preset === "movimenti" ? "Salvadanaio e Importo" : "Immobile o Comune"}.`,
+      `Non trovo la riga delle intestazioni: servono almeno tre colonne del foglio, tra cui ${preset === "rubrica" ? "Nome" : preset === "movimenti" ? "Salvadanaio e Importo" : preset === "prezziario" ? "Lavorazione e Prezzo" : "Immobile o Comune"}.`,
     );
   }
   const esiti: EsitoRiga[] = foglio.scartate.map((s) => ({ numero: s.numero, etichetta: s.etichetta, esito: "scartato", errore: s.errore }));
@@ -278,6 +306,7 @@ export async function importaFoglio(utente: Utente, preset: Preset, righe: reado
       ...foglio.pronte.map((r) => ({ r, fai: () => importaRiga(utente, tx, r) })),
       ...foglio.lotti.map((r) => ({ r, fai: () => importaLotto(utente, tx, r) })),
       ...foglio.contatti.map((r) => ({ r, fai: () => importaContatto(tx, r) })),
+      ...foglio.prezzi.map((r) => ({ r, fai: () => importaPrezzo(tx, r) })),
     ];
     if (foglio.movimenti.length > 0) {
       const salvadanai = await salvadanaiPerNome(tx);
