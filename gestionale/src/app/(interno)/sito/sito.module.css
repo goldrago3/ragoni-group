@@ -1,0 +1,85 @@
+/* Il sito pubblico nel gestionale: richieste e iscritti. Telefono prima: tutto si tocca col
+   pollice (--tocco); le variabili sono quelle di src/ui/base.css. */
+
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-5);
+}
+
+/* Le scorciatoie per stato sopra l'elenco. */
+.stati {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spazio-2);
+  min-height: var(--tocco);
+  padding: 0 var(--spazio-3);
+  border: var(--filo);
+  color: var(--nero);
+  font-size: var(--t-piccolo);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.chip:hover {
+  border: var(--filo-nero);
+}
+
+.chip[aria-current="page"] {
+  border: var(--filo-nero);
+  font-weight: 650;
+}
+
+.chipNumero {
+  color: var(--grigio);
+  font-variant-numeric: tabular-nums;
+}
+
+.nome {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 12rem;
+}
+
+.nomeTesta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spazio-2);
+  font-weight: 600;
+}
+
+.sotto {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+.modulo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-5);
+  max-width: 44rem;
+}
+
+.comandi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spazio-3);
+}
+
+.testo {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
