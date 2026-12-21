@@ -280,3 +280,26 @@ describe("rubrica contatti", () => {
     expect(leggiZona("Milano")).toEqual({ comune: "Milano" });
   });
 });
+
+describe("movimenti di cassa", () => {
+  const TESTA = [["MOVIMENTI"], ["N.", "Data", "Salvadanaio", "Tipo", "Verso salvadanaio\n(solo spostamenti)", "Voce\n(solo spese e incassi)", "Descrizione", "Importo", "Documento", "Note", "Effetto\nin banca", "Controllo riga"]];
+  it("legge le voci del foglio e salta le righe cancellate", () => {
+    const f = leggiFoglio(
+      [
+        ...TESTA,
+        ["1", "29/09/2026", "Luca", "Versamento", "", "", "Spettanza lasciata sul conto", "86.364,75", "Ripartizione, sezione L", "Riserva compresa", "86.364,75", "OK"],
+        ["2", "30/09/2026", "Selargius", "Spesa", "", "IMU e tasse sull'immobile", "IMU", "120", "", "", "-120", "OK"],
+        ["3", "", "", "", "", "", "", "", "", "", "-", "OK"],
+        ["4", "30/09/2026", "Luca", "Spostamento", "", "", "Senza arrivo", "10", "", "", "-", "OK"],
+        ["5", "31/02/2026", "Luca", "Spesa", "", "Utenze", "Data sbagliata", "10", "", "", "-", "OK"],
+      ],
+      "movimenti",
+    );
+    expect(f.vuote).toBe(1);
+    expect(f.movimenti.map((m) => [m.tipo, m.voce, m.importo, m.note])).toEqual([
+      ["versamento", undefined, 86364.75, "Documento: Ripartizione, sezione L\nRiserva compresa"],
+      ["spesa", "comune_catasto", 120, undefined],
+    ]);
+    expect(f.scartate.map((s) => s.numero)).toEqual([6, 7]);
+  });
+});

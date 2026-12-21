@@ -190,3 +190,46 @@ describe("rubrica contatti", () => {
     expect((await contatto("Ugo Rubricante")).righe).toHaveLength(1);
   });
 });
+
+describe("movimenti di cassa", () => {
+  const INTESTAZIONE = ["N.", "Data", "Salvadanaio", "Tipo", "Verso salvadanaio\n(solo spostamenti)", "Voce\n(solo spese e incassi)", "Descrizione", "Importo", "Documento", "Note", "Effetto\nin banca", "Controllo riga"];
+  const righe = (): string[][] => [
+    ["MOVIMENTI"],
+    ["", "DA COMPILARE", "", "", "", "", "", "", "", "", "CALCOLATO"],
+    INTESTAZIONE,
+    ["1", "29/09/2026", "Cassa Prova Uno", "Incasso", "", "Altri incassi", "Rimborso di prova", "1.250,50", "Ricevuta 1", "", "1.250,50", "OK"],
+    ["2", "30/09/2026", "Cassa Prova Uno", "Spostamento", "Cassa Prova Due", "", "Giro di prova", "200,00", "", "", "-", "OK"],
+    ["3", "30/09/2026", "Cassa Prova Due", "Spesa", "", "Tecnici e pratiche", "Pratica di prova", "50", "", "", "-50", "OK"],
+    ["4", "01/10/2026", "Cassa Inesistente", "Spesa", "", "Utenze", "Bolletta", "10", "", "", "-10", "OK"],
+    ["5", "", "", "", "", "", "", "", "", "", "", ""],
+    ["6", "", "", "", "", "", "", "", "", "", "-", "OK"],
+  ];
+  async function movimenti() {
+    return come<{ descrizione: string; tipo: string; voce: string | null; importo: string; note: string | null }>(
+      pg,
+      "admin",
+      "select m.descrizione, m.tipo, m.voce, m.importo::text as importo, m.note from public.movimenti m where m.descrizione in ('Rimborso di prova', 'Giro di prova', 'Pratica di prova') order by m.data, m.descrizione",
+    );
+  }
+
+  it("entrano nei salvadanai con lo stesso nome; quello che non c'è si dice; la seconda volta sono doppioni", async () => {
+    const { creaSalvadanaio } = await import("@/server/moduli/cassa");
+    expect(await creaSalvadanaio(utenteDiProva("socio"), { tipo: "generale", nome: "Cassa Prova Uno" })).toMatchObject({ ok: true });
+    expect(await creaSalvadanaio(utenteDiProva("socio"), { tipo: "generale", nome: "Cassa Prova Due" })).toMatchObject({ ok: true });
+
+    const prova = await importaFoglio(utenteDiProva("socio"), "movimenti", righe(), true);
+    expect(prova.conteggi).toMatchObject({ creati: 3, doppioni: 0, scartati: 1 });
+    expect(prova.righe.find((r) => r.numero === 7)).toMatchObject({ esito: "scartato", errore: expect.stringContaining("Cassa Inesistente") });
+    expect((await movimenti()).righe).toHaveLength(0);
+
+    const esito = await importaFoglio(utenteDiProva("socio"), "movimenti", righe(), false);
+    expect(esito.conteggi).toMatchObject({ creati: 3, scartati: 1 });
+    expect((await movimenti()).righe).toEqual([
+      { descrizione: "Rimborso di prova", tipo: "incasso", voce: "altro", importo: "1250.50", note: "Documento: Ricevuta 1" },
+      { descrizione: "Giro di prova", tipo: "spostamento", voce: null, importo: "200.00", note: null },
+      { descrizione: "Pratica di prova", tipo: "spesa", voce: "tecnico", importo: "50.00", note: null },
+    ]);
+    const ancora = await importaFoglio(utenteDiProva("socio"), "movimenti", righe(), false);
+    expect(ancora.conteggi).toMatchObject({ creati: 0, doppioni: 3 });
+  });
+});

@@ -23,7 +23,7 @@ const NOMI_ESITI: Record<EsitoRiga["esito"], { prova: string; fatto: string }> =
 function colonne(prova: boolean, preset: Preset): Colonna<EsitoRiga>[] {
   return [
     { chiave: "riga", titolo: "Riga", tipo: "numero", larghezza: "stretta", cella: (r) => r.numero },
-    { chiave: "immobile", titolo: preset === "rubrica" ? "Contatto" : "Immobile", principale: true, larghezza: "larga", cella: (r) => r.etichetta },
+    { chiave: "immobile", titolo: preset === "rubrica" ? "Contatto" : preset === "movimenti" ? "Movimento" : "Immobile", principale: true, larghezza: "larga", cella: (r) => r.etichetta },
     { chiave: "esito", titolo: "Esito", telefono: "testa", larghezza: "stretta", cella: (r) => (prova ? NOMI_ESITI[r.esito].prova : NOMI_ESITI[r.esito].fatto) },
     {
       chiave: "dettaglio",
@@ -56,7 +56,7 @@ function colonne(prova: boolean, preset: Preset): Colonna<EsitoRiga>[] {
 }
 
 function cosa(preset: Preset): string {
-  return preset === "rubrica" ? "contatti" : preset === "lotti" || preset === "censimento" ? "lotti" : "immobili";
+  return preset === "movimenti" ? "movimenti" : preset === "rubrica" ? "contatti" : preset === "lotti" || preset === "censimento" ? "lotti" : "immobili";
 }
 
 export function ModuloImportaFoglio({ presetIniziale }: { presetIniziale: Preset }) {

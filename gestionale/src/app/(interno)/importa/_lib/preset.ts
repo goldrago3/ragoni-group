@@ -27,13 +27,14 @@ import {
   type Struttura,
 } from "@/app/(interno)/mercato/valori";
 import { NOMI_CATEGORIE as NOMI_CATEGORIE_RUBRICA, type Categoria as CategoriaContatto, type TipoContatto } from "@/app/(interno)/rubrica/valori";
+import { NOMI_VOCI, TIPI_MOVIMENTO, type TipoMovimento, type Voce } from "@/app/(interno)/cassa/valori";
 import { leggiNumero } from "@/lib/formato";
 import { normalizzaLink } from "@/lib/link";
 
 // ---------------------------------------------------------------------------------------------
 // Preset
 
-export const PRESET = ["pipeline", "archivio", "lotti", "censimento", "rubrica"] as const;
+export const PRESET = ["pipeline", "archivio", "lotti", "censimento", "rubrica", "movimenti"] as const;
 export type Preset = (typeof PRESET)[number];
 
 export const CAMPI = [
@@ -80,6 +81,14 @@ export const CAMPI = [
   "statoRapporto",
   "ultimoContatto",
   "noteContatto",
+  "salvadanaio",
+  "tipoMovimento",
+  "verso",
+  "voce",
+  "descrizione",
+  "importo",
+  "documento",
+  "noteMovimento",
 ] as const;
 export type Campo = (typeof CAMPI)[number];
 
@@ -127,6 +136,14 @@ export const NOMI_CAMPI: Record<Campo, string> = {
   statoRapporto: "Stato",
   ultimoContatto: "Ultimo contatto",
   noteContatto: "Note",
+  salvadanaio: "Salvadanaio",
+  tipoMovimento: "Tipo di movimento",
+  verso: "Verso salvadanaio",
+  voce: "Voce",
+  descrizione: "Descrizione",
+  importo: "Importo",
+  documento: "Documento",
+  noteMovimento: "Note",
 };
 
 /** Le intestazioni che ogni campo riconosce, già normalizzate (normalizzaIntestazione). */
@@ -174,6 +191,14 @@ const ALIAS: Record<Campo, readonly string[]> = {
   statoRapporto: ["stato"],
   ultimoContatto: ["ultimocontatto"],
   noteContatto: ["note", "nota"],
+  salvadanaio: ["salvadanaio"],
+  tipoMovimento: ["tipo", "tipomovimento"],
+  verso: ["verso", "versosalvadanaio", "versosalvadanaiosolospostamenti"],
+  voce: ["voce", "vocesolospeseeincassi"],
+  descrizione: ["descrizione", "causale"],
+  importo: ["importo"],
+  documento: ["documento"],
+  noteMovimento: ["note", "nota"],
 };
 
 export interface DefinizionePreset {
@@ -216,7 +241,15 @@ export const PRESET_IMPORT: Record<Preset, DefinizionePreset> = {
     scheda: "Investitori",
     campi: ["nome", "azienda", "attivita", "ruolo", "zona", "telefono", "email", "conosciuto", "voto", "statoRapporto", "ultimoContatto", "noteContatto"],
   },
+  movimenti: {
+  nome: "Movimenti di cassa",
+  descrizione:
+    "La scheda MOVIMENTI del foglio «Impresa immobiliare - Cassa e amministrazione»: ogni riga diventa un movimento nel salvadanaio con lo stesso nome (che deve esserci già in Cassa). Un movimento già registrato (stessa data, salvadanaio, tipo, importo e descrizione) non entra due volte.",
+  scheda: "MOVIMENTI",
+  campi: ["data", "salvadanaio", "tipoMovimento", "verso", "voce", "descrizione", "importo", "documento", "noteMovimento"],
+},
 };
+
 
 /** Le schede della Rubrica contatti, nell'ordine del foglio: lo Storico e il Prezziario no. */
 export const SCHEDE_RUBRICA = ["Investitori", "Agenti immobiliari", "Imprese", "Impiantisti", "Tecnici", "Professionisti"] as const;
@@ -273,6 +306,7 @@ export function mappaRiga(riga: readonly string[], preset: Preset): Intestazione
 function eIntestazione(m: { mappatura: Mappatura; riconosciute: number }, preset: Preset): boolean {
   if (m.riconosciute < 3) return false;
   if (preset === "rubrica") return m.mappatura.nome !== undefined;
+  if (preset === "movimenti") return m.mappatura.salvadanaio !== undefined && m.mappatura.importo !== undefined;
   return m.mappatura.immobile !== undefined || m.mappatura.comune !== undefined;
 }
 
@@ -457,6 +491,8 @@ export interface FoglioLetto {
   lotti: RigaLotto[];
   /** Solo con il preset «rubrica». */
   contatti: RigaContatto[];
+  /** Solo con il preset «movimenti». */
+  movimenti: RigaMovimentoFoglio[];
   scartate: RigaScartata[];
   /** Le righe vuote o di soli spazi: si saltano senza dirlo riga per riga. */
   vuote: number;
@@ -478,7 +514,7 @@ function taglia(testo: string, massimo: number): string {
 /** Ogni riga del foglio, letta con la mappatura del preset. */
 export function leggiFoglio(righe: readonly (readonly string[])[], preset: Preset): FoglioLetto {
   const intestazione = trovaIntestazione(righe, preset);
-  const vuoto: FoglioLetto = { preset, intestazione, pronte: [], lotti: [], contatti: [], scartate: [], vuote: 0, oltre: 0 };
+  const vuoto: FoglioLetto = { preset, intestazione, pronte: [], lotti: [], contatti: [], movimenti: [], scartate: [], vuote: 0, oltre: 0 };
   let inWatchlist = false;
   if (intestazione.indice < 0) return vuoto;
   if (preset === "rubrica") return leggiRubrica(righe, vuoto);
@@ -493,6 +529,13 @@ export function leggiFoglio(righe: readonly (readonly string[])[], preset: Prese
     if (piene.length <= 1 && !piene.some((c) => /^https?:\/\//i.test(c.trim()))) {
       if (/^\s*watchlist\b/i.test(piene[0] ?? "")) inWatchlist = true;
       vuoto.vuote += 1;
+      return;
+    }
+    if (preset === "movimenti") {
+      const esito = leggiRigaMovimento(riga, numero, intestazione.mappatura);
+      if (!esito) vuoto.vuote += 1;
+      else if ("errore" in esito) vuoto.scartate.push(esito);
+      else vuoto.movimenti.push(esito);
       return;
     }
     if (preset === "lotti" || preset === "censimento") {
@@ -882,6 +925,99 @@ export function leggiRigaLotto(
 // ---------------------------------------------------------------------------------------------
 // Dal file alle celle
 
+
+// ---------------------------------------------------------------------------------------------
+// Movimenti di cassa
+
+/** Un movimento della scheda MOVIMENTI: il salvadanaio è ancora un nome, lo cerca il server. */
+export interface RigaMovimentoFoglio {
+  numero: number;
+  etichetta: string;
+  data: string;
+  tipo: TipoMovimento;
+  salvadanaio: string;
+  verso?: string;
+  voce?: Voce;
+  descrizione: string;
+  importo: number;
+  note?: string;
+  avvisi: string[];
+}
+
+/** Le voci della scheda LISTE del foglio della cassa, verso le voci del Calcolo ROI. */
+const VOCI_FOGLIO: Record<string, Voce> = {
+  prezzodiacquistocauzionecompresa: "acquisto",
+  imposteespeseditrasferimento: "imposte",
+  spesedastaeprocedura: "oneri_asta",
+  lavorieforniture: "opere",
+  tecniciepratiche: "tecnico",
+  condominio: "condominio",
+  utenze: "utenze",
+  imuetassesullimmobile: "comune_catasto",
+  venditaagenziaannunci: "provvigione_vendita",
+  impostesulrisultato: "altro",
+  altrespese: "altro",
+  prezzodivendita: "vendita",
+  altriincassi: "altro",
+};
+
+export function leggiVoce(testo: string): Voce | null {
+  const chiave = normalizzaIntestazione(testo);
+  if (!chiave) return null;
+  return VOCI_FOGLIO[chiave] ?? (Object.entries(NOMI_VOCI) as [Voce, string][]).find(([codice, nome]) => normalizzaIntestazione(nome) === chiave || codice === testo.trim())?.[0] ?? null;
+}
+
+export function leggiTipoMovimento(testo: string): TipoMovimento | null {
+  const t = testo.trim().toLowerCase();
+  return (TIPI_MOVIMENTO as readonly string[]).includes(t) ? (t as TipoMovimento) : null;
+}
+
+/** Il movimento di una riga, o null per una riga cancellata (restano solo il numero e i calcoli). */
+export function leggiRigaMovimento(riga: readonly string[], numero: number, mappatura: Mappatura): RigaMovimentoFoglio | RigaScartata | null {
+  const cella = (c: Campo): string => {
+    const i = mappatura[c];
+    return i === undefined ? "" : (riga[i] ?? "").trim();
+  };
+  const descrizione = cella("descrizione");
+  const salvadanaio = cella("salvadanaio");
+  const etichetta = taglia(descrizione || salvadanaio || `Riga ${numero}`, 80);
+  // Una riga cancellata nel foglio (da B a J vuote) lascia solo il numero e i calcoli: si salta.
+  if (!salvadanaio && !cella("importo") && !descrizione && !cella("tipoMovimento")) return null;
+  const data = leggiData(cella("data"));
+  if (!data) return { numero, etichetta, errore: `Data non valida: «${cella("data")}».` };
+  if (!salvadanaio) return { numero, etichetta, errore: "Manca il salvadanaio." };
+  const tipo = leggiTipoMovimento(cella("tipoMovimento"));
+  if (!tipo) return { numero, etichetta, errore: `Tipo non riconosciuto: «${cella("tipoMovimento")}» (Versamento, Restituzione, Spesa, Incasso o Spostamento).` };
+  const importo = leggiNumero(cella("importo"));
+  if (importo === null || importo <= 0) return { numero, etichetta, errore: `Importo non valido: «${cella("importo")}» (sempre positivo).` };
+  if (!descrizione) return { numero, etichetta, errore: "Manca la descrizione." };
+  const avvisi: string[] = [];
+  const note: string[] = [];
+  const r: RigaMovimentoFoglio = { numero, etichetta, data, tipo, salvadanaio, descrizione: taglia(descrizione, 300), importo: Math.round(importo * 100) / 100, avvisi };
+  if (descrizione.length > 300) {
+    note.push(`Descrizione intera: ${descrizione}`);
+    avvisi.push("La descrizione supera 300 caratteri: intera nelle note.");
+  }
+  const verso = cella("verso");
+  if (tipo === "spostamento") {
+    if (!verso) return { numero, etichetta, errore: "Uno spostamento ha bisogno del salvadanaio di arrivo." };
+    r.verso = verso;
+  }
+  const testoVoce = cella("voce");
+  if (tipo === "spesa" || tipo === "incasso") {
+    const voce = leggiVoce(testoVoce) ?? (testoVoce ? null : "altro");
+    if (!voce) return { numero, etichetta, errore: `Voce non riconosciuta: «${testoVoce}».` };
+    r.voce = voce;
+    if (!testoVoce) avvisi.push("Senza voce nel foglio: entra come «Altro».");
+    else if (voce === "altro" && normalizzaIntestazione(testoVoce) !== "altrespese" && normalizzaIntestazione(testoVoce) !== "altriincassi") note.push(`Voce nel foglio: ${testoVoce}`);
+  }
+  const documento = cella("documento");
+  if (documento) note.push(`Documento: ${documento}`);
+  const testo = cella("noteMovimento");
+  if (testo) note.push(testo);
+  if (note.length > 0) r.note = taglia(note.join("\n"), 2000);
+  return r;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Rubrica contatti

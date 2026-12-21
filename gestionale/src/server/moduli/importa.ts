@@ -20,9 +20,12 @@ import {
   type FoglioLetto,
   type Preset,
   type RigaContatto,
+  normalizzaIntestazione,
   type RigaLotto,
+  type RigaMovimentoFoglio,
   type RigaPronta,
 } from "@/app/(interno)/importa/_lib/preset";
+import { nomeSalvadanaio } from "@/app/(interno)/cassa/valori";
 import { NOMI_CATEGORIE } from "@/app/(interno)/rubrica/valori";
 import { cercaContattoEsistente, inserisciAnnuncio } from "@/server/annunci";
 import { scriviNoteMie } from "@/server/beni-riservati";
@@ -30,6 +33,7 @@ import { comeUtente, type Utente } from "@/server/contesto";
 import { ErroreDati, sql, type Transazione } from "@/server/db";
 import { decodificaCsv, indovinaSeparatore, leggiCsv } from "./estratti";
 import { creaLottoIn } from "./aste";
+import { inserisciMovimento, leggiSalvadanai } from "./cassa";
 import { messaggioDa } from "./azioni";
 
 /** Il nome dell'autore delle note dell'importazione, nelle Note AI della scheda. */
@@ -208,6 +212,54 @@ async function importaContatto(tx: Transazione, r: RigaContatto): Promise<EsitoR
   return { numero: r.numero, etichetta: r.etichetta, esito: "creato", codice: categoria ? NOMI_CATEGORIE[categoria] : "Contatto", nome: nuovo.nome, avvisi: r.avvisi };
 }
 
+type SalvadanaiPerNome = Map<string, { id: string; nome: string }>;
+
+/** I salvadanai per nome, come si scrivono nel foglio: il nome, o quello che si vede in Cassa. */
+async function salvadanaiPerNome(tx: Transazione): Promise<SalvadanaiPerNome> {
+  const mappa: SalvadanaiPerNome = new Map();
+  for (const s of await leggiSalvadanai(tx)) {
+    const visibile = nomeSalvadanaio(s);
+    for (const nome of [s.nome, visibile, s.operazione_nome, s.contatto_nome]) {
+      const chiave = normalizzaIntestazione(nome ?? "");
+      if (chiave && !mappa.has(chiave)) mappa.set(chiave, { id: s.id, nome: visibile });
+    }
+  }
+  return mappa;
+}
+
+/**
+ * Un movimento della scheda MOVIMENTI, con le regole di «Nuovo movimento» (inserisciMovimento).
+ * Il salvadanaio si cerca per nome e deve esserci già in Cassa; lo stesso movimento (data,
+ * salvadanaio, tipo, importo e descrizione) non entra due volte.
+ */
+async function importaMovimento(tx: Transazione, r: RigaMovimentoFoglio, salvadanai: SalvadanaiPerNome): Promise<EsitoRiga> {
+  const partenza = salvadanai.get(normalizzaIntestazione(r.salvadanaio));
+  if (!partenza) throw new ErroreDati("regola", `Il salvadanaio «${r.salvadanaio}» non c'è in Cassa: crealo con lo stesso nome, poi rifai la prova.`);
+  const arrivo = r.verso ? salvadanai.get(normalizzaIntestazione(r.verso)) : undefined;
+  if (r.verso && !arrivo) throw new ErroreDati("regola", `Il salvadanaio «${r.verso}» non c'è in Cassa: crealo con lo stesso nome, poi rifai la prova.`);
+  const gia = await tx.una<{ id: string }>(sql`
+    select id from public.movimenti
+    where data = ${r.data}::date and salvadanaio_id = ${partenza.id}::uuid and tipo = ${r.tipo}
+      and importo = ${r.importo} and descrizione = ${r.descrizione}
+    limit 1
+  `);
+  if (gia) return { numero: r.numero, etichetta: r.etichetta, esito: "doppione", messaggio: `C'è già in ${partenza.nome}, con la stessa data, tipo e importo.` };
+  const esito = await inserisciMovimento(tx, {
+    data: r.data,
+    tipo: r.tipo,
+    salvadanaio: partenza.id,
+    verso: arrivo?.id,
+    voce: r.voce,
+    descrizione: r.descrizione,
+    importo: r.importo,
+    fuoriBanca: false,
+    previsto: false,
+    note: r.note,
+  });
+  if (!esito.ok) throw new ErroreDati("regola", [...new Set(Object.values(esito.errori))].join(" "));
+  return { numero: r.numero, etichetta: r.etichetta, esito: "creato", codice: partenza.nome, nome: r.descrizione, avvisi: r.avvisi };
+}
+
 /**
  * Legge le righe con il preset e le scrive, una per una. Con `prova` tutto si annulla alla fine e
  * l'esito dice che cosa sarebbe successo.
@@ -217,16 +269,20 @@ export async function importaFoglio(utente: Utente, preset: Preset, righe: reado
   if (foglio.intestazione.indice < 0) {
     throw new ErroreDati(
       "regola",
-      `Non trovo la riga delle intestazioni: servono almeno tre colonne del foglio, tra cui ${preset === "rubrica" ? "Nome" : "Immobile o Comune"}.`,
+      `Non trovo la riga delle intestazioni: servono almeno tre colonne del foglio, tra cui ${preset === "rubrica" ? "Nome" : preset === "movimenti" ? "Salvadanaio e Importo" : "Immobile o Comune"}.`,
     );
   }
   const esiti: EsitoRiga[] = foglio.scartate.map((s) => ({ numero: s.numero, etichetta: s.etichetta, esito: "scartato", errore: s.errore }));
   const lavoro = async (tx: Transazione) => {
-    const lavori = [
+    const lavori: { r: { numero: number; etichetta: string }; fai: () => Promise<EsitoRiga> }[] = [
       ...foglio.pronte.map((r) => ({ r, fai: () => importaRiga(utente, tx, r) })),
       ...foglio.lotti.map((r) => ({ r, fai: () => importaLotto(utente, tx, r) })),
       ...foglio.contatti.map((r) => ({ r, fai: () => importaContatto(tx, r) })),
     ];
+    if (foglio.movimenti.length > 0) {
+      const salvadanai = await salvadanaiPerNome(tx);
+      lavori.push(...foglio.movimenti.map((r) => ({ r, fai: () => importaMovimento(tx, r, salvadanai) })));
+    }
     for (const { r, fai } of lavori) {
       await tx.esegui(sql`savepoint riga_importata`);
       try {

@@ -84,7 +84,7 @@ const SELEZIONE_SALVADANAI = sql`select s.id, s.tipo, s.nome, s.attivo, s.note, 
 const ORDINE_SALVADANAI = sql`order by case s.tipo when 'operazione' then 0 when 'persona' then 1 else 2 end,
   lower(coalesce(o.codice, c.nome, s.nome)), s.id`;
 
-async function leggiSalvadanai(tx: Transazione): Promise<SalvadanaioCassa[]> {
+export async function leggiSalvadanai(tx: Transazione): Promise<SalvadanaioCassa[]> {
   return tx.righe<SalvadanaioCassa>(sql`${SELEZIONE_SALVADANAI} ${ORDINE_SALVADANAI}`);
 }
 
