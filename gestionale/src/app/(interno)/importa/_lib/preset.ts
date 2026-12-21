@@ -241,9 +241,11 @@ export function leggiData(testo: string): string | null {
   return `${anno}-${String(mese).padStart(2, "0")}-${String(giorno).padStart(2, "0")}`;
 }
 
-/** Un civico: «25», «25/A», «12b», «25-27». */
-const CIVICO = /^\d{1,4}([/-]?[a-z]|[/-]\d{1,4})?$/i;
-const DA_CHIEDERE = /\s*[-–,]?\s*civico\s+da\s+chiedere\s*/i;
+/** Un civico: «25», «25/A», «12b», «25-27», «snc». */
+const CIVICO = /^(\d{1,4}([/-]?[a-z]|[/-]\d{1,4})?|snc)$/i;
+const DA_CHIEDERE = /\s*[-–,]?\s*(via\s+e\s+)?civico\s+da\s+chiedere\s*/i;
+/** Le parentesi che descrivono invece di dare la zona: «(vicino Via Carmine)», «(palazzina 5 unità)». */
+const NON_ZONA = /\d|da chiedere|^(vicino|tra|davanti|affaccio|angolo|non|blocco|dietro|accanto|fronte)\b/i;
 
 export interface Indirizzo {
   comune: string | null;
@@ -255,7 +257,9 @@ export interface Indirizzo {
 /**
  * «Cagliari - Via Olbia 25 (Sonnino)» → comune Cagliari, via «Via Olbia», civico 25, zona Sonnino.
  * «Assemini - Via Po, ufficio 55 mq (centro) - civico da chiedere» → via «Via Po», zona centro:
- * quello che segue la virgola descrive l'immobile e resta nella nota dell'importazione.
+ * quello che segue la virgola descrive l'immobile e resta nella nota dell'importazione. Una
+ * parentesi che descrive («vicino Via Carmine», «palazzina 5 unità») non è una zona; «angolo Via …»
+ * si toglie dalla via.
  */
 export function leggiImmobile(testo: string): Indirizzo {
   let resto = testo.replace(/\s+/g, " ").trim();
@@ -267,13 +271,15 @@ export function leggiImmobile(testo: string): Indirizzo {
   }
   resto = resto.replace(DA_CHIEDERE, " ").trim();
   let zona: string | null = null;
-  const parentesi = /\(([^()]*)\)/.exec(resto);
-  if (parentesi) {
-    zona = parentesi[1]!.trim() || null;
-    resto = (resto.slice(0, parentesi.index) + resto.slice(parentesi.index + parentesi[0].length)).trim();
+  for (let parentesi = /\(([^()]*)\)/.exec(resto); parentesi; parentesi = /\(([^()]*)\)/.exec(resto)) {
+    const dentro = parentesi[1]!.trim();
+    if (!zona && dentro && dentro.length <= 40 && !NON_ZONA.test(dentro)) zona = dentro;
+    resto = `${resto.slice(0, parentesi.index)} ${resto.slice(parentesi.index + parentesi[0].length)}`.replace(/\s+/g, " ").trim();
   }
   const virgola = resto.indexOf(",");
   if (virgola >= 0) resto = resto.slice(0, virgola).trim();
+  const angolo = resto.search(/\s(angolo|ang\.)\s/i);
+  if (angolo > 0) resto = resto.slice(0, angolo).trim();
   resto = resto.replace(/[-–\s]+$/, "").trim();
   let civico: string | null = null;
   const parole = resto.split(" ");
@@ -283,7 +289,6 @@ export function leggiImmobile(testo: string): Indirizzo {
     parole.pop();
   }
   const via = parole.join(" ").trim() || null;
-  if (zona && zona.length > 60) zona = zona.slice(0, 60);
   return { comune, via: via && via.length > 120 ? via.slice(0, 120) : via, civico, zona };
 }
 
@@ -323,6 +328,7 @@ export interface RigaPronta {
     categoria?: Categoria;
     prossimaMossa?: string;
     quando?: string;
+    fonte?: string;
     agenzia?: string;
   };
   noteMie?: string;
@@ -350,6 +356,10 @@ export interface FoglioLetto {
 }
 
 const MASSIMO_NOTA = 4000;
+/** Nella colonna Agenzia, i valori che non sono un contatto: «Da capire», «Privato», «?». */
+const SEGNAPOSTO = /^(da capire|da chiedere|privato|privati|proprietario|n\.?d\.?|-+|\?+|boh)$/i;
+/** Nella colonna Link, un immobile che non è in pubblicità. */
+const OFF_MARKET = /^off[\s-]?market$/i;
 const MASSIMO_MOSSA = 300;
 
 function taglia(testo: string, massimo: number): string {
@@ -398,7 +408,8 @@ export function leggiRiga(riga: readonly string[], numero: number, preset: Prese
   if (tipologia) annuncio.tipologia = tipologia;
 
   const link = cella("link");
-  if (link) {
+  if (link && OFF_MARKET.test(link)) annuncio.fonte = "Off market";
+  else if (link) {
     if (normalizzaLink(link)) annuncio.link = link;
     else avvisi.push(`Link non valido, non importato: «${taglia(link, 60)}».`);
   }
@@ -454,7 +465,9 @@ export function leggiRiga(riga: readonly string[], numero: number, preset: Prese
     else avvisi.push(`«Quando» non è una data: «${taglia(quando, 30)}».`);
   }
   const agenzia = cella("agenzia");
-  if (agenzia) annuncio.agenzia = taglia(agenzia, 120);
+  if (agenzia && SEGNAPOSTO.test(agenzia)) {
+    if (/privat/i.test(agenzia)) avvisi.push("Contatto «Privato» senza nome: aggiungilo a mano dalla scheda.");
+  } else if (agenzia) annuncio.agenzia = taglia(agenzia, 120);
 
   let archivio: RigaPronta["archivio"];
   if (preset === "archivio") {

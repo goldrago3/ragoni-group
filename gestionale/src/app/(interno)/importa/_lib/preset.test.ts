@@ -51,6 +51,16 @@ describe("celle", () => {
     expect(leggiImmobile("Via Roma 1")).toEqual({ comune: null, via: "Via Roma", civico: "1", zona: null });
     expect(leggiImmobile("Cagliari - Benedetto XV 20")).toMatchObject({ via: "Benedetto XV", civico: "20" });
   });
+  it("i casi veri della Pipeline di dicembre", () => {
+    expect(leggiImmobile("Selargius - Via G. Rossini snc")).toMatchObject({ via: "Via G. Rossini", civico: "SNC" });
+    expect(leggiImmobile("Quartu Sant'Elena - zona Piazza IV Novembre (indirizzo da chiedere)")).toMatchObject({ via: "zona Piazza IV Novembre", zona: null });
+    expect(leggiImmobile("Selargius - Via Crimea (vicino Via San Martino) - civico da chiedere")).toEqual({ comune: "Selargius", via: "Via Crimea", civico: null, zona: null });
+    expect(leggiImmobile("Quartu Sant'Elena - Via Genova 13 (palazzina 5 unità)")).toMatchObject({ via: "Via Genova", civico: "13", zona: null });
+    expect(leggiImmobile("Quartu Sant'Elena - Via Giuseppe Verdi 82 angolo Via Leoncavallo, locale 190 mq (Musicisti)")).toMatchObject({ via: "Via Giuseppe Verdi", civico: "82", zona: "Musicisti" });
+    expect(leggiImmobile("Cagliari - San Benedetto, quadrilocale al 4° piano - via e civico da chiedere")).toMatchObject({ via: "San Benedetto", civico: null });
+    expect(leggiImmobile("Quartu Sant'Elena - Via Amendola 54-56")).toMatchObject({ via: "Via Amendola", civico: "54-56" });
+    expect(leggiImmobile("Cagliari - Corso Vittorio Emanuele II (Stampace) - civico da chiedere")).toEqual({ comune: "Cagliari", via: "Corso Vittorio Emanuele II", civico: null, zona: "Stampace" });
+  });
   it("le date", () => {
     expect(leggiData("16/12/2026")).toBe("2026-12-16");
     expect(leggiData("1/2/26")).toBe("2026-02-01");
@@ -117,6 +127,18 @@ describe("righe", () => {
     expect(r?.annuncio.struttura).toBe("da_decidere");
     expect(r?.annuncio.quando).toBeUndefined();
     expect(r?.avvisi).toHaveLength(3);
+  });
+  it("«Da capire» e «Privato» non diventano contatti; «off market» non è un link", () => {
+    const riga = [...OLBIA];
+    riga[1] = "off market";
+    riga[2] = "Da capire";
+    const [r] = leggiFoglio([...TESTA_PIPELINE, riga], "pipeline").pronte;
+    expect(r?.annuncio.link).toBeUndefined();
+    expect(r?.annuncio.fonte).toBe("Off market");
+    expect(r?.annuncio.agenzia).toBeUndefined();
+    expect(r?.avvisi).toEqual([]);
+    riga[2] = "Privato";
+    expect(leggiFoglio([...TESTA_PIPELINE, riga], "pipeline").pronte[0]?.avvisi).toHaveLength(1);
   });
   it("senza comune la riga si scarta; un archiviato nella Pipeline va nell'Archivio", () => {
     const senza = Array(17).fill("");
