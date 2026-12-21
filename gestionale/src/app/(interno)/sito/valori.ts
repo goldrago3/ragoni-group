@@ -122,3 +122,8 @@ export function slugDa(testo: string): string {
 }
 
 export const SLUG = /^[a-z0-9-]{1,120}$/;
+
+/** Un numero nel campo di un modulo, all'italiana: 55.5 → «55,5»; mancante → vuoto. */
+export function numeroNelCampo(n: number | null | undefined): string {
+  return n === null || n === undefined ? "" : String(n).replace(".", ",");
+}
