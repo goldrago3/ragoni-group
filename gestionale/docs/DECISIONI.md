@@ -2310,3 +2310,13 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   porta l'impresa con i suoi dati; un'impresa nata da un nome sarebbe un doppione. Cantiere e
   Prezzario Sardegna vanno nelle note: il cantiere del foglio è un indirizzo, non sempre un
   cantiere del gestionale.
+- **Archivio esiti: ogni riga è un lotto chiuso con l'esito della sua ultima asta; senza esito il
+  lotto entra scartato, con la nota come motivo.** *Alternativa:* Passare da registraEsito.
+  *Motivo:* registraEsito vuole un lotto in corsa e lo porta all'esperimento dopo; l'archivio è
+  storia già chiusa. «Estinta», un esito da verificare o un'aggiudicata senza prezzo entrano
+  chiusi senza esito (il database vuole il prezzo per un'aggiudicata), con l'esito del foglio
+  nella nota. «Noi» dice che cosa abbiamo fatto; «vinta» vale aggiudicato a noi.
+- **Niente preset per Clienti Renovation e Check list.** *Alternativa:* Farli come gli altri.
+  *Motivo:* Al 21/12 il foglio dei clienti ha una riga sola e la Check list è un modello da
+  duplicare, senza dati: si scrivono a mano in un minuto.
+
