@@ -88,7 +88,7 @@ export function ModuloImportaFoglio({ presetIniziale }: { presetIniziale: Preset
             opzioni={PRESET.map((p) => ({ valore: p, etichetta: PRESET_IMPORT[p].nome }))}
             defaultValue={stato.valori?.preset ?? presetIniziale}
             errore={stato.errori?.preset}
-            aiuto="Pipeline: gli immobili vivi. Archivio: gli scartati, già archiviati con il motivo. Lotti vivi: le aste, promosse o in Watchlist."
+            aiuto="Pipeline: gli immobili vivi. Archivio: gli scartati, già archiviati con il motivo. Lotti vivi e Censimento: le aste."
           />
         </Gruppo>
         <Gruppo legenda="I dati" descrizione="Un file Excel (.xlsx) o CSV, oppure le righe copiate dal foglio Google, intestazioni comprese.">

@@ -33,7 +33,7 @@ export async function importaFoglioAzione(_prima: StatoImportaFoglio, dati: Form
   try {
     const righe = file ? (await leggiFile(new Uint8Array(await file.arrayBuffer()), preset)).righe : leggiTesto(testo ?? "");
     const esito = await importaFoglio(utente, preset, righe, prova);
-    if (!prova && esito.conteggi.creati > 0) revalidatePath(preset === "lotti" ? "/aste" : "/mercato", "layout");
+    if (!prova && esito.conteggi.creati > 0) revalidatePath(preset === "lotti" || preset === "censimento" ? "/aste" : "/mercato", "layout");
     return { esito, origine: file ? file.name : "righe incollate", valori: letto.valori, ok: true };
   } catch (errore) {
     return { messaggio: messaggioDa(errore), valori: letto.valori };

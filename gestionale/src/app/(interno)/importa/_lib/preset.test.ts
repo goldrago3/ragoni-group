@@ -196,3 +196,25 @@ describe("lotti delle aste", () => {
     expect(rosalia?.lotto).toMatchObject({ comune: "Cagliari", zona: "Pirri", via: "Via Santa Rosalia", civico: "54-58", rge: "F 143/1995", mq: 1020, occupazione: "occupato", esperimento: 8, censimento: "watchlist", quando: "2026-10-30" });
   });
 });
+
+describe("censimento delle aste", () => {
+  const TESTA = [
+    ["ASTE GIUDIZIARIE · CENSIMENTO"],
+    ["Tutti i lotti in vendita nel perimetro …"],
+    ["La colonna €/mq è automatica: non scriverci. …"],
+    ["Immobile", "Link annuncio", "Procedura", "Tipologia", "MQ", "Esp.", "Offerta minima", "€/mq alla minima", "Data asta", "Termine offerte", "Semaforo", "Perché", "Stato", "Visto il", "Nota"],
+  ];
+  const riga = (stato: string) => [
+    "Cagliari - Via Giulio Dolcetta 23 · L2", "https://www.astegiudiziarie.it/vendita-asta-negozio-cagliari-l2344489-p1321259", "LG 14/2025 (liquidazione giudiziale) · lotto 2",
+    "Negozio", "176", "2", "180.000", "1.023", "02/12/2026", "01/12/2026 13:00", "", "", stato, "23/11/2026", "Occupato.",
+  ];
+  it("lo stato del foglio diventa il censimento; chiusi e scartati restano fuori", () => {
+    const f = leggiFoglio([...TESTA, riga("Nuovo"), riga("Promosso"), riga("Chiuso"), riga("Scartato"), riga("")], "censimento");
+    expect(f.lotti.map((l) => l.lotto.censimento)).toEqual(["nuovo", "promosso", "nuovo"]);
+    expect(f.scartate.map((s) => s.numero)).toEqual([7, 8]);
+    const [l] = f.lotti;
+    expect(l?.lotto).toMatchObject({ rge: "LG 14/2025", numeroLotto: "2", mq: 176, esperimento: 2, offertaMinima: 180000, termineOfferte: "2026-12-01T13:00", dataAsta: "2026-12-02T00:00", stato: "da_studiare" });
+    expect(l?.nota).toContain("Tipologia: Negozio.");
+    expect(l?.nota).toContain("Visto il 23/11/2026.");
+  });
+});

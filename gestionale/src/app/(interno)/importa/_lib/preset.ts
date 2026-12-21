@@ -32,7 +32,7 @@ import { normalizzaLink } from "@/lib/link";
 // ---------------------------------------------------------------------------------------------
 // Preset
 
-export const PRESET = ["pipeline", "archivio", "lotti"] as const;
+export const PRESET = ["pipeline", "archivio", "lotti", "censimento"] as const;
 export type Preset = (typeof PRESET)[number];
 
 export const CAMPI = [
@@ -65,6 +65,8 @@ export const CAMPI = [
   "visitaEntro",
   "visita",
   "nota",
+  "tipologiaTesto",
+  "vistoIl",
 ] as const;
 export type Campo = (typeof CAMPI)[number];
 
@@ -98,6 +100,8 @@ export const NOMI_CAMPI: Record<Campo, string> = {
   visitaEntro: "Visita entro",
   visita: "Visita",
   nota: "Nota",
+  tipologiaTesto: "Tipologia",
+  vistoIl: "Visto il",
 };
 
 /** Le intestazioni che ogni campo riconosce, già normalizzate (normalizzaIntestazione). */
@@ -131,6 +135,8 @@ const ALIAS: Record<Campo, readonly string[]> = {
   visitaEntro: ["visitaentro"],
   visita: ["visita"],
   nota: ["nota", "note"],
+  tipologiaTesto: ["tipologia", "tipo"],
+  vistoIl: ["vistoil", "visto"],
 };
 
 export interface DefinizionePreset {
@@ -159,6 +165,12 @@ export const PRESET_IMPORT: Record<Preset, DefinizionePreset> = {
     descrizione: "La scheda «Aste sardegna» del foglio Aste Giudiziarie Scouting: ogni riga diventa un lotto promosso, quelle in Watchlist vanno in Watchlist.",
     scheda: "Aste sardegna",
     campi: ["immobile", "comune", "link", "procedura", "delegato", "mq", "occupazione", "esperimento", "offertaMinima", "prezzoBase", "semaforo", "perche", "termineOfferte", "dataAsta", "visitaEntro", "visita", "stato", "prossimaMossa", "quando", "nota", "noteMie"],
+  },
+  censimento: {
+    nome: "Censimento delle aste",
+    descrizione: "La scheda Censimento dello stesso foglio: ogni lotto entra con il suo stato (Nuovo, Promosso, Watchlist); i chiusi e gli scartati restano nel foglio.",
+    scheda: "Censimento",
+    campi: ["immobile", "comune", "link", "procedura", "tipologiaTesto", "mq", "esperimento", "offertaMinima", "prezzoBase", "dataAsta", "termineOfferte", "semaforo", "perche", "stato", "vistoIl", "nota", "noteMie"],
   },
 };
 
@@ -427,8 +439,8 @@ export function leggiFoglio(righe: readonly (readonly string[])[], preset: Prese
       vuoto.vuote += 1;
       return;
     }
-    if (preset === "lotti") {
-      const esito = leggiRigaLotto(riga, numero, intestazione.mappatura, inWatchlist);
+    if (preset === "lotti" || preset === "censimento") {
+      const esito = leggiRigaLotto(riga, numero, intestazione.mappatura, inWatchlist, preset);
       if ("errore" in esito) vuoto.scartate.push(esito);
       else vuoto.lotti.push(esito);
       return;
@@ -637,7 +649,7 @@ export interface RigaLotto {
     dataAsta?: string;
     visitaEntro?: string;
     visita?: string;
-    censimento: "promosso" | "watchlist";
+    censimento: "nuovo" | "promosso" | "watchlist";
     stato: StatoLottoImport;
     prossimaMossa?: string;
     quando?: string;
@@ -658,7 +670,22 @@ function leggiOccupazioneAsta(testo: string): Occupazione | null {
   return null;
 }
 
-export function leggiRigaLotto(riga: readonly string[], numero: number, mappatura: Mappatura, inWatchlist: boolean): RigaLotto | RigaScartata {
+/** Lo stato della scheda Censimento: il censimento del lotto. Chiusi e scartati non si importano. */
+const CENSIMENTI_FOGLIO: Record<string, "nuovo" | "promosso" | "watchlist" | null> = {
+  nuovo: "nuovo",
+  promosso: "promosso",
+  watchlist: "watchlist",
+  scartato: null,
+  chiuso: null,
+};
+
+export function leggiRigaLotto(
+  riga: readonly string[],
+  numero: number,
+  mappatura: Mappatura,
+  inWatchlist: boolean,
+  preset: "lotti" | "censimento" = "lotti",
+): RigaLotto | RigaScartata {
   const cella = (c: Campo): string => {
     const i = mappatura[c];
     return i === undefined ? "" : (riga[i] ?? "").trim();
@@ -679,10 +706,18 @@ export function leggiRigaLotto(riga: readonly string[], numero: number, mappatur
   const statoTesto = cella("stato");
   const watchlist = inWatchlist || normalizzaIntestazione(statoTesto) === "watchlist";
   if (!indirizzo.via) return { numero, etichetta, errore: "Manca la via: scrivila come «Comune - Via …» nella colonna Immobile." };
-  const lotto: RigaLotto["lotto"] = { comune: comune.slice(0, 80), via: indirizzo.via, esperimento: 1, censimento: watchlist ? "watchlist" : "promosso", stato: "da_studiare" };
+  let censimento: RigaLotto["lotto"]["censimento"] = watchlist ? "watchlist" : "promosso";
+  if (preset === "censimento") {
+    const chiave = normalizzaIntestazione(statoTesto);
+    const scelto = chiave ? CENSIMENTI_FOGLIO[chiave] : "nuovo";
+    if (scelto === null) return { numero, etichetta, errore: `Lotto «${statoTesto}»: chiusi e scartati restano nel foglio, non si importano.` };
+    censimento = scelto ?? "nuovo";
+    if (scelto === undefined) avvisi.push(`Stato «${taglia(statoTesto, 30)}» sconosciuto: messo «Nuovo».`);
+  }
+  const lotto: RigaLotto["lotto"] = { comune: comune.slice(0, 80), via: indirizzo.via, esperimento: 1, censimento, stato: "da_studiare" };
   if (indirizzo.civico) lotto.civico = indirizzo.civico;
   if (indirizzo.zona) lotto.zona = indirizzo.zona.slice(0, 60);
-  if (statoTesto) {
+  if (statoTesto && preset === "lotti") {
     const v = STATI_FOGLIO_ASTE[normalizzaIntestazione(statoTesto)];
     if (v) lotto.stato = v;
     else avvisi.push(`Stato «${taglia(statoTesto, 30)}» sconosciuto: messo «Da studiare».`);
@@ -765,8 +800,12 @@ export function leggiRigaLotto(riga: readonly string[], numero: number, mappatur
     else avvisi.push(`«Quando» non è una data: «${taglia(quando, 30)}».`);
   }
 
-  const parti = [`Importato dal foglio (${PRESET_IMPORT.lotti.scheda}, riga ${numero}): ${etichetta}.`];
+  const parti = [`Importato dal foglio (${PRESET_IMPORT[preset].scheda}, riga ${numero}): ${etichetta}.`];
   if (procedura) parti.push(`Procedura: ${procedura}.`);
+  const tipologiaTesto = cella("tipologiaTesto");
+  if (tipologiaTesto) parti.push(`Tipologia: ${tipologiaTesto}.`);
+  const visto = cella("vistoIl");
+  if (visto) parti.push(`Visto il ${visto}.`);
   const delegato = cella("delegato");
   if (delegato) parti.push(`Contatti: ${delegato}.`);
   const semaforo = cella("semaforo");
