@@ -700,3 +700,28 @@ lo sono i loro dati (DECISIONI.md, D-056). Come si legge è in GUIDA.md, «Il cr
    registrato.
 4. Se un collegamento del cruscotto porta a «Pagina non trovata», scrivimelo («continua» con il
    collegamento).
+
+## 26. Vetrina del sito dal gestionale [quando il sito va online]
+
+Il sito legge immobili e progetti pubblicati dal gestionale quando si costruisce (D-064). Senza
+questi passi resta com'è oggi, con le schede dei file.
+
+1. **Nel progetto Vercel del sito** (non del gestionale): Settings → Environment Variables →
+   `SUPABASE_URL` (l'indirizzo del progetto Supabase) e `SUPABASE_PUBLISHABLE_KEY` (la chiave
+   pubblica, `sb_publishable_…`). Mai la chiave segreta: con quella pubblica il sito legge solo
+   quello che è online.
+2. **Deploy Hook**: sempre nel progetto del sito, Settings → Git → Deploy Hooks → «Create Hook»
+   sul ramo `main`. Copia l'indirizzo e mettilo nel progetto del gestionale come
+   `SITO_DEPLOY_HOOK`. Da lì «Metti online», «Togli dal sito» e «Aggiorna il sito» rifanno il
+   sito in qualche minuto.
+3. **Prova**: nel gestionale, Sito → Immobili → una scheda con due foto → «Metti online». Dopo
+   qualche minuto la trovi sul sito alla pagina scritta nella scheda.
+
+## 27. Area del cliente di Ragoni Renovation [prima di invitare un cliente]
+
+1. **Approvazione del SAL**: oggi il cliente vede lo stato del SAL ma non lo approva dall'area (lo
+   approva il direttore dei lavori). Se vuoi il bottone «Controlla e approva» della specifica,
+   chiedi all'avvocato se basta come approvazione formale o serve la firma sul verbale (D-065).
+2. **Che cosa vede**: nella scheda del cantiere metti «visibile al cliente» solo sulle voci del
+   diario, sulle attività del cronoprogramma e sui documenti che deve vedere; il budget lavori del
+   cantiere è il «Preventivo approvato» che legge.
