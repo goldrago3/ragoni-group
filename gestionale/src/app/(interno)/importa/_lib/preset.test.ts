@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { leggiCategoria, leggiData, leggiFoglio, leggiImmobile, leggiMotivo, leggiStato, testoCella, tipologiaDa, trovaIntestazione } from "./preset";
+
+// Le prime righe vere della scheda Pipeline di Mercato_Libero_Scouting (dicembre 2026), accorciate.
+const TESTA_PIPELINE = [
+  ["PIPELINE — MERCATO LIBERO"],
+  ["assemini", "", "", "8 risultati: …"],
+  ["Semaforo (solo sul tipo di operazione, non sul prezzo): verde = è il nostro tipo …"],
+  ["Immobile", "Link annuncio", "Agenzia", "MQ", "Prezzo richiesto", "Semaforo", "Perché", "Struttura", "Stato", "Motivo (se archivi)", "Prossima mossa", "Quando", "Note mie", "Note AI", "Occupazione", "Categoria", "Comune"],
+];
+const OLBIA = [
+  "Cagliari - Via Olbia 25 (Sonnino)", "https://www.immobiliare.it/annunci/126450601/", "2M Immobiliare", "170", "390.000 €", "Verde",
+  "173 mq netti con 2 bagni: fino a 4 bilocali", "Acquisto", "Da vedere", "", "Sopralluogo 16/12 ore 12:00 con Maddi", "16/12/2026",
+  "173 mq netti", "Appartamento al 1° piano di 5 con ascensore", "Da chiedere", "FRAZ", "Cagliari",
+];
+const TESTA_ARCHIVIO = [
+  ["ARCHIVIO — MERCATO LIBERO"],
+  ["Gli immobili scartati o in pausa, con il motivo; il più recente in alto."],
+  ["Note mie = tue · Note AI = di Claude"],
+  ["Data", "Immobile", "Link annuncio", "Agenzia", "MQ", "Prezzo richiesto", "Semaforo", "Perché", "Motivo", "Arrivato a", "Note mie", "Note AI", "ID", "Rimetti in Pipeline", "Categoria"],
+];
+const GIOTTO = [
+  "15/12/2026", "Quartu Sant'Elena - Via Giotto 40 (affaccio su Via Cimabue)", "https://www.immobiliare.it/annunci/115634509/#foto2", "DREAM Immobiliare",
+  "180", "239.000 €", "Verde", "Terratetto da ristrutturare", "Prezzo / numeri", "Da chiamare", "sentito raffaele", "Terratetto del 1967", "87", "FALSE", "FRAZ",
+];
+
+describe("intestazioni", () => {
+  it("salta titolo e istruzioni e trova la riga delle colonne", () => {
+    const t = trovaIntestazione(TESTA_PIPELINE, "pipeline");
+    expect(t.indice).toBe(3);
+    expect(t.mappatura).toMatchObject({ immobile: 0, link: 1, agenzia: 2, mq: 3, prezzo: 4, stato: 8, quando: 11, noteMie: 12, noteAi: 13, comune: 16 });
+    // Nel preset Pipeline il motivo non c'è: la colonna si ignora e si dice.
+    expect(t.ignorate).toEqual(["Motivo (se archivi)"]);
+  });
+  it("nell'Archivio riconosce data, motivo e «Arrivato a»; ID e «Rimetti in Pipeline» si ignorano", () => {
+    const t = trovaIntestazione(TESTA_ARCHIVIO, "archivio");
+    expect(t.mappatura).toMatchObject({ data: 0, immobile: 1, motivo: 8, arrivatoA: 9, categoria: 14 });
+    expect(t.ignorate).toEqual(["ID", "Rimetti in Pipeline"]);
+  });
+  it("senza Immobile né Comune non c'è intestazione", () => {
+    expect(trovaIntestazione([["MQ", "Prezzo", "Stato", "Quando"]], "pipeline").indice).toBe(-1);
+  });
+});
+
+describe("celle", () => {
+  it("l'indirizzo dalla colonna Immobile", () => {
+    expect(leggiImmobile("Cagliari - Via Olbia 25 (Sonnino)")).toEqual({ comune: "Cagliari", via: "Via Olbia", civico: "25", zona: "Sonnino" });
+    expect(leggiImmobile("Assemini - Via Po, ufficio 55 mq (centro) - civico da chiedere")).toEqual({ comune: "Assemini", via: "Via Po", civico: null, zona: "centro" });
+    expect(leggiImmobile("Selargius - Via Ettore Pais - civico da chiedere (Borgata Santa Lucia)")).toEqual({ comune: "Selargius", via: "Via Ettore Pais", civico: null, zona: "Borgata Santa Lucia" });
+    expect(leggiImmobile("Quartu Sant'Elena - Via Cavour 24/a")).toMatchObject({ via: "Via Cavour", civico: "24/A" });
+    expect(leggiImmobile("Via Roma 1")).toEqual({ comune: null, via: "Via Roma", civico: "1", zona: null });
+    expect(leggiImmobile("Cagliari - Benedetto XV 20")).toMatchObject({ via: "Benedetto XV", civico: "20" });
+  });
+  it("le date", () => {
+    expect(leggiData("16/12/2026")).toBe("2026-12-16");
+    expect(leggiData("1/2/26")).toBe("2026-02-01");
+    expect(leggiData("2026-12-16")).toBe("2026-12-16");
+    expect(leggiData("31/02/2026")).toBeNull();
+    expect(leggiData("domani")).toBeNull();
+  });
+  it("i nomi del foglio diventano i valori del database", () => {
+    expect(leggiStato("Da vedere")).toBe("da_vedere");
+    expect(leggiStato("OFFERTA FATTA")).toBe("offerta_fatta");
+    expect(leggiStato("Archiviato")).toBeNull();
+    expect(leggiCategoria("CAMBIO D'USO")).toBe("cambio_uso");
+    expect(leggiCategoria("FRAZ")).toBe("fraz");
+    expect(leggiMotivo("Prezzo / numeri")).toBe("prezzo_numeri");
+    expect(leggiMotivo("Urbanistica / abitabilità")).toBe("urbanistica");
+    expect(leggiMotivo("Venduto")).toBe("venduto_ritirato");
+    expect(leggiMotivo("boh")).toBeNull();
+  });
+  it("la tipologia solo se l'immobile la dice", () => {
+    expect(tipologiaDa("Assemini - Via Benedetto XV 20, negozio 80 mq")).toBe("locale_commerciale");
+    expect(tipologiaDa("Cagliari - Via Olbia 25 (Sonnino)")).toBeUndefined();
+  });
+  it("le celle di Excel come testo", () => {
+    expect(testoCella(new Date(Date.UTC(2026, 11, 16)))).toBe("16/12/2026");
+    expect(testoCella(390000)).toBe("390000");
+    expect(testoCella(null)).toBe("");
+  });
+});
+
+describe("righe", () => {
+  it("una riga della Pipeline", () => {
+    const f = leggiFoglio([...TESTA_PIPELINE, OLBIA, ["", "", ""]], "pipeline");
+    expect(f.scartate).toEqual([]);
+    expect(f.vuote).toBe(1);
+    const [r] = f.pronte;
+    expect(r).toMatchObject({
+      numero: 5,
+      etichetta: "Cagliari - Via Olbia 25 (Sonnino)",
+      annuncio: {
+        comune: "Cagliari", via: "Via Olbia", civico: "25", zona: "Sonnino", mq: 170, prezzoRichiesto: 390000, struttura: "acquisto",
+        stato: "da_vedere", quando: "2026-12-16", occupazione: "da_chiedere", categoria: "fraz", agenzia: "2M Immobiliare",
+        link: "https://www.immobiliare.it/annunci/126450601/", prossimaMossa: "Sopralluogo 16/12 ore 12:00 con Maddi",
+      },
+      noteMie: "173 mq netti",
+      avvisi: [],
+    });
+    expect(r?.nota).toContain("Pipeline, riga 5");
+    expect(r?.nota).toContain("Semaforo: Verde.");
+    expect(r?.nota).toContain("Appartamento al 1° piano");
+    expect(r?.archivio).toBeUndefined();
+  });
+  it("una riga dell'Archivio entra con motivo, data e «Arrivato a»", () => {
+    const [r] = leggiFoglio([...TESTA_ARCHIVIO, GIOTTO], "archivio").pronte;
+    expect(r?.annuncio).toMatchObject({ comune: "Quartu Sant'Elena", via: "Via Giotto", civico: "40", stato: "da_chiamare", prezzoRichiesto: 239000 });
+    expect(r?.archivio).toEqual({ motivo: "prezzo_numeri", data: "2026-12-15" });
+  });
+  it("valori che non si capiscono: avviso, mai un valore inventato", () => {
+    const riga = [...OLBIA];
+    riga[4] = "da trattare";
+    riga[7] = "Boh";
+    riga[11] = "dopo Natale";
+    const [r] = leggiFoglio([...TESTA_PIPELINE, riga], "pipeline").pronte;
+    expect(r?.annuncio.prezzoRichiesto).toBeUndefined();
+    expect(r?.annuncio.struttura).toBe("da_decidere");
+    expect(r?.annuncio.quando).toBeUndefined();
+    expect(r?.avvisi).toHaveLength(3);
+  });
+  it("senza comune la riga si scarta; un archiviato nella Pipeline va nell'Archivio", () => {
+    const senza = Array(17).fill("");
+    senza[3] = "80";
+    const archiviato = [...OLBIA];
+    archiviato[8] = "Archiviato";
+    const f = leggiFoglio([...TESTA_PIPELINE, senza, archiviato], "pipeline");
+    expect(f.pronte).toEqual([]);
+    expect(f.scartate.map((s) => s.numero)).toEqual([5, 6]);
+    expect(f.scartate[1]?.errore).toContain("preset Archivio");
+  });
+});

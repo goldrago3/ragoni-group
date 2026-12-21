@@ -1,0 +1,120 @@
+// Prove dell'importazione dai fogli (src/server/moduli/importa.ts) sul database di prova: la prova
+// senza scrivere non lascia niente (nemmeno un codice consumato), l'importazione scrive con le
+// regole di «Nuovo annuncio», reimportare lo stesso foglio non crea doppioni, l'Archivio entra già
+// archiviato con motivo, data e stato di prima, le Note mie entrano solo dall'amministratore, e
+// chi non è socio con la seconda verifica non scrive niente. Ogni prova usa comuni inventati.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { AUTORE_IMPORTAZIONE, importaFoglio, leggiTesto } from "@/server/moduli/importa";
+import { come } from "../aiuto";
+import { chiudiModuli, preparaModuli, utenteDiProva } from "./aiuto-moduli";
+
+let pg: PGlite;
+beforeAll(async () => {
+  ({ pg } = await preparaModuli());
+});
+afterAll(chiudiModuli);
+
+const INTESTAZIONE_PIPELINE = ["Immobile", "Link annuncio", "Agenzia", "MQ", "Prezzo richiesto", "Semaforo", "Perché", "Struttura", "Stato", "Prossima mossa", "Quando", "Note mie", "Note AI", "Occupazione", "Categoria", "Comune"];
+const INTESTAZIONE_ARCHIVIO = ["Data", "Immobile", "Link annuncio", "Agenzia", "MQ", "Prezzo richiesto", "Semaforo", "Perché", "Motivo", "Arrivato a", "Note mie", "Note AI", "ID", "Rimetti in Pipeline", "Categoria"];
+
+function pipeline(comune: string, n = 1): string[][] {
+  const righe = [["PIPELINE — MERCATO LIBERO"], INTESTAZIONE_PIPELINE];
+  for (let i = 1; i <= n; i++) {
+    righe.push([
+      `${comune} - Via delle Prove ${i} (Centro)`, `https://esempio-annunci.it/annunci/${comune.toLowerCase()}-${i}/`, "Agenzia delle Prove", "90", "150.000 €",
+      "Verde", "Due bilocali", "Acquisto", "Da vedere", "Chiamare l'agenzia", "20/12/2026", "Mi piace la luce", "Scheda dell'annuncio", "Libero", "FRAZ", comune,
+    ]);
+  }
+  return righe;
+}
+
+async function quantiBeni(comune: string): Promise<number> {
+  const r = await come<{ n: number }>(pg, "admin", "select count(*)::int as n from public.beni where comune = $1", [comune]);
+  return r.righe[0]?.n ?? 0;
+}
+
+describe("prova senza scrivere", () => {
+  it("dice che cosa creerebbe e non lascia niente, nemmeno i codici", async () => {
+    const prima = await come<{ ultimo: number }>(pg, "servizio", "select ultimo from public.contatori_codici where prefisso = 'ML'");
+    const esito = await importaFoglio(utenteDiProva("socio"), "pipeline", pipeline("Provamare", 3), true);
+    expect(esito.prova).toBe(true);
+    expect(esito.conteggi).toMatchObject({ creati: 3, doppioni: 0, scartati: 0 });
+    expect(await quantiBeni("Provamare")).toBe(0);
+    const dopo = await come<{ ultimo: number }>(pg, "servizio", "select ultimo from public.contatori_codici where prefisso = 'ML'");
+    expect(dopo.righe[0]?.ultimo).toBe(prima.righe[0]?.ultimo);
+  });
+  it("vede anche i doppioni dentro lo stesso foglio", async () => {
+    const righe = pipeline("Provasole", 1);
+    righe.push([...righe[2]!]);
+    const esito = await importaFoglio(utenteDiProva("socio"), "pipeline", righe, true);
+    expect(esito.conteggi).toMatchObject({ creati: 1, doppioni: 1 });
+  });
+});
+
+describe("importazione", () => {
+  it("scrive immobile, annuncio, contatto e nota; la seconda volta sono tutti doppioni", async () => {
+    const esito = await importaFoglio(utenteDiProva("admin"), "pipeline", pipeline("Provaluna", 2), false);
+    expect(esito.conteggi).toMatchObject({ creati: 2, doppioni: 0, scartati: 0 });
+    const riga = await come<{ stato: string; struttura: string; prezzo: number; quando: string; categoria: string; mq: number; contatto: string; nota: string; autore: string; note_mie: string }>(
+      pg,
+      "admin",
+      `select a.stato, a.struttura, a.prezzo_richiesto::float8 as prezzo, a.quando::text as quando, a.categoria, b.mq_commerciali::float8 as mq,
+         c.nome as contatto, n.testo as nota, n.autore, br.note_mie
+       from public.beni b join public.annunci a on a.bene_id = b.id left join public.contatti c on c.id = a.contatto_id
+       join public.note_ai n on n.bene_id = b.id left join public.beni_riservati br on br.id = b.id
+       where b.comune = 'Provaluna' and b.civico = '1'`,
+    );
+    expect(riga.righe[0]).toMatchObject({ stato: "da_vedere", struttura: "acquisto", prezzo: 150000, quando: "2026-12-20", categoria: "fraz", mq: 90, contatto: "Agenzia delle Prove", autore: AUTORE_IMPORTAZIONE, note_mie: "Mi piace la luce" });
+    expect(riga.righe[0]?.nota).toContain("Semaforo: Verde.");
+    const ancora = await importaFoglio(utenteDiProva("admin"), "pipeline", pipeline("Provaluna", 2), false);
+    expect(ancora.conteggi).toMatchObject({ creati: 0, doppioni: 2 });
+    expect(await quantiBeni("Provaluna")).toBe(2);
+  });
+  it("le Note mie entrano solo dall'amministratore: il socio importa il resto e lo sa", async () => {
+    const esito = await importaFoglio(utenteDiProva("socio"), "pipeline", pipeline("Provastella", 1), false);
+    const r = esito.righe[0];
+    expect(r?.esito).toBe("creato");
+    expect(r && r.esito === "creato" ? r.avvisi : []).toContain("Note mie non importate: le scrive solo l'amministratore.");
+  });
+  it("l'Archivio entra archiviato, con motivo, data del foglio e stato di prima", async () => {
+    const righe = [
+      INTESTAZIONE_ARCHIVIO,
+      ["15/12/2026", "Provanube - Via Giotto 40", "", "DREAM Prove", "180", "239.000 €", "Verde", "Terratetto", "Prezzo / numeri", "Da vedere", "", "Nota", "87", "FALSE", "FRAZ"],
+    ];
+    const esito = await importaFoglio(utenteDiProva("socio"), "archivio", righe, false);
+    expect(esito.conteggi.creati).toBe(1);
+    const a = await come<{ stato: string; motivo: string; stato_prima: string; giorno: string }>(
+      pg,
+      "admin",
+      `select a.stato, a.motivo, a.stato_prima, (a.archiviato_il at time zone 'Europe/Rome')::date::text as giorno
+       from public.annunci a join public.beni b on b.id = a.bene_id where b.comune = 'Provanube'`,
+    );
+    expect(a.righe[0]).toEqual({ stato: "archiviato", motivo: "prezzo_numeri", stato_prima: "da_vedere", giorno: "2026-12-15" });
+  });
+  it("una riga che il database rifiuta si annulla da sola, le altre entrano", async () => {
+    const righe = pipeline("Provavento", 2);
+    righe[2]![11] = "x".repeat(9000); // Note mie oltre gli 8.000 caratteri: la lettura le passa, il database no
+    const esito = await importaFoglio(utenteDiProva("admin"), "pipeline", righe, false);
+    expect(esito.conteggi).toMatchObject({ creati: 1, scartati: 1 });
+    expect(esito.righe[0]).toMatchObject({ numero: 3, esito: "scartato" });
+    expect(await quantiBeni("Provavento")).toBe(1);
+  });
+});
+
+describe("chi non può", () => {
+  it("il socio senza seconda verifica non scrive niente", async () => {
+    const esito = await importaFoglio(utenteDiProva("socio", { aal: "aal1" }), "pipeline", pipeline("Provapioggia", 1), false);
+    expect(esito.conteggi.creati).toBe(0);
+    expect(await quantiBeni("Provapioggia")).toBe(0);
+  });
+  it("senza intestazioni riconoscibili si ferma con un messaggio", async () => {
+    await expect(importaFoglio(utenteDiProva("socio"), "pipeline", [["a", "b"], ["1", "2"]], false)).rejects.toMatchObject({ codice: "regola" });
+  });
+});
+
+describe("testo incollato", () => {
+  it("le righe copiate da Google Sheets arrivano separate da tabulazioni", () => {
+    expect(leggiTesto("Immobile\tMQ\nCagliari - Via Roma 1\t80\n")).toEqual([["Immobile", "MQ"], ["Cagliari - Via Roma 1", "80"]]);
+  });
+});

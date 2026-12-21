@@ -1,0 +1,162 @@
+import "server-only";
+// L'importazione dai fogli di oggi (Google Sheets, Excel, CSV) alle tabelle del gestionale.
+//
+// Il file non resta sul server: a ogni passo («Prova senza scrivere», poi «Importa») si rimanda
+// e si rilegge, come per gli estratti conto. La prova fa esattamente quello che farebbe
+// l'importazione, nella stessa transazione e con le stesse regole, e poi annulla tutto: i
+// doppioni, i vincoli del database e i permessi sono quelli veri, e i codici (ML-…) non si
+// consumano, perché il contatore sta in una tabella che torna indietro con la transazione.
+//
+// Ogni riga ha il suo savepoint: una riga che il database rifiuta si annulla da sola e le altre
+// entrano. Gli annunci passano da inserisciAnnuncio (src/server/annunci.ts), la stessa funzione
+// di «Nuovo annuncio» e dello strumento MCP: un immobile già presente (stesso link o stesso
+// indirizzo) non si crea due volte, e reimportare lo stesso foglio non cambia niente.
+import readXlsxFile from "read-excel-file/node";
+import { leggiFoglio, PRESET_IMPORT, testoCella, type FoglioLetto, type Preset, type RigaPronta } from "@/app/(interno)/importa/_lib/preset";
+import { inserisciAnnuncio } from "@/server/annunci";
+import { scriviNoteMie } from "@/server/beni-riservati";
+import { comeUtente, type Utente } from "@/server/contesto";
+import { ErroreDati, sql, type Transazione } from "@/server/db";
+import { decodificaCsv, indovinaSeparatore, leggiCsv } from "./estratti";
+import { messaggioDa } from "./azioni";
+
+/** Il nome dell'autore delle note dell'importazione, nelle Note AI della scheda. */
+export const AUTORE_IMPORTAZIONE = "Importazione dal foglio";
+
+// ---------------------------------------------------------------------------------------------
+// Il file
+
+/** Un file xlsx è uno zip: comincia con «PK». */
+function eXlsx(byte: Uint8Array): boolean {
+  return byte.length > 4 && byte[0] === 0x50 && byte[1] === 0x4b && byte[2] === 0x03 && byte[3] === 0x04;
+}
+
+export interface FileLetto {
+  righe: string[][];
+  /** La scheda letta, per un file Excel. */
+  scheda: string | null;
+  formato: "excel" | "testo";
+}
+
+/**
+ * Le celle di un file Excel (la scheda del preset, se c'è, se no la prima) o di un testo: un CSV
+ * scaricato da Google Sheets o le righe incollate dal foglio, che arrivano separate da
+ * tabulazioni. Il separatore si indovina come per gli estratti conto.
+ */
+export async function leggiFile(byte: Uint8Array, preset: Preset): Promise<FileLetto> {
+  if (eXlsx(byte)) {
+    let schede;
+    try {
+      schede = await readXlsxFile(Buffer.from(byte));
+    } catch {
+      throw new ErroreDati("regola", "Il file Excel non si legge: aprilo e salvalo di nuovo come .xlsx, oppure scaricalo come CSV.");
+    }
+    const voluta = PRESET_IMPORT[preset].scheda.toLowerCase();
+    const scelta = schede.find((s) => s.sheet.trim().toLowerCase() === voluta) ?? schede[0];
+    if (!scelta) throw new ErroreDati("regola", "Il file Excel non ha schede.");
+    return { righe: scelta.data.map((r) => r.map(testoCella)), scheda: scelta.sheet, formato: "excel" };
+  }
+  return { righe: leggiTesto(decodificaCsv(byte)), scheda: null, formato: "testo" };
+}
+
+/** Le righe di un testo incollato o di un CSV. */
+export function leggiTesto(testo: string): string[][] {
+  if (!testo.trim()) return [];
+  // Le righe incollate da Google Sheets sono separate da tabulazioni: se ce n'è una, vale quella.
+  const separatore = testo.includes("\t") ? "\t" : indovinaSeparatore(testo);
+  return leggiCsv(testo, separatore).map((r) => r.campi);
+}
+
+// ---------------------------------------------------------------------------------------------
+// L'importazione
+
+export type EsitoRiga =
+  | { numero: number; etichetta: string; esito: "creato"; codice: string; nome: string; avvisi: string[] }
+  | { numero: number; etichetta: string; esito: "doppione"; codice: string; nome: string; beneId: string; per: "link" | "indirizzo" }
+  | { numero: number; etichetta: string; esito: "scartato"; errore: string };
+
+export interface EsitoImportazione {
+  prova: boolean;
+  preset: Preset;
+  letto: Pick<FoglioLetto, "intestazione" | "vuote" | "oltre">;
+  righe: EsitoRiga[];
+  conteggi: { creati: number; doppioni: number; scartati: number; conAvvisi: number };
+}
+
+/** Lanciata alla fine della prova per annullare la transazione; non esce mai da qui. */
+class AnnullaProva extends Error {}
+
+async function importaRiga(utente: Utente, tx: Transazione, r: RigaPronta): Promise<EsitoRiga> {
+  const { agenzia, ...annuncio } = r.annuncio;
+  const avvisi = [...r.avvisi];
+  const esito = await inserisciAnnuncio(tx, {
+    ...annuncio,
+    ...(agenzia ? { nuovoContatto: { nome: agenzia, privato: /\b(privato|proprietari[oa])\b/i.test(agenzia) } } : {}),
+  });
+  if (!esito.creato) {
+    const d = esito.doppione;
+    return { numero: r.numero, etichetta: r.etichetta, esito: "doppione", codice: d.codice, nome: d.nome, beneId: d.beneId, per: d.per };
+  }
+  // Le Note mie le scrive solo l'amministratore (lo controlla anche il database): per gli altri
+  // restano fuori, e lo si dice.
+  if (r.noteMie) {
+    if (utente.eAdmin) await scriviNoteMie(tx, esito.beneId, r.noteMie);
+    else avvisi.push("Note mie non importate: le scrive solo l'amministratore.");
+  }
+  await tx.esegui(sql`insert into public.note_ai (bene_id, testo, autore) values (${esito.beneId}, ${r.nota}, ${AUTORE_IMPORTAZIONE})`);
+  if (r.archivio) {
+    // Il trigger segna lo stato di prima (fin dove eravamo arrivati) e la data di oggi; poi la data
+    // vera del foglio, se c'è, a mezzogiorno di Roma.
+    await tx.esegui(sql`update public.annunci set stato = 'archiviato', motivo = ${r.archivio.motivo} where bene_id = ${esito.beneId}`);
+    if (r.archivio.data) {
+      await tx.esegui(sql`
+        update public.annunci set archiviato_il = (${r.archivio.data}::date + time '12:00') at time zone 'Europe/Rome'
+        where bene_id = ${esito.beneId}
+      `);
+    }
+  }
+  return { numero: r.numero, etichetta: r.etichetta, esito: "creato", codice: esito.codice, nome: esito.nome, avvisi };
+}
+
+/**
+ * Legge le righe con il preset e le scrive, una per una. Con `prova` tutto si annulla alla fine e
+ * l'esito dice che cosa sarebbe successo.
+ */
+export async function importaFoglio(utente: Utente, preset: Preset, righe: readonly (readonly string[])[], prova: boolean): Promise<EsitoImportazione> {
+  const foglio = leggiFoglio(righe, preset);
+  if (foglio.intestazione.indice < 0) {
+    throw new ErroreDati("regola", "Non trovo la riga delle intestazioni: servono almeno tre colonne del foglio, tra cui Immobile o Comune.");
+  }
+  const esiti: EsitoRiga[] = foglio.scartate.map((s) => ({ numero: s.numero, etichetta: s.etichetta, esito: "scartato", errore: s.errore }));
+  const lavoro = async (tx: Transazione) => {
+    for (const r of foglio.pronte) {
+      await tx.esegui(sql`savepoint riga_importata`);
+      try {
+        esiti.push(await importaRiga(utente, tx, r));
+        await tx.esegui(sql`release savepoint riga_importata`);
+      } catch (errore) {
+        await tx.esegui(sql`rollback to savepoint riga_importata`);
+        esiti.push({ numero: r.numero, etichetta: r.etichetta, esito: "scartato", errore: messaggioDa(errore) });
+      }
+    }
+    if (prova) throw new AnnullaProva();
+  };
+  try {
+    await comeUtente(utente, lavoro);
+  } catch (errore) {
+    if (!(errore instanceof AnnullaProva)) throw errore;
+  }
+  esiti.sort((a, b) => a.numero - b.numero);
+  return {
+    prova,
+    preset,
+    letto: { intestazione: foglio.intestazione, vuote: foglio.vuote, oltre: foglio.oltre },
+    righe: esiti,
+    conteggi: {
+      creati: esiti.filter((e) => e.esito === "creato").length,
+      doppioni: esiti.filter((e) => e.esito === "doppione").length,
+      scartati: esiti.filter((e) => e.esito === "scartato").length,
+      conAvvisi: esiti.filter((e) => e.esito === "creato" && e.avvisi.length > 0).length,
+    },
+  };
+}
