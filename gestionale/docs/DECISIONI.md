@@ -2278,3 +2278,35 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   stanno più persone e numeri insieme («Delegata … · IVG …»): una scheda sbagliata in rubrica costa
   più di una scritta a mano.
 
+## D-062 · Importazione: censimento, rubrica, cassa e prezziario
+
+Ogni riga: la scelta, l'alternativa scartata, il motivo.
+
+- **Censimento: entrano Nuovo, Promosso e Watchlist; Chiuso e Scartato restano nel foglio.**
+  *Alternativa:* Importare tutto in Archivio esiti. *Motivo:* Un chiuso senza esito e prezzo di
+  aggiudicazione falserebbe le statistiche dell'Archivio esiti; ha il suo preset (da fare).
+- **Rubrica: con il file Excel si leggono di fila le sei schede di persone; la categoria viene dal
+  nome della scheda o dal titolo, se no dal nome della colonna dell'azienda.** *Alternativa:* Un
+  preset per scheda. *Motivo:* Sei caricamenti dello stesso file per avere una rubrica sola; e
+  chi sta in due schede (un investitore che è anche avvocato) deve diventare una persona sola.
+- **Chi c'è già in rubrica (regola di cercaContattoEsistente) prende la categoria nuova e i
+  recapiti che gli mancavano; le note no.** *Alternativa:* Saltarlo. *Motivo:* Saltarlo perde la
+  seconda categoria; riscrivere le note cancellerebbe quello che si è scritto nel gestionale.
+  Cosa fa, voto, stato, come l'ho conosciuto e ultimo contatto del foglio vanno nelle note: la
+  rubrica non ha quei campi, e l'ultimo contatto del foglio lo calcolava lo Storico.
+- **Movimenti: il salvadanaio si cerca per nome e deve esserci già; il movimento passa da
+  inserisciMovimento.** *Alternativa:* Creare il salvadanaio che manca. *Motivo:* Un salvadanaio
+  di persona va legato alla scheda della persona e uno d'operazione all'operazione: inventarli
+  dal nome sbaglia i conti per sempre. Le voci della scheda LISTE vanno sulle voci del Calcolo
+  ROI; IMU va in «Comune e catasto», le spese di vendita in «Provvigione di vendita», le imposte
+  sul risultato in «Altro» con la voce del foglio nelle note.
+- **Lo stesso movimento (data, salvadanaio, tipo, importo, descrizione) e lo stesso prezzo
+  (lavorazione, unità, prezzo, impresa, data) non entrano due volte.** *Alternativa:* Nessun
+  controllo, come in «Nuovo movimento». *Motivo:* Reimportare il foglio dopo averci aggiunto
+  righe è il caso normale; due movimenti davvero uguali lo stesso giorno sono rari, e si
+  scrivono a mano.
+- **Prezziario: l'impresa si cerca in rubrica (nome o azienda, prima imprese e impiantisti);
+  se non c'è la riga si scarta.** *Alternativa:* Crearla. *Motivo:* La Rubrica si importa prima e
+  porta l'impresa con i suoi dati; un'impresa nata da un nome sarebbe un doppione. Cantiere e
+  Prezzario Sardegna vanno nelle note: il cantiere del foglio è un indirizzo, non sempre un
+  cantiere del gestionale.
