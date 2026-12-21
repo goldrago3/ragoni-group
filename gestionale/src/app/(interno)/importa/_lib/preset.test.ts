@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leggiCategoria, leggiData, leggiFoglio, leggiImmobile, leggiMotivo, leggiStato, testoCella, tipologiaDa, trovaIntestazione } from "./preset";
+import { leggiCategoria, leggiData, leggiDataOra, leggiFoglio, leggiImmobile, leggiMotivo, leggiProcedura, leggiStato, testoCella, tipologiaDa, trovaIntestazione } from "./preset";
 
 // Le prime righe vere della scheda Pipeline di Mercato_Libero_Scouting (dicembre 2026), accorciate.
 const TESTA_PIPELINE = [
@@ -143,11 +143,56 @@ describe("righe", () => {
   it("senza comune la riga si scarta; un archiviato nella Pipeline va nell'Archivio", () => {
     const senza = Array(17).fill("");
     senza[3] = "80";
+    senza[4] = "100.000 €";
     const archiviato = [...OLBIA];
     archiviato[8] = "Archiviato";
     const f = leggiFoglio([...TESTA_PIPELINE, senza, archiviato], "pipeline");
     expect(f.pronte).toEqual([]);
     expect(f.scartate.map((s) => s.numero)).toEqual([5, 6]);
     expect(f.scartate[1]?.errore).toContain("preset Archivio");
+  });
+});
+
+// Le prime righe vere della scheda «Aste sardegna» di Aste Giudiziarie Scouting (dicembre 2026), accorciate.
+const TESTA_ASTE = [
+  ["ASTE GIUDIZIARIE · ZONA SARDEGNA - LOTTI VIVI"],
+  ["Solo i lotti vivi. Semaforo …"],
+  ["Watchlist = in fondo, sotto il banner …"],
+  ["Immobile", "Link annuncio", "Procedura", "Contatto", "MQ", "Occupazione", "Esp.", "Offerta minima", "Semaforo", "Perché", "Termine offerte", "Data asta", "Visita entro", "Visita", "Stato", "Prossima mossa", "Quando", "Nota"],
+];
+const TUVERI = [
+  "Cagliari - Via G.B. Tuveri 94", "https://www.astegiudiziarie.it/vendita-asta-appartamento-cagliari-via-g-b-tuveri-n-94-l2344419-p1321209", "RGE 220/2025 · lotto unico",
+  "Agnese Cau 070 493149 · IVG 070 2299036", "200", "Libero", "", "314.175 €", "Giallo", "171 mq al 5° piano", "11/01/27 13:00", "12/01/2027", "", "46377", "Visitato", "", "", "Visita del 21/12",
+];
+const ROSALIA = [
+  "Cagliari (Pirri) - Via Santa Rosalia 54-58 · L1", "", "F 143/1995 (fallimento) · lotto 1", "Curatore Dott. Edoardo Sanna 070 490790", "1.020", "Occupato senza titolo", "8", "97.920 €",
+  "Giallo", "Ex carrozzeria", "21/12/26 13:00", "22/12/2026", "", "", "Watchlist", "Tecnico → Ufficio Condono", "30/10/2026", "",
+];
+
+describe("lotti delle aste", () => {
+  it("la procedura", () => {
+    expect(leggiProcedura("RGE 257/2023 · lotto unico")).toEqual({ rge: "257/2023", numeroLotto: "unico", tribunale: null });
+    expect(leggiProcedura("F 143/1995 (fallimento) · lotto 1")).toEqual({ rge: "F 143/1995", numeroLotto: "1", tribunale: null });
+    expect(leggiProcedura("Ruolo 586/2019 (contenzioso civile, Trib. Novara) · lotto 3")).toEqual({ rge: "Ruolo 586/2019", numeroLotto: "3", tribunale: "Novara" });
+    expect(leggiProcedura("RGE 123/2024 · lotto 2 (lotto 4 in perizia)")).toMatchObject({ rge: "123/2024", numeroLotto: "2" });
+  });
+  it("data e ora", () => {
+    expect(leggiDataOra("14/12/26 13:00")).toEqual({ data: "2026-12-14", ora: "13:00" });
+    expect(leggiDataOra("15/12/2026")).toEqual({ data: "2026-12-15", ora: null });
+    expect(leggiDataOra("richiesta 16/12")).toBeNull();
+    expect(leggiData("46377")).toBe("2026-12-21");
+  });
+  it("una riga viva e una in Watchlist sotto il banner", () => {
+    const f = leggiFoglio([...TESTA_ASTE, TUVERI, [], ["WATCHLIST · oggi non reggono"], ROSALIA], "lotti");
+    expect(f.scartate).toEqual([]);
+    expect(f.vuote).toBe(2);
+    const [tuveri, rosalia] = f.lotti;
+    expect(tuveri?.lotto).toMatchObject({
+      comune: "Cagliari", via: "Via G.B. Tuveri", civico: "94", rge: "220/2025", numeroLotto: "unico", mq: 200, occupazione: "libero", offertaMinima: 314175,
+      termineOfferte: "2027-01-11T13:00", dataAsta: "2027-01-12T00:00", visita: "2026-12-21T00:00", censimento: "promosso", stato: "visitato", esperimento: 1,
+    });
+    expect(tuveri?.avvisi).toEqual(["Esperimento mancante: messo 1."]);
+    expect(tuveri?.nota).toContain("Contatti: Agnese Cau");
+    expect(rosalia?.lotto).toMatchObject({ comune: "Cagliari", zona: "Pirri", via: "Via Santa Rosalia", civico: "54-58", rge: "F 143/1995", mq: 1020, occupazione: "occupato", esperimento: 8, censimento: "watchlist", quando: "2026-10-30" });
   });
 });

@@ -32,6 +32,8 @@ function colonne(prova: boolean): Colonna<EsitoRiga>[] {
       cella: (r) =>
         r.esito === "scartato" ? (
           r.errore
+        ) : r.esito === "doppione" && "messaggio" in r ? (
+          r.messaggio
         ) : r.esito === "doppione" ? (
           <a href={`/immobili/${r.beneId}`}>
             {r.codice} · {r.nome} (stesso {r.per === "link" ? "link" : "indirizzo"})
@@ -86,7 +88,7 @@ export function ModuloImportaFoglio({ presetIniziale }: { presetIniziale: Preset
             opzioni={PRESET.map((p) => ({ valore: p, etichetta: PRESET_IMPORT[p].nome }))}
             defaultValue={stato.valori?.preset ?? presetIniziale}
             errore={stato.errori?.preset}
-            aiuto="Pipeline: gli immobili vivi. Archivio: gli scartati, che entrano già archiviati con il motivo."
+            aiuto="Pipeline: gli immobili vivi. Archivio: gli scartati, già archiviati con il motivo. Lotti vivi: le aste, promosse o in Watchlist."
           />
         </Gruppo>
         <Gruppo legenda="I dati" descrizione="Un file Excel (.xlsx) o CSV, oppure le righe copiate dal foglio Google, intestazioni comprese.">

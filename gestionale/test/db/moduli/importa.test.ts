@@ -102,6 +102,38 @@ describe("importazione", () => {
   });
 });
 
+describe("lotti delle aste", () => {
+  const ASTE = ["Immobile", "Link annuncio", "Procedura", "Contatto", "MQ", "Occupazione", "Esp.", "Offerta minima", "Semaforo", "Perché", "Termine offerte", "Data asta", "Visita entro", "Visita", "Stato", "Prossima mossa", "Quando", "Nota"];
+  const righe = (comune: string) => [
+    ASTE,
+    [`${comune} - Via del Tribunale 9`, `https://aste.esempio.test/${comune}-9`, "RGE 999/2025 · lotto unico", "Delegato Finto 070 000", "120", "Libero", "2", "90.000 €", "Verde", "Due bilocali", "11/01/27 13:00", "12/01/2027", "", "", "Prenotazione visita", "Chiedere la visita", "22/12/2026", ""],
+    ["WATCHLIST · oggi non reggono"],
+    [`${comune} (Borgo) - Via delle Aste 4 · L2`, "", "F 77/2020 (fallimento) · lotto 2", "", "300", "Occupato da esecutato", "5", "50.000 €", "Giallo", "", "", "", "", "", "Watchlist", "", "", ""],
+  ];
+  it("promossi e Watchlist, con la procedura; la seconda volta sono doppioni", async () => {
+    const esito = await importaFoglio(utenteDiProva("socio"), "lotti", righe("Astopoli"), false);
+    expect(esito.conteggi).toMatchObject({ creati: 2, doppioni: 0, scartati: 0 });
+    const lotti = await come<{ via: string; censimento: string; stato: string; rge: string; numero_lotto: string; esperimento: number; minima: number; termine: string }>(
+      pg,
+      "admin",
+      `select b.via, l.censimento, l.stato, l.rge, l.numero_lotto, l.esperimento, l.offerta_minima::float8 as minima,
+         to_char(l.termine_offerte at time zone 'Europe/Rome', 'YYYY-MM-DD HH24:MI') as termine
+       from public.lotti l join public.beni b on b.id = l.bene_id where b.comune = 'Astopoli' order by b.via`,
+    );
+    expect(lotti.righe).toEqual([
+      { via: "Via del Tribunale", censimento: "promosso", stato: "visita_da_chiedere", rge: "999/2025", numero_lotto: "unico", esperimento: 2, minima: 90000, termine: "2027-01-11 13:00" },
+      { via: "Via delle Aste", censimento: "watchlist", stato: "da_studiare", rge: "F 77/2020", numero_lotto: "2", esperimento: 5, minima: 50000, termine: null },
+    ]);
+    const ancora = await importaFoglio(utenteDiProva("socio"), "lotti", righe("Astopoli"), false);
+    expect(ancora.conteggi).toMatchObject({ creati: 0, doppioni: 2 });
+  });
+  it("la prova non lascia niente", async () => {
+    const esito = await importaFoglio(utenteDiProva("socio"), "lotti", righe("Astoprova"), true);
+    expect(esito.conteggi.creati).toBe(2);
+    expect(await quantiBeni("Astoprova")).toBe(0);
+  });
+});
+
 describe("chi non può", () => {
   it("il socio senza seconda verifica non scrive niente", async () => {
     const esito = await importaFoglio(utenteDiProva("socio", { aal: "aal1" }), "pipeline", pipeline("Provapioggia", 1), false);

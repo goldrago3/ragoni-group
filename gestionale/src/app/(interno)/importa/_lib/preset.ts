@@ -32,7 +32,7 @@ import { normalizzaLink } from "@/lib/link";
 // ---------------------------------------------------------------------------------------------
 // Preset
 
-export const PRESET = ["pipeline", "archivio"] as const;
+export const PRESET = ["pipeline", "archivio", "lotti"] as const;
 export type Preset = (typeof PRESET)[number];
 
 export const CAMPI = [
@@ -55,6 +55,16 @@ export const CAMPI = [
   "categoria",
   "data",
   "arrivatoA",
+  "procedura",
+  "delegato",
+  "esperimento",
+  "offertaMinima",
+  "prezzoBase",
+  "termineOfferte",
+  "dataAsta",
+  "visitaEntro",
+  "visita",
+  "nota",
 ] as const;
 export type Campo = (typeof CAMPI)[number];
 
@@ -78,6 +88,16 @@ export const NOMI_CAMPI: Record<Campo, string> = {
   categoria: "Categoria",
   data: "Data dell'archiviazione",
   arrivatoA: "Arrivato a",
+  procedura: "Procedura",
+  delegato: "Delegato e custode",
+  esperimento: "Esperimento",
+  offertaMinima: "Offerta minima",
+  prezzoBase: "Prezzo base",
+  termineOfferte: "Termine per le offerte",
+  dataAsta: "Data dell'asta",
+  visitaEntro: "Visita entro",
+  visita: "Visita",
+  nota: "Nota",
 };
 
 /** Le intestazioni che ogni campo riconosce, già normalizzate (normalizzaIntestazione). */
@@ -101,6 +121,16 @@ const ALIAS: Record<Campo, readonly string[]> = {
   categoria: ["categoria"],
   data: ["data", "archiviatoil", "dataarchiviazione"],
   arrivatoA: ["arrivatoa"],
+  procedura: ["procedura", "rge"],
+  delegato: ["contatto", "delegato", "custode"],
+  esperimento: ["esp", "esperimento"],
+  offertaMinima: ["offertaminima", "minima"],
+  prezzoBase: ["prezzobase", "base"],
+  termineOfferte: ["termineofferte", "termine"],
+  dataAsta: ["dataasta", "asta"],
+  visitaEntro: ["visitaentro"],
+  visita: ["visita"],
+  nota: ["nota", "note"],
 };
 
 export interface DefinizionePreset {
@@ -123,6 +153,12 @@ export const PRESET_IMPORT: Record<Preset, DefinizionePreset> = {
     descrizione: "La scheda Archivio dello stesso foglio: ogni riga entra già archiviata, con motivo, data e fin dove eravamo arrivati.",
     scheda: "Archivio",
     campi: ["data", "immobile", "comune", "link", "agenzia", "mq", "prezzo", "semaforo", "perche", "motivo", "arrivatoA", "noteMie", "noteAi", "categoria"],
+  },
+  lotti: {
+    nome: "Lotti vivi delle aste",
+    descrizione: "La scheda «Aste sardegna» del foglio Aste Giudiziarie Scouting: ogni riga diventa un lotto promosso, quelle in Watchlist vanno in Watchlist.",
+    scheda: "Aste sardegna",
+    campi: ["immobile", "comune", "link", "procedura", "delegato", "mq", "occupazione", "esperimento", "offertaMinima", "prezzoBase", "semaforo", "perche", "termineOfferte", "dataAsta", "visitaEntro", "visita", "stato", "prossimaMossa", "quando", "nota", "noteMie"],
   },
 };
 
@@ -222,6 +258,10 @@ export function leggiMotivo(t: string): Motivo | null {
 /** «16/12/2026», «16/12/26», «2026-12-16» → «2026-12-16»; null se non è una data vera. */
 export function leggiData(testo: string): string | null {
   const t = testo.trim();
+  // Il numero di serie di Excel e di Google Sheets (giorni dal 30/12/1899), come arriva da un CSV.
+  if (/^\d{5}$/.test(t) && Number(t) > 36_000 && Number(t) < 75_000) {
+    return new Date(Date.UTC(1899, 11, 30) + Number(t) * 86_400_000).toISOString().slice(0, 10);
+  }
   let anno: number, mese: number, giorno: number;
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
   if (m) {
@@ -348,6 +388,8 @@ export interface FoglioLetto {
   preset: Preset;
   intestazione: Intestazione;
   pronte: RigaPronta[];
+  /** Solo con il preset «lotti». */
+  lotti: RigaLotto[];
   scartate: RigaScartata[];
   /** Le righe vuote o di soli spazi: si saltano senza dirlo riga per riga. */
   vuote: number;
@@ -369,15 +411,26 @@ function taglia(testo: string, massimo: number): string {
 /** Ogni riga del foglio, letta con la mappatura del preset. */
 export function leggiFoglio(righe: readonly (readonly string[])[], preset: Preset): FoglioLetto {
   const intestazione = trovaIntestazione(righe, preset);
-  const vuoto: FoglioLetto = { preset, intestazione, pronte: [], scartate: [], vuote: 0, oltre: 0 };
+  const vuoto: FoglioLetto = { preset, intestazione, pronte: [], lotti: [], scartate: [], vuote: 0, oltre: 0 };
+  let inWatchlist = false;
   if (intestazione.indice < 0) return vuoto;
   const dati = righe.slice(intestazione.indice + 1);
   const lette = dati.slice(0, RIGHE_MASSIME);
   vuoto.oltre = Math.max(0, dati.length - RIGHE_MASSIME);
   lette.forEach((riga, i) => {
     const numero = intestazione.indice + 2 + i;
-    if (riga.every((c) => !c.trim())) {
+    const piene = riga.filter((c) => c.trim());
+    // Le righe vuote e quelle di titolo (una cella sola, come il banner «WATCHLIST · …») si saltano;
+    // sotto il banner della Watchlist i lotti vanno in Watchlist.
+    if (piene.length <= 1 && !piene.some((c) => /^https?:\/\//i.test(c.trim()))) {
+      if (/^\s*watchlist\b/i.test(piene[0] ?? "")) inWatchlist = true;
       vuoto.vuote += 1;
+      return;
+    }
+    if (preset === "lotti") {
+      const esito = leggiRigaLotto(riga, numero, intestazione.mappatura, inWatchlist);
+      if ("errore" in esito) vuoto.scartate.push(esito);
+      else vuoto.lotti.push(esito);
       return;
     }
     const esito = leggiRiga(riga, numero, preset, intestazione.mappatura);
@@ -501,6 +554,233 @@ export function leggiRiga(riga: readonly string[], numero: number, preset: Prese
   const noteMie = cella("noteMie");
   if (noteMie) pronta.noteMie = noteMie;
   if (archivio) pronta.archivio = archivio;
+  return pronta;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lotti d'asta
+
+export const STATI_LOTTO_IMPORT = ["da_studiare", "visita_da_chiedere", "visita_fissata", "visitato", "offerta_in_preparazione", "offerta_depositata", "rinviata"] as const;
+export type StatoLottoImport = (typeof STATI_LOTTO_IMPORT)[number];
+
+/** Gli stati del foglio delle aste («Da analizzare», «Prenotazione visita», …) e quelli del gestionale. */
+const STATI_FOGLIO_ASTE: Record<string, StatoLottoImport> = {
+  daanalizzare: "da_studiare",
+  dastudiare: "da_studiare",
+  inverifica: "da_studiare",
+  watchlist: "da_studiare",
+  prenotazionevisita: "visita_da_chiedere",
+  visitadachiedere: "visita_da_chiedere",
+  visitarichiesta: "visita_da_chiedere",
+  visitafissata: "visita_fissata",
+  visitato: "visitato",
+  visitata: "visitato",
+  offertainpreparazione: "offerta_in_preparazione",
+  offertadepositata: "offerta_depositata",
+  rinviata: "rinviata",
+};
+
+export interface Procedura {
+  rge: string | null;
+  numeroLotto: string | null;
+  tribunale: string | null;
+}
+
+/**
+ * «RGE 257/2023 · lotto unico» → 257/2023, lotto unico; «F 143/1995 (fallimento) · lotto 1» →
+ * F 143/1995, lotto 1; «Ruolo 586/2019 (contenzioso civile, Trib. Novara) · lotto 3» → anche il
+ * tribunale. Senza «Trib.» il tribunale resta vuoto: non si indovina.
+ */
+export function leggiProcedura(testo: string): Procedura {
+  const [primo = "", ...resto] = testo.split("·");
+  const tribunale = /trib(?:unale)?\.?\s+(?:di\s+)?([A-ZÀ-Ü][\wÀ-ü' ]{1,60}?)\s*[),]/i.exec(`${primo})`)?.[1]?.trim() ?? null;
+  const rgeTesto = primo.replace(/\([^)]*\)/g, " ").replace(/^\s*R\.?G\.?E\.?\s+/i, "").replace(/\s+/g, " ").trim();
+  const lotto = /lotto\s+([\w/-]+)/i.exec(resto.join(" "))?.[1] ?? null;
+  return { rge: rgeTesto ? rgeTesto.slice(0, 40) : null, numeroLotto: lotto ? lotto.slice(0, 20) : null, tribunale };
+}
+
+/** «14/12/26 13:00», «2027-01-12T12:00», «15/12/2026» → data e, se c'è, ora (HH:MM). */
+export function leggiDataOra(testo: string): { data: string; ora: string | null } | null {
+  const t = testo.trim().replace(/\s+(alle|ore|h)\s+/i, " ");
+  const m = /^(.+?)[\sT]+(\d{1,2})[:.](\d{2})$/.exec(t);
+  if (m) {
+    const data = leggiData(m[1]!);
+    const ore = Number(m[2]);
+    const minuti = Number(m[3]);
+    if (!data || ore > 23 || minuti > 59) return null;
+    return { data, ora: `${String(ore).padStart(2, "0")}:${String(minuti).padStart(2, "0")}` };
+  }
+  const data = leggiData(t);
+  return data ? { data, ora: null } : null;
+}
+
+export interface RigaLotto {
+  numero: number;
+  etichetta: string;
+  lotto: {
+    comune: string;
+    /** Obbligatoria come in «Nuovo lotto»: serve al nome dell'immobile. */
+    via: string;
+    civico?: string;
+    zona?: string;
+    link?: string;
+    mq?: number;
+    occupazione?: Occupazione;
+    tribunale?: string;
+    rge?: string;
+    numeroLotto?: string;
+    esperimento: number;
+    prezzoBase?: number;
+    offertaMinima?: number;
+    /** Data e ora a Roma, «AAAA-MM-GGTHH:MM», come i campi del modulo del lotto. */
+    termineOfferte?: string;
+    dataAsta?: string;
+    visitaEntro?: string;
+    visita?: string;
+    censimento: "promosso" | "watchlist";
+    stato: StatoLottoImport;
+    prossimaMossa?: string;
+    quando?: string;
+  };
+  noteMie?: string;
+  nota: string;
+  avvisi: string[];
+}
+
+function leggiOccupazioneAsta(testo: string): Occupazione | null {
+  const v = leggiOccupazione(testo);
+  if (v) return v;
+  const t = normalizzaIntestazione(testo);
+  if (t.startsWith("occupat")) return "occupato";
+  if (t.startsWith("locat") || t.startsWith("affittat")) return "locato";
+  if (t.startsWith("liber")) return "libero";
+  if (t.startsWith("daverific") || t.startsWith("dachieder") || t.startsWith("noninidicat") || t.startsWith("nonindicat")) return "da_chiedere";
+  return null;
+}
+
+export function leggiRigaLotto(riga: readonly string[], numero: number, mappatura: Mappatura, inWatchlist: boolean): RigaLotto | RigaScartata {
+  const cella = (c: Campo): string => {
+    const i = mappatura[c];
+    return i === undefined ? "" : (riga[i] ?? "").trim();
+  };
+  const avvisi: string[] = [];
+  // «Cagliari (Pirri) - Via Santa Rosalia 54-58 · L1»: il «· L1» è il lotto, la parentesi del comune è la zona;
+  // «Via Italia / ingresso carrabile Via Austria»: vale la prima via.
+  const immobile = cella("immobile");
+  const pulito = immobile.replace(/\s*·\s*L\s*\d+\s*$/i, "");
+  const conComune = /^([^()\-–]+?)\s*\(([^()]+)\)\s*([-–]\s.*)$/.exec(pulito);
+  const daLeggere = conComune ? `${conComune[1]} ${conComune[3]}` : pulito;
+  const indirizzo = leggiImmobile(daLeggere.replace(/\s\/\s.*$/, ""));
+  if (conComune && !indirizzo.zona && conComune[2]!.trim().length <= 40) indirizzo.zona = conComune[2]!.trim();
+  const comune = cella("comune") || indirizzo.comune;
+  const etichetta = immobile || `Riga ${numero}`;
+  if (!comune) return { numero, etichetta, errore: "Manca il comune: scrivilo come «Comune - Via …» nella colonna Immobile." };
+
+  const statoTesto = cella("stato");
+  const watchlist = inWatchlist || normalizzaIntestazione(statoTesto) === "watchlist";
+  if (!indirizzo.via) return { numero, etichetta, errore: "Manca la via: scrivila come «Comune - Via …» nella colonna Immobile." };
+  const lotto: RigaLotto["lotto"] = { comune: comune.slice(0, 80), via: indirizzo.via, esperimento: 1, censimento: watchlist ? "watchlist" : "promosso", stato: "da_studiare" };
+  if (indirizzo.civico) lotto.civico = indirizzo.civico;
+  if (indirizzo.zona) lotto.zona = indirizzo.zona.slice(0, 60);
+  if (statoTesto) {
+    const v = STATI_FOGLIO_ASTE[normalizzaIntestazione(statoTesto)];
+    if (v) lotto.stato = v;
+    else avvisi.push(`Stato «${taglia(statoTesto, 30)}» sconosciuto: messo «Da studiare».`);
+  }
+  const link = cella("link");
+  if (link) {
+    if (normalizzaLink(link)) lotto.link = link;
+    else avvisi.push(`Link non valido, non importato: «${taglia(link, 60)}».`);
+  }
+  const mq = cella("mq");
+  if (mq) {
+    const n = leggiNumero(mq);
+    if (n !== null && n > 0 && n < 100_000) lotto.mq = Math.round(n * 100) / 100;
+    else avvisi.push(`Superficie non letta: «${taglia(mq, 30)}».`);
+  }
+  const occupazione = cella("occupazione");
+  if (occupazione) {
+    const v = leggiOccupazioneAsta(occupazione);
+    if (v) lotto.occupazione = v;
+    else avvisi.push(`Occupazione «${taglia(occupazione, 30)}» sconosciuta: lasciata vuota.`);
+  }
+  const procedura = cella("procedura");
+  if (procedura) {
+    const p = leggiProcedura(procedura);
+    if (p.rge) lotto.rge = p.rge;
+    if (p.numeroLotto) lotto.numeroLotto = p.numeroLotto;
+    if (p.tribunale) lotto.tribunale = p.tribunale.slice(0, 80);
+  }
+  const esperimento = cella("esperimento");
+  if (esperimento) {
+    const n = leggiNumero(esperimento);
+    if (n !== null && Number.isInteger(n) && n >= 1 && n <= 30) lotto.esperimento = n;
+    else avvisi.push(`Esperimento «${taglia(esperimento, 10)}» non letto: messo 1.`);
+  } else avvisi.push("Esperimento mancante: messo 1.");
+  for (const [campo, chiave, nome] of [["prezzoBase", "prezzoBase", "Prezzo base"], ["offertaMinima", "offertaMinima", "Offerta minima"]] as const) {
+    const testo = cella(campo);
+    if (!testo) continue;
+    const n = leggiNumero(testo);
+    if (n !== null && n > 0 && n < 1e10) lotto[chiave] = Math.round(n * 100) / 100;
+    else avvisi.push(`${nome} non letto: «${taglia(testo, 30)}».`);
+  }
+  if (lotto.prezzoBase !== undefined && lotto.offertaMinima !== undefined && lotto.offertaMinima > lotto.prezzoBase) {
+    avvisi.push("Offerta minima sopra il prezzo base: tolto il prezzo base, da ricontrollare.");
+    delete lotto.prezzoBase;
+  }
+  const istante = (campo: Campo, nome: string): { data: string; ora: string | null } | null => {
+    const testo = cella(campo);
+    if (!testo) return null;
+    const d = leggiDataOra(testo);
+    if (!d) avvisi.push(`${nome} non è una data: «${taglia(testo, 30)}» (resta nella nota).`);
+    return d;
+  };
+  const termine = istante("termineOfferte", "Termine per le offerte");
+  if (termine) lotto.termineOfferte = `${termine.data}T${termine.ora ?? "12:00"}`;
+  const asta = istante("dataAsta", "Data dell'asta");
+  if (asta) {
+    lotto.dataAsta = `${asta.data}T${asta.ora ?? "00:00"}`;
+    // Senza ora, l'asta dello stesso giorno del termine non può venirne prima.
+    if (lotto.termineOfferte && lotto.dataAsta < lotto.termineOfferte) lotto.dataAsta = lotto.termineOfferte;
+  }
+  const entro = cella("visitaEntro");
+  if (entro) {
+    const d = leggiData(entro);
+    if (d) lotto.visitaEntro = d;
+    else avvisi.push(`«Visita entro» non è una data: «${taglia(entro, 30)}».`);
+  }
+  // «Visita»: una data, oppure «richiesta 16/12» o «no», che restano solo nella nota.
+  const visitaTesto = cella("visita");
+  const visita = visitaTesto ? leggiDataOra(visitaTesto) : null;
+  if (visita) lotto.visita = `${visita.data}T${visita.ora ?? "00:00"}`;
+  const mossa = cella("prossimaMossa");
+  if (mossa) {
+    if (mossa.length > MASSIMO_MOSSA) avvisi.push("Prossima mossa più lunga di 300 caratteri: tagliata (il testo intero è nella nota).");
+    lotto.prossimaMossa = taglia(mossa, MASSIMO_MOSSA);
+  }
+  const quando = cella("quando");
+  if (quando) {
+    const d = leggiData(quando);
+    if (d) lotto.quando = d;
+    else avvisi.push(`«Quando» non è una data: «${taglia(quando, 30)}».`);
+  }
+
+  const parti = [`Importato dal foglio (${PRESET_IMPORT.lotti.scheda}, riga ${numero}): ${etichetta}.`];
+  if (procedura) parti.push(`Procedura: ${procedura}.`);
+  const delegato = cella("delegato");
+  if (delegato) parti.push(`Contatti: ${delegato}.`);
+  const semaforo = cella("semaforo");
+  const perche = cella("perche");
+  if (semaforo || perche) parti.push([semaforo && `Semaforo: ${semaforo}.`, perche && `Perché: ${perche}`].filter(Boolean).join(" "));
+  if (visitaTesto && !visita) parti.push(`Visita: ${visitaTesto}.`);
+  if (mossa.length > MASSIMO_MOSSA) parti.push(`Prossima mossa per intero: ${mossa}`);
+  const nota = cella("nota");
+  if (nota) parti.push(nota);
+  const testo = parti.join("\n");
+  if (testo.length > MASSIMO_NOTA) avvisi.push("Nota più lunga di 4.000 caratteri: tagliata.");
+  const pronta: RigaLotto = { numero, etichetta, lotto, nota: taglia(testo, MASSIMO_NOTA), avvisi };
+  const noteMie = cella("noteMie");
+  if (noteMie) pronta.noteMie = noteMie;
   return pronta;
 }
 

@@ -12,12 +12,13 @@ import "server-only";
 // di «Nuovo annuncio» e dello strumento MCP: un immobile già presente (stesso link o stesso
 // indirizzo) non si crea due volte, e reimportare lo stesso foglio non cambia niente.
 import readXlsxFile from "read-excel-file/node";
-import { leggiFoglio, PRESET_IMPORT, testoCella, type FoglioLetto, type Preset, type RigaPronta } from "@/app/(interno)/importa/_lib/preset";
+import { leggiFoglio, PRESET_IMPORT, testoCella, type FoglioLetto, type Preset, type RigaLotto, type RigaPronta } from "@/app/(interno)/importa/_lib/preset";
 import { inserisciAnnuncio } from "@/server/annunci";
 import { scriviNoteMie } from "@/server/beni-riservati";
 import { comeUtente, type Utente } from "@/server/contesto";
 import { ErroreDati, sql, type Transazione } from "@/server/db";
 import { decodificaCsv, indovinaSeparatore, leggiCsv } from "./estratti";
+import { creaLottoIn } from "./aste";
 import { messaggioDa } from "./azioni";
 
 /** Il nome dell'autore delle note dell'importazione, nelle Note AI della scheda. */
@@ -73,6 +74,8 @@ export function leggiTesto(testo: string): string[][] {
 export type EsitoRiga =
   | { numero: number; etichetta: string; esito: "creato"; codice: string; nome: string; avvisi: string[] }
   | { numero: number; etichetta: string; esito: "doppione"; codice: string; nome: string; beneId: string; per: "link" | "indirizzo" }
+  /** Un lotto già nel censimento: il messaggio dice quale (stesso link, indirizzo o procedura). */
+  | { numero: number; etichetta: string; esito: "doppione"; messaggio: string }
   | { numero: number; etichetta: string; esito: "scartato"; errore: string };
 
 export interface EsitoImportazione {
@@ -118,6 +121,24 @@ async function importaRiga(utente: Utente, tx: Transazione, r: RigaPronta): Prom
   return { numero: r.numero, etichetta: r.etichetta, esito: "creato", codice: esito.codice, nome: esito.nome, avvisi };
 }
 
+/** Un lotto d'asta, con la stessa funzione di «Nuovo lotto» (doppioni per link, indirizzo e procedura). */
+async function importaLotto(utente: Utente, tx: Transazione, r: RigaLotto): Promise<EsitoRiga> {
+  const avvisi = [...r.avvisi];
+  let salvato;
+  try {
+    salvato = await creaLottoIn(tx, r.lotto, { maxVeloce: false, ...(r.noteMie && utente.eAdmin ? { noteMie: r.noteMie } : {}) });
+  } catch (errore) {
+    if (errore instanceof ErroreDati && errore.codice === "doppione") {
+      return { numero: r.numero, etichetta: r.etichetta, esito: "doppione", messaggio: errore.message };
+    }
+    throw errore;
+  }
+  if (r.noteMie && !utente.eAdmin) avvisi.push("Note mie non importate: le scrive solo l'amministratore.");
+  const bene = await tx.una<{ id: string }>(sql`select bene_id as id from public.lotti where id = ${salvato.id}`);
+  if (bene) await tx.esegui(sql`insert into public.note_ai (bene_id, testo, autore) values (${bene.id}, ${r.nota}, ${AUTORE_IMPORTAZIONE})`);
+  return { numero: r.numero, etichetta: r.etichetta, esito: "creato", codice: salvato.codice, nome: salvato.nome, avvisi };
+}
+
 /**
  * Legge le righe con il preset e le scrive, una per una. Con `prova` tutto si annulla alla fine e
  * l'esito dice che cosa sarebbe successo.
@@ -129,10 +150,14 @@ export async function importaFoglio(utente: Utente, preset: Preset, righe: reado
   }
   const esiti: EsitoRiga[] = foglio.scartate.map((s) => ({ numero: s.numero, etichetta: s.etichetta, esito: "scartato", errore: s.errore }));
   const lavoro = async (tx: Transazione) => {
-    for (const r of foglio.pronte) {
+    const lavori = [
+      ...foglio.pronte.map((r) => ({ r, fai: () => importaRiga(utente, tx, r) })),
+      ...foglio.lotti.map((r) => ({ r, fai: () => importaLotto(utente, tx, r) })),
+    ];
+    for (const { r, fai } of lavori) {
       await tx.esegui(sql`savepoint riga_importata`);
       try {
-        esiti.push(await importaRiga(utente, tx, r));
+        esiti.push(await fai());
         await tx.esegui(sql`release savepoint riga_importata`);
       } catch (errore) {
         await tx.esegui(sql`rollback to savepoint riga_importata`);

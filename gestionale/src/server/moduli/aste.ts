@@ -1102,10 +1102,25 @@ export async function creaLotto(
   dati: DatiLotto,
   opzioni: { noteMie?: string | null; beneId?: string } = {},
 ): Promise<LottoSalvato> {
+  linkNormalizzato(dati.link);
+  if (opzioni.beneId !== undefined && !ID.safeParse(opzioni.beneId).success) throw new ErroreDati("non_trovato", "Immobile non trovato.");
+  return comeUtente(utente, (tx) => creaLottoIn(tx, dati, opzioni));
+}
+
+/**
+ * Il lavoro di creaLotto dentro una transazione già aperta con l'identità di chi scrive: serve
+ * all'importazione dai fogli, che mette ogni riga in un savepoint della stessa transazione. Con
+ * `maxVeloce: false` il max veloce non si calcola (l'importazione non scrive offerte max).
+ */
+export async function creaLottoIn(
+  tx: Transazione,
+  dati: DatiLotto,
+  opzioni: { noteMie?: string | null; beneId?: string; maxVeloce?: boolean } = {},
+): Promise<LottoSalvato> {
   const link = linkNormalizzato(dati.link);
   const { beneId } = opzioni;
   if (beneId !== undefined && !ID.safeParse(beneId).success) throw new ErroreDati("non_trovato", "Immobile non trovato.");
-  return comeUtente(utente, async (tx) => {
+  {
     const parametri = await leggiParametri(tx);
     if (beneId !== undefined) await immobileSenzaLotto(tx, beneId);
     await controllaDoppioni(
@@ -1164,11 +1179,11 @@ export async function creaLotto(
     `);
     if (!lotto) throw new ErroreDati("sconosciuto");
     const maxVeloce =
-      dati.mq !== undefined && dati.zona
+      opzioni.maxVeloce !== false && dati.mq !== undefined && dati.zona
         ? await salvaMaxVeloce(tx, bene.id, { mq: dati.mq, zona: dati.zona, pratiche: dati.pratiche ?? null }, parametri)
         : null;
     return { id: lotto.id, codice: bene.codice, nome: bene.nome, maxVeloce };
-  });
+  }
 }
 
 /** L'inserimento rapido dal censimento: un lotto «nuovo», da studiare, col max veloce al volo. */

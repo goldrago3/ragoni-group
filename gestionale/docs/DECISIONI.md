@@ -2265,4 +2265,16 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   ancora a mano.** *Alternativa:* La mappatura a tendine, come per gli estratti conto. *Motivo:* I
   fogli sono i nostri e hanno intestazioni fisse; la scelta a mano arriva con i preset dei fogli
   meno ordinati.
+- **I Lotti vivi delle aste si importano con `creaLottoIn`, il corpo di `creaLotto` dentro una
+  transazione già aperta: doppioni per link, indirizzo e procedura come in «Nuovo lotto». Il max
+  veloce non si calcola all'importazione.** *Alternativa:* Chiamare `creaLotto`, che apre la sua
+  transazione. *Motivo:* La prova senza scrivere e il savepoint per riga vogliono una transazione
+  sola; l'offerta max la decide il Calcolo ROI, non un'importazione con i parametri d'esempio.
+- **Nel foglio delle aste: le righe sotto il banner «WATCHLIST» e quelle con stato «Watchlist» vanno
+  in Watchlist, le altre sono promosse. Il tribunale si scrive solo se la procedura lo dice
+  («Trib. Novara»). Il contatto del delegato resta nella nota, non diventa una scheda in rubrica.
+  Una data senza ora vale le 00:00 (l'asta) o le 12:00 (il termine), e l'asta non viene mai prima del
+  termine.** *Alternativa:* Indovinare tribunale e delegato. *Motivo:* Nella colonna Contatto
+  stanno più persone e numeri insieme («Delegata … · IVG …»): una scheda sbagliata in rubrica costa
+  più di una scritta a mano.
 
