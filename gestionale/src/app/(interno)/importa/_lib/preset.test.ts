@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leggiCategoria, leggiData, leggiDataOra, leggiFoglio, leggiImmobile, leggiMotivo, leggiProcedura, leggiStato, testoCella, tipologiaDa, trovaIntestazione } from "./preset";
+import { leggiCategoria, leggiData, leggiDataOra, leggiFoglio, leggiImmobile, leggiMotivo, leggiProcedura, leggiStato, leggiZona, testoCella, tipologiaDa, trovaIntestazione } from "./preset";
 
 // Le prime righe vere della scheda Pipeline di Mercato_Libero_Scouting (dicembre 2026), accorciate.
 const TESTA_PIPELINE = [
@@ -216,5 +216,67 @@ describe("censimento delle aste", () => {
     expect(l?.lotto).toMatchObject({ rge: "LG 14/2025", numeroLotto: "2", mq: 176, esperimento: 2, offertaMinima: 180000, termineOfferte: "2026-12-01T13:00", dataAsta: "2026-12-02T00:00", stato: "da_studiare" });
     expect(l?.nota).toContain("Tipologia: Negozio.");
     expect(l?.nota).toContain("Visto il 23/11/2026.");
+  });
+});
+
+describe("rubrica contatti", () => {
+  // La forma vera delle schede della Rubrica contatti, con persone inventate.
+  const IMPRESE = [
+    ["IMPRESE EDILI"],
+    ["Una riga per persona o ditta. \"Ultimo contatto\" si aggiorna da solo dal foglio Storico: non scriverci."],
+    [],
+    ["Nome", "Impresa", "Lavori che fa", "Zona", "Telefono", "Email", "Come l'ho conosciuto", "Voto (1-5)", "Ultimo contatto", "Note"],
+    ["Prove Edilizia", "Prove Srls", "Opere edili", "Monserrato, Via delle Prove 17", "", "", "Via Prova 1", "3", "", "Impresa di fiducia."],
+    ["Mario Collaudo", "", "Opere edili", "", "", "", "", "", "", "Disposto a finanziare i lavori."],
+  ];
+  const PROFESSIONISTI = [
+    ["PROFESSIONISTI"],
+    ["Nome", "Studio", "Ruolo", "Zona", "Telefono", "Email", "Come l'ho conosciuto", "Voto (1-5)", "Ultimo contatto", "Note"],
+    ["Anna Notarile", "", "Notaio", "", "", "", "Rogito di prova", "", "04/08/2026", "Rogito il 04/08/2026."],
+    ["Solo Nome"],
+  ];
+
+  it("legge più schede di fila, con la categoria dal titolo", () => {
+    const f = leggiFoglio([["Imprese"], ...IMPRESE, [], ["Professionisti"], ...PROFESSIONISTI], "rubrica");
+    expect(f.scartate).toEqual([]);
+    expect(f.contatti.map((c) => [c.contatto.nome, c.categorie])).toEqual([
+      ["Prove Edilizia", ["impresa"]],
+      ["Mario Collaudo", ["impresa"]],
+      ["Anna Notarile", ["professionista", "notaio"]],
+      ["Solo Nome", ["professionista"]],
+    ]);
+    const [ditta, persona] = f.contatti;
+    expect(ditta?.contatto).toMatchObject({ tipo: "societa", azienda: "Prove Srls", comune: "Monserrato", indirizzo: "Via delle Prove 17" });
+    expect(ditta?.contatto.note).toBe("Che cosa fa: Opere edili\nCome l'ho conosciuto: Via Prova 1\nVoto: 3/5\n\nImpresa di fiducia.");
+    expect(persona?.contatto.tipo).toBe("persona");
+    expect(f.contatti[2]?.contatto.note).toContain("Ultimo contatto (dal foglio): 04/08/2026");
+  });
+
+  it("senza titolo la categoria viene dalla colonna dell'azienda", () => {
+    const f = leggiFoglio(
+      [
+        ["Nome", "Agenzia", "Cosa tratta", "Zona", "Telefono", "Email"],
+        ["Luigi Agentino", "Agenzia da verificare", "Vendita", "Quartu S.E.", "070 000 0000", "Info@Esempio-Agenzia.it"],
+        ["Senza Mail", "Case di Prova", "", "", "chiedere", "non so"],
+      ],
+      "rubrica",
+    );
+    const [a, b] = f.contatti;
+    expect(a?.categorie).toEqual(["agente"]);
+    expect(a?.contatto).toMatchObject({ comune: "Quartu S.E.", telefono: "070 000 0000", email: "info@esempio-agenzia.it" });
+    expect(a?.contatto.azienda).toBeUndefined();
+    expect(b?.avvisi).toHaveLength(2);
+    expect(b?.contatto.note).toContain("Email: non so");
+  });
+
+  it("senza titolo né colonna che dica la scheda, la riga si scarta e lo dice", () => {
+    const f = leggiFoglio([["Nome", "Zona", "Telefono", "Email"], ["Chi Sono", "Cagliari", "", ""]], "rubrica");
+    expect(f.scartate[0]?.errore).toMatch(/titolo/);
+  });
+
+  it("legge la zona", () => {
+    expect(leggiZona("Selargius, Via Istria 86")).toEqual({ comune: "Selargius", indirizzo: "Via Istria 86" });
+    expect(leggiZona("Via Roma 1")).toEqual({ indirizzo: "Via Roma 1" });
+    expect(leggiZona("Milano")).toEqual({ comune: "Milano" });
   });
 });

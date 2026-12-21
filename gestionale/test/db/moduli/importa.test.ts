@@ -150,3 +150,43 @@ describe("testo incollato", () => {
     expect(leggiTesto("Immobile\tMQ\nCagliari - Via Roma 1\t80\n")).toEqual([["Immobile", "MQ"], ["Cagliari - Via Roma 1", "80"]]);
   });
 });
+
+describe("rubrica contatti", () => {
+  const INTESTAZIONE = ["Nome", "Società", "Capitale e condizioni", "Città", "Telefono", "Email", "Come l'ho conosciuto", "Stato", "Ultimo contatto", "Note"];
+  const STUDIO = ["Nome", "Studio", "Ruolo", "Zona", "Telefono", "Email", "Come l'ho conosciuto", "Voto (1-5)", "Ultimo contatto", "Note"];
+  const righe = (): string[][] => [
+    ["Investitori"],
+    ["INVESTITORI"],
+    INTESTAZIONE,
+    ["Ugo Rubricante", "", "300-400k", "Cagliari", "", "", "", "In contatto", "", ""],
+    [],
+    ["Professionisti"],
+    STUDIO,
+    ["Ugo Rubricante", "Studio delle Prove", "Avvocato", "", "", "ugo@studio-prove.it", "", "", "", "Avvocato immobiliare."],
+  ];
+  async function contatto(nome: string) {
+    return come<{ categorie: string[]; email: string | null; comune: string | null; note: string | null }>(
+      pg,
+      "admin",
+      "select categorie, email, comune, note from public.contatti where nome = $1",
+      [nome],
+    );
+  }
+
+  it("chi è in due schede entra una volta sola, con le due categorie e l'email", async () => {
+    const prova = await importaFoglio(utenteDiProva("socio"), "rubrica", righe(), true);
+    expect(prova.conteggi).toMatchObject({ creati: 1, doppioni: 1, scartati: 0 });
+    expect((await contatto("Ugo Rubricante")).righe).toHaveLength(0);
+
+    const esito = await importaFoglio(utenteDiProva("socio"), "rubrica", righe(), false);
+    expect(esito.conteggi).toMatchObject({ creati: 1, doppioni: 1 });
+    const fatto = (await contatto("Ugo Rubricante")).righe;
+    expect(fatto).toHaveLength(1);
+    expect(fatto[0]).toMatchObject({ categorie: ["investitore", "professionista"], email: "ugo@studio-prove.it", comune: "Cagliari" });
+    expect(fatto[0]?.note).toBe("Capitale e condizioni: 300-400k\nStato: In contatto");
+
+    const ancora = await importaFoglio(utenteDiProva("socio"), "rubrica", righe(), false);
+    expect(ancora.conteggi).toMatchObject({ creati: 0, doppioni: 2 });
+    expect((await contatto("Ugo Rubricante")).righe).toHaveLength(1);
+  });
+});

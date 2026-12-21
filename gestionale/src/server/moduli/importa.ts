@@ -12,8 +12,19 @@ import "server-only";
 // di «Nuovo annuncio» e dello strumento MCP: un immobile già presente (stesso link o stesso
 // indirizzo) non si crea due volte, e reimportare lo stesso foglio non cambia niente.
 import readXlsxFile from "read-excel-file/node";
-import { leggiFoglio, PRESET_IMPORT, testoCella, type FoglioLetto, type Preset, type RigaLotto, type RigaPronta } from "@/app/(interno)/importa/_lib/preset";
-import { inserisciAnnuncio } from "@/server/annunci";
+import {
+  leggiFoglio,
+  PRESET_IMPORT,
+  SCHEDE_RUBRICA,
+  testoCella,
+  type FoglioLetto,
+  type Preset,
+  type RigaContatto,
+  type RigaLotto,
+  type RigaPronta,
+} from "@/app/(interno)/importa/_lib/preset";
+import { NOMI_CATEGORIE } from "@/app/(interno)/rubrica/valori";
+import { cercaContattoEsistente, inserisciAnnuncio } from "@/server/annunci";
 import { scriviNoteMie } from "@/server/beni-riservati";
 import { comeUtente, type Utente } from "@/server/contesto";
 import { ErroreDati, sql, type Transazione } from "@/server/db";
@@ -51,6 +62,18 @@ export async function leggiFile(byte: Uint8Array, preset: Preset): Promise<FileL
       schede = await readXlsxFile(Buffer.from(byte));
     } catch {
       throw new ErroreDati("regola", "Il file Excel non si legge: aprilo e salvalo di nuovo come .xlsx, oppure scaricalo come CSV.");
+    }
+    if (preset === "rubrica") {
+      // La Rubrica contatti si legge tutta: le schede di persone di fila, ognuna preceduta dal
+      // suo nome (dà la categoria); lo Storico e il Prezziario no.
+      const nomi = new Map(schede.map((s) => [s.sheet.trim().toLowerCase(), s]));
+      const lette = SCHEDE_RUBRICA.flatMap((nome) => {
+        const s = nomi.get(nome.toLowerCase());
+        return s ? [{ nome, righe: s.data.map((r) => r.map(testoCella)) }] : [];
+      });
+      if (lette.length > 0) {
+        return { righe: lette.flatMap((s) => [[s.nome], ...s.righe, []]), scheda: lette.map((s) => s.nome).join(", "), formato: "excel" };
+      }
     }
     const voluta = PRESET_IMPORT[preset].scheda.toLowerCase();
     const scelta = schede.find((s) => s.sheet.trim().toLowerCase() === voluta) ?? schede[0];
@@ -140,19 +163,69 @@ async function importaLotto(utente: Utente, tx: Transazione, r: RigaLotto): Prom
 }
 
 /**
+ * Una persona della Rubrica contatti. Chi c'è già (stessa email, stesso telefono o stesso nome,
+ * con la regola di cercaContattoEsistente) non si crea due volte: prende la categoria nuova e i
+ * recapiti che gli mancavano, e l'esito lo dice. Le note non si toccano.
+ */
+async function importaContatto(tx: Transazione, r: RigaContatto): Promise<EsitoRiga> {
+  const c = r.contatto;
+  const trovato = await cercaContattoEsistente(tx, { nome: c.nome, telefono: c.telefono ?? null, email: c.email ?? null });
+  if (trovato) {
+    const prima = await tx.una<{ categorie: string[] }>(sql`select categorie from public.contatti where id = ${trovato.id}`);
+    const nuove = r.categorie.filter((k) => !prima?.categorie.includes(k));
+    const telefono = !trovato.telefono?.trim() && c.telefono ? c.telefono : null;
+    const email = !trovato.email && c.email ? c.email : null;
+    if (nuove.length > 0 || telefono || email) {
+      await tx.esegui(sql`
+        update public.contatti set
+          categorie = categorie || ${nuove}::text[],
+          telefono = coalesce(${telefono}::text, telefono),
+          email = coalesce(${email}::text, email)
+        where id = ${trovato.id}
+      `);
+    }
+    const aggiunto = [
+      ...nuove.map((k) => `la categoria ${NOMI_CATEGORIE[k].toLowerCase()}`),
+      ...(telefono ? ["il telefono"] : []),
+      ...(email ? ["l'email"] : []),
+    ];
+    const per = trovato.trovatoPer === "nome" ? "stesso nome" : trovato.trovatoPer === "email" ? "stessa email" : "stesso telefono";
+    return {
+      numero: r.numero,
+      etichetta: r.etichetta,
+      esito: "doppione",
+      messaggio: `C'è già in rubrica come ${trovato.nome} (${per})${aggiunto.length > 0 ? `: si aggiunge ${aggiunto.join(", ")}` : ""}.`,
+    };
+  }
+  const nuovo = await tx.una<{ id: string; nome: string }>(sql`
+    insert into public.contatti (tipo, nome, categorie, telefono, email, azienda, ruolo_aziendale, indirizzo, comune, note)
+    values (${c.tipo}, ${c.nome}, ${r.categorie}::text[], ${c.telefono ?? null}, ${c.email ?? null}, ${c.azienda ?? null},
+      ${c.ruoloAziendale ?? null}, ${c.indirizzo ?? null}, ${c.comune ?? null}, ${c.note ?? null})
+    returning id, nome
+  `);
+  if (!nuovo) throw new ErroreDati("sconosciuto");
+  const categoria = r.categorie[0];
+  return { numero: r.numero, etichetta: r.etichetta, esito: "creato", codice: categoria ? NOMI_CATEGORIE[categoria] : "Contatto", nome: nuovo.nome, avvisi: r.avvisi };
+}
+
+/**
  * Legge le righe con il preset e le scrive, una per una. Con `prova` tutto si annulla alla fine e
  * l'esito dice che cosa sarebbe successo.
  */
 export async function importaFoglio(utente: Utente, preset: Preset, righe: readonly (readonly string[])[], prova: boolean): Promise<EsitoImportazione> {
   const foglio = leggiFoglio(righe, preset);
   if (foglio.intestazione.indice < 0) {
-    throw new ErroreDati("regola", "Non trovo la riga delle intestazioni: servono almeno tre colonne del foglio, tra cui Immobile o Comune.");
+    throw new ErroreDati(
+      "regola",
+      `Non trovo la riga delle intestazioni: servono almeno tre colonne del foglio, tra cui ${preset === "rubrica" ? "Nome" : "Immobile o Comune"}.`,
+    );
   }
   const esiti: EsitoRiga[] = foglio.scartate.map((s) => ({ numero: s.numero, etichetta: s.etichetta, esito: "scartato", errore: s.errore }));
   const lavoro = async (tx: Transazione) => {
     const lavori = [
       ...foglio.pronte.map((r) => ({ r, fai: () => importaRiga(utente, tx, r) })),
       ...foglio.lotti.map((r) => ({ r, fai: () => importaLotto(utente, tx, r) })),
+      ...foglio.contatti.map((r) => ({ r, fai: () => importaContatto(tx, r) })),
     ];
     for (const { r, fai } of lavori) {
       await tx.esegui(sql`savepoint riga_importata`);

@@ -20,10 +20,10 @@ const NOMI_ESITI: Record<EsitoRiga["esito"], { prova: string; fatto: string }> =
   scartato: { prova: "Scartata", fatto: "Scartata" },
 };
 
-function colonne(prova: boolean): Colonna<EsitoRiga>[] {
+function colonne(prova: boolean, preset: Preset): Colonna<EsitoRiga>[] {
   return [
     { chiave: "riga", titolo: "Riga", tipo: "numero", larghezza: "stretta", cella: (r) => r.numero },
-    { chiave: "immobile", titolo: "Immobile", principale: true, larghezza: "larga", cella: (r) => r.etichetta },
+    { chiave: "immobile", titolo: preset === "rubrica" ? "Contatto" : "Immobile", principale: true, larghezza: "larga", cella: (r) => r.etichetta },
     { chiave: "esito", titolo: "Esito", telefono: "testa", larghezza: "stretta", cella: (r) => (prova ? NOMI_ESITI[r.esito].prova : NOMI_ESITI[r.esito].fatto) },
     {
       chiave: "dettaglio",
@@ -53,6 +53,10 @@ function colonne(prova: boolean): Colonna<EsitoRiga>[] {
         ),
     },
   ];
+}
+
+function cosa(preset: Preset): string {
+  return preset === "rubrica" ? "contatti" : preset === "lotti" || preset === "censimento" ? "lotti" : "immobili";
 }
 
 export function ModuloImportaFoglio({ presetIniziale }: { presetIniziale: Preset }) {
@@ -125,8 +129,8 @@ export function ModuloImportaFoglio({ presetIniziale }: { presetIniziale: Preset
           <Pila spazio="medio">
             <Avviso tipo={esito.prova ? "info" : "successo"} titolo={esito.prova ? "Prova: niente è stato salvato" : "Importazione fatta"}>
               {esito.prova
-                ? `Dal ${stato.origine ?? "file"}: ${esito.conteggi.creati} immobili si creerebbero, ${esito.conteggi.doppioni} ci sono già, ${esito.conteggi.scartati} righe si scartano.`
-                : `Dal ${stato.origine ?? "file"}: ${esito.conteggi.creati} immobili creati, ${esito.conteggi.doppioni} c'erano già, ${esito.conteggi.scartati} righe scartate.`}
+                ? `Dal ${stato.origine ?? "file"}: ${esito.conteggi.creati} ${cosa(esito.preset)} si creerebbero, ${esito.conteggi.doppioni} ci sono già, ${esito.conteggi.scartati} righe si scartano.`
+                : `Dal ${stato.origine ?? "file"}: ${esito.conteggi.creati} ${cosa(esito.preset)} creati, ${esito.conteggi.doppioni} c'erano già, ${esito.conteggi.scartati} righe scartate.`}
             </Avviso>
             <ElencoDati colonne={2} etichetta="Che cosa c'è nel file">
               <Dato termine={esito.prova ? "Da creare" : "Creati"} numero>
@@ -154,7 +158,7 @@ export function ModuloImportaFoglio({ presetIniziale }: { presetIniziale: Preset
                 {esito.letto.oltre > 0 ? <li>Oltre il limite di 1.000 righe, non lette: {esito.letto.oltre}</li> : null}
               </ul>
             </details>
-            <Tabella didascalia="Esito riga per riga" colonne={colonne(esito.prova)} righe={esito.righe} chiave={(r) => String(r.numero)} larga />
+            <Tabella didascalia="Esito riga per riga" colonne={colonne(esito.prova, esito.preset)} righe={esito.righe} chiave={(r) => String(r.numero)} larga />
           </Pila>
         ) : null}
       </Pila>

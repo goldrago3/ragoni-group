@@ -26,13 +26,14 @@ import {
   type StatoVivo,
   type Struttura,
 } from "@/app/(interno)/mercato/valori";
+import { NOMI_CATEGORIE as NOMI_CATEGORIE_RUBRICA, type Categoria as CategoriaContatto, type TipoContatto } from "@/app/(interno)/rubrica/valori";
 import { leggiNumero } from "@/lib/formato";
 import { normalizzaLink } from "@/lib/link";
 
 // ---------------------------------------------------------------------------------------------
 // Preset
 
-export const PRESET = ["pipeline", "archivio", "lotti", "censimento"] as const;
+export const PRESET = ["pipeline", "archivio", "lotti", "censimento", "rubrica"] as const;
 export type Preset = (typeof PRESET)[number];
 
 export const CAMPI = [
@@ -67,6 +68,18 @@ export const CAMPI = [
   "nota",
   "tipologiaTesto",
   "vistoIl",
+  "nome",
+  "azienda",
+  "attivita",
+  "ruolo",
+  "zona",
+  "telefono",
+  "email",
+  "conosciuto",
+  "voto",
+  "statoRapporto",
+  "ultimoContatto",
+  "noteContatto",
 ] as const;
 export type Campo = (typeof CAMPI)[number];
 
@@ -102,6 +115,18 @@ export const NOMI_CAMPI: Record<Campo, string> = {
   nota: "Nota",
   tipologiaTesto: "Tipologia",
   vistoIl: "Visto il",
+  nome: "Nome",
+  azienda: "Agenzia, impresa o studio",
+  attivita: "Che cosa fa",
+  ruolo: "Ruolo",
+  zona: "Zona",
+  telefono: "Telefono",
+  email: "Email",
+  conosciuto: "Come l'ho conosciuto",
+  voto: "Voto",
+  statoRapporto: "Stato",
+  ultimoContatto: "Ultimo contatto",
+  noteContatto: "Note",
 };
 
 /** Le intestazioni che ogni campo riconosce, già normalizzate (normalizzaIntestazione). */
@@ -137,6 +162,18 @@ const ALIAS: Record<Campo, readonly string[]> = {
   nota: ["nota", "note"],
   tipologiaTesto: ["tipologia", "tipo"],
   vistoIl: ["vistoil", "visto"],
+  nome: ["nome", "nomeecognome", "ragionesociale"],
+  azienda: ["agenzia", "impresa", "ditta", "studio", "societa", "azienda"],
+  attivita: ["cosatratta", "lavorichefa", "specialita", "capitaleecondizioni", "capitale"],
+  ruolo: ["ruolo"],
+  zona: ["zona", "citta", "comune"],
+  telefono: ["telefono", "cellulare", "tel"],
+  email: ["email", "mail"],
+  conosciuto: ["comelhoconosciuto", "conosciuto"],
+  voto: ["voto", "voto15"],
+  statoRapporto: ["stato"],
+  ultimoContatto: ["ultimocontatto"],
+  noteContatto: ["note", "nota"],
 };
 
 export interface DefinizionePreset {
@@ -172,7 +209,17 @@ export const PRESET_IMPORT: Record<Preset, DefinizionePreset> = {
     scheda: "Censimento",
     campi: ["immobile", "comune", "link", "procedura", "tipologiaTesto", "mq", "esperimento", "offertaMinima", "prezzoBase", "dataAsta", "termineOfferte", "semaforo", "perche", "stato", "vistoIl", "nota", "noteMie"],
   },
+  rubrica: {
+    nome: "Rubrica contatti",
+    descrizione:
+      "Il foglio Rubrica contatti: con il file Excel si leggono tutte le schede (Investitori, Agenti, Imprese, Impiantisti, Tecnici, Professionisti), con le righe incollate la scheda che incolli. Chi c'è già in rubrica non si crea due volte: prende la categoria nuova.",
+    scheda: "Investitori",
+    campi: ["nome", "azienda", "attivita", "ruolo", "zona", "telefono", "email", "conosciuto", "voto", "statoRapporto", "ultimoContatto", "noteContatto"],
+  },
 };
+
+/** Le schede della Rubrica contatti, nell'ordine del foglio: lo Storico e il Prezziario no. */
+export const SCHEDE_RUBRICA = ["Investitori", "Agenti immobiliari", "Imprese", "Impiantisti", "Tecnici", "Professionisti"] as const;
 
 /** Quante righe si importano al massimo in un colpo: l'Archivio di oggi ne ha circa 410. */
 export const RIGHE_MASSIME = 1000;
@@ -223,6 +270,12 @@ export function mappaRiga(riga: readonly string[], preset: Preset): Intestazione
   return { indice: -1, mappatura, ignorate, riconosciute: Object.keys(mappatura).length };
 }
 
+function eIntestazione(m: { mappatura: Mappatura; riconosciute: number }, preset: Preset): boolean {
+  if (m.riconosciute < 3) return false;
+  if (preset === "rubrica") return m.mappatura.nome !== undefined;
+  return m.mappatura.immobile !== undefined || m.mappatura.comune !== undefined;
+}
+
 /**
  * La riga delle intestazioni: la prima, tra le prime 15, che riconosce almeno tre colonne e una
  * tra Immobile e Comune. Il titolo e le istruzioni in cima al foglio si saltano così.
@@ -230,7 +283,7 @@ export function mappaRiga(riga: readonly string[], preset: Preset): Intestazione
 export function trovaIntestazione(righe: readonly (readonly string[])[], preset: Preset): Intestazione {
   for (let i = 0; i < Math.min(righe.length, RIGHE_DI_TESTA); i++) {
     const m = mappaRiga(righe[i] ?? [], preset);
-    if (m.riconosciute >= 3 && (m.mappatura.immobile !== undefined || m.mappatura.comune !== undefined)) {
+    if (eIntestazione(m, preset)) {
       return { indice: i, mappatura: m.mappatura, ignorate: m.ignorate };
     }
   }
@@ -400,8 +453,10 @@ export interface FoglioLetto {
   preset: Preset;
   intestazione: Intestazione;
   pronte: RigaPronta[];
-  /** Solo con il preset «lotti». */
+  /** Solo con i preset «lotti» e «censimento». */
   lotti: RigaLotto[];
+  /** Solo con il preset «rubrica». */
+  contatti: RigaContatto[];
   scartate: RigaScartata[];
   /** Le righe vuote o di soli spazi: si saltano senza dirlo riga per riga. */
   vuote: number;
@@ -423,9 +478,10 @@ function taglia(testo: string, massimo: number): string {
 /** Ogni riga del foglio, letta con la mappatura del preset. */
 export function leggiFoglio(righe: readonly (readonly string[])[], preset: Preset): FoglioLetto {
   const intestazione = trovaIntestazione(righe, preset);
-  const vuoto: FoglioLetto = { preset, intestazione, pronte: [], lotti: [], scartate: [], vuote: 0, oltre: 0 };
+  const vuoto: FoglioLetto = { preset, intestazione, pronte: [], lotti: [], contatti: [], scartate: [], vuote: 0, oltre: 0 };
   let inWatchlist = false;
   if (intestazione.indice < 0) return vuoto;
+  if (preset === "rubrica") return leggiRubrica(righe, vuoto);
   const dati = righe.slice(intestazione.indice + 1);
   const lette = dati.slice(0, RIGHE_MASSIME);
   vuoto.oltre = Math.max(0, dati.length - RIGHE_MASSIME);
@@ -825,6 +881,186 @@ export function leggiRigaLotto(
 
 // ---------------------------------------------------------------------------------------------
 // Dal file alle celle
+
+
+// ---------------------------------------------------------------------------------------------
+// Rubrica contatti
+
+/** Una persona o una ditta della Rubrica contatti, pronta per la rubrica del gestionale. */
+export interface RigaContatto {
+  numero: number;
+  etichetta: string;
+  /** La categoria della scheda da cui viene (Imprese → impresa), più notaio per un notaio. */
+  categorie: CategoriaContatto[];
+  contatto: {
+    tipo: TipoContatto;
+    nome: string;
+    telefono?: string;
+    email?: string;
+    azienda?: string;
+    ruoloAziendale?: string;
+    indirizzo?: string;
+    comune?: string;
+    note?: string;
+  };
+  avvisi: string[];
+}
+
+/** La categoria dal nome della scheda o dal titolo sopra le intestazioni («IMPRESE EDILI»). */
+export function categoriaDaTitolo(testo: string): CategoriaContatto | null {
+  const t = normalizzaIntestazione(testo);
+  if (t.startsWith("investitor")) return "investitore";
+  if (t.startsWith("agent") || t.startsWith("agenzi")) return "agente";
+  if (t.startsWith("impiantist")) return "impiantista";
+  if (t.startsWith("impres")) return "impresa";
+  if (t.startsWith("tecnic")) return "tecnico";
+  if (t.startsWith("professionist")) return "professionista";
+  return null;
+}
+
+/** Senza titolo (righe incollate senza la testa), la categoria dalla colonna dell'azienda. */
+function categoriaDaColonna(intestazione: string | undefined, ruolo: string): CategoriaContatto | null {
+  const t = normalizzaIntestazione(intestazione ?? "");
+  if (t === "agenzia") return "agente";
+  if (t === "impresa") return "impresa";
+  if (t === "ditta") return "impiantista";
+  if (t === "societa") return "investitore";
+  if (t === "studio") return /notai|avvocat|commercialist|consulent|broker|assicura|banc|mediator/i.test(ruolo) ? "professionista" : "tecnico";
+  return null;
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Un nome che è una ditta e non una persona: «SGF Edilizia», «EDI Service srl». */
+const DITTA = /\b(s\.?r\.?l\.?s?|s\.?n\.?c\.?|s\.?a\.?s\.?|s\.?p\.?a\.?|edilizia|impianti|immobiliare|costruzioni)(\b|$)/i;
+/** Valori che non sono un'azienda: «Agenzia da verificare», «?». */
+const AZIENDA_VUOTA = /^(.*\bda (verificare|capire|chiedere)|n\.?d\.?|-+|\?+)$/i;
+const VIA = /^(via|viale|v\.le|piazza|p\.zza|corso|largo|vico|vicolo|località|loc\.|strada)\b/i;
+
+/** «Monserrato, Via Monte Linas 17» → comune e indirizzo; «Quartu S.E.» → solo il comune. */
+export function leggiZona(testo: string): { comune?: string; indirizzo?: string } {
+  const t = testo.trim();
+  if (!t) return {};
+  if (VIA.test(t)) return { indirizzo: t };
+  const virgola = t.indexOf(",");
+  if (virgola < 0) return { comune: t };
+  const comune = t.slice(0, virgola).trim();
+  const resto = t.slice(virgola + 1).trim();
+  return { ...(comune ? { comune } : {}), ...(resto ? { indirizzo: resto } : {}) };
+}
+
+/**
+ * La Rubrica contatti: una scheda o tutte di fila (il file Excel). Ogni volta che si incontra una
+ * riga d'intestazione si riparte con la sua mappatura, e la categoria si prende dal titolo sopra
+ * (o dal nome della scheda), se no dal nome della colonna dell'azienda.
+ */
+function leggiRubrica(righe: readonly (readonly string[])[], foglio: FoglioLetto): FoglioLetto {
+  const lette = righe.slice(0, RIGHE_MASSIME + RIGHE_DI_TESTA * SCHEDE_RUBRICA.length);
+  foglio.oltre = Math.max(0, righe.length - lette.length);
+  let mappatura: Mappatura | null = null;
+  let titolo: CategoriaContatto | null = null;
+  let intestazioneAzienda: string | undefined;
+  lette.forEach((riga, i) => {
+    const numero = i + 1;
+    const piene = riga.filter((c) => c.trim());
+    const sola = piene[0]?.trim() ?? "";
+    // Un titolo è in maiuscolo («IMPRESE EDILI») o è il nome della scheda; una riga con il solo
+    // nome, sotto le intestazioni, è una persona.
+    const eTitolo = sola !== "" && (sola === sola.toUpperCase() || (SCHEDE_RUBRICA as readonly string[]).includes(sola));
+    const soloNome = mappatura !== null && mappatura.nome !== undefined && piene.length === 1 && (riga[mappatura.nome] ?? "").trim() === sola;
+    if (piene.length <= 1 && (eTitolo || !soloNome)) {
+      const daTitolo = eTitolo ? categoriaDaTitolo(sola) : null;
+      if (daTitolo) titolo = daTitolo;
+      if (mappatura) foglio.vuote += 1;
+      return;
+    }
+    const candidata = mappaRiga(riga, "rubrica");
+    if (eIntestazione(candidata, "rubrica")) {
+      mappatura = candidata.mappatura;
+      intestazioneAzienda = candidata.mappatura.azienda !== undefined ? riga[candidata.mappatura.azienda] : undefined;
+      return;
+    }
+    if (!mappatura) return;
+    const esito = leggiRigaContatto(riga, numero, mappatura, titolo, intestazioneAzienda);
+    if ("errore" in esito) foglio.scartate.push(esito);
+    else foglio.contatti.push(esito);
+  });
+  return foglio;
+}
+
+export function leggiRigaContatto(
+  riga: readonly string[],
+  numero: number,
+  mappatura: Mappatura,
+  titolo: CategoriaContatto | null,
+  intestazioneAzienda: string | undefined,
+): RigaContatto | RigaScartata {
+  const cella = (c: Campo): string => {
+    const i = mappatura[c];
+    return i === undefined ? "" : (riga[i] ?? "").trim();
+  };
+  const nome = cella("nome");
+  const ruolo = cella("ruolo");
+  const etichetta = nome || `Riga ${numero}`;
+  if (!nome) return { numero, etichetta, errore: "Manca il nome." };
+  if (nome.length > 160) return { numero, etichetta: taglia(nome, 60), errore: "Il nome supera i 160 caratteri." };
+  const categoria = titolo ?? categoriaDaColonna(intestazioneAzienda, ruolo);
+  if (!categoria) return { numero, etichetta, errore: "Non capisco di che scheda è: incolla anche il titolo (per esempio «IMPRESE EDILI») sopra le intestazioni." };
+  const categorie: CategoriaContatto[] = [categoria];
+  if (/^notai/i.test(ruolo)) categorie.push("notaio");
+
+  const avvisi: string[] = [];
+  const note: string[] = [];
+  const contatto: RigaContatto["contatto"] = { tipo: DITTA.test(nome) ? "societa" : "persona", nome };
+  const azienda = cella("azienda");
+  if (azienda && !AZIENDA_VUOTA.test(azienda)) {
+    if (azienda.length <= 160) contatto.azienda = azienda;
+    else note.push(`Azienda: ${azienda}`);
+  }
+  if (ruolo) {
+    if (ruolo.length <= 80) contatto.ruoloAziendale = ruolo;
+    else note.push(`Ruolo: ${ruolo}`);
+  }
+  const telefono = cella("telefono");
+  if (telefono) {
+    if (telefono.length <= 40 && /\d{5}/.test(telefono.replace(/\D/g, ""))) contatto.telefono = telefono;
+    else {
+      note.push(`Telefono: ${telefono}`);
+      avvisi.push("Il telefono non sembra un numero: è nelle note.");
+    }
+  }
+  const email = cella("email").toLowerCase();
+  if (email) {
+    if (EMAIL.test(email) && email.length <= 254) contatto.email = email;
+    else {
+      note.push(`Email: ${email}`);
+      avvisi.push("L'email non sembra un indirizzo: è nelle note.");
+    }
+  }
+  const zona = leggiZona(cella("zona"));
+  if (zona.comune && zona.comune.length <= 80) contatto.comune = zona.comune;
+  else if (zona.comune) note.push(`Zona: ${zona.comune}`);
+  if (zona.indirizzo && zona.indirizzo.length <= 200) contatto.indirizzo = zona.indirizzo;
+  else if (zona.indirizzo) note.push(`Indirizzo: ${zona.indirizzo}`);
+
+  const attivita = cella("attivita");
+  if (attivita && attivita !== "?") note.push(`${categoria === "investitore" ? "Capitale e condizioni" : "Che cosa fa"}: ${attivita}`);
+  const conosciuto = cella("conosciuto");
+  if (conosciuto) note.push(`Come l'ho conosciuto: ${conosciuto}`);
+  const voto = cella("voto");
+  if (voto) note.push(`Voto: ${/^[1-5]$/.test(voto) ? `${voto}/5` : voto}`);
+  const statoRapporto = cella("statoRapporto");
+  if (statoRapporto) note.push(`Stato: ${statoRapporto}`);
+  const ultimo = cella("ultimoContatto");
+  if (ultimo) note.push(`Ultimo contatto (dal foglio): ${leggiData(ultimo)?.split("-").reverse().join("/") ?? ultimo}`);
+  const testo = cella("noteContatto");
+  if (testo) note.push(note.length > 0 ? `\n${testo}` : testo);
+  if (note.length > 0) {
+    const tutto = note.join("\n");
+    contatto.note = taglia(tutto, 8000);
+    if (tutto.length > 8000) avvisi.push("Le note superano 8.000 caratteri: tagliate.");
+  }
+  return { numero, etichetta: `${nome} · ${NOMI_CATEGORIE_RUBRICA[categoria]}`, categorie, contatto, avvisi };
+}
 
 /** Una cella di Excel come testo: le date come 16/12/2026, i numeri senza separatore delle migliaia. */
 export function testoCella(valore: unknown): string {
