@@ -162,6 +162,23 @@ async function importaLotto(utente: Utente, tx: Transazione, r: RigaLotto): Prom
     throw errore;
   }
   if (r.noteMie && !utente.eAdmin) avvisi.push("Note mie non importate: le scrive solo l'amministratore.");
+  const c = r.chiusura;
+  if (c) {
+    await tx.esegui(sql`
+      update public.lotti set censimento = ${c.censimento}, stato = ${c.stato}, motivo_scarto = ${c.motivoScarto ?? null},
+        prossima_mossa = null, quando = null
+      where id = ${salvato.id}
+    `);
+    const e = c.esito;
+    if (e) {
+      await tx.esegui(sql`
+        insert into public.esiti_asta (lotto_id, esperimento, data_asta, prezzo_base, offerta_minima, nostro_max,
+          cosa_abbiamo_fatto, esito, prezzo_aggiudicazione, mq)
+        values (${salvato.id}, ${e.esperimento}, ${e.dataAsta}::date, ${e.prezzoBase ?? null}, ${e.offertaMinima ?? null},
+          ${e.nostroMax ?? null}, ${e.cosaAbbiamoFatto}, ${e.esito}, ${e.prezzoAggiudicazione ?? null}, ${e.mq ?? null})
+      `);
+    }
+  }
   const bene = await tx.una<{ id: string }>(sql`select bene_id as id from public.lotti where id = ${salvato.id}`);
   if (bene) await tx.esegui(sql`insert into public.note_ai (bene_id, testo, autore) values (${bene.id}, ${r.nota}, ${AUTORE_IMPORTAZIONE})`);
   return { numero: r.numero, etichetta: r.etichetta, esito: "creato", codice: salvato.codice, nome: salvato.nome, avvisi };

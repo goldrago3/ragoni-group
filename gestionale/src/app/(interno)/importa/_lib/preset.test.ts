@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leggiCategoria, leggiData, leggiDataOra, leggiFoglio, leggiImmobile, leggiMotivo, leggiProcedura, leggiStato, leggiZona, testoCella, tipologiaDa, trovaIntestazione } from "./preset";
+import { leggiCategoria, leggiData, leggiDataOra, leggiFoglio, leggiImmobile, leggiMotivo, leggiNoi, leggiProcedura, leggiStato, leggiZona, testoCella, tipologiaDa, trovaIntestazione } from "./preset";
 
 // Le prime righe vere della scheda Pipeline di Mercato_Libero_Scouting (dicembre 2026), accorciate.
 const TESTA_PIPELINE = [
@@ -301,5 +301,34 @@ describe("movimenti di cassa", () => {
       ["spesa", "comune_catasto", 120, undefined],
     ]);
     expect(f.scartate.map((s) => s.numero)).toEqual([6, 7]);
+  });
+});
+
+describe("archivio esiti delle aste", () => {
+  const TESTA = [
+    ["ARCHIVIO ASTE · ESITI E LOTTI CHIUSI"],
+    ["Aste aggiudicate con prezzo noto: 22"],
+    ["Immobile", "Procedura", "Link annuncio", "Tipologia", "MQ", "Esp.", "Data asta", "Base d'asta", "Offerta minima", "Nostro max", "Noi", "Esito", "Aggiudicata a", "% su base", "€/mq aggiudicazione", "Mancavano al nostro max", "Il nostro max avrebbe vinto", "Nota"],
+  ];
+  const riga = (esito: string, aggiudicata = "", noi = "Non partecipato", data = "15/12/2026") => [
+    "Monserrato - Via dei Fabi 1", "RG 3442/2025 (divisione) · lotto unico", "", "Casa campidanese PT+P1", "290", "2", data, "176.000 €", "132.000 €", "60.000 €", noi, esito, aggiudicata, "", "", "", "", "Archiviata dopo sopralluogo.",
+  ];
+  it("deserta, aggiudicata, senza esito e da verificare", () => {
+    const f = leggiFoglio([...TESTA, riga("Deserta"), riga("Aggiudicata", "116.501 €", "Offerta depositata"), riga(""), riga("Estinta"), riga("Aggiudicata")], "esiti");
+    expect(f.scartate).toEqual([]);
+    const [deserta, aggiudicata, vuota, estinta, senzaPrezzo] = f.lotti;
+    expect(deserta?.chiusura).toMatchObject({ censimento: "chiuso", stato: "abbandonato", esito: { esito: "deserta", dataAsta: "2026-12-15", esperimento: 2, prezzoBase: 176000, offertaMinima: 132000, nostroMax: 60000, cosaAbbiamoFatto: "niente", mq: 290 } });
+    expect(deserta?.lotto.dataAsta).toBeUndefined();
+    expect(aggiudicata?.chiusura).toMatchObject({ stato: "non_aggiudicato", esito: { esito: "aggiudicato_altri", prezzoAggiudicazione: 116501, cosaAbbiamoFatto: "offerta" } });
+    expect(vuota?.chiusura).toEqual({ censimento: "scartato", stato: "abbandonato", motivoScarto: "Archiviata dopo sopralluogo." });
+    expect(estinta?.chiusura).toEqual({ censimento: "chiuso", stato: "abbandonato" });
+    expect(estinta?.nota).toContain("Esito nel foglio: Estinta.");
+    expect(senzaPrezzo?.chiusura?.esito).toBeUndefined();
+    expect(senzaPrezzo?.avvisi.join(" ")).toMatch(/senza prezzo/);
+  });
+  it("legge che cosa abbiamo fatto", () => {
+    expect(leggiNoi("Vinta (Gianmarco)")).toEqual({ cosa: "gara", vinta: true });
+    expect(leggiNoi("Non aggiudicata, gara persa")).toEqual({ cosa: "gara", vinta: false });
+    expect(leggiNoi("Visitato")).toEqual({ cosa: "visitato", vinta: false });
   });
 });

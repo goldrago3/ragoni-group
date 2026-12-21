@@ -56,7 +56,7 @@ function colonne(prova: boolean, preset: Preset): Colonna<EsitoRiga>[] {
 }
 
 function cosa(preset: Preset): string {
-  return preset === "prezziario" ? "prezzi" : preset === "movimenti" ? "movimenti" : preset === "rubrica" ? "contatti" : preset === "lotti" || preset === "censimento" ? "lotti" : "immobili";
+  return preset === "prezziario" ? "prezzi" : preset === "movimenti" ? "movimenti" : preset === "rubrica" ? "contatti" : preset === "lotti" || preset === "censimento" || preset === "esiti" ? "lotti" : "immobili";
 }
 
 export function ModuloImportaFoglio({ presetIniziale }: { presetIniziale: Preset }) {

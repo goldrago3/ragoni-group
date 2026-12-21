@@ -34,7 +34,7 @@ export async function importaFoglioAzione(_prima: StatoImportaFoglio, dati: Form
     const righe = file ? (await leggiFile(new Uint8Array(await file.arrayBuffer()), preset)).righe : leggiTesto(testo ?? "");
     const esito = await importaFoglio(utente, preset, righe, prova);
     if (!prova && (esito.conteggi.creati > 0 || (preset === "rubrica" && esito.conteggi.doppioni > 0))) {
-      revalidatePath(preset === "prezziario" ? "/cantieri/prezziario" : preset === "movimenti" ? "/cassa" : preset === "rubrica" ? "/rubrica" : preset === "lotti" || preset === "censimento" ? "/aste" : "/mercato", "layout");
+      revalidatePath(preset === "prezziario" ? "/cantieri/prezziario" : preset === "movimenti" ? "/cassa" : preset === "rubrica" ? "/rubrica" : preset === "lotti" || preset === "censimento" || preset === "esiti" ? "/aste" : "/mercato", "layout");
     }
     return { esito, origine: file ? file.name : "righe incollate", valori: letto.valori, ok: true };
   } catch (errore) {

@@ -34,7 +34,7 @@ import { normalizzaLink } from "@/lib/link";
 // ---------------------------------------------------------------------------------------------
 // Preset
 
-export const PRESET = ["pipeline", "archivio", "lotti", "censimento", "rubrica", "movimenti", "prezziario"] as const;
+export const PRESET = ["pipeline", "archivio", "lotti", "censimento", "rubrica", "movimenti", "prezziario", "esiti"] as const;
 export type Preset = (typeof PRESET)[number];
 
 export const CAMPI = [
@@ -96,6 +96,10 @@ export const CAMPI = [
   "impresa",
   "cantiere",
   "prezzoRegionale",
+  "nostroMax",
+  "noi",
+  "esitoAsta",
+  "aggiudicazione",
 ] as const;
 export type Campo = (typeof CAMPI)[number];
 
@@ -158,6 +162,10 @@ export const NOMI_CAMPI: Record<Campo, string> = {
   impresa: "Impresa",
   cantiere: "Cantiere",
   prezzoRegionale: "Prezzario Sardegna",
+  nostroMax: "Nostro max",
+  noi: "Che cosa abbiamo fatto",
+  esitoAsta: "Esito",
+  aggiudicazione: "Aggiudicata a",
 };
 
 /** Le intestazioni che ogni campo riconosce, già normalizzate (normalizzaIntestazione). */
@@ -185,7 +193,7 @@ const ALIAS: Record<Campo, readonly string[]> = {
   delegato: ["contatto", "delegato", "custode"],
   esperimento: ["esp", "esperimento"],
   offertaMinima: ["offertaminima", "minima"],
-  prezzoBase: ["prezzobase", "base"],
+  prezzoBase: ["prezzobase", "base", "basedasta"],
   termineOfferte: ["termineofferte", "termine"],
   dataAsta: ["dataasta", "asta"],
   visitaEntro: ["visitaentro"],
@@ -220,6 +228,10 @@ const ALIAS: Record<Campo, readonly string[]> = {
   impresa: ["impresa", "ditta"],
   cantiere: ["cantiere"],
   prezzoRegionale: ["prezzariosardegna", "prezzariosardegna2024", "prezzarioregionale"],
+  nostroMax: ["nostromax"],
+  noi: ["noi", "cosaabbiamofatto"],
+  esitoAsta: ["esito"],
+  aggiudicazione: ["aggiudicataa", "aggiudicazione", "prezzodiaggiudicazione"],
 };
 
 export interface DefinizionePreset {
@@ -261,6 +273,13 @@ export const PRESET_IMPORT: Record<Preset, DefinizionePreset> = {
       "Il foglio Rubrica contatti: con il file Excel si leggono tutte le schede (Investitori, Agenti, Imprese, Impiantisti, Tecnici, Professionisti), con le righe incollate la scheda che incolli. Chi c'è già in rubrica non si crea due volte: prende la categoria nuova.",
     scheda: "Investitori",
     campi: ["nome", "azienda", "attivita", "ruolo", "zona", "telefono", "email", "conosciuto", "voto", "statoRapporto", "ultimoContatto", "noteContatto"],
+  },
+  esiti: {
+    nome: "Archivio esiti delle aste",
+    descrizione:
+      "La scheda Archivio del foglio Aste Giudiziarie Scouting: ogni riga diventa un lotto chiuso con il suo esito (deserta, aggiudicata, rinviata) e il nostro max, per le statistiche; quelle senza esito entrano come scartate.",
+    scheda: "Archivio",
+    campi: ["immobile", "comune", "link", "procedura", "tipologiaTesto", "mq", "esperimento", "dataAsta", "prezzoBase", "offertaMinima", "nostroMax", "noi", "esitoAsta", "aggiudicazione", "nota"],
   },
   prezziario: {
     nome: "Prezziario",
@@ -575,8 +594,9 @@ export function leggiFoglio(righe: readonly (readonly string[])[], preset: Prese
       else vuoto.movimenti.push(esito);
       return;
     }
-    if (preset === "lotti" || preset === "censimento") {
-      const esito = leggiRigaLotto(riga, numero, intestazione.mappatura, inWatchlist, preset);
+    if (preset === "lotti" || preset === "censimento" || preset === "esiti") {
+      const letta = leggiRigaLotto(riga, numero, intestazione.mappatura, inWatchlist, preset);
+      const esito = preset === "esiti" && !("errore" in letta) ? conEsito(letta, riga, intestazione.mappatura) : letta;
       if ("errore" in esito) vuoto.scartate.push(esito);
       else vuoto.lotti.push(esito);
       return;
@@ -793,6 +813,8 @@ export interface RigaLotto {
   noteMie?: string;
   nota: string;
   avvisi: string[];
+  /** Solo con il preset «esiti»: come si chiude il lotto e l'esito della sua ultima asta. */
+  chiusura?: ChiusuraLotto;
 }
 
 function leggiOccupazioneAsta(testo: string): Occupazione | null {
@@ -805,6 +827,86 @@ function leggiOccupazioneAsta(testo: string): Occupazione | null {
   if (t.startsWith("daverific") || t.startsWith("dachieder") || t.startsWith("noninidicat") || t.startsWith("nonindicat")) return "da_chiedere";
   return null;
 }
+
+export type EsitoAstaFoglio = "aggiudicato_noi" | "aggiudicato_altri" | "deserta" | "rinviata" | "sospesa";
+export type CosaAbbiamoFatto = "niente" | "studiato" | "visitato" | "offerta" | "gara";
+
+export interface ChiusuraLotto {
+  censimento: "chiuso" | "scartato";
+  stato: "aggiudicato" | "non_aggiudicato" | "abbandonato";
+  motivoScarto?: string;
+  esito?: {
+    esito: EsitoAstaFoglio;
+    dataAsta: string;
+    esperimento: number;
+    prezzoBase?: number;
+    offertaMinima?: number;
+    nostroMax?: number;
+    cosaAbbiamoFatto: CosaAbbiamoFatto;
+    prezzoAggiudicazione?: number;
+    mq?: number;
+  };
+}
+
+/** «Non partecipato», «Offerta depositata», «Gara (Gianmarco)», «Vinta»… */
+export function leggiNoi(testo: string): { cosa: CosaAbbiamoFatto; vinta: boolean } {
+  const t = testo.toLowerCase();
+  const vinta = /\bvint|aggiudicat/.test(t) && !/non\s+aggiudicat/.test(t);
+  if (vinta || /\bgara\b/.test(t)) return { cosa: "gara", vinta };
+  if (/offert/.test(t)) return { cosa: "offerta", vinta: false };
+  if (/visit|sopralluog/.test(t)) return { cosa: "visitato", vinta: false };
+  if (/studi|analizz|analisi/.test(t)) return { cosa: "studiato", vinta: false };
+  return { cosa: "niente", vinta: false };
+}
+
+const ESITI_FOGLIO: [string, EsitoAstaFoglio][] = [
+  ["desert", "deserta"],
+  ["rinviat", "rinviata"],
+  ["sospes", "sospesa"],
+];
+
+/** Il preset «esiti»: alla riga del lotto si aggiungono la chiusura e l'esito dell'asta. */
+function conEsito(r: RigaLotto, riga: readonly string[], mappatura: Mappatura): RigaLotto {
+  const cella = (c: Campo): string => {
+    const i = mappatura[c];
+    return i === undefined ? "" : (riga[i] ?? "").trim();
+  };
+  const testoEsito = cella("esitoAsta");
+  const chiave = normalizzaIntestazione(testoEsito);
+  const noi = leggiNoi(cella("noi"));
+  const nota = cella("nota");
+  if (!chiave) {
+    // Esito vuoto: un lotto archiviato da noi prima dell'asta.
+    r.chiusura = { censimento: "scartato", stato: "abbandonato", ...(nota ? { motivoScarto: taglia(nota, 300) } : {}) };
+    return r;
+  }
+  const aggiudicata = chiave.startsWith("aggiudicat");
+  const esito: EsitoAstaFoglio | null = aggiudicata ? (noi.vinta ? "aggiudicato_noi" : "aggiudicato_altri") : (ESITI_FOGLIO.find(([inizio]) => chiave.startsWith(inizio))?.[1] ?? null);
+  r.chiusura = { censimento: "chiuso", stato: esito === "aggiudicato_noi" ? "aggiudicato" : esito === "aggiudicato_altri" ? "non_aggiudicato" : "abbandonato" };
+  const senzaEsito = (avviso: string) => {
+    r.avvisi.push(avviso);
+    r.nota = taglia(`${r.nota}\nEsito nel foglio: ${testoEsito}.`, MASSIMO_NOTA);
+    return r;
+  };
+  if (!esito) return senzaEsito(`Esito «${taglia(testoEsito, 30)}»: il lotto entra chiuso, senza esito d'asta (resta nella nota).`);
+  const dataAsta = r.lotto.dataAsta?.slice(0, 10);
+  if (!dataAsta) return senzaEsito("Senza data dell'asta: il lotto entra chiuso, l'esito resta nella nota.");
+  const prezzo = leggiNumero(cella("aggiudicazione"));
+  if (aggiudicata && (prezzo === null || prezzo <= 0)) return senzaEsito("Aggiudicata senza prezzo: il lotto entra chiuso, l'esito è da completare a mano.");
+  const max = leggiNumero(cella("nostroMax"));
+  const e: NonNullable<ChiusuraLotto["esito"]> = { esito, dataAsta, esperimento: r.lotto.esperimento, cosaAbbiamoFatto: noi.cosa };
+  if (r.lotto.prezzoBase !== undefined) e.prezzoBase = r.lotto.prezzoBase;
+  if (r.lotto.offertaMinima !== undefined) e.offertaMinima = r.lotto.offertaMinima;
+  if (max !== null && max >= 0) e.nostroMax = Math.round(max * 100) / 100;
+  if (aggiudicata && prezzo !== null) e.prezzoAggiudicazione = Math.round(prezzo * 100) / 100;
+  if (r.lotto.mq !== undefined) e.mq = r.lotto.mq;
+  r.chiusura.esito = e;
+  // Il lotto chiuso non ha più date in corsa: restano nell'esito.
+  delete r.lotto.termineOfferte;
+  delete r.lotto.dataAsta;
+  return r;
+}
+
 
 /** Lo stato della scheda Censimento: il censimento del lotto. Chiusi e scartati non si importano. */
 const CENSIMENTI_FOGLIO: Record<string, "nuovo" | "promosso" | "watchlist" | null> = {
@@ -820,7 +922,7 @@ export function leggiRigaLotto(
   numero: number,
   mappatura: Mappatura,
   inWatchlist: boolean,
-  preset: "lotti" | "censimento" = "lotti",
+  preset: "lotti" | "censimento" | "esiti" = "lotti",
 ): RigaLotto | RigaScartata {
   const cella = (c: Campo): string => {
     const i = mappatura[c];
