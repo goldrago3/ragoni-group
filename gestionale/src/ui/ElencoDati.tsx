@@ -33,7 +33,7 @@ export interface DatoProps {
   numero?: boolean;
   /** Spiegazione in piccolo sotto il valore: la fonte, la formula, la data. */
   nota?: ReactNode;
-  /** Riga di totale o risultato: filetto nero sopra e testo più marcato. */
+  /** Riga di totale o risultato: filetto più scuro sopra e testo più marcato. */
   totale?: boolean;
   /** Occupa tutta la larghezza anche nell'elenco a due colonne (testi lunghi, note). */
   largo?: boolean;

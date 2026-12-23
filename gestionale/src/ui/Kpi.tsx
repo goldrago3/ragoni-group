@@ -1,5 +1,7 @@
-// Indicatori: un numero grande in Bodoni, che cosa misura, e una nota (obiettivo, periodo, base).
-// Vanno sempre dentro GruppoKpi, che è l'elenco <dl>: ogni Kpi è un termine con le sue definizioni.
+// Indicatori: che cosa misura (piccolo, grigio), il numero grande e largo, e una nota (obiettivo,
+// periodo, base). Il numero prende colore solo se è un esito (`tono`).
+// Vanno sempre dentro GruppoKpi, che è l'elenco <dl> e il pannello: una riga sola divisa da
+// filetti, non tante schede. Ogni Kpi è un termine con le sue definizioni.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { classi } from "./classi";

@@ -1,12 +1,13 @@
-/* Il cruscotto (/): numeri in alto, poi un riquadro per tema. Sul telefono una colonna sola, con le
-   cose più urgenti prima (scadenze, offerte aperte); i comandi e le righe da toccare sono alti
-   almeno quanto un pollice (--tocco). Le misure che cambiano coi dati (le barre dell'imbuto) stanno
-   negli attributi SVG: niente stili in linea (CSP). */
+/* «Oggi» (/): le cose da fare oggi, i numeri, poi un pannello per tema. Sul telefono una colonna
+   sola, nello stesso ordine; i comandi e le righe da toccare sono alti almeno quanto un pollice
+   (--tocco). Le misure che cambiano coi dati (le barre dell'imbuto) stanno negli attributi SVG:
+   niente stili in linea (CSP). Le righe degli elenchi escono di 8 px dal margine del pannello, così
+   il fondo che compare sotto il mouse ha gli angoli morbidi e il testo resta allineato al titolo. */
 
 /* ---------- Contenitori ---------- */
 
-/* Il riquadro con un'ancora (#scadenze, #offerte, #esiti): il div prende l'altezza della colonna e
-   il riquadro la riempie, così i piedi dei riquadri affiancati stanno sulla stessa riga. */
+/* Il pannello con un'ancora (#da-fare, #scadenze, #offerte, #esiti): il div prende l'altezza della
+   colonna e il pannello la riempie, così i piedi dei pannelli affiancati stanno sulla stessa riga. */
 .ancora {
   display: flex;
   flex-direction: column;
@@ -20,14 +21,14 @@
 .corpo {
   display: flex;
   flex-direction: column;
-  gap: var(--spazio-4);
+  gap: var(--spazio-5);
   min-width: 0;
 }
 
 .gruppo {
   display: flex;
   flex-direction: column;
-  gap: var(--spazio-2);
+  gap: var(--spazio-1);
   min-width: 0;
 }
 
@@ -35,8 +36,8 @@
   margin: 0;
   font-family: var(--testi);
   font-size: var(--t-piccolo);
-  font-weight: 650;
-  letter-spacing: 0.02em;
+  font-weight: 600;
+  letter-spacing: 0;
   color: var(--grigio);
 }
 
@@ -44,6 +45,7 @@
   margin: 0;
   color: var(--grigio);
   font-size: var(--t-piccolo);
+  line-height: 1.5;
 }
 
 /* Le righe di dettaglio restano leggere anche dentro la cella che nomina la riga (in grassetto). */
@@ -59,45 +61,92 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--spazio-2) var(--spazio-5);
+  gap: var(--spazio-1) var(--spazio-5);
   margin: 0;
 }
 
 .collegamenti a {
   display: inline-flex;
   align-items: center;
-  min-height: var(--tocco);
+  min-height: 32px;
+  font-weight: 560;
 }
 
-/* ---------- Scelta del periodo (7 o 30 giorni, tutti gli esiti o un anno) ---------- */
+/* Quante cose ci sono da fare, accanto al titolo del pannello. */
+.conto {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  margin-left: 6px;
+  padding: 0 7px;
+  vertical-align: 0.14em;
+  font-family: var(--testi);
+  font-size: var(--t-piccolo);
+  font-stretch: 100%;
+  font-weight: 640;
+  letter-spacing: 0;
+  line-height: 1;
+  color: var(--bianco);
+  background: var(--nero);
+  border-radius: var(--raggio-pillola);
+}
+
+.conto[data-zero] {
+  color: var(--grigio);
+  background: var(--pietra);
+}
+
+/* Il codice di un immobile, di un lotto o di un cantiere dentro una riga: testo, in una tessera chiara. */
+.codice {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: var(--t-micro);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--nero);
+  background: var(--pietra);
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+/* ---------- Scelta del periodo (7 o 30 giorni, tutti gli esiti o un anno): due tasti in una guida ---------- */
 
 .scelta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spazio-2);
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--pietra);
+  border-radius: var(--raggio-controllo);
 }
 
 .sceltaVoce {
   display: inline-flex;
   align-items: center;
-  min-height: var(--tocco);
-  padding: 0 var(--spazio-4);
-  border: var(--filo);
-  color: var(--nero);
-  font-size: var(--t-tabella);
+  min-height: 28px;
+  padding: 0 11px;
+  border-radius: 7px;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 560;
   text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--passo) var(--curva),
+    color var(--passo) var(--curva);
 }
 
 .sceltaVoce:hover {
-  background: var(--carta);
+  color: var(--nero);
 }
 
 .sceltaVoce[aria-current="true"] {
-  border: var(--filo-nero);
-  font-weight: 650;
+  color: var(--nero);
+  background: var(--bianco);
+  box-shadow: var(--ombra-1);
 }
 
-/* ---------- Elenchi a righe (scadenze e offerte): tutta la riga porta alla scheda ---------- */
+/* ---------- Elenchi a righe (scadenze e offerte) ---------- */
 
 /* Ogni elenco è un contenitore: le righe si dispongono secondo la sua larghezza, non quella della
    finestra. In mezza pagina, sul computer piccolo come sul telefono, la data va sopra e il resto
@@ -106,30 +155,36 @@
 .offerte {
   container-type: inline-size;
   list-style: none;
-  margin: 0;
+  margin: 0 -8px;
   padding: 0;
-  border-top: var(--filo);
 }
 
-.scadenze > li,
-.offerte > li {
-  border-bottom: var(--filo);
+.scadenze > li + li,
+.offerte > li + li {
+  border-top: 1px solid var(--grigio-chiaro);
 }
 
 .scadenza,
 .offerta {
   display: grid;
-  grid-template-columns: 9rem minmax(0, 1fr) auto;
-  gap: var(--spazio-1) var(--spazio-3);
-  align-items: baseline;
+  grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+  gap: var(--spazio-1) var(--spazio-4);
+  align-items: start;
   min-height: var(--tocco);
-  padding: var(--spazio-2) var(--spazio-1);
+  padding: 12px 8px;
+  border-radius: var(--raggio-controllo);
   color: inherit;
   text-decoration: none;
 }
 
+/* La riga con il comando accanto («Da fare oggi»): il comando ha la sua colonna, sempre larga uguale. */
+.scadenza[data-azione] {
+  grid-template-columns: 9.5rem minmax(0, 1fr) auto 3.75rem;
+  align-items: center;
+}
+
 .offerta {
-  grid-template-columns: 9rem minmax(0, 1fr);
+  grid-template-columns: 9.5rem minmax(0, 1fr);
 }
 
 a.scadenza:hover,
@@ -148,16 +203,32 @@ a.offerta:hover {
 }
 
 .offertaCosa {
-  gap: var(--spazio-1);
+  gap: 6px;
+}
+
+.scadenzaTipo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
 }
 
 .scadenzaTitolo {
+  font-weight: 560;
   overflow-wrap: anywhere;
 }
 
 .scadenzaImporto {
+  grid-column: 3;
   text-align: right;
   white-space: nowrap;
+}
+
+.scadenzaAzione {
+  grid-column: 4;
+  justify-self: end;
 }
 
 .offertaStato {
@@ -183,13 +254,28 @@ a.offerta:hover {
   font-size: var(--t-piccolo);
 }
 
-@container (max-width: 28rem) {
+@container (max-width: 30rem) {
   .scadenza {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .scadenzaQuando {
+  .scadenza[data-azione] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .scadenzaQuando,
+  .scadenzaCosa {
     grid-column: 1 / -1;
+  }
+
+  .scadenzaImporto {
+    grid-column: 1;
+    text-align: left;
+  }
+
+  /* Senza importo il comando resta da solo sull'ultima riga, a destra. */
+  .scadenzaAzione {
+    grid-column: 2;
   }
 
   .offerta {
@@ -201,19 +287,18 @@ a.offerta:hover {
 
 .imbuto {
   list-style: none;
-  margin: 0;
+  margin: 0 -8px;
   padding: 0;
-  border-top: var(--filo);
 }
 
 .passo {
   display: grid;
-  grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr) 3.5rem;
+  grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr) 2.25rem;
   gap: var(--spazio-3);
   align-items: center;
-  min-height: var(--tocco);
-  padding: 0 var(--spazio-1);
-  border-bottom: var(--filo);
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: var(--raggio-controllo);
   color: inherit;
   text-decoration: none;
 }
@@ -223,11 +308,15 @@ a.offerta:hover {
 }
 
 .passoNome {
+  font-size: var(--t-tabella);
   overflow-wrap: anywhere;
 }
 
+/* La guida della barra: chiara, con gli estremi tondi; la barra dentro è color inchiostro. */
 .passoBarra {
   display: block;
+  background: var(--pietra);
+  border-radius: var(--raggio-pillola);
 }
 
 .passoBarra rect {
@@ -236,8 +325,7 @@ a.offerta:hover {
 
 .passoNumero {
   text-align: right;
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
+  font-weight: 640;
 }
 
 .passo[data-vuoto] .passoNome,
@@ -257,15 +345,15 @@ a.offerta:hover {
 }
 
 /* ---------- Cantieri: una scheda per cantiere, il titolo porta alla scheda; operazione e cliente
-   hanno i loro collegamenti in una riga a parte (.collegamenti), alti quanto un pollice ---------- */
+   hanno i loro collegamenti in una riga a parte (.collegamenti) ---------- */
 
 .cantieri {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: var(--spazio-5) var(--spazio-6);
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--spazio-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
 }
 
 .cantiere {
@@ -273,14 +361,17 @@ a.offerta:hover {
   flex-direction: column;
   gap: var(--spazio-3);
   height: 100%;
-  border-top: var(--filo-nero);
-  padding-top: var(--spazio-2);
+  padding: var(--spazio-4);
+  background: var(--bianco);
+  border: 1px solid var(--grigio-chiaro);
+  border-radius: var(--raggio-scheda);
 }
 
 .cantiereTitolo {
   margin: 0;
   font-family: var(--testi);
   font-size: var(--t-base);
+  font-stretch: 100%;
   font-weight: 400;
   letter-spacing: 0;
 }
@@ -288,13 +379,13 @@ a.offerta:hover {
 .cantiereLink {
   display: flex;
   align-items: center;
-  min-height: var(--tocco);
   color: inherit;
   text-decoration: none;
 }
 
 .cantiereLink:hover {
   text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .etichette {
@@ -309,13 +400,41 @@ a.offerta:hover {
 
 .esiti {
   display: grid;
-  gap: var(--spazio-5) var(--spazio-6);
+  gap: var(--spazio-5) var(--spazio-7);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   align-items: start;
 }
 
-@media (max-width: 699px) {
+/* ---------- Telefono e schermi da toccare: righe e comandi alti quanto un pollice ---------- */
+
+@media (pointer: coarse), (max-width: 699.98px) {
+  .sceltaVoce {
+    min-height: 38px;
+    padding: 0 var(--spazio-3);
+  }
+
   .passo {
-    grid-template-columns: minmax(0, 1fr) 5rem 3rem;
+    min-height: var(--tocco);
+  }
+
+  .collegamenti a,
+  .cantiereLink {
+    min-height: var(--tocco);
+  }
+}
+
+@media (max-width: 699.98px) {
+  .passo {
+    grid-template-columns: minmax(0, 1fr) 5rem 2.25rem;
+  }
+
+  .cantiere {
+    padding: var(--spazio-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sceltaVoce {
+    transition: none;
   }
 }

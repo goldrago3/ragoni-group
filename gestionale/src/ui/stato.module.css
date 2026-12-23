@@ -1,35 +1,61 @@
+/*
+ * Lo stato di una cosa: una pastiglia con la tinta tenue dell'esito, il segno (la forma cambia con
+ * l'esito) e la parola nel colore pieno. Si legge anche senza vedere i colori.
+ */
 .stato {
   display: inline-flex;
   align-items: baseline;
-  gap: 7px;
+  gap: 6px;
+  padding: 3px 10px 3px 9px;
+  border-radius: var(--raggio-pillola);
+  background: var(--pietra);
+  color: var(--nero);
   font-size: var(--t-piccolo);
-  font-weight: 500;
+  font-weight: 560;
   line-height: 1.35;
   white-space: nowrap;
 }
 
+.stato[data-tono="positivo"] {
+  background: var(--verde-tenue);
+  color: var(--verde);
+}
+
+.stato[data-tono="attenzione"] {
+  background: var(--ambra-tenue);
+  color: var(--ambra);
+}
+
+.stato[data-tono="negativo"] {
+  background: var(--rosso-tenue);
+  color: var(--rosso);
+}
+
 .stato[data-tono="spento"] {
-  color: var(--grigio);
+  background: var(--spento-tenue);
+  color: var(--spento);
 }
 
 /* Bordo tratteggiato: dice «provvisorio», non decora. */
 .stima {
   display: inline-block;
-  padding: 2px 8px;
-  border: 1px dashed var(--grigio);
+  padding: 2px 10px;
+  border: 1px dashed var(--bordo-campo);
+  border-radius: var(--raggio-pillola);
   color: var(--grigio);
   font-size: var(--t-micro);
-  font-weight: 500;
+  font-weight: 520;
   line-height: 1.4;
 }
 
-/* Come un timbro. */
+/* Un documento non definitivo. */
 .bozza {
   display: inline-block;
-  padding: 1px 7px;
-  border: 1px solid var(--nero);
+  padding: 2px 10px;
+  border: 1px solid var(--bordo-forte);
+  border-radius: var(--raggio-pillola);
+  background: var(--bianco);
   font-size: var(--t-micro);
   font-weight: 650;
-  letter-spacing: 0.08em;
-  line-height: 1.45;
+  line-height: 1.4;
 }

@@ -46,6 +46,7 @@
 
   /* Inchiostro, superfici, grigi. */
   --nero: #191514; /* l'inchiostro: testi e pulsante principale */
+  --nero-sopra: #342d2b; /* il pulsante principale sotto il mouse */
   --bianco: #ffffff; /* i pannelli */
   --grigio: #5e5c5a; /* testo secondario: 6,6:1 sul bianco, 6,0:1 sul fondo */
   --grigio-chiaro: #dddad5; /* solo filetti e bordi, mai testo */
@@ -72,7 +73,11 @@
 
   /* ---------- Superfici ---------- */
   --bordo: rgb(25 21 20 / 0.1); /* bordo dei pannelli e delle schede */
-  --bordo-forte: rgb(25 21 20 / 0.24); /* bordo dei campi e dei pulsanti secondari */
+  --bordo-forte: rgb(25 21 20 / 0.24); /* bordo dei pulsanti secondari e dei filetti che chiudono un conto */
+  --bordo-campo: #8c8886; /* contorno di campi, caselle e interruttori: 3,5:1 sul bianco (WCAG 1.4.11) */
+  --sopra: rgb(25 21 20 / 0.06); /* passaggio del mouse sui comandi senza fondo */
+  --velo: rgb(25 21 20 / 0.5); /* dietro i dialoghi e il menu del telefono */
+  --alone: 0 0 0 4px rgb(25 21 20 / 0.14); /* intorno a un campo che ha il fuoco */
   --ombra-1: 0 1px 2px rgb(25 21 20 / 0.06); /* controlli */
   --ombra-2: 0 1px 2px rgb(25 21 20 / 0.04), 0 14px 30px -16px rgb(25 21 20 / 0.16); /* pannelli */
   --ombra-3: 0 10px 24px -8px rgb(25 21 20 / 0.18), 0 28px 64px -24px rgb(25 21 20 / 0.28); /* menu, dialoghi */
@@ -80,6 +85,7 @@
   --raggio-scheda: 12px;
   --raggio-controllo: 10px;
   --raggio-pillola: 999px;
+  --rientro: 24px; /* margine interno dei pannelli: 16 px sul telefono (lo cambiano i pannelli) */
 
   /* La barra laterale: l'unico posto dove vive il rosso cementina. */
   --barra: var(--cementina);
@@ -299,8 +305,10 @@
   top: -80px;
   z-index: 100;
   padding: 12px 16px;
+  border-radius: var(--raggio-controllo);
   background: var(--nero);
   color: var(--bianco);
+  font-weight: 600;
   text-decoration: none;
   --anello: var(--bianco);
 }

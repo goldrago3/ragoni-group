@@ -109,6 +109,18 @@ describe("controllo dell'origine", () => {
   });
 });
 
+describe("percorsi aperti senza sessione", () => {
+  it("gli ingressi (/founder e /accedi) arrivano alla loro rotta; un percorso che gli somiglia va all'accesso", async () => {
+    for (const ingresso of ["/founder", "/accedi"]) {
+      const risposta = await proxy(richiesta(ingresso));
+      expect(risposta.headers.get("x-middleware-next"), ingresso).toBe("1");
+      expect(risposta.headers.get("location"), ingresso).toBeNull();
+    }
+    const simile = await proxy(richiesta("/founders"));
+    expect(simile.headers.get("location")).toBe(`${SITO}/accesso?da=%2Ffounders`);
+  });
+});
+
 describe("eccezione del prefetch", () => {
   it("una POST con l'intestazione di prefetch passa dai controlli", async () => {
     const prefetch: Record<string, string>[] = [{ "next-router-prefetch": "1" }, { purpose: "prefetch" }];

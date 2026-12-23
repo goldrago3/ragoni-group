@@ -79,7 +79,7 @@ export { MenuAzioni, SeparatoreAzioni, VoceAzione, type MenuAzioniProps, type Vo
 export { Dialogo, FinestraDialogo, type ApriDialogo, type DialogoProps, type FinestraDialogoProps } from "./Dialogo";
 
 // Dati
-export { Icona, Segno, type IconaProps, type NomeIcona, type SegnoProps } from "./icone";
+export { Icona, Segno, SegnoMarchio, type IconaProps, type NomeIcona, type SegnoProps } from "./icone";
 export { EtichettaBozza, EtichettaStato, EtichettaStima, TESTO_STIMA, type EtichettaStatoProps } from "./stato";
 export {
   Assente,

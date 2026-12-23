@@ -33,7 +33,7 @@ export default async function LayoutInterno({ children }: { children: ReactNode 
     <Guscio
       utente={{ nome: utente.nome, ruolo: utente.ruolo, id: utente.id }}
       avvisi={avvisi}
-      ambiente={modalitaDemo() ? "Dimostrazione: dati inventati" : undefined}
+      ambiente={modalitaDemo() ? "Demo, dati inventati" : undefined}
     >
       {children}
     </Guscio>

@@ -1,6 +1,7 @@
 "use client";
 // Piccoli aiuti da tastiera e da mouse per tutto il guscio. Non disegna niente.
-// - «/» oppure Ctrl+K (⌘K sul Mac) porta nel campo di ricerca.
+// - «/» oppure Ctrl+K (⌘K sul Mac) porta nel campo di ricerca. Sul Mac la pagina lo dice con il
+//   tasto giusto: data-mac su <html>, che il foglio di stile del guscio legge.
 // - Le tendine (<details data-tendina>: menu dell'utente, MenuAzioni) si chiudono con Esc,
 //   con un clic fuori e quando si cambia pagina. Senza JavaScript si aprono e chiudono lo stesso.
 import { usePathname } from "next/navigation";
@@ -31,6 +32,12 @@ export function AiutiGuscio({ idRicerca }: { idRicerca: string }) {
     percorsoVisto.current = percorso;
     chiudiTendine();
   }, [percorso]);
+
+  useEffect(() => {
+    const dati = navigator as Navigator & { userAgentData?: { platform?: string } };
+    const piattaforma = dati.userAgentData?.platform ?? navigator.platform ?? "";
+    if (/mac|iphone|ipad/i.test(piattaforma)) document.documentElement.dataset.mac = "";
+  }, []);
 
   useEffect(() => {
     const clic = (evento: MouseEvent) => {

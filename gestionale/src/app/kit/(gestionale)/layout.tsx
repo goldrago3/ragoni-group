@@ -15,7 +15,7 @@ export default function LayoutModelli({ children }: { children: ReactNode }) {
       utente={UTENTE_DI_PROVA}
       esci={esciDiProva}
       alias={ALIAS}
-      ambiente="Campionario: dati inventati"
+      ambiente="Campionario, dati inventati"
       avvisi={
         <Avviso variante="striscia" tipo="attenzione" titolo="Parametri di esempio.">
           I conti usano valori di prova, non quelli approvati dai soci.

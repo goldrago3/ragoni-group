@@ -1,12 +1,15 @@
+/* Dialogo: <dialog> del browser, pannello bianco con gli angoli morbidi e l'ombra più profonda. */
 .dialogo {
   width: min(100% - 32px, 34rem);
   max-width: none;
   max-height: min(100dvh - 48px, 46rem);
   margin: auto;
   padding: 0;
-  border: var(--filo-nero);
-  border-radius: 0;
+  overflow: hidden;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-pannello);
   background: var(--bianco);
+  box-shadow: var(--ombra-3);
   color: var(--nero);
 }
 
@@ -15,18 +18,18 @@
 }
 
 .dialogo::backdrop {
-  background: rgb(0 0 0 / 0.42);
+  background: var(--velo);
 }
 
 .dialogo[open] {
   display: flex;
-  animation: appare 0.16s ease-out;
+  animation: appare 0.18s var(--curva);
 }
 
 @keyframes appare {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(8px) scale(0.985);
   }
 }
 
@@ -34,6 +37,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -48,11 +52,11 @@
 .titolo {
   padding-top: 6px;
   font-family: var(--titoli);
-  font-size: 1.5rem;
+  font-size: 1.3125rem;
+  font-stretch: var(--largo);
   font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" var(--ottico-piccolo);
-  letter-spacing: -0.012em;
-  line-height: 1.15;
+  letter-spacing: -0.014em;
+  line-height: 1.2;
   text-wrap: balance;
 }
 
@@ -63,14 +67,20 @@
   justify-content: center;
   width: var(--tocco);
   height: var(--tocco);
-  margin: -2px -10px 0 0;
+  margin: -4px -10px 0 0;
   padding: 0;
   border: 0;
+  border-radius: 50%;
   background: transparent;
+  color: var(--grigio);
+  transition:
+    background-color var(--passo) var(--curva),
+    color var(--passo) var(--curva);
 }
 
 .chiudi:hover {
-  background: var(--carta);
+  background: var(--sopra);
+  color: var(--nero);
 }
 
 .descrizione {
@@ -92,8 +102,9 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--spazio-2);
-  padding: var(--spazio-3) var(--spazio-5);
+  padding: var(--spazio-4) var(--spazio-5);
   border-top: var(--filo);
+  background: var(--carta);
 }
 
 /* Telefono: foglio che sale dal basso, comandi larghi a portata di pollice. */
@@ -104,6 +115,7 @@
     max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px));
     margin: auto 0 0;
     border-width: 1px 0 0;
+    border-radius: 22px 22px 0 0;
   }
 
   .dialogo[open] {
@@ -133,6 +145,7 @@
     flex-direction: column-reverse;
     padding: var(--spazio-3) max(var(--margine), env(safe-area-inset-right, 0px)) calc(var(--spazio-3) + env(safe-area-inset-bottom, 0px))
       max(var(--margine), env(safe-area-inset-left, 0px));
+    background: var(--bianco);
   }
 
   .piede > * {

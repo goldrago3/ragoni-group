@@ -1,15 +1,20 @@
+/*
+ * Filtri di un elenco: ricerca libera, campi, «Applica». I filtri attivi sono pastiglie color
+ * inchiostro che si tolgono con un tocco. Stanno sul fondo della pagina, sopra il pannello
+ * dell'elenco: i campi sono bianchi con il loro contorno.
+ */
 .filtri {
   display: flex;
   flex-direction: column;
   gap: var(--spazio-3);
-  margin-bottom: var(--spazio-5);
+  margin-bottom: var(--spazio-4);
 }
 
 .modulo {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--spazio-3) var(--spazio-4);
+  gap: var(--spazio-3);
 }
 
 /* ---------- Ricerca libera ---------- */
@@ -21,25 +26,34 @@
   align-items: center;
   max-width: 26rem;
   min-height: var(--tocco);
-  border-bottom: var(--filo-nero);
+  border: 1px solid var(--bordo-campo);
+  border-radius: var(--raggio-controllo);
+  background: var(--bianco);
+  transition:
+    border-color var(--passo) var(--curva),
+    box-shadow var(--passo) var(--curva);
 }
 
 .ricerca:focus-within {
-  background: var(--carta);
+  border-color: var(--nero);
+  box-shadow:
+    0 0 0 1px var(--nero),
+    var(--alone);
 }
 
 .ricercaIcona {
   position: absolute;
-  left: 2px;
+  left: 12px;
+  color: var(--grigio);
   pointer-events: none;
 }
 
 .ricercaCampo {
   width: 100%;
-  height: var(--tocco);
-  padding: 0 4px 0 28px;
+  height: 42px;
+  padding: 0 12px 0 40px;
   border: 0;
-  border-radius: 0;
+  border-radius: inherit;
   background: transparent;
   font-size: var(--t-campo);
   appearance: none;
@@ -65,7 +79,7 @@
   flex: 999 1 32rem;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--spazio-3) var(--spazio-4);
+  gap: var(--spazio-3);
   min-width: 0;
 }
 
@@ -74,7 +88,7 @@
   flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--spazio-3) var(--spazio-4);
+  gap: var(--spazio-3);
   min-width: 0;
 }
 
@@ -86,6 +100,12 @@
 .applica,
 .soloRicerca {
   flex-shrink: 0;
+}
+
+/* Accanto ai campi alti 44 px, «Applica» è alto uguale. */
+.applica > *,
+.soloRicerca {
+  min-height: var(--tocco);
 }
 
 /* ---------- Filtri attivi e risultati ---------- */
@@ -105,37 +125,44 @@
   gap: 6px;
 }
 
+/* Un filtro scelto: pastiglia color inchiostro, con la croce per toglierlo. */
 .etichettaFiltro {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 30px;
-  padding: 0 8px 0 10px;
-  border: var(--filo-nero);
+  padding: 0 8px 0 12px;
+  border-radius: var(--raggio-pillola);
+  background: var(--nero);
+  color: var(--bianco);
   font-size: var(--t-piccolo);
-  font-weight: 500;
+  font-weight: 560;
   text-decoration: none;
+  transition: background-color var(--passo) var(--curva);
 }
 
 .etichettaFiltro:hover {
-  background: var(--nero);
-  color: var(--bianco);
-  --anello: var(--nero);
+  background: var(--nero-sopra);
 }
 
 .azzera {
   display: inline-flex;
   align-items: center;
   min-height: 30px;
-  padding: 0 4px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--grigio);
   font-size: var(--t-piccolo);
+}
+
+.azzera:hover {
+  color: var(--nero);
 }
 
 .risultati {
   margin-left: auto;
   color: var(--grigio);
   font-size: var(--t-piccolo);
-  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /* Ordina, solo sul telefono (dove la testata della tabella non si vede). */
@@ -168,17 +195,19 @@
     max-width: none;
   }
 
+  /* «Filtri»: un pulsante bianco che apre i campi sotto di sé. */
   .apri {
     display: flex;
     align-items: center;
     gap: 8px;
     min-height: var(--tocco);
-    padding: 0;
-    border: 0;
-    border-bottom: var(--filo);
-    background: transparent;
+    padding: 0 12px 0 14px;
+    border: 1px solid var(--bordo-forte);
+    border-radius: var(--raggio-controllo);
+    background: var(--bianco);
+    box-shadow: var(--ombra-1);
     font-size: var(--t-base);
-    font-weight: 550;
+    font-weight: 600;
     text-align: left;
   }
 
@@ -186,18 +215,20 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 5px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: var(--raggio-pillola);
     background: var(--nero);
     color: var(--bianco);
     font-size: var(--t-micro);
-    font-weight: 600;
+    font-weight: 650;
   }
 
   .freccia {
     margin-left: auto;
-    transition: transform 0.15s ease;
+    color: var(--grigio);
+    transition: transform var(--passo) var(--curva);
   }
 
   .apri[aria-expanded="true"] .freccia {
@@ -208,8 +239,11 @@
     display: none;
     flex-direction: column;
     align-items: stretch;
-    padding: var(--spazio-2) 0 var(--spazio-4);
-    border-bottom: var(--filo);
+    padding: var(--spazio-4);
+    border: 1px solid var(--bordo);
+    border-radius: var(--raggio-scheda);
+    background: var(--bianco);
+    box-shadow: var(--ombra-1);
   }
 
   .pannello[data-aperto] {

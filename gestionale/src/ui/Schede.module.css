@@ -1,14 +1,21 @@
-/* Una riga di voci su un filetto nero; la scheda aperta ha una barra nera spessa sotto. */
+/*
+ * Schede: un binario color pietra con le voci dentro; la scheda aperta è la tessera bianca.
+ * Sono collegamenti (ogni scheda ha il suo indirizzo), non un widget: la voce aperta ha aria-current.
+ */
 .schede {
   position: relative;
-  border-bottom: var(--filo-nero);
+  display: flex;
+  max-width: 100%;
 }
 
 .elenco {
   display: flex;
-  gap: var(--spazio-5);
-  margin-bottom: -1px;
+  gap: 2px;
+  max-width: 100%;
+  padding: 4px;
   overflow-x: auto;
+  border-radius: var(--raggio-scheda);
+  background: var(--pietra);
   scrollbar-width: none;
   overscroll-behavior-x: contain;
 }
@@ -25,19 +32,21 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: var(--tocco);
-  padding: 0 2px;
-  border-bottom: 3px solid transparent;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
   color: var(--grigio);
   font-size: var(--t-tabella);
-  font-weight: 500;
+  font-weight: 560;
   text-decoration: none;
   white-space: nowrap;
+  transition:
+    background-color var(--passo) var(--curva),
+    color var(--passo) var(--curva);
 }
 
 .scheda:hover {
   color: var(--nero);
-  border-bottom-color: var(--grigio-chiaro);
 }
 
 .scheda:focus-visible {
@@ -45,24 +54,40 @@
 }
 
 .scheda[aria-current="page"] {
-  border-bottom-color: var(--nero);
+  background: var(--bianco);
+  box-shadow: var(--ombra-1);
   color: var(--nero);
-  font-weight: 650;
+  font-weight: 640;
 }
 
 .conteggio {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--raggio-pillola);
+  background: rgb(25 21 20 / 0.08);
   color: var(--grigio);
   font-size: var(--t-micro);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 600;
 }
 
-/* Sul telefono le schede scorrono di lato fino al bordo: la scheda tagliata dice che ce ne sono altre. */
+.scheda[aria-current="page"] .conteggio {
+  background: var(--pietra);
+  color: var(--nero);
+}
+
+@media (pointer: coarse) {
+  .scheda {
+    min-height: var(--tocco);
+  }
+}
+
+/* Sul telefono il binario prende tutta la riga e le schede scorrono di lato: quella tagliata dice che ce ne sono altre. */
 @media (max-width: 699px) {
-  .elenco {
-    gap: var(--spazio-4);
-    margin-inline: calc(var(--margine) * -1);
-    padding-inline: var(--margine);
-    scroll-padding-inline: var(--margine);
+  .schede {
+    display: block;
   }
 }

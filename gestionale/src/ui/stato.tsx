@@ -1,5 +1,6 @@
 // Etichette brevi: lo stato di una cosa (pipeline, aste, operazioni, fatture), la stima fiscale
-// da validare, la bozza. Testo nero e segno colorato: si leggono anche senza vedere i colori.
+// da validare, la bozza. Una pastiglia con la tinta tenue dell'esito, il segno e la parola nel
+// colore pieno: la forma del segno cambia con l'esito, si leggono anche senza vedere i colori.
 import type { ReactNode } from "react";
 import { Segno } from "./icone";
 import type { Tono } from "./tono";
@@ -40,5 +41,5 @@ export function EtichettaStima({ children = TESTO_STIMA, className }: { children
 
 /** Un documento non ancora definitivo: informative, contratti, rendiconti da rivedere. */
 export function EtichettaBozza({ className }: { className?: string }) {
-  return <span className={className ? `${stili.bozza} ${className}` : stili.bozza}>BOZZA</span>;
+  return <span className={className ? `${stili.bozza} ${className}` : stili.bozza}>Bozza</span>;
 }

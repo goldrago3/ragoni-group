@@ -1,6 +1,7 @@
-// Contenitori della pagina: Sezione (parte della pagina con un titolo), Riquadro (un blocco
-// chiuso, per esempio «Prossime scadenze» a lato), e tre aiuti di impaginazione per non scrivere
-// CSS nelle pagine: Colonne, Pila, Fila.
+// Contenitori della pagina: Sezione (un pannello con un titolo), Riquadro (un blocco chiuso, per
+// esempio «Prossime scadenze» a lato), e tre aiuti di impaginazione per non scrivere CSS nelle
+// pagine: Colonne, Pila, Fila. Sezione e Riquadro sono superfici (data-pannello): bianche, con gli
+// angoli morbidi; una dentro l'altra si appiattiscono da sole (vedi contenitori.module.css).
 import { useId, type ReactNode } from "react";
 import { classi } from "./classi";
 import stili from "./contenitori.module.css";
@@ -30,7 +31,7 @@ export interface SezioneProps {
 export function Sezione({ titolo, children, livello = 2, descrizione, azioni, id, className }: SezioneProps) {
   const idTitolo = useId();
   return (
-    <section id={id} className={classi(stili.sezione, className)} aria-labelledby={idTitolo} data-livello={livello}>
+    <section id={id} className={classi(stili.sezione, className)} aria-labelledby={idTitolo} data-livello={livello} data-pannello="">
       <header className={stili.testa}>
         <div className={stili.testaTesto}>
           <Titolo livello={livello} id={idTitolo} className={stili.titoloSezione}>
@@ -53,7 +54,7 @@ export interface RiquadroProps {
   azioni?: ReactNode;
   /** Riga in fondo, sotto un filetto: totale, collegamento, data di aggiornamento. */
   piede?: ReactNode;
-  /** filo = bordo chiaro (di norma); carta = fondo grigio caldo senza bordo, per i blocchi secondari. */
+  /** filo = pannello bianco (di norma); carta = fondo grigio caldo senza bordo, per i blocchi secondari. */
   variante?: "filo" | "carta";
   className?: string;
 }
@@ -64,6 +65,7 @@ export function Riquadro({ children, titolo, livello = 3, azioni, piede, variant
     <section
       className={classi(stili.riquadro, className)}
       data-variante={variante}
+      data-pannello=""
       aria-labelledby={titolo ? idTitolo : undefined}
     >
       {titolo || azioni ? (

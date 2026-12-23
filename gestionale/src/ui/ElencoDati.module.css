@@ -1,9 +1,13 @@
-/* Filetto nero in testa, filetti chiari tra le righe: si legge come un conto. */
+/*
+ * Coppie «nome valore», una per riga, staccate da filetti chiari. Ogni riga disegna il filetto sul
+ * suo bordo in alto; quello della prima riga lo taglia l'elenco, così non serve sapere quante
+ * colonne ci sono.
+ */
 .elenco {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   column-gap: var(--spazio-7);
-  border-top: var(--filo-nero);
+  overflow-y: clip;
 }
 
 @media (min-width: 900px) {
@@ -28,8 +32,8 @@
   gap: var(--spazio-1) var(--spazio-4);
   align-items: baseline;
   min-height: 44px;
-  padding: 10px 0;
-  border-bottom: var(--filo);
+  padding: 11px 0;
+  box-shadow: 0 -1px 0 var(--grigio-chiaro);
 }
 
 .termine {
@@ -47,12 +51,11 @@
 
 .riga[data-numero] .valore {
   text-align: right;
-  font-variant-numeric: tabular-nums lining-nums;
 }
 
+/* Il totale: un filetto più scuro sopra, nome e valore in evidenza. */
 .riga[data-totale] {
-  border-top: var(--filo-nero);
-  margin-top: -1px;
+  box-shadow: 0 -1px 0 var(--grigio);
 }
 
 .riga[data-totale] .termine {

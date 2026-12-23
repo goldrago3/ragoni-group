@@ -22,7 +22,8 @@ import {
 } from "@/server/auth/scadenza";
 
 // «/accedi» è l'indirizzo del bottone «Accedi» del sito pubblico: rimanda ad /accesso.
-const PUBBLICHE = ["/accesso", "/accedi", "/api/salute"];
+// «/founder» è l'ingresso riservato, fuori dai menu del sito: rimanda ad /accesso anche lui.
+const PUBBLICHE = ["/accesso", "/accedi", "/founder", "/api/salute"];
 /**
  * Le rotte con un token loro (intestazione del server MCP, segreto del cron, link firmati
  * dell'archivio dimostrativo; il controllo di salute non ne vuole): la sessione del browser non

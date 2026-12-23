@@ -1,5 +1,7 @@
-// Il guscio delle pagine interne: menu laterale per sezioni, barra in alto con la ricerca globale
-// e il menu dell'utente. Sul telefono: barra in alto, pannello del menu e barra rapida in basso.
+// Il guscio delle pagine interne. Schermo largo: barra laterale color cementina con il nome, il
+// menu per gruppi e, in fondo, chi è entrato con l'uscita; in alto l'intestazione fissa con la
+// ricerca. Telefono: barra compatta in alto con la tessera «R», la lente e il menu; in basso le
+// pagine di ogni giorno più «Altro», che apre tutto il menu come un foglio.
 // Va messo una volta sola, nel layout delle pagine interne:
 //
 //   // app/(interno)/layout.tsx
@@ -9,10 +11,9 @@
 //   }
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Icona } from "../icone";
-import { iniziali, NOMI_RUOLI, vociPerRuolo, vociRapide, type Ruolo } from "../navigazione";
+import { PERCORSI_GUSCIO, vociPerRuolo, vociRapide, type Ruolo } from "../navigazione";
 import { AiutiGuscio } from "./AiutiGuscio";
-import { CollegamentoSicurezza, ModuloEsci, RicercaGlobale, type AzioneEsci } from "./condivisi";
+import { ModuloEsci, Persona, RicercaGlobale, Tessera, type AzioneEsci } from "./condivisi";
 import { FotoInCaricamento } from "./FotoInCaricamento";
 import { MenuLaterale } from "./MenuSezioni";
 import { BarraRapida, PannelloMenu, PulsantiTelefono } from "./Telefono";
@@ -32,13 +33,13 @@ export interface UtenteGuscio {
 export interface GuscioProps {
   utente: UtenteGuscio;
   children: ReactNode;
-  /** Strisce fisse sopra il contenuto, per esempio <Avviso variante="striscia">Parametri di esempio…</Avviso>. */
+  /** Avvisi che valgono per tutte le pagine, sopra il contenuto: <Avviso variante="striscia">Parametri di esempio…</Avviso>. */
   avvisi?: ReactNode;
   /** Il testo già cercato, per riempire il campo nella pagina dei risultati. */
   ricerca?: string;
   /** Dove va «Esci»: un indirizzo (POST) o una Server Action. */
   esci?: AzioneEsci;
-  /** Una riga in fondo al menu laterale, per esempio «Dimostrazione: dati finti». */
+  /** Un'etichetta nell'intestazione che dice dove si è, per esempio «Demo, dati inventati». */
   ambiente?: string;
   /** Indirizzi da trattare come un'altra voce del menu: { "/cerca": "/" }. */
   alias?: Record<string, string>;
@@ -55,42 +56,41 @@ export function Guscio({ utente, children, avvisi, ricerca, esci = "/esci", ambi
         Vai al contenuto
       </a>
 
-      {/* Tutta la colonna è navigazione: marchio (la home), sezioni e la riga sull'ambiente. */}
-      <nav aria-label="Menu principale" className={stili.laterale} data-solo-schermo>
-        <div className={stili.lateraleTesta}>
-          <Link href={casa} className={`marchio ${stili.marchio}`}>
-            RAGONI GROUP
+      <div className={stili.laterale} data-solo-schermo>
+        {/* Il nome (porta alla pagina iniziale) e le sezioni sono la navigazione principale. */}
+        <nav aria-label="Menu principale" className={stili.lateraleNav}>
+          <div className={stili.lateraleTesta}>
+            <Link href={casa} className={`marchio ${stili.marchio}`}>
+              Ragoni Group
+            </Link>
+          </div>
+          <div className={stili.lateraleMenu}>
+            <MenuLaterale sezioni={sezioni} alias={alias} />
+          </div>
+        </nav>
+        <div className={stili.persona}>
+          <Link href={PERCORSI_GUSCIO.sicurezza} className={stili.personaChi} title="Il tuo accesso e la sicurezza">
+            <Persona nome={utente.nome} ruolo={utente.ruolo} />
           </Link>
+          <ModuloEsci esci={esci} utenteId={utente.id} className={stili.personaEsci} soloIcona />
         </div>
-        <div className={stili.lateraleMenu}>
-          <MenuLaterale sezioni={sezioni} alias={alias} />
-        </div>
-        {ambiente ? <p className={stili.ambiente}>{ambiente}</p> : null}
-      </nav>
+      </div>
 
       <div className={stili.colonna}>
         <header className={stili.barra} data-solo-schermo>
-          <Link href={casa} className={`marchio ${stili.marchioBarra}`}>
-            RAGONI GROUP
+          <Link href={casa} className={stili.tesseraLink}>
+            <Tessera />
+            <span className="solo-lettori">Ragoni Group</span>
           </Link>
           <RicercaGlobale id={ID_RICERCA} valore={ricerca} className={stili.ricercaBarra} />
-          <details className={stili.utente} data-tendina>
-            <summary className={stili.utenteRiassunto}>
-              <span className={stili.monogramma} aria-hidden="true">
-                {iniziali(utente.nome)}
-              </span>
-              <span className={stili.utenteTesto}>
-                <span className={stili.utenteNome}>{utente.nome}</span>
-                <span className={stili.utenteRuolo}>{NOMI_RUOLI[utente.ruolo]}</span>
-              </span>
-              <Icona nome="giu" dimensione={14} className={stili.freccia} />
-            </summary>
-            <div className={stili.utenteTendina}>
-              <CollegamentoSicurezza className={stili.tendinaVoce} />
-              <ModuloEsci esci={esci} utenteId={utente.id} className={stili.tendinaVoce} />
-            </div>
-          </details>
-          <PulsantiTelefono />
+          <div className={stili.barraDestra}>
+            {ambiente ? (
+              <p className={stili.ambiente}>
+                <span>{ambiente}</span>
+              </p>
+            ) : null}
+            <PulsantiTelefono nome={utente.nome} />
+          </div>
         </header>
 
         <FotoInCaricamento utenteId={utente.id} />

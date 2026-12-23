@@ -1,16 +1,18 @@
+/*
+ * La testa della pagina: percorso, titolo largo, riga grigia sotto, comandi a destra. Niente
+ * filetto: la separa dal resto lo spazio. Sul telefono il comando principale resta in basso.
+ */
 .intestazione {
   display: flex;
   flex-direction: column;
-  gap: var(--spazio-3);
-  margin-bottom: var(--spazio-6);
-  padding-bottom: var(--spazio-5);
-  border-bottom: var(--filo-nero);
+  gap: var(--spazio-2);
+  margin-bottom: var(--spazio-5);
 }
 
-/* Con le schede, il filetto nero lo disegnano le schede stesse. */
-.conSchede {
-  padding-bottom: 0;
-  border-bottom: 0;
+@media (min-width: 1024px) {
+  .intestazione {
+    margin-bottom: 28px;
+  }
 }
 
 .percorso ol {
@@ -32,6 +34,10 @@
   text-decoration: none;
 }
 
+.percorso a {
+  border-radius: 4px;
+}
+
 .percorso a:hover {
   color: var(--nero);
   text-decoration: underline;
@@ -39,13 +45,13 @@
 
 .separatore {
   padding: 0 0.5em;
-  color: var(--grigio-chiaro);
+  color: var(--bordo-campo);
 }
 
 .riga {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--spazio-4) var(--spazio-6);
 }
@@ -63,23 +69,24 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px var(--spazio-4);
+  color: var(--grigio);
   font-size: var(--t-piccolo);
-  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 520;
 }
 
 .titolo {
   font-family: var(--titoli);
-  font-size: clamp(1.875rem, 1.2rem + 2vw, 2.625rem);
+  font-size: var(--t-pagina);
+  font-stretch: var(--largo);
   font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" 36;
   letter-spacing: var(--stretta-titoli);
-  line-height: 1.04;
+  line-height: 1.08;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 
 .sottotitolo {
-  max-width: 70ch;
+  max-width: 68ch;
   color: var(--grigio);
   font-size: var(--t-base);
   line-height: 1.5;
@@ -100,17 +107,8 @@
   margin-top: var(--spazio-3);
 }
 
-/* Telefono: il comando principale resta in basso, sopra la barra rapida, largo quanto lo schermo. */
+/* Telefono: il comando principale resta in basso, sopra la barra, largo quanto lo schermo. */
 @media (max-width: 699px) {
-  .intestazione {
-    margin-bottom: var(--spazio-5);
-    padding-bottom: var(--spazio-4);
-  }
-
-  .conSchede {
-    padding-bottom: 0;
-  }
-
   .riga {
     flex-direction: column;
     align-items: stretch;
@@ -127,8 +125,16 @@
     bottom: var(--sotto-fisso);
     left: 0;
     padding: 10px max(var(--margine), env(safe-area-inset-right)) 10px max(var(--margine), env(safe-area-inset-left));
-    border-top: var(--filo-nero);
+    border-top: 1px solid var(--bordo);
     background: var(--bianco);
+  }
+
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .principale {
+      background: color-mix(in srgb, var(--bianco) 90%, transparent);
+      -webkit-backdrop-filter: saturate(1.6) blur(14px);
+      backdrop-filter: saturate(1.6) blur(14px);
+    }
   }
 
   .principale > * {
@@ -138,19 +144,33 @@
 
 /* ---------- Barra dei comandi in fondo ai moduli ---------- */
 
+/* Un pannello che galleggia sul bordo basso mentre si scorre. */
 .barraAzioni {
   position: sticky;
   z-index: 10;
-  bottom: var(--sotto-fisso);
+  bottom: calc(var(--sotto-fisso) + 16px);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--spazio-3) var(--spazio-5);
-  margin-top: var(--spazio-6);
-  padding: var(--spazio-3) 0;
-  border-top: var(--filo-nero);
+  margin-top: var(--spazio-5);
+  padding: var(--spazio-3) var(--spazio-4) var(--spazio-3) var(--spazio-5);
+  border: 1px solid var(--bordo);
+  border-radius: 16px;
   background: var(--bianco);
+  box-shadow: var(--ombra-3);
+}
+
+/* Dentro un pannello non galleggia: chiude il pannello con un filetto. */
+:global([data-pannello]) .barraAzioni {
+  bottom: var(--sotto-fisso);
+  margin-top: var(--spazio-5);
+  padding: var(--spazio-4) 0 0;
+  border: 0;
+  border-top: var(--filo);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .barraNota {
@@ -167,8 +187,17 @@
 
 @media (max-width: 699px) {
   .barraAzioni {
+    bottom: var(--sotto-fisso);
     margin-inline: calc(var(--margine) * -1);
     padding: 10px var(--margine);
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  :global([data-pannello]) .barraAzioni {
+    margin-inline: 0;
+    padding: var(--spazio-3) 0;
   }
 
   .barraComandi {

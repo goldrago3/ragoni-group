@@ -1,6 +1,6 @@
 // Campi dei moduli: etichetta vera (<label for>), aiuto e errore collegati con aria-describedby,
-// aria-invalid sugli errori. Stile del sito: linea sotto, niente scatole; testo a 16 px perché
-// Safari su iPhone non ingrandisca la pagina.
+// aria-invalid sugli errori. Campi bianchi con il contorno e gli angoli morbidi, alti 44 px; testo
+// a 16 px perché Safari su iPhone non ingrandisca la pagina.
 //
 // Convenzione: si segnano i campi facoltativi («(facoltativo)»), non quelli obbligatori.
 // I numeri si scrivono all'italiana («185.000», «12,5»): i campi numerici sono testo con la
@@ -417,7 +417,7 @@ export interface GruppoProps {
 /** Un gruppo di campi con il suo titolo (<fieldset> e <legend>). Dentro, di solito, GrigliaCampi. */
 export function Gruppo({ legenda, children, descrizione, className }: GruppoProps) {
   return (
-    <fieldset className={classi(stili.gruppo, className)}>
+    <fieldset className={classi(stili.gruppo, className)} data-pannello="">
       <legend className={stili.legenda}>{legenda}</legend>
       {descrizione ? <p className={stili.gruppoDescrizione}>{descrizione}</p> : null}
       <div className={stili.gruppoCorpo}>{children}</div>

@@ -1,18 +1,39 @@
-/* ---------- Sezione: filetto nero, titolo in Bodoni, comandi a destra ---------- */
+/*
+ * Sezione e Riquadro sono le superfici della pagina: pannelli bianchi con gli angoli morbidi, un
+ * bordo appena visibile e un'ombra leggera. Chi è una superficie lo dice con data-pannello: un
+ * pannello dentro un altro pannello si appiattisce (la Sezione perde il fondo, il Riquadro diventa
+ * una scheda interna con il raggio più piccolo e senza ombra). --rientro è il margine interno.
+ */
+
+/* ---------- Sezione: un pannello con il titolo, la riga sotto e i comandi a destra ---------- */
 
 .sezione {
+  --rientro: 24px;
   min-width: 0;
+  padding: 20px var(--rientro) 24px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-pannello);
+  background: var(--bianco);
+  box-shadow: var(--ombra-2);
+}
+
+/* Dentro un altro pannello: solo il titolo, staccato da un filetto. */
+:global([data-pannello]) .sezione {
+  padding: var(--spazio-5) 0 0;
+  border: 0;
+  border-top: var(--filo);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
 
 .testa {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--spazio-3) var(--spazio-5);
   margin-bottom: var(--spazio-4);
-  padding-top: var(--spazio-4);
-  border-top: var(--filo-nero);
 }
 
 .testaTesto {
@@ -20,30 +41,27 @@
   min-width: 0;
 }
 
-.titoloSezione {
+.titoloSezione,
+.titoloRiquadro {
   font-family: var(--titoli);
-  font-size: clamp(1.3125rem, 1.1rem + 0.6vw, 1.5625rem);
+  font-size: var(--t-sezione);
+  font-stretch: var(--largo);
   font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" var(--ottico-piccolo);
   letter-spacing: -0.012em;
-  line-height: 1.15;
+  line-height: 1.2;
   text-wrap: balance;
 }
 
-.sezione[data-livello="3"] > .testa {
-  border-top: var(--filo);
-}
-
 .sezione[data-livello="3"] .titoloSezione,
-.sezione[data-livello="4"] .titoloSezione {
-  font-size: 1.1875rem;
-  font-variation-settings: "opsz" 16;
-  letter-spacing: -0.006em;
+.sezione[data-livello="4"] .titoloSezione,
+:global([data-pannello]) .titoloSezione,
+:global([data-pannello]) .titoloRiquadro {
+  font-size: var(--t-medio);
 }
 
 .descrizione {
   max-width: 68ch;
-  margin-top: 6px;
+  margin-top: 4px;
   color: var(--grigio);
   font-size: var(--t-tabella);
   line-height: 1.5;
@@ -59,61 +77,93 @@
 /* ---------- Riquadro ---------- */
 
 .riquadro {
+  --rientro: 24px;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  border: var(--filo);
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-pannello);
   background: var(--bianco);
+  box-shadow: var(--ombra-2);
 }
 
+/* Il blocco secondario: fondo pietra, senza bordo e senza ombra. */
 .riquadro[data-variante="carta"] {
-  border-color: var(--carta);
+  border-color: transparent;
+  background: var(--pietra);
+  box-shadow: none;
+}
+
+/* Dentro un pannello è una scheda interna. */
+:global([data-pannello]) .riquadro {
+  --rientro: 16px;
+  border-radius: var(--raggio-scheda);
+  box-shadow: none;
+}
+
+:global([data-pannello]) .riquadro[data-variante="carta"] {
   background: var(--carta);
 }
 
+/* Titolo a sinistra, comandi a destra; dove non c'è posto i comandi vanno a capo sotto il titolo. */
 .riquadroTesta {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--spazio-3);
-  padding: var(--spazio-4) var(--spazio-5) 0;
+  gap: var(--spazio-2) var(--spazio-3);
+  min-height: calc(20px + 32px);
+  padding: 20px var(--rientro) 0;
 }
 
-.titoloRiquadro {
-  font-family: var(--titoli);
-  font-size: 1.1875rem;
-  font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" 16;
-  letter-spacing: -0.006em;
-  line-height: 1.2;
+:global([data-pannello]) .riquadroTesta {
+  padding-top: var(--spazio-4);
 }
 
 .riquadroCorpo {
   flex: 1;
-  padding: var(--spazio-4) var(--spazio-5) var(--spazio-5);
+  min-width: 0;
+  padding: var(--spazio-4) var(--rientro) var(--spazio-5);
+}
+
+:global([data-pannello]) .riquadroCorpo {
+  padding: var(--spazio-3) var(--rientro) var(--spazio-4);
+}
+
+.riquadroCorpo:first-child {
+  padding-top: var(--spazio-5);
+}
+
+:global([data-pannello]) .riquadroCorpo:first-child {
+  padding-top: var(--spazio-4);
 }
 
 .riquadroPiede {
-  padding: var(--spazio-3) var(--spazio-5);
+  padding: var(--spazio-3) var(--rientro);
   border-top: var(--filo);
   font-size: var(--t-tabella);
 }
 
-.riquadro[data-variante="carta"] .riquadroPiede {
-  border-top-color: var(--grigio-chiaro);
-}
+@media (max-width: 699.98px) {
+  .sezione,
+  .riquadro {
+    --rientro: 16px;
+  }
 
-@media (max-width: 699px) {
+  .sezione {
+    padding-block: 16px 20px;
+  }
+
   .riquadroTesta {
-    padding-inline: var(--spazio-4);
+    padding-top: var(--spazio-4);
   }
 
   .riquadroCorpo {
-    padding: var(--spazio-3) var(--spazio-4) var(--spazio-4);
+    padding-block: var(--spazio-3) var(--spazio-4);
   }
 
-  .riquadroPiede {
-    padding-inline: var(--spazio-4);
+  .riquadroCorpo:first-child {
+    padding-top: var(--spazio-4);
   }
 }
 
@@ -122,7 +172,7 @@
 .colonne {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--spazio-7) var(--spazio-6);
+  gap: var(--spazio-5);
   align-items: start;
 }
 
@@ -171,14 +221,14 @@
   gap: var(--spazio-6);
 }
 
+/* Tra i pannelli di una pagina. */
 .pila[data-spazio="sezioni"] {
-  gap: var(--spazio-7);
+  gap: var(--spazio-5);
 }
 
-@media (min-width: 1024px) {
-  .pila[data-spazio="sezioni"] {
-    gap: var(--spazio-8);
-  }
+/* Tra le parti di un pannello, dove i filetti fanno già da separatore. */
+:global([data-pannello]) .pila[data-spazio="sezioni"] {
+  gap: var(--spazio-6);
 }
 
 .fila {

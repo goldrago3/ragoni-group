@@ -1,37 +1,95 @@
-/* Le pagine dell'accesso: una colonna stretta al centro, il marchio in alto, niente menu. */
+/* Le pagine dell'accesso: due metà. A sinistra il colore del marchio a tutta altezza, con il nome
+   e una riga; a destra il modulo in un pannello bianco sul fondo della pagina. Sul telefono la metà
+   colorata è una fascia in alto e il pannello le sale sopra. */
 
 .pagina {
   min-height: 100dvh;
   display: grid;
-  grid-template-rows: 1fr auto;
-  padding: calc(env(safe-area-inset-top, 0px) + var(--spazio-6)) calc(env(safe-area-inset-right, 0px) + var(--margine))
-    calc(env(safe-area-inset-bottom, 0px) + var(--spazio-5)) calc(env(safe-area-inset-left, 0px) + var(--margine));
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  background: var(--sfondo);
 }
 
-.colonna {
-  width: 100%;
-  max-width: 26rem;
-  margin: 0 auto;
-  align-self: center;
+/* La metà color cementina. */
+.fascia {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
   display: flex;
   flex-direction: column;
   gap: var(--spazio-5);
+  padding: calc(env(safe-area-inset-top, 0px) + 22px) calc(env(safe-area-inset-right, 0px) + 20px) 84px
+    calc(env(safe-area-inset-left, 0px) + 20px);
+  color: var(--barra-testo);
+  background: linear-gradient(165deg, var(--cementina) 0%, var(--cementina-fonda) 100%);
+}
+
+/* Una trama di piastrelle appena visibile, che sfuma verso il basso: la cementina è una piastrella. */
+.fascia::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: 72px 72px;
+  background-position: -1px -1px;
+  mask-image: linear-gradient(205deg, #000 0%, transparent 68%);
+}
+
+/* La «R» del marchio, grande e in trasparenza, che esce dall'angolo. */
+.segno {
+  position: absolute;
+  z-index: -1;
+  right: -28px;
+  top: -34px;
+  width: 190px;
+  height: auto;
+  color: rgb(255 255 255 / 0.06);
+  pointer-events: none;
 }
 
 .marchio {
   font-size: 1.25rem;
-  padding-bottom: var(--spazio-4);
-  border-bottom: var(--filo-nero);
+  color: var(--bianco);
 }
 
-.sottomarchio {
-  display: block;
-  margin-top: var(--spazio-2);
-  font-family: var(--testi);
-  font-size: var(--t-micro);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--grigio);
+.riga {
+  max-width: 13ch;
+  font-family: var(--titoli);
+  font-weight: var(--peso-titoli);
+  font-stretch: var(--largo);
+  font-size: 1.75rem;
+  line-height: 1.06;
+  letter-spacing: var(--stretta-titoli);
+  text-wrap: balance;
+  color: var(--bianco);
+}
+
+/* La metà del modulo. */
+.lato {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spazio-5);
+  margin-top: -56px;
+  padding: 0 calc(env(safe-area-inset-right, 0px) + 16px) calc(env(safe-area-inset-bottom, 0px) + var(--spazio-6))
+    calc(env(safe-area-inset-left, 0px) + 16px);
+}
+
+.colonna {
+  position: relative;
+  width: 100%;
+  max-width: 28rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-5);
+  padding: var(--spazio-5) 20px;
+  background: var(--bianco);
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-pannello);
+  box-shadow: var(--ombra-3);
 }
 
 .testa {
@@ -61,45 +119,60 @@
 .collegamenti {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--spazio-3);
+  gap: var(--spazio-2) var(--spazio-3);
   font-size: var(--t-piccolo);
 }
 
-.collegamenti a,
-.collegamento {
-  color: var(--nero);
-  text-underline-offset: 3px;
+.collegamenti a {
   min-height: var(--tocco);
   display: inline-flex;
   align-items: center;
+  color: var(--nero);
+  font-weight: 560;
+  text-decoration: underline;
+  text-decoration-color: var(--bordo-forte);
+  text-underline-offset: 4px;
 }
 
+.collegamenti a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Il codice di sei cifre: grande, largo, al centro. Le cifre del carattere dei testi sono già
+   larghe uguali, quindi niente tabular-nums. */
 .codice {
   font-size: 1.5rem;
-  letter-spacing: 0.3em;
+  font-weight: 560;
+  letter-spacing: 0.28em;
   text-align: center;
-  font-variant-numeric: tabular-nums lining-nums;
 }
 
+/* La chiave da scrivere a mano nell'app: a gruppi di quattro, su fondo carta, si seleziona con un tocco. */
 .segreto {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: var(--t-tabella);
-  letter-spacing: 0.08em;
+  padding: var(--spazio-3) var(--spazio-4);
+  font-size: var(--t-base);
+  font-weight: 560;
+  letter-spacing: 0.06em;
+  line-height: 1.5;
   word-break: break-all;
-  padding: var(--spazio-3);
   background: var(--carta);
+  border: 1px solid var(--grigio-chiaro);
+  border-radius: var(--raggio-controllo);
   user-select: all;
 }
 
 .qr {
   width: 180px;
   height: 180px;
-  border: var(--filo);
   padding: var(--spazio-2);
   background: var(--bianco);
+  border: 1px solid var(--bordo-forte);
+  border-radius: var(--raggio-scheda);
 }
 
+/* I passi dell'attivazione, con il numero in un tondo. */
 .passi {
   counter-reset: passo;
   display: flex;
@@ -110,55 +183,110 @@
 .passi > li {
   counter-increment: passo;
   display: grid;
-  grid-template-columns: 2rem 1fr;
-  gap: var(--spazio-1) var(--spazio-3);
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: var(--spazio-2) var(--spazio-3);
   line-height: 1.5;
 }
 
 .passi > li::before {
   content: counter(passo);
-  font-family: var(--titoli);
-  font-size: 1.375rem;
-  line-height: 1.1;
-  font-variation-settings: "opsz" 20;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  font-size: var(--t-piccolo);
+  font-weight: 640;
+  line-height: 1;
+  color: var(--nero);
+  background: var(--pietra);
+  border-radius: var(--raggio-pillola);
 }
 
 .passi > li > * {
   grid-column: 2;
 }
 
-/* Modalità dimostrativa: le persone di prova, con un pulsante per entrare. */
+.passi > li > :first-child {
+  padding-top: 3px;
+}
+
+/* Modalità dimostrativa: una nota in fondo al pannello, che si apre per scegliere la persona. */
 .demo {
-  border-top: var(--filo);
-  padding-top: var(--spazio-5);
-  display: flex;
-  flex-direction: column;
-  gap: var(--spazio-3);
+  background: var(--carta);
+  border: 1px solid var(--grigio-chiaro);
+  border-radius: var(--raggio-scheda);
 }
 
 .demoTitolo {
+  min-height: var(--tocco);
+  display: flex;
+  align-items: center;
+  gap: var(--spazio-2);
+  padding: var(--spazio-2) var(--spazio-3);
+  font-size: var(--t-piccolo);
+  font-weight: 560;
+  color: var(--nero);
+  border-radius: var(--raggio-scheda);
+  cursor: pointer;
+  list-style: none;
+}
+
+.demoTitolo::-webkit-details-marker {
+  display: none;
+}
+
+.demoTitolo:hover {
+  background: var(--pietra);
+}
+
+.demoSegno {
+  flex: none;
+  padding: 3px 9px;
   font-size: var(--t-micro);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ambra);
+  background: var(--ambra-tenue);
+  border-radius: var(--raggio-pillola);
+}
+
+.demoFreccia {
+  margin-left: auto;
   color: var(--grigio);
+  transition: transform var(--passo) var(--curva);
+}
+
+.demo[open] .demoFreccia {
+  transform: rotate(180deg);
+}
+
+.demoCorpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spazio-3);
+  padding: var(--spazio-1) var(--spazio-3) var(--spazio-2);
+}
+
+.demoCorpo > p {
+  line-height: 1.5;
 }
 
 .persone {
   display: flex;
   flex-direction: column;
-  border-top: var(--filo);
 }
 
 .persona {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--spazio-1) var(--spazio-3);
-  padding: var(--spazio-3) 0;
-  border-bottom: var(--filo);
+  padding: 10px 0;
+  border-top: 1px solid var(--grigio-chiaro);
 }
 
 .personaNome {
+  font-size: var(--t-tabella);
   font-weight: 600;
 }
 
@@ -166,12 +294,74 @@
   font-size: var(--t-piccolo);
   color: var(--grigio);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .piede {
-  margin-top: var(--spazio-7);
-  text-align: center;
   font-size: var(--t-micro);
   color: var(--grigio);
-  line-height: 1.5;
+  line-height: 1.6;
+  text-align: center;
+}
+
+@media (min-width: 560px) {
+  .colonna {
+    padding: var(--spazio-6);
+  }
+}
+
+/* Dal computer: due metà affiancate. La metà colorata resta ferma mentre il modulo scorre. */
+@media (min-width: 900px) {
+  .pagina {
+    grid-template-columns: minmax(340px, 0.85fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .fascia {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100dvh;
+    justify-content: space-between;
+    padding: 44px clamp(32px, 4vw, 64px) clamp(44px, 6vh, 72px);
+  }
+
+  .fascia::before {
+    background-size: 96px 96px;
+    mask-image: linear-gradient(20deg, #000 0%, transparent 58%);
+  }
+
+  .segno {
+    top: -7%;
+    right: -11%;
+    width: min(74%, 600px);
+    color: rgb(255 255 255 / 0.05);
+  }
+
+  .marchio {
+    font-size: 1.5rem;
+  }
+
+  .riga {
+    max-width: 11ch;
+    font-size: clamp(2.5rem, 1.2rem + 2.7vw, 3.75rem);
+    line-height: 1.02;
+  }
+
+  .lato {
+    justify-content: center;
+    min-height: 100dvh;
+    margin-top: 0;
+    padding: var(--spazio-7) var(--margine);
+  }
+
+  .colonna {
+    box-shadow: var(--ombra-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demoFreccia {
+    transition: none;
+  }
 }
