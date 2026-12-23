@@ -23,7 +23,7 @@ const coppia = [
   {coppia.map(({ src, nome }) => src && (
     <figure>
       <div class="foto">
-        <ImmagineSito src={src} alt="" widths={[640, 960, 1280]} sizes="(min-width: 700px) 46vw, 92vw" />
+        <ImmagineSito src={src} alt="" widths={[640, 960, 1280]} sizes="(min-width: 1440px) 644px, (min-width: 700px) 46vw, 92vw" />
         {d.render && <span class="etichetta-render">{t.immobili.scheda.render}</span>}
       </div>
       <figcaption>{nome}</figcaption>

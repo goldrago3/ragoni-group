@@ -58,7 +58,10 @@ Le due cartelle sono fuori dal repository e si rifanno a ogni modifica: non sono
 - **Accesso al gestionale:** la pagina `/founder`, fuori dal menu e dai motori di ricerca (`AREA_RISERVATA_ATTIVA` qui sopra).
 - **Immagini delle pagine:** `src/lib/immagini.ts` dice quale file sta dove (apertura della home, testate dei servizi, chiusura). Vedi «Cambiare un'immagine» qui sotto.
 - **Menu e piede:** `src/components/Intestazione.astro` e `Piede.astro`. Nel menu: In vendita, In affitto, Servizi, Chi siamo, e «Contatti» come bottone. «Progetti» e «Journal» compaiono nel piede da soli quando hanno almeno un contenuto pubblicato; finché sono vuoti le loro pagine restano fuori dai motori di ricerca e dalla mappa del sito.
-- **Immagine di anteprima per WhatsApp e LinkedIn:** `public/anteprima.jpg`, vedi `scripts/anteprima-social/LEGGIMI.md`.
+- **Immagine di anteprima per WhatsApp e LinkedIn:** le schede di case e progetti e le pagine dei servizi si presentano con la loro fotografia, ritagliata a 1200 × 630 al build; tutte le altre pagine usano `public/anteprima.jpg` (vedi `scripts/anteprima-social/LEGGIMI.md`).
+- **Titoli, descrizioni e dati per Google:** `src/layouts/Base.astro` e `src/lib/seo.ts`. Il titolo di una casa è «nome in vendita a città» e la descrizione comincia da zona, prezzo e metri quadri; un titolo più lungo di 62 caratteri perde da solo « | Ragoni Group». Nei dati strutturati di una casa c'è la città e mai la via, perché la pagina non la mostra. I testi stanno in `it.ts` e `en.ts` (`titoloPagina`, `descrizione`).
+- **Icone:** l'originale è `public/favicon.svg`. `favicon.ico`, `apple-touch-icon.png` e `icona-512.png` ne sono copie per i browser e i telefoni che non leggono l'SVG: se cambia il marchio si rifanno tutte e tre.
+- **Larghezza delle fotografie:** ogni immagine dichiara quanto è larga a schermo (`sizes`), così il telefono scarica il file della misura giusta. Da 1440 px in su la pagina non cresce più e la misura è in pixel. Negli elenchi dipende da quante case ci sono (`quante` in `src/components/SchedaImmobile.astro`): se cambia la griglia in `global.css`, cambia anche lì.
 - **Reindirizzamento da `www` e intestazioni di sicurezza:** `vercel.json`.
 
 ## Cambiare un'immagine

@@ -24,6 +24,10 @@ export const it = {
   meta: {
     descrizione:
       "Case ristrutturate in vendita e in affitto a Cagliari e nell’hinterland. Aste giudiziarie, analisi e investimenti immobiliari in Sardegna.",
+    /** Testo alternativo dell'immagine che compare quando si manda il link del sito. */
+    immagine: "Ragoni Group: case ristrutturate in vendita e in affitto a Cagliari",
+    /** Il primo passo del percorso che Google mostra al posto dell'indirizzo. */
+    home: "Home",
   },
 
   menu: {
@@ -129,7 +133,7 @@ export const it = {
   servizi: {
     titoloPagina: "Aste giudiziarie, analisi e investimenti immobiliari",
     descrizione:
-      "Assistenza alle aste giudiziarie, analisi di investimento e affiancamento negli acquisti immobiliari a Cagliari e in Sardegna, anche per clienti internazionali.",
+      "Assistenza alle aste giudiziarie, analisi di investimento e affiancamento negli acquisti immobiliari in Sardegna, anche per clienti internazionali.",
     titolo: "Servizi",
     intro: "Compriamo e ristrutturiamo case per noi. Con lo stesso metodo seguiamo chi compra all’asta e chi investe.",
     scopri: "Come funziona",
@@ -171,7 +175,7 @@ export const it = {
   aste: {
     titoloPagina: "Assistenza alle aste giudiziarie",
     descrizione:
-      "Assistenza a chi vuole comprare casa all’asta giudiziaria in Sardegna: scelta del lotto, perizia, sopralluogo, prezzo massimo, offerta telematica e dopo l’aggiudicazione.",
+      "Compri casa all’asta giudiziaria in Sardegna? Ti seguiamo noi: scelta del lotto, perizia, sopralluogo, prezzo massimo, offerta e dopo l’aggiudicazione.",
     titolo: "Aste giudiziarie",
     intro: "All’asta si compra bene se si sa che cosa si compra. Ti seguiamo dalla scelta del lotto alle chiavi.",
     passi: [
@@ -224,7 +228,7 @@ export const it = {
   investimenti: {
     titoloPagina: "Investimenti immobiliari in Sardegna",
     descrizione:
-      "Affianchiamo chi investe in immobili a Cagliari e in Sardegna, anche dall’estero: ricerca, analisi, acquisto, lavori, vendita o affitto. Nessun rendimento promesso.",
+      "Affianchiamo chi investe in immobili in Sardegna, anche dall’estero: ricerca, analisi, acquisto, lavori, vendita o affitto. Nessun rendimento promesso.",
     titolo: "Investimenti",
     intro: "Investi in un immobile in Sardegna e noi seguiamo l’operazione, dalla ricerca alla vendita o all’affitto.",
     passi: [
@@ -258,7 +262,7 @@ export const it = {
     },
     affitto: {
       titoloPagina: "Case in affitto a Cagliari",
-      descrizione: "Le case di Ragoni Group in affitto a Cagliari e nell’hinterland.",
+      descrizione: "Le case ristrutturate da Ragoni Group in affitto a Cagliari e nell’hinterland, con foto, planimetrie e canone mensile.",
       titolo: "In affitto",
       intro: "Case ristrutturate da noi, da affittare.",
       vuoto: "Oggi non abbiamo case in affitto.",
@@ -289,6 +293,13 @@ export const it = {
       da: "da {prezzo}",
       alMese: "al mese",
       suRichiesta: "Prezzo su richiesta",
+      /** Titolo e descrizione per i motori di ricerca e per le anteprime dei link. {a} diventa «a» o «ad». */
+      titoloPagina: {
+        vendita: "{titolo} in vendita {a} {citta}",
+        affitto: "{titolo} in affitto {a} {citta}",
+        concluso: "{titolo}, {citta}",
+      },
+      descrizionePagina: "{luogo}: {prezzo}, {mq} m². {sintesi}",
       soluzioni: "Scegli la soluzione",
       caratteristiche: "Caratteristiche",
       mq: "Superficie",

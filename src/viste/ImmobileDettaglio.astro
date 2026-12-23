@@ -12,6 +12,7 @@ import { CONTATTI } from "../lib/config";
 import { componi, testi } from "../lib/contenuti";
 import { daMostrareComeLocale, euro, numero, prezzoDi, sulMercato, type Immobile } from "../lib/dati";
 import { percorso, percorsoScheda, type Lingua } from "../lib/percorsi";
+import { accorcia, annuncio, briciole, immagineSociale, organizzazione, TITOLO_MASSIMO } from "../lib/seo";
 
 interface Props {
   lingua: Lingua;
@@ -65,9 +66,31 @@ const percorsi = {
 const elenco = percorso(dati.contratto, lingua);
 const aperto = sulMercato(immobile);
 const telefono = CONTATTI.telefono.replace(/[^+\d]/g, "");
+
+// Per i motori di ricerca e per chi riceve il link: titolo con il comune, descrizione con prezzo e
+// metri quadri, la prima fotografia come anteprima e i dati dell'annuncio.
+// Il titolo più completo che sta nella riga di Google: «… in vendita a Cagliari», poi «…, Cagliari», poi il nome da solo.
+const pezzi = { titolo, citta: dati.citta, a: lingua === "en" ? "in" : /^[aà]/i.test(dati.citta) ? "ad" : "a" };
+const titoloPagina = titolo.toLowerCase().includes(dati.citta.toLowerCase())
+  ? titolo
+  : ([componi(s.titoloPagina[aperto ? dati.contratto : "concluso"], pezzi), componi(s.titoloPagina.concluso, pezzi)].find(
+      (candidato) => candidato.length <= TITOLO_MASSIMO,
+    ) ?? titolo);
+const descrizionePagina = accorcia(componi(s.descrizionePagina, { luogo, prezzo, mq: numero(dati.mq, lingua), sintesi }));
+const anteprime = await Promise.all(foto.slice(0, 3).map((voce) => immagineSociale(voce.src)));
+const immagine = foto[0] && { ...anteprime[0], alt: scegli(foto[0].alt, foto[0].alt_en) };
+const datiPagina = [
+  annuncio({ lingua, immobile, titolo, descrizione: sintesi, percorso: percorsi[lingua], immagini: anteprime.map((anteprima) => anteprima.src) }),
+  briciole([
+    { nome: tutti.meta.home, percorso: percorso("home", lingua) },
+    { nome: tutti.menu[dati.contratto], percorso: elenco },
+    { nome: titolo, percorso: percorsi[lingua] },
+  ]),
+  organizzazione(lingua),
+];
 ---
 
-<Base lingua={lingua} titolo={titolo} descrizione={sintesi} percorsi={percorsi} nonIndicizzare={daMostrareComeLocale(immobile)}>
+<Base lingua={lingua} titolo={titoloPagina} descrizione={descrizionePagina} percorsi={percorsi} nonIndicizzare={daMostrareComeLocale(immobile)} immagine={immagine || undefined} dati={datiPagina}>
   <article class="prodotto">
     <div class="prodotto__foto" role="region" aria-label={s.foto}>
       {foto.map((voce, indice) => (
@@ -77,7 +100,7 @@ const telefono = CONTATTI.telefono.replace(/[^+\d]/g, "");
               src={voce.src}
               alt=""
               widths={[640, 960, 1280, 1536]}
-              sizes={indice === 0 ? "(min-width: 1000px) 62vw, 92vw" : "(min-width: 1000px) 31vw, 92vw"}
+              sizes={indice === 0 ? "(min-width: 1440px) 850px, (min-width: 1000px) 62vw, 80vw" : "(min-width: 1440px) 419px, (min-width: 1000px) 31vw, 80vw"}
               loading={indice === 0 ? "eager" : "lazy"}
               fetchpriority={indice === 0 ? "high" : undefined}
             />
@@ -136,7 +159,7 @@ const telefono = CONTATTI.telefono.replace(/[^+\d]/g, "");
       {dati.planimetria && (
         <section>
           <h2 class="t3">{s.planimetria}</h2>
-          <ImmagineSito class="prodotto__pianta" src={dati.planimetria} alt={`${s.planimetria}: ${titolo}`} widths={[640, 960, 1280]} sizes="(min-width: 1000px) 62vw, 92vw" />
+          <ImmagineSito class="prodotto__pianta" src={dati.planimetria} alt={`${s.planimetria}: ${titolo}`} widths={[640, 960, 1280]} sizes="(min-width: 1440px) 850px, (min-width: 1000px) 62vw, 92vw" />
         </section>
       )}
     </div>

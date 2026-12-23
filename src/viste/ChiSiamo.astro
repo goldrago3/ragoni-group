@@ -21,12 +21,12 @@ const [apertura, ...altri] = c.paragrafi;
 
   <section class="racconto">
     <p class="t2 racconto__frase">{apertura}</p>
-    <Foto class="racconto__alta" nome="scala" lingua={lingua} subito sizes="(min-width: 900px) 38vw, 92vw" widths={[480, 800, 1024]} />
+    <Foto class="racconto__alta" nome="scala" lingua={lingua} subito sizes="(min-width: 1440px) 489px, (min-width: 900px) 38vw, 92vw" widths={[480, 800, 1024]} />
     <div class="racconto__testo grande">
       {altri.map((paragrafo) => <p>{paragrafo}</p>)}
       {c.fondatore && <p>{c.fondatore}</p>}
     </div>
-    <Foto class="racconto__larga" nome="cucina" lingua={lingua} sizes="(min-width: 900px) 50vw, 92vw" widths={[640, 960, 1280, 1536]} />
+    <Foto class="racconto__larga" nome="cucina" lingua={lingua} sizes="(min-width: 1440px) 755px, (min-width: 900px) 50vw, 92vw" widths={[640, 960, 1280, 1536]} />
   </section>
 
   <section class="blocco">

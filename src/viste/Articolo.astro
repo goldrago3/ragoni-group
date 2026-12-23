@@ -8,6 +8,7 @@ import Base from "../layouts/Base.astro";
 import { testi } from "../lib/contenuti";
 import { dataLunga, slugArticolo, type Articolo } from "../lib/dati";
 import { altraLingua, percorso, percorsoScheda, type Lingua } from "../lib/percorsi";
+import { accorcia, articolo as datiArticolo, assoluto, briciole, organizzazione } from "../lib/seo";
 
 interface Props {
   lingua: Lingua;
@@ -28,9 +29,20 @@ const gemello = articolo.data.chiave
 const qui = percorsoScheda("journal", lingua, slugArticolo(articolo));
 const la = gemello ? percorsoScheda("journal", altra, slugArticolo(gemello)) : percorso("journal", altra);
 const percorsi = lingua === "it" ? { it: qui, en: la } : { it: la, en: qui };
+
+// Per i motori di ricerca: l'articolo con la sua data e il percorso dalla home.
+const datiPagina = [
+  datiArticolo({ lingua, titolo: articolo.data.titolo, descrizione: articolo.data.descrizione, percorso: qui, data: articolo.data.data, immagine: assoluto("/anteprima.jpg") }),
+  briciole([
+    { nome: testi(lingua).meta.home, percorso: percorso("home", lingua) },
+    { nome: j.titolo, percorso: percorso("journal", lingua) },
+    { nome: articolo.data.titolo, percorso: qui },
+  ]),
+  organizzazione(lingua),
+];
 ---
 
-<Base lingua={lingua} titolo={articolo.data.titolo} descrizione={articolo.data.descrizione} percorsi={percorsi} nonIndicizzare={articolo.data.bozza}>
+<Base lingua={lingua} titolo={articolo.data.titolo} descrizione={accorcia(articolo.data.descrizione)} percorsi={percorsi} nonIndicizzare={articolo.data.bozza} dati={datiPagina} pubblicatoIl={articolo.data.data}>
   <Apertura titolo={articolo.data.titolo} intro={articolo.data.descrizione}>
     <p slot="sopra">
       <a class="chip chip--indietro" href={percorso("journal", lingua)}><Icona nome="freccia" />{j.tornaAllElenco}</a>

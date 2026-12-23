@@ -7,8 +7,9 @@ import Internazionali from "../components/Internazionali.astro";
 import Richiamata from "../components/Richiamata.astro";
 import Base from "../layouts/Base.astro";
 import { testi } from "../lib/contenuti";
-import { IMMAGINE_SERVIZIO } from "../lib/immagini";
+import { IMMAGINE_SERVIZIO, IMMAGINI } from "../lib/immagini";
 import { PERCORSI, percorso, SERVIZI, type Lingua, type Servizio } from "../lib/percorsi";
+import { briciole, immagineSociale, organizzazione, servizio as datiServizio } from "../lib/seo";
 
 interface Props {
   lingua: Lingua;
@@ -19,9 +20,22 @@ const { lingua, servizio } = Astro.props;
 const t = testi(lingua);
 const s = t[servizio];
 const p = t.paginaServizio;
+
+// Per chi riceve il link: la fotografia della pagina. Per i motori di ricerca: il servizio e il percorso dalla home.
+const fotografia = IMMAGINI[IMMAGINE_SERVIZIO[servizio]];
+const immagine = { ...(await immagineSociale(fotografia.src)), alt: fotografia.alt[lingua] };
+const datiPagina = [
+  datiServizio({ lingua, nome: s.titolo, descrizione: s.descrizione, percorso: percorso(servizio, lingua) }),
+  briciole([
+    { nome: t.meta.home, percorso: percorso("home", lingua) },
+    { nome: t.servizi.titolo, percorso: percorso("servizi", lingua) },
+    { nome: s.titolo, percorso: percorso(servizio, lingua) },
+  ]),
+  organizzazione(lingua),
+];
 ---
 
-<Base lingua={lingua} titolo={s.titoloPagina} descrizione={s.descrizione} percorsi={PERCORSI[servizio]}>
+<Base lingua={lingua} titolo={s.titoloPagina} descrizione={s.descrizione} percorsi={PERCORSI[servizio]} immagine={immagine} dati={datiPagina}>
   <Apertura titolo={s.titolo} intro={s.intro}>
     <p slot="sopra"><a class="chip chip--indietro" href={percorso("servizi", lingua)}><Icona nome="freccia" />{t.servizi.titolo}</a></p>
   </Apertura>

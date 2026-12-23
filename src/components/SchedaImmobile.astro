@@ -12,12 +12,26 @@ interface Props {
   lingua: Lingua;
   /** Livello del titolo: 2 negli elenchi, 3 sotto un titolo di sezione. */
   livello?: 2 | 3;
-  sizes?: string;
+  /** Quante schede ha la griglia (il suo `data-quante`): da qui dipende quanto è larga la fotografia. */
+  quante?: number;
   /** true = è tra le prime cose che si vedono: si carica subito. */
   subito?: boolean;
+  /** true = è la prima fotografia della pagina: il browser la scarica prima delle altre. */
+  prima?: boolean;
 }
 
-const { immobile, lingua, livello = 3, sizes = "(min-width: 1000px) 31vw, (min-width: 640px) 46vw, 92vw", subito = false } = Astro.props;
+const { immobile, lingua, livello = 3, quante = 3, subito = false, prima: laPrima = false } = Astro.props;
+// La larghezza della fotografia a schermo segue la griglia di global.css (.schede): una casa sola ha la
+// fotografia larga due terzi della pagina, due case stanno su due colonne, tre o più su tre o quattro.
+// Da 1440 px in su la pagina non cresce più (--larghezza), quindi lì la larghezza è in pixel.
+const sizes =
+  quante === 1
+    ? "(min-width: 1440px) 846px, (min-width: 800px) 60vw, calc(100vw - 3rem)"
+    : quante === 2
+      ? "(min-width: 1440px) 644px, (min-width: 640px) 46vw, calc(100vw - 3rem)"
+      : quante >= 4
+        ? "(min-width: 1440px) 310px, (min-width: 1000px) 23vw, (min-width: 640px) 46vw, calc(100vw - 3rem)"
+        : "(min-width: 1440px) 422px, (min-width: 1000px) 31vw, (min-width: 640px) 46vw, calc(100vw - 3rem)";
 const Titolo = `h${livello}` as "h2" | "h3";
 const dati = immobile.data;
 const t = testi(lingua).immobili;
@@ -32,12 +46,12 @@ const misure = [
 const { valore, daPartire } = prezzoDi(dati);
 const cifra = valore ? euro(valore, lingua) : t.scheda.suRichiesta;
 const prezzo = `${daPartire ? componi(t.scheda.da, { prezzo: cifra }) : cifra}${valore && dati.contratto === "affitto" ? ` ${t.scheda.alMese}` : ""}`;
-const larghezze = [480, 720, 960, 1200];
+const larghezze = quante === 1 ? [480, 720, 960, 1200, 1600] : [480, 720, 960, 1200];
 ---
 
 <a class="scheda" href={percorsoScheda("immobili", lingua, immobile.id)} data-immobile>
   <div class="scheda__foto">
-    {prima && <ImmagineSito src={prima} alt="" widths={larghezze} sizes={sizes} loading={subito ? "eager" : "lazy"} />}
+    {prima && <ImmagineSito src={prima} alt="" widths={larghezze} sizes={sizes} loading={subito || laPrima ? "eager" : "lazy"} fetchpriority={laPrima ? "high" : undefined} />}
     {prima && seconda && <ImmagineSito class="scheda__seconda" src={seconda} alt="" widths={larghezze} sizes={sizes} />}
     {dati.stato !== "disponibile" && <span class="scheda__stato">{t.stati[dati.stato]}</span>}
     {prima && dati.render && <span class="etichetta-render">{t.scheda.render}</span>}

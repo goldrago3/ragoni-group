@@ -6,9 +6,10 @@ import "../styles/global.css";
 
 import Intestazione from "../components/Intestazione.astro";
 import Piede from "../components/Piede.astro";
-import { COPIA_LOCALE, INDICIZZABILE, NOME, SITE_URL } from "../lib/config";
+import { COPIA_LOCALE, INDICIZZABILE, NOME } from "../lib/config";
 import { testi } from "../lib/contenuti";
 import { altraLingua, type Lingua } from "../lib/percorsi";
+import { assoluto, blocco, TITOLO_MASSIMO, type Dato } from "../lib/seo";
 
 interface Props {
   lingua: Lingua;
@@ -23,6 +24,12 @@ interface Props {
   home?: boolean;
   /** true = senza menu e senza piede: la pagina di servizio /founder. */
   nuda?: boolean;
+  /** L'immagine che compare quando si manda il link (src/lib/seo.ts, immagineSociale). Senza, quella del sito. */
+  immagine?: { src: string; alt: string; larghezza: number; altezza: number };
+  /** Dati strutturati di schema.org per i motori di ricerca (src/lib/seo.ts). */
+  dati?: Dato[];
+  /** Per gli articoli: la data di pubblicazione. */
+  pubblicatoIl?: Date;
 }
 
 const {
@@ -33,12 +40,17 @@ const {
   nonIndicizzare = false,
   home = false,
   nuda = false,
+  immagine,
+  dati = [],
+  pubblicatoIl,
 } = Astro.props;
 const t = testi(lingua);
-const titoloCompleto = home ? titolo : `${titolo} | ${NOME}`;
+// Il nome del sito segue il titolo finché ci sta: un titolo lungo resta da solo, invece di essere tagliato.
+const conNome = `${titolo} | ${NOME}`;
+const titoloCompleto = home || conNome.length > TITOLO_MASSIMO ? titolo : conNome;
 const descrizioneFinale = descrizione ?? t.meta.descrizione;
-const assoluto = (percorso: string) => new URL(percorso, SITE_URL).href;
 const canonico = assoluto(percorsi[lingua]);
+const anteprima = immagine ?? { src: assoluto("/anteprima.jpg"), alt: t.meta.immagine, larghezza: 1200, altezza: 630 };
 const indicizzabile = INDICIZZABILE && !nonIndicizzare && !COPIA_LOCALE;
 const altra = altraLingua(lingua);
 ---
@@ -55,21 +67,26 @@ const altra = altraLingua(lingua);
     <link rel="alternate" hreflang="it" href={assoluto(percorsi.it)} />
     <link rel="alternate" hreflang="en" href={assoluto(percorsi.en)} />
     <link rel="alternate" hreflang="x-default" href={assoluto(percorsi.it)} />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     {/* Nella copia aperta dal disco il precaricamento non serve e il browser lo rifiuta. */}
     {!COPIA_LOCALE && <link rel="preload" href={carattere} as="font" type="font/woff2" crossorigin />}
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={pubblicatoIl ? "article" : "website"} />
     <meta property="og:site_name" content={NOME} />
     <meta property="og:title" content={titoloCompleto} />
     <meta property="og:description" content={descrizioneFinale} />
     <meta property="og:url" content={canonico} />
     <meta property="og:locale" content={lingua === "it" ? "it_IT" : "en_GB"} />
     <meta property="og:locale:alternate" content={altra === "it" ? "it_IT" : "en_GB"} />
-    <meta property="og:image" content={assoluto("/anteprima.jpg")} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:image" content={anteprima.src} />
+    <meta property="og:image:width" content={String(anteprima.larghezza)} />
+    <meta property="og:image:height" content={String(anteprima.altezza)} />
+    <meta property="og:image:alt" content={anteprima.alt} />
+    {pubblicatoIl && <meta property="article:published_time" content={pubblicatoIl.toISOString()} />}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#ffffff" />
+    {dati.length > 0 && <script type="application/ld+json" set:html={blocco(dati)} />}
     <slot name="testa" />
   </head>
   <body>

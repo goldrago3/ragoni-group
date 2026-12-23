@@ -44,7 +44,8 @@ export default defineConfig({
   redirects: { "/immobili": "/in-vendita", "/en/properties": "/en/for-sale" },
   integrations: [
     sitemap({
-      i18n: { defaultLocale: "it", locales: { it: "it-IT", en: "en-GB" } },
+      // Le stesse sigle degli hreflang scritti nelle pagine (src/layouts/Base.astro).
+      i18n: { defaultLocale: "it", locales: { it: "it", en: "en" } },
       // Fuori dalla mappa: pagine di conferma, pagine legali in bozza e l'accesso di servizio.
       filter: (pagina) => {
         const percorso = new URL(pagina).pathname.replace(/\/$/, "");
@@ -62,6 +63,8 @@ export default defineConfig({
     process.env.PUBLIC_COPIA_LOCALE === "1"
       ? undefined
       : { csp: { directives: ["default-src 'self'", "img-src 'self' data:", "font-src 'self'", "connect-src 'self'"] } },
+  // Negli articoli non c'è codice da colorare, e i colori di Shiki sarebbero stili in linea che la CSP rifiuta.
+  markdown: { syntaxHighlight: false },
   server: { port: 4321 },
   devToolbar: { enabled: false },
 });

@@ -30,7 +30,7 @@ const conclusi = tutti.filter((immobile) => !sulMercato(immobile));
   <section class="sezione vetrina vetrina--elenco">
     {aperti.length > 0 ? (
       <div class="schede" data-quante={Math.min(aperti.length, 3)}>
-        {aperti.map((immobile, indice) => <SchedaImmobile immobile={immobile} lingua={lingua} livello={2} subito={indice < 3} />)}
+        {aperti.map((immobile, indice) => <SchedaImmobile immobile={immobile} lingua={lingua} livello={2} quante={Math.min(aperti.length, 3)} subito={indice < 3} prima={indice === 0} />)}
       </div>
     ) : <SenzaCase lingua={lingua} titolo={t.vuoto} />}
   </section>
@@ -39,7 +39,7 @@ const conclusi = tutti.filter((immobile) => !sulMercato(immobile));
     <section class="sezione vetrina vetrina--concluse">
       <h2 class="t3">{i.concluse[contratto]}</h2>
       <div class="schede" data-quante="4">
-        {conclusi.map((immobile) => <SchedaImmobile immobile={immobile} lingua={lingua} sizes="(min-width: 1000px) 23vw, 46vw" />)}
+        {conclusi.map((immobile) => <SchedaImmobile immobile={immobile} lingua={lingua} quante={4} />)}
       </div>
     </section>
   )}

@@ -9,6 +9,7 @@ import Base from "../layouts/Base.astro";
 import { componi, testi } from "../lib/contenuti";
 import { daMostrareComeLocale, numero, type Progetto } from "../lib/dati";
 import { percorso, percorsoScheda, type Lingua } from "../lib/percorsi";
+import { accorcia, briciole, immagineSociale } from "../lib/seo";
 
 interface Props {
   lingua: Lingua;
@@ -37,9 +38,20 @@ const percorsi = {
   it: percorsoScheda("progetti", "it", progetto.id),
   en: percorsoScheda("progetti", "en", progetto.id),
 };
+
+// Per chi riceve il link: la fotografia del «dopo». Per i motori di ricerca: il percorso dalla home.
+const copertina = d.foto_dopo ?? d.foto[0]?.src;
+const immagine = copertina && { ...(await immagineSociale(copertina)), alt: titolo };
+const datiPagina = [
+  briciole([
+    { nome: t.meta.home, percorso: percorso("home", lingua) },
+    { nome: p.titolo, percorso: percorso("progetti", lingua) },
+    { nome: titolo, percorso: percorsi[lingua] },
+  ]),
+];
 ---
 
-<Base lingua={lingua} titolo={titolo} descrizione={sintesi} percorsi={percorsi} nonIndicizzare={daMostrareComeLocale(progetto)}>
+<Base lingua={lingua} titolo={titolo} descrizione={accorcia(sintesi)} percorsi={percorsi} nonIndicizzare={daMostrareComeLocale(progetto)} immagine={immagine || undefined} dati={datiPagina}>
   <Apertura titolo={titolo} intro={sintesi}>
     <p slot="sopra">
       <a class="chip chip--indietro" href={percorso("progetti", lingua)}><Icona nome="freccia" />{s.tornaAllElenco}</a>{daMostrareComeLocale(progetto) && <span class="etichetta-esempio">{t.immobili.esempio}</span>}

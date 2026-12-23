@@ -24,7 +24,7 @@ const s = testi(lingua).servizi;
   <div class="servizi">
     {SERVIZI.map((servizio, indice) => (
       <a class="servizio" href={percorso(servizio, lingua)}>
-        <Foto nome={IMMAGINE_SERVIZIO[servizio]} lingua={lingua} decorativa subito={indice === 0} sizes="(min-width: 900px) 48vw, 92vw" />
+        <Foto nome={IMMAGINE_SERVIZIO[servizio]} lingua={lingua} decorativa subito={indice === 0} sizes="(min-width: 1440px) 715px, (min-width: 900px) 48vw, 92vw" />
         <div class="servizio__testo">
           <h2 class="t2">{s.voci[servizio].nome}</h2>
           <p class="grande">{s.voci[servizio].riga}</p>

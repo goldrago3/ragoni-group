@@ -17,6 +17,8 @@ export const en: Contenuti = {
   meta: {
     descrizione:
       "Renovated homes for sale and to rent in and around Cagliari. Court auctions, investment analysis and property investment in Sardinia.",
+    immagine: "Ragoni Group: renovated homes for sale and to rent in Cagliari",
+    home: "Home",
   },
 
   menu: {
@@ -213,7 +215,7 @@ export const en: Contenuti = {
   investimenti: {
     titoloPagina: "Property investment in Sardinia",
     descrizione:
-      "We work alongside people investing in property in Cagliari and Sardinia, from abroad too: search, analysis, purchase, works, sale or rental. No promised returns.",
+      "We work alongside people investing in property in Sardinia, from abroad too: search, analysis, purchase, works, sale or rental. No promised returns.",
     titolo: "Investments",
     intro: "You invest in a property in Sardinia and we follow the project, from the search to the sale or the rental.",
     passi: [
@@ -247,7 +249,7 @@ export const en: Contenuti = {
     },
     affitto: {
       titoloPagina: "Homes to rent in Cagliari",
-      descrizione: "Ragoni Group homes to rent in and around Cagliari.",
+      descrizione: "Homes renovated by Ragoni Group to rent in and around Cagliari, with photos, floor plans and monthly rent.",
       titolo: "To rent",
       intro: "Homes we renovated, to rent.",
       vuoto: "We have no homes to rent today.",
@@ -278,6 +280,12 @@ export const en: Contenuti = {
       da: "from {prezzo}",
       alMese: "per month",
       suRichiesta: "Price on request",
+      titoloPagina: {
+        vendita: "{titolo} for sale {a} {citta}",
+        affitto: "{titolo} to rent {a} {citta}",
+        concluso: "{titolo}, {citta}",
+      },
+      descrizionePagina: "{luogo}: {prezzo}, {mq} m². {sintesi}",
       soluzioni: "Choose an option",
       caratteristiche: "Details",
       mq: "Floor area",
