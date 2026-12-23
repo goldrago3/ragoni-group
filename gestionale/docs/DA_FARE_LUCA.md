@@ -66,7 +66,8 @@ applicano con lo stesso strumento del sito, prima su staging e poi su produzione
    chiamava `0038_gestionale_integrazione_rubrica_sopralluogo.sql`: anche quel nome non deve
    comparire. In tutti questi casi sistemo io, con una migrazione nuova. Dopo la
    `0036_gestionale_area.sql` non ci sono la `0037` e la `0038`: non sono servite (D-057), non
-   mancano.
+   mancano. Lo stesso per i numeri da `0042` a `0046`: dopo la `0041` l'ultima è la
+   `0047_gestionale_ricerca_in_parole_iva_4.sql` (D-074).
 4. `npm run db:migra`: le applica in ordine, ognuna in una transazione.
 5. Supabase → **Advisors → Security Advisor**: gli avvisi su Auth (password violate, scadenza dei
    codici) si risolvono al punto 4; gli altri scrivimeli («continua» con il testo dell'avviso).

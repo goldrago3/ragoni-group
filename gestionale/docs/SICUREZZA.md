@@ -771,9 +771,12 @@ cancellazione).
   contratto o un lavoro in corso con la persona) va in `cancella_dati_contatto` e, con la stessa
   regola, in `obblighiDa` (`src/server/moduli/privacy.ts`); la pagina della cancellazione lo dice
   (`bilancio.ts`).
-- Chi ridefinisce `ricerca_globale` parte dalla 0041 e la tiene `security_invoker`, con le colonne
-  nello stesso ordine. Un testo di ricerca che copia il nome di una persona si rifà quando la
-  cancellazione completa cambia il nome, come quello delle fatture nella 0041.
+- Chi ridefinisce `ricerca_globale` parte dalla 0047 (che riparte dalla 0041 e cambia solo le parole
+  del dettaglio, D-074) e la tiene `security_invoker`, con le colonne nello stesso ordine. Un testo
+  di ricerca che copia il nome di una persona si rifà quando la cancellazione completa cambia il
+  nome, come quello delle fatture nella 0041. Le parole del dettaglio sono quelle del gestionale:
+  chi aggiunge un canale, uno stato, una categoria o un tipo di documento le aggiunge anche alla
+  vista, e la prova in `test/db/ricerca.test.ts` lo segnala.
 - Una rotta nuova che valida il file FatturaPA sta sotto `/fatture`, oppure va aggiunta a
   `outputFileTracingIncludes` (`next.config.ts`) e alla prova in `src/configurazione.test.ts`.
 - `sql.grezzo` solo con testo fisso.

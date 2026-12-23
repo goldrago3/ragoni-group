@@ -7,7 +7,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { preparaRicerca } from "@/lib/ricerca";
 import { richiediUtente } from "@/server/contesto";
-import { NOMI_TIPI_DOCUMENTO } from "@/server/documenti";
 import { cercaOvunque, NOMI_TIPI_RISULTATO, type RisultatoRicerca, type TipoRisultato } from "@/server/ricerca";
 import { IntestazionePagina, Pila, Pulsante, Vuoto, parametro, type Parametri } from "@/ui";
 import { righeRisultato } from "./valori";
@@ -90,7 +89,7 @@ export default async function PaginaCerca({ searchParams }: { searchParams: Prom
 }
 
 function Risultato({ voce }: { voce: RisultatoRicerca }) {
-  const { titolo, dettaglio } = righeRisultato(voce, NOMI_TIPI_DOCUMENTO);
+  const { titolo, dettaglio } = righeRisultato(voce);
   return (
     <li>
       <Link href={voce.indirizzo} className={stili.voce}>

@@ -67,9 +67,10 @@ export async function parametriInVigore(tx: Transazione, data?: string): Promise
     conti: {
       calcolo: gruppo("calcolo"),
       vendite: gruppo("vendite"),
-      // Il regime «Impresa IVA 4%» è arrivato dopo i parametri iniziali: dove nel database manca, il
-      // motore lo ricava da «Impresa IVA 10%». Qui si legge già completo, così chi mostra i parametri
-      // e chi li salva con un calcolo ha tutti i regimi.
+      // Il regime «Impresa IVA 4%» è arrivato dopo i parametri iniziali: nel database lo aggiunge la
+      // migrazione 0047. Dove manca ancora (una versione più vecchia, letta a una data passata) il
+      // motore lo ricava da «Impresa IVA 10%». Qui si legge sempre completo, così chi mostra i
+      // parametri e chi li salva con un calcolo ha tutti i regimi.
       imposte: completaParametriImposte(gruppo<ParametriImposte>("imposte")),
       maxVeloce: gruppo("max_veloce"),
       renovation: gruppo("renovation"),

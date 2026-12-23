@@ -348,6 +348,8 @@ const IVA_AGEVOLATA = 0.04;
  * La regola d'imposta di un regime, letta dai parametri senza fidarsi della forma (arrivano da JSON).
  * Il regime «Impresa IVA 4%» è arrivato dopo: se nei parametri salvati manca, vale la regola di
  * «Impresa IVA 10%» con l'IVA al 4% (stesse imposte fisse). Undefined se la regola non c'è.
+ * Nel database la stessa regola la scrive la migrazione 0047, con la stessa descrizione: chi cambia
+ * l'una cambia l'altra (lo controlla `test/db/parametri.test.ts`).
  */
 export function regolaDelRegime(imposte: unknown, regime: RegimeAcquisto): unknown {
   const regimi: unknown = eOggetto(imposte) ? imposte.regimi : undefined;

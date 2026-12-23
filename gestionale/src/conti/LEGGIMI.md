@@ -187,9 +187,10 @@ Una rendita negativa o che non è un numero invece è un errore: le imposte non 
 con il prezzo mancante o non valido, un regime sconosciuto o le regole del regime incomplete nei
 parametri: `totale` è `null` e gli avvisi dicono perché.
 
-«Impresa IVA 4%» è arrivato dopo gli altri: se nei parametri salvati manca, vale la regola di «Impresa
-IVA 10%» con l'IVA al 4% (`regolaDelRegime`; `completaParametriImposte` la aggiunge a quelli letti dal
-database).
+«Impresa IVA 4%» è arrivato dopo gli altri. Nel database lo aggiunge la migrazione 0047, con una
+versione nuova delle imposte (D-074). Dove manca ancora, cioè in una versione più vecchia dei parametri
+o in quelli salvati con un calcolo, vale la stessa regola: «Impresa IVA 10%» con l'IVA al 4%
+(`regolaDelRegime`; `completaParametriImposte` la aggiunge a quelli letti dal database).
 
 **Da validare col commercialista: i coefficienti 115,5 e 126.** Sono quelli del template: 110 e 120 per
 la rendita **rivalutata del 5%** (110 × 1,05 = 115,5; 120 × 1,05 = 126), applicati alla rendita scritta

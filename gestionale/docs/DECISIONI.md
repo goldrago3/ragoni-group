@@ -780,6 +780,10 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
 - **Dopo:** la 0039 (Renovation), la 0040 (documenti e fatture) e la 0041 (integrazione della coppia
   7) hanno usato i numeri tenuti qui (D-058, D-059, D-060). Per le integrazioni restano la 0044 e la
   0046.
+- **Dopo:** area del cliente, importazione e sito sono stati costruiti senza migrazioni: lo 0042, lo
+  0043 e lo 0045 non sono serviti, e nemmeno lo 0044 e lo 0046 delle integrazioni. La 0047 (D-074) è
+  scritta dopo e prende il primo numero dopo quelli tenuti. Da lì in poi i numeri tenuti non si usano
+  più: una migrazione nuova prende il numero dopo l'ultima scritta (la prossima è la 0048).
 
 ## D-047 · Operazioni: scelte del modulo
 
@@ -2503,3 +2507,39 @@ Supera D-011 e D-013, aggiorna D-012.
 - **Alternative:** cambiare la vista `ricerca_globale` nel database.
 - **Motivo:** la vista sta nelle migrazioni, fuori da `gestionale/`, e questo giro non le tocca. Quando
   si farà una migrazione per altro, conviene portare lì le parole e togliere la traduzione dalla pagina.
+- **Dopo:** fatto con la migrazione 0047 (D-074): le parole escono dalla vista e la pagina non traduce
+  più. Di questa scelta restano i pannelli per tipo di risultato.
+
+## D-074 · «Impresa IVA 4%» e le parole della ricerca passano nel database (migrazione 0047)
+
+- **Scelta:** una migrazione nuova, `0047_gestionale_ricerca_in_parole_iva_4.sql`, per due cose che fin
+  qui completava il codice.
+  - **Imposte.** Aggiunge una versione del gruppo di parametri «imposte» uguale a quella in vigore, più
+    il regime «Impresa IVA 4%»: la regola di «Impresa IVA 10%» che c'è nel database, con l'IVA al 4%.
+    Stessa data di validità e stesso «esempio», ora di creazione più tarda. Non scrive se il regime c'è
+    già, se manca «Impresa IVA 10%» o se non c'è una versione in vigore; rifarla non crea doppioni. Le
+    altre versioni restano come sono e il motore continua a ricavare il regime dove manca
+    (`regolaDelRegime`): i conti danno gli stessi numeri prima e dopo.
+  - **Ricerca.** Ridefinisce la vista `ricerca_globale` partendo dalla 0041: il dettaglio di immobili,
+    operazioni, cantieri, persone e documenti esce in parole («In lavori», «Agente immobiliare,
+    Impresa», «Avviso di vendita»). Le categorie di una persona escono nell'ordine della rubrica, ognuna
+    una volta; senza categorie il dettaglio è null. Fatture, offerte e incarichi restano come nella
+    0041. Colonne, ordine, tipi e `security_invoker` non cambiano. La pagina «Cerca» non traduce più:
+    `cerca/valori.ts` separa solo titolo e controparte di fatture, offerte e incarichi.
+- **Alternative:** lasciare tutto nel codice (D-073 e `completaParametriImposte`); correggere la riga
+  della 0011; una tabella dei nomi o una funzione nel database, lette dalla vista.
+- **Motivo:** chi apre Impostazioni deve trovare tra i parametri i cinque regimi del foglio, e le parole
+  servono a chiunque legga la vista, non solo alla pagina. Le migrazioni già scritte non si cambiano e i
+  parametri non si modificano mai (0004): per questo una versione nuova, che parte da quello che c'è nel
+  database e non da numeri scritti nella migrazione. La vista non può leggere il codice, quindi ripete
+  i nomi del gestionale: una tabella o una funzione sarebbero un oggetto in più da proteggere per una
+  cinquantina di parole.
+- **Prove:** `test/db/ricerca.test.ts` confronta la vista con i nomi del gestionale per ogni valore che i
+  vincoli del database accettano: chi aggiunge un canale, uno stato, una categoria o un tipo di
+  documento e dimentica la vista lo scopre lì. `test/db/parametri.test.ts` esegue la migrazione su un
+  database fermo alla 0041: parametri iniziali, imposte già cambiate a mano, una versione futura, regime
+  già scritto, «Impresa IVA 10%» mancante.
+- **Numero:** 0047, il primo dopo quelli che D-046 teneva (0042–0046) e che non sono serviti. Da qui in
+  poi una migrazione nuova prende il numero dopo l'ultima scritta: la prossima è la 0048.
+- **Stato:** provata su PGlite, non applicata a nessun database. Si applica con le altre
+  (DA_FARE_LUCA.md, punto 3).
