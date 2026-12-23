@@ -24,7 +24,7 @@ export const PARAMETRI_ESEMPIO: ParametriConti = {
   },
   vendite: {
     validiDal: VALIDI_DAL,
-    coefficientePeggiore: 0.93, // esempio: serve solo alle vendite delle operazioni
+    coefficientePeggiore: 0.93, // esempio: il Calcolo ROI non lo usa (resta nei parametri salvati)
     arrotondamentoPeggiore: 2500, // esempio, per difetto
     coefficienteListino: 1.03, // esempio: il fattore del BEST
     arrotondamentoListino: 2500, // esempio: il BEST si arrotonda per eccesso a questo multiplo
@@ -45,8 +45,8 @@ export const PARAMETRI_ESEMPIO: ParametriConti = {
         iva: 0,
       },
       privato_prima_casa: {
-        // Il template dice «rendita × 110»; per legge 110 si applica alla rendita rivalutata del 5%:
-        // rendita × 115,5. Vedi LEGGIMI.md, punto da validare col commercialista.
+        // 115,5 = 110 × 1,05 (rendita rivalutata del 5%), come nel template. Vedi LEGGIMI.md: è un punto
+        // da validare col commercialista.
         descrizione: "Registro 2% sul prezzo-valore (rendita × 115,5), minimo 1.000 €, più ipotecaria e catastale fisse",
         base: "valore_catastale",
         aliquota: 0.02,

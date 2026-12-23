@@ -166,7 +166,7 @@ describe("Calcolo ROI: le voci e le formule del foglio", () => {
 describe("Calcolo ROI: i parametri di ogni calcolo", () => {
   it("quello che il calcolo non scrive viene dai predefiniti; quello che scrive li sostituisce", () => {
     const risultato = calcolaRoi(
-      { ...BASE, parametri: { provvigioneVendita: 0, tassoDenaroAnnuo: 0, accontoOperePercentuale: 1, roiOffertaMax: 0.25 } },
+      { ...BASE, parametri: { provvigioneVendita: 0, tassoDenaroAnnuo: 0, accontoOperePercentuale: 1, roiOffertaMax: 0.24 } },
       PARAMETRI,
     );
     const target = risultato.scenari.target;
@@ -176,7 +176,7 @@ describe("Calcolo ROI: i parametri di ogni calcolo", () => {
     // Tutto anticipato e senza provvigione di vendita: SERVONO = spese totali.
     expect(target.cashOut).toBeCloseTo(presente(target.speseTotali), 9);
     expect(target.voci.provvigioneAcquisto).toBeCloseTo(3000, 9);
-    expect(risultato.parametri).toMatchObject({ provvigioneAcquisto: 0.03, provvigioneVendita: 0, roiOffertaMax: 0.25, roiPrezzoLimite: 0.18 });
+    expect(risultato.parametri).toMatchObject({ provvigioneAcquisto: 0.03, provvigioneVendita: 0, roiOffertaMax: 0.24, roiPrezzoLimite: 0.18 });
   });
 
   it("acconto opere in euro: vince sulla percentuale, al più il 100% del cantiere", () => {

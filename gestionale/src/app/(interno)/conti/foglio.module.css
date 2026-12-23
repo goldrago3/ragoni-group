@@ -114,6 +114,11 @@
   grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
 }
 
+/* Nella cessione sotto i campi comincia subito il conto: un respiro tra le due cose. */
+.campi[data-sopra-conto] {
+  margin-bottom: var(--spazio-5);
+}
+
 .campo {
   display: flex;
   flex-direction: column;

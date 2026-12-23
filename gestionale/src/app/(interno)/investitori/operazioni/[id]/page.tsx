@@ -200,6 +200,7 @@ export default async function PaginaRendicontoOperazione({ params, searchParams 
             colonne={COLONNE_POSIZIONI}
             righe={firmate}
             chiave={(p) => p.posizione.id}
+            larga
             totali={{
               versato: <Importo valore={totali.versato} decimali={0} />,
               restituito: <Importo valore={totali.restituito} decimali={0} />,

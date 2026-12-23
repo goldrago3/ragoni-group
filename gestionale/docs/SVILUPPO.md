@@ -612,10 +612,14 @@ stanno in `controlli: Controllo[]` (`{ codice, livello: "errore" | "avviso", mes
 scenario? }`) e `ciSonoErrori(controlli)` dice se fermarsi. Percentuali come frazioni, date
 `'AAAA-MM-GG'`, arrotondamenti solo quando si mostra.
 
-Tipi: `Importo` (`number | null`), `DataIso`, `Scenario` (`"peggiore" | "target" | "migliore"`),
-`PerScenario<T>`, `ValoreScenari<T>`, `Controllo`, `ParametriConti` e i suoi gruppi
+Tipi: `Importo` (`number | null`), `DataIso`, `Controllo`, `ParametriConti` e i suoi gruppi
 (`ParametriCalcolo`, `ParametriVendite`, `ParametriImposte`, `ParametriMaxVeloce`,
 `ParametriRenovation`). Sotto, `imposte`, `vendite`, `maxVeloce`, `renovation` = `parametri.conti.<gruppo>`.
+
+Gli scenari sono di due specie (D-066). Il **Calcolo ROI** ne ha due: `ScenarioRoi` (`"target" |
+"migliore"`), con `PerScenarioRoi<T>` e `ValoreScenariRoi<T>`; nelle schermate si chiamano TARGET e
+BEST (`ETICHETTE_SCENARI_ROI`). Le stime per gli investitori ne hanno ancora tre: `Scenario`
+(`"peggiore" | "target" | "migliore"`), con `PerScenario<T>` e `ValoreScenari<T>`.
 
 | funzione | dà |
 |---|---|
@@ -623,15 +627,16 @@ Tipi: `Importo` (`number | null`), `DataIso`, `Scenario` (`"peggiore" | "target"
 | `arrotonda(v, decimali = 2)`, `arrotondaPerDifetto(v, multiplo)`, `arrotondaPerEccesso(v, multiplo)` | `number` |
 | `centesimi`, `inCentesimi`, `daCentesimi`, `sommaImporti(valori)`, `ripartisciCentesimi(totale, pesi)`, `dividi(n, d)` | conti in centesimi; `dividi` dà `null` se non si può |
 | `eDataIso`, `scomponiData`, `componiData`, `giorniNelMese`, `aggiungiMesi(data, mesi)`, `confrontaDate` | date |
-| `SCENARI`, `perOgniScenario`, `espandiImporto`, `eValorePerScenario`, `uguale` | scenari |
+| `SCENARI_ROI`, `perOgniScenarioRoi`, `espandiImportoRoi`, `eValorePerScenarioRoi`, `ugualeRoi`; `SCENARI`, `perOgniScenario`, `espandiImporto`, `eValorePerScenario`, `uguale` | scenari del Calcolo ROI (due); scenari a tre |
 | `roiDa(utile, speseTotali)`, `annualizza(rendimento, mesi)`, `roeAnnuo(utile, cashOut, mesi)`, `utileNetto(utile, impostaUtile)`, `lavoriNonAnticipati(lavori, acconto)`, `oneriFinanziari(tassoAnnuo, capitale, mesi)` | formule base |
-| `calcolaRoi(input, parametri.conti)` | `scenari`, `offertaMax`, `prezzoLimite`, `esito`, `indicatori`, `controlli`, `etichettaFiscale` |
-| `esitoDaRoi(roiPeggiore, calcolo)` | `in_target`, `borderline`, `sotto_target`, `incompleto` (sul peggiore, D-011) |
-| `cercaUltimoSopraSoglia(funzione, soglia, opzioni?)` | `number \| null` |
-| `calcolaImposteAcquisto({ regime, prezzo, renditaCatastale }, imposte)` | `RisultatoImposte` (`totale`, `avvisi`…) |
-| `calcolaVendite(unita, vendite)`, `prezzoPeggiore(prezzo, vendite)`, `prezzoListino(prezzo, vendite)` | `RisultatoVendite`; `number` |
+| `calcolaRoi(input, parametri.conti)` | `scenari` (`target`, `migliore`), `vendite`, `offertaMax`, `prezzoLimite`, `esito`, `obiettivi`, `controlliFoglio`, `parametri` (quelli usati), `controlli`, `etichettaFiscale` |
+| `esitoDaRoi(roi, { roiOffertaMax, roiPrezzoLimite })`, `ETICHETTE_ESITO` | `in_target`, `borderline`, `sotto_target` (sul TARGET, D-066); PASSA, BORDERLINE, SOTTO TARGET |
+| `parametriDelCalcolo(predefiniti, scritti, opzioni?)` | `{ usati, problemi }`: i parametri di un calcolo sopra i predefiniti (D-068) |
+| `calcolaImposteAcquisto({ regime, prezzo, renditaCatastale }, imposte)`, `imposteSulPrezzo(regime, rendita, imposte)` | `RisultatoImposte` (`totale`, `avvisi`…); le imposte come retta sul prezzo |
+| `calcolaVendite(unita, vendite)`, `prezzoMigliore(prezzo, vendite)` (lo stesso di `prezzoListino`) | `RisultatoVendite` (TARGET e BEST per unità); `number` |
+| `calcolaPreventivo(input, parametri.conti)` | il foglio «Calcolo ROI preventivo»: `scenari`, `esito`, `controlli` |
+| `calcolaCessionePreliminare(input, cessione, parametri.conti)` | `{ attiva, conto, scenari, controlli }`: per scenario il blocco della cessione e `seSalta` (D-069) |
 | `calcolaMaxVeloce(input, maxVeloce)`, `formulaMaxVeloce(dati)` | `RisultatoMaxVeloce`; `number` |
-| `calcolaCessionePreliminare(input)` | `{ conto, prezzoMaxPreliminare, controlli }` |
 | `triageAsta({ offertaMinima, prezzoLimite, ribasso? })` | `colore` (`verde`, `giallo`, `grigio`, `nd`), `ribassiNecessari`, `offertaMinimaAlRientro`… |
 | `offertaMinimaDaBase(base, frazione)`, `baseDopoRibasso(base, ribasso)`, `offertaMinimaDopoRibassi(minima, ribasso, n)`, `prossimoEsperimento(dati)` | conti di legge di un esperimento d'asta, frazioni dai parametri (`number \| null`; `{ base, minima }`) |
 | `analizzaEsitoAsta(esito)`, `statisticheEsitiAste(esiti)`, `euroMqAllaMinima(offertaMinima, mq)`, `mediana(valori)` | esiti delle aste |
@@ -641,10 +646,10 @@ Tipi: `Importo` (`number | null`), `DataIso`, `Scenario` (`"peggiore" | "target"
 | `effettoBanca(movimento)`, `saldiPerSalvadanaio(movimenti, salvadanai?)`, `quadratura(saldi, saldoBanca)`, `statoSalvadanaioOperazione(salvadanaio, movimenti)`, `chiHaMessoCosa(movimenti, salvadanai)`, `validaMovimento(movimento, salvadanai?)` | cassa e salvadanai (D-008) |
 | `pianoPrestito(input)`, `rendimentoDaImporti(capitale, ricevuto, mesi)`, `rendimentoPosizione(posizione)` | investitori |
 | `calcolaConsuntivo(input, { impostaUtile }, previsione?)` | consuntivo e scostamenti |
-| `controllaParametriCalcoloRoi(p)`, `controllaParametriMaxVeloce(p)`, `controllaParametriRenovation(p)`, `scegliInVigore(storico, data)` | parametri |
+| `controllaParametriCalcoloRoi(p)`, `controllaParametriMaxVeloce(p)`, `controllaParametriRenovation(p)`, `scegliInVigore(storico, data)`, `completaParametriImposte(imposte)` | parametri |
 
 Costanti: `CANALI`, `REGIMI_ACQUISTO`, `NOMI_REGIMI`, `VOCI_SPESA`, `NOMI_VOCI_SPESA`,
-`VOCI_ALTRI_COSTI`, `NOMI_ALTRI_COSTI`, `VOCI_SOVRASCRIVIBILI`, `TIPI_MOVIMENTO`,
+`VOCI_ALTRI_COSTI`, `NOMI_ALTRI_COSTI`, `VOCI_PREVENTIVO`, `NOMI_VOCI_PREVENTIVO`, `TIPI_MOVIMENTO`,
 `PERIODICITA_INTERESSI`, `RIBASSI_MASSIMI`, `MESI_MASSIMI_PRESTITO`, `TASSO_ANNUO_MASSIMO`,
 `PARAMETRI_ESEMPIO` (solo per le prove: le pagine usano i parametri in vigore).
 

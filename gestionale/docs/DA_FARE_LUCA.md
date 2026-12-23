@@ -1,7 +1,7 @@
 # Da fare (Luca)
 
-> **IL REPOSITORY È PUBBLICO.** `goldrago3/ragoni-group` oggi (9 dicembre 2026) è visibile a chiunque
-> su GitHub. Per questo nel codice i parametri economici sono valori di esempio (DECISIONI.md, D-002).
+> **IL REPOSITORY È PUBBLICO.** `goldrago3/ragoni-group` è visibile a chiunque su GitHub (ricontrollato
+> il 23 dicembre 2026). Per questo nel codice i parametri economici sono valori di esempio (DECISIONI.md, D-002).
 > Rendilo privato prima di tutto il resto: punto 1.
 
 Le cose che solo tu puoi fare, in ordine di priorità, con i passi esatti. Nessuno di questi passi è
@@ -297,7 +297,9 @@ Gli altri li inviterai tu dal gestionale (Impostazioni → Utenti); il primo si 
 
 ## 9. Parametri veri e dati della società [prima del lancio]
 
-Nel codice ci sono solo valori di esempio (repository pubblico). Dopo il primo accesso:
+Nel codice ci sono solo valori di esempio (repository pubblico). Anche le due soglie del Calcolo ROI
+(«ROI per l'offerta massima» e «ROI per il prezzo limite», nel gruppo «calcolo») sono inventate:
+finché non scrivi le tue, offerta max e prezzo limite non sono i tuoi numeri. Dopo il primo accesso:
 
 1. **Impostazioni → Parametri**: per ogni gruppo («calcolo», «vendite», «imposte», «max_veloce»,
    «aste», «renovation», «conservazione») scrivi i valori veri con la data da cui valgono. Ogni modifica è
@@ -318,17 +320,32 @@ Nel codice ci sono solo valori di esempio (repository pubblico). Dopo il primo a
 7. Con i parametri veri, riapri i Calcoli ROI salvati con quelli di esempio (sono segnati «parametri di
    esempio»): **Nuova versione**, poi **Salva il calcolo**. Il server ricalcola e aggiorna offerta max e
    prezzo limite dell'immobile.
+8. Un'operazione che fa caso a sé (una provvigione di vendita diversa, un altro costo del denaro) non
+   chiede di cambiare i parametri: nel Calcolo ROI, in fondo, c'è «Parametri di questo calcolo», che
+   vale solo per quel calcolo (DECISIONI.md, D-068).
 
-## 10. Prova d'accettazione del Calcolo ROI con i numeri veri [prima del lancio]
+## 10. Prova d'accettazione del Calcolo ROI con i numeri veri [fatta il 23/12/2026]
 
-Il motore dei conti è provato al centesimo su due casi inventati. Il caso vero (il Definitivo dell'asta
-del brief) non può stare in un repository pubblico.
+Il motore fa i conti come i tuoi fogli (DECISIONI.md, D-066): due scenari, Target e Best, offerta max
+e prezzo limite sul Target, cessione del preliminare con il «se salta». Nel repository è provato al
+centesimo su sette casi inventati (acquisto, cessione, preventivo). I fogli veri non possono stare in
+un repository pubblico, quindi il confronto con quelli si fa con un file che resta fuori.
 
-1. Copia `gestionale/src/conti/prove/accettazione.esempio-asta.json` in
-   `gestionale/src/conti/prove/accettazione.locale.json` (il nome `*.locale.json` è escluso da git).
-2. Scrivi i parametri veri, i dati dell'asta e gli attesi del vostro Definitivo (vendite, ROI, utile,
-   cash out, ROE, offerta max, prezzo limite), con tolleranza 1 €.
-3. In `gestionale/`: `npm run prova:conti`. Il caso locale gira insieme agli altri.
+Fatto il 23/12/2026: sei casi veri (tre operazioni, per ognuna acquisto e cessione), tutti uguali al
+foglio al centesimo. Il file sta tra i file del progetto di lavoro, in
+`gestionale/verifica-conti/casi-veri.json`, insieme a una seconda copia indipendente delle formule.
+
+Si rifà quando cambia il template, o per aggiungere un'operazione:
+
+1. Copia quel file in `gestionale/src/conti/prove/accettazione.locale.json` (il nome `*.locale.json` è
+   escluso da git: non finisce nel repository).
+2. Per un caso nuovo aggiungi una voce in `casi`: gli ingressi come sono scritti nel foglio e gli
+   attesi letti dalle sue celle. Il formato è in `gestionale/src/conti/LEGGIMI.md`, «Le prove».
+3. In `gestionale/`: `npm run prova:conti`. I casi locali girano insieme agli altri, con la stessa
+   tolleranza (mezzo centesimo).
+
+Il foglio «Calcolo ROI preventivo» è già nel motore, ma non ha ancora la sua schermata: finché non c'è,
+nel gestionale un calcolo salvato come «Preventivo» usa le stesse voci del definitivo.
 
 ## 11. Fornitore per l'invio allo SDI [dopo]
 
@@ -640,23 +657,24 @@ dell'investitore».
 14. I collegamenti «Scrivici» e «Privacy» dell'area portano alle pagine del sito: li controlla già
     una prova, non c'è niente da fare.
 
-## 25. Cruscotto con i dati veri [al primo uso]
+## 25. La pagina «Oggi» con i dati veri [al primo uso]
 
-Il cruscotto non ha niente da impostare: legge i numeri degli altri moduli, quindi è giusto quando
-lo sono i loro dati (DECISIONI.md, D-056). Come si legge è in GUIDA.md, «Il cruscotto».
+«Oggi», la prima pagina, non ha niente da impostare: legge le scadenze e i numeri degli altri moduli,
+quindi è giusta quando lo sono i loro dati (DECISIONI.md, D-056 e D-071). Come si legge è in GUIDA.md,
+«Oggi».
 
 1. **ROI e ROE**: finché i parametri sono di esempio, il riquadro «ROI e ROE delle operazioni» lo
    dice con l'avviso «Parametri di esempio». Con i parametri veri rifai i Calcoli ROI come al punto
    9, passo 7. I previsti contengono imposte stimate («Stima, da validare col commercialista»): si
    controllano con il commercialista, al punto 12.
 2. **Cassa**: «Somma dei salvadanai» dice «mai controllata» finché non c'è una quadratura con la
-   banca. Saldo di partenza e prima quadratura come al punto 23, passo 4; dal cruscotto c'è anche
+   banca. Saldo di partenza e prima quadratura come al punto 23, passo 4; da «Oggi» c'è anche
    «Registra» → «Quadratura con la banca».
 3. **Esiti delle aste**: prima di registrare l'esito di un'asta (la scheda del lotto → «Registra
    l'esito»), il lotto deve avere il nostro max, dal max veloce o dal Calcolo ROI. L'esito lo tiene
    com'è quel giorno, e «Il nostro max avrebbe vinto» conta solo le aste aggiudicate con il max
    registrato.
-4. Se un collegamento del cruscotto porta a «Pagina non trovata», scrivimelo («continua» con il
+4. Se un collegamento di «Oggi» porta a «Pagina non trovata», scrivimelo («continua» con il
    collegamento).
 
 ## 26. Vetrina del sito dal gestionale [quando il sito va online]
@@ -699,3 +717,14 @@ Il sito è finito (23/12/2026). Mancano solo cose tue:
    (cercare casa per conto di altri dietro compenso può essere mediazione, L. 39/1989).
 6. Poi il ramo va su `main` e si mette `INDICIZZABILE = true`: se manca un dato obbligatorio il build
    si ferma e dice quale.
+
+## 29. Ingresso da «/founder» [quando il gestionale va online]
+
+Nel gestionale `/founder` porta all'accesso e, per chi è già entrato, a «Oggi» (DECISIONI.md, D-071).
+Non è in nessun menu del sito.
+
+1. Quando il gestionale ha il suo indirizzo (punto 7), nel progetto del sito va aggiunto il rimando da
+   `ragonigroup.com/founder` a quell'indirizzo. È una riga nel ramo del sito: scrivimi «continua» e
+   la preparo.
+2. `/founder` è solo un indirizzo comodo, non una protezione: chi lo conosce trova la pagina di
+   accesso, e senza password e seconda verifica non entra.

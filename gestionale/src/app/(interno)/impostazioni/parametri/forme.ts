@@ -307,7 +307,7 @@ const FORME: Readonly<Record<string, FormaGruppo>> = {
   vendite: {
     chiave: "vendite",
     nome: "prezzi di vendita",
-    descrizione: "Come dal prezzo target di un'unità si ricava il best. Il peggiore serve solo alle stime delle operazioni e degli investitori.",
+    descrizione: "Come dal prezzo target di un'unità si ricava il best. I due valori del peggiore restano dai conti a tre scenari: il Calcolo ROI non li usa più.",
     controllo: "vendite",
     campi: [
       { tipo: "numero", chiave: "coefficientePeggiore", etichetta: "Coefficiente del peggiore", aiuto: "Prezzo target × coefficiente, per esempio 0,93.", decimali: 4, positivo: true },

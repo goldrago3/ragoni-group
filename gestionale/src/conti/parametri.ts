@@ -95,8 +95,8 @@ export interface ParametriUsati {
 /**
  * Prezzi delle unità finali. Il Calcolo ROI usa solo il BEST: prezzo target × coefficienteListino,
  * per eccesso al multiplo arrotondamentoListino (nel foglio: +2% ai 5.000). I nomi sono quelli dei
- * dati salvati: «listino» è il BEST. Il peggiore (prezzo × coefficiente, per difetto) serve solo
- * alle vendite delle operazioni, non al Calcolo ROI.
+ * dati salvati: «listino» è il BEST. Il peggiore (prezzo × coefficiente, per difetto) non serve al
+ * Calcolo ROI: resta nei parametri già salvati.
  */
 export interface ParametriVendite {
   validiDal: DataIso;

@@ -85,7 +85,7 @@ describe("schemaCalcolo", () => {
       "durataMesi.target": "12",
       "altriCosti.condominio": "1.200",
       "altriCosti.costiMutuo": "0",
-      "parametri.provvigioneVendita": "2,44",
+      "parametri.provvigioneVendita": "3,66",
       "parametri.accontoOpereEuro": "20.000",
       "parametri.sogliaLavoriEuroMq": "750",
       "cessione.prezzo.target": "110.000",
@@ -98,14 +98,14 @@ describe("schemaCalcolo", () => {
       unitaFinali: [{ nome: "Unità A", mq: 70, prezzo: 204000, prezzoMigliore: 210000 }],
       durataMesi: { target: 12 },
       altriCosti: { condominio: 1200, costiMutuo: 0 },
-      parametri: { provvigioneVendita: 0.0244, accontoOpereEuro: 20000, sogliaLavoriEuroMq: 750 },
+      parametri: { provvigioneVendita: 0.0366, accontoOpereEuro: 20000, sogliaLavoriEuroMq: 750 },
       cessione: { prezzo: { target: 110000 }, caparra: 15000 },
     });
     expect(letto.data?.prezzoAcquisto.migliore).toBeUndefined();
   });
 
   it("legge il modulo come lo legge il browser mentre si scrive: stessi dati, stesso conto", () => {
-    const parametri = { provvigioneVendita: 0.0244, tassoDenaroAnnuo: 0.035, accontoOpereEuro: 20000, roiOffertaMax: 0.25, roiPrezzoLimite: 0.2 };
+    const parametri = { provvigioneVendita: 0.0366, tassoDenaroAnnuo: 0.035, accontoOpereEuro: 20000, roiOffertaMax: 0.24, roiPrezzoLimite: 0.19 };
     const valori = valoriDaDatiSalvati({ ...INPUT, parametri, cessione: CESSIONE }, { beneId: BENE_ID, tipo: "definitivo", titolo: "Seconda offerta" });
     const browser = datiDaValori(valori);
     expect(browser.nonValidi).toEqual([]);

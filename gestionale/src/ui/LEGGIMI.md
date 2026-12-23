@@ -18,26 +18,47 @@ restano struttura e componenti.
 
 ## L'aspetto
 
-È quello del sito pubblico (`src/styles/global.css`), con le stesse variabili e gli stessi caratteri.
+La struttura è quella di un software di lavoro moderno: barra laterale con le icone, intestazione
+fissa con la ricerca, pannelli bianchi su un fondo color pietra, numeri grandi. La pelle è quella di
+Ragoni Group, la stessa del sito pubblico (DECISIONI.md, D-070). Variabili e classi globali stanno in
+`base.css`, e le regole sono scritte anche in testa a quel file.
 
-- Bianco e nero, filetti al posto delle scatole. Niente ombre, niente angoli arrotondati, niente sfumature.
-- **Bodoni Moda** per i titoli e i numeri grandi, **Hanken Grotesk** per testi, tabelle e cifre,
-  **Cormorant Garamond** spaziato solo per il marchio «RAGONI GROUP».
-- Fondi: il bianco, il nero dei pulsanti principali e la carta (`--carta`) per le righe evidenziate,
-  il passaggio del mouse e i riquadri secondari. Nient'altro.
-- Filetto nero (`--filo-nero`) sopra una sezione o in testa a un elenco; filetto chiaro (`--filo`) tra le righe.
+- **Un carattere solo: Mona Sans** variabile, più largo nei titoli e nei numeri grandi (`--titoli`,
+  `--largo`). Nei testi le dieci cifre arrivano da Hanken Grotesk («Cifre Ragoni», via
+  `unicode-range`): sono tutte larghe uguali e hanno lo zero pulito, così le colonne di importi si
+  allineano. Nei titoli non si chiede mai `tabular-nums`: tornerebbe lo zero barrato di Mona Sans.
+- **Il rosso cementina** (`--cementina`) sta in un posto solo: la barra laterale e la tessera del
+  marchio. Nel contenuto non colora niente.
+- **Verde, ambra e rosso** dicono solo gli esiti (passa, da guardare, sotto target o scaduto), sempre
+  con un segno e una parola accanto al colore.
+- **Il giallo** (`--giallo-tenue`) vuol dire «qui scrivi tu», come le celle gialle dei fogli di
+  calcolo: si usa solo nei moduli dei conti.
+- **Un pulsante principale per schermata**, color inchiostro (`--nero`).
+- **Pannelli**: bianchi, angoli di 18 px (`--raggio-pannello`), bordo leggero e ombra leggera
+  (`--ombra-2`), sul fondo `--sfondo`. Dentro un pannello le schede hanno 12 px (`--raggio-scheda`), i
+  comandi 10 px (`--raggio-controllo`), le etichette sono pillole. Un pannello dentro un altro
+  pannello si appiattisce da solo (`[data-pannello]`): niente scatole nelle scatole.
+- **Fondi dentro i pannelli**: la carta (`--carta`) per righe evidenziate, passaggio del mouse e
+  intestazioni; la pietra (`--pietra`) per etichette spente e segnaposto.
+- **Niente** etichette tutte in maiuscolo, niente caratteri a spaziatura fissa, niente frecce nei
+  pulsanti e nei link, niente righe di dati unite da puntini: una cosa per riga, in parole.
 
-Scala dei caratteri (classi globali di `base.css`):
+Scala dei caratteri (variabili `--t-*` e classi globali di `base.css`):
 
-| Classe | Uso |
+| Classe o variabile | Uso |
 | --- | --- |
-| `titolo-1` | titolo della pagina, Bodoni da 30 a 42 px (lo mette `IntestazionePagina`) |
-| `titolo-2` | titolo di sezione, da 22 a 26 px (lo mette `Sezione`) |
-| `titolo-3` | titolo di riquadro, 19 px |
-| `prosa` | testo lungo, 15 px, righe di 68 caratteri al massimo |
+| `titolo-1`, `--t-pagina` | titolo della pagina, da 26 a 34 px (lo mette `IntestazionePagina`) |
+| `titolo-2` | titolo fuori dai pannelli, da 20 a 24 px |
+| `titolo-3`, `--t-sezione` | titolo di un pannello, 19 px (lo mette `Sezione`) |
+| `--t-numero` | il numero di un indicatore, da 28 a 36 px (lo mette `Kpi`) |
+| `--t-base`, `--t-tabella` | testo 15 px, tabelle 14 px |
+| `prosa` | testo lungo, righe di 68 caratteri al massimo |
 | `piccolo`, `grigio` | testo secondario: 13 px, grigio |
-| `cifre` | cifre tabellari fuori dai componenti dei numeri |
+| `cifre` | cifre allineate fuori dai componenti dei numeri |
 | `solo-lettori` | testo per i lettori di schermo, nascosto alla vista |
+
+I campi restano a 16 px (`--t-campo`): sotto, Safari su iPhone ingrandisce la pagina. Sul telefono ogni
+comando è alto almeno 44 px (`--tocco`).
 
 I numeri non si scrivono a mano: `Importo`, `Percentuale`, `Numero`, `Superficie`, `Data` e
 `DataRelativa` usano `src/lib/formato.ts` (italiano, fuso di Roma, meno tipografico «−», cifre
@@ -152,8 +173,8 @@ export default async function Layout({ children }: { children: ReactNode }) {
 `esci` è un indirizzo che riceve un POST oppure una Server Action (di norma `/esci`). Il guscio
 del campionario è in `src/app/kit/(gestionale)/layout.tsx`.
 
-- Schermo largo (da 1024 px): menu laterale con le sezioni in Bodoni, barra in alto con la
-  ricerca globale (tasto `/`, va a `/cerca?q=`) e il menu dell'utente.
+- Schermo largo (da 1024 px): barra laterale color cementina con le icone e le sezioni, intestazione
+  fissa con la ricerca globale (tasto `/`, va a `/cerca?q=`) e il menu dell'utente.
 - Tablet (700–1023 px): barra in alto con la ricerca e «Menu», che apre il menu in un pannello
   (un `<dialog>`: tiene il fuoco, si chiude con Esc e cambiando pagina).
 - Telefono (sotto 700 px): barra in alto con «Cerca» e «Menu» (il pannello prende lo schermo),

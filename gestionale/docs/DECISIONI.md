@@ -112,6 +112,7 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
 - **Alternative:** l'esito sul target.
 - **Motivo:** comprare all'offerta max deve dare «in target»; giudicare sul target darebbe esiti
   diversi dall'offerta max calcolata sugli stessi numeri.
+- **Superata da D-066** (dicembre 2026): gli scenari sono due e l'esito si giudica sul TARGET.
 
 ## D-012 · Prima casa: coefficiente 115,5 al posto di 110 (da validare)
 
@@ -120,6 +121,7 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
 - **Alternative:** 110 come nel template.
 - **Motivo:** per legge il 110 si applica alla rendita rivalutata del 5% (110 × 1,05 = 115,5), come il
   126 della seconda casa è 120 × 1,05. Da validare col commercialista (DA_FARE_LUCA.md).
+- **Aggiornata da D-066:** il template usa già 115,5; resta da validare col commercialista.
 
 ## D-013 · Oneri finanziari e cash out
 
@@ -130,6 +132,7 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
 - **Alternative:** interesse composto; formula chiusa per l'offerta max.
 - **Motivo:** con il tasso a zero (il caso di oggi) dà gli stessi numeri del template e del test di
   accettazione; imposte con il minimo di 1.000 € e provvigioni rendono impossibile una formula chiusa.
+- **Superata da D-066:** oneri solo su quello che si anticipa, offerta max e prezzo limite in forma chiusa.
 
 ## D-014 · Parametri: di esempio quelli di Ragoni Group, di legge le imposte
 
@@ -2392,3 +2395,111 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   riporta al suo.** *Alternativa:* Un elenco prima del cantiere. *Motivo:* Quasi sempre il
   cliente ha un cantiere solo; un id d'altri non dice che quel cantiere esiste.
 
+## D-066 · Calcolo ROI: due scenari, TARGET e BEST, come i fogli
+
+Supera D-011 e D-013, aggiorna D-012.
+
+- **Scelta:** il motore riproduce il foglio «Calcolo ROI definitivo» cella per cella. Gli scenari sono
+  due: TARGET (il prezzo di chiusura realistico) e BEST (se va meglio delle attese). Esito, offerta
+  max e prezzo limite si giudicano sul **TARGET**; l'esito parla come il foglio (PASSA, BORDERLINE,
+  SOTTO TARGET).
+- **Alternative:** tenere il terzo scenario, il peggiore, e giudicare lì (D-011).
+- **Motivo:** è la regola di Luca per il flipping ed è come sono fatti i suoi fogli. Nel gestionale
+  deve poter lavorare al posto dei fogli e trovare gli stessi numeri: una differenza anche piccola gli
+  farebbe rifare il conto altrove.
+- **Che cosa cambia nei conti.** L'acconto opere vale sul cantiere (opere, imprevisti, tecnico), in
+  percentuale o in euro; gli oneri finanziari girano solo su quello che si anticipa; SERVONO =
+  anticipato + oneri; offerta max e prezzo limite sono in forma chiusa, come nel foglio. La bisezione
+  non serve più: senza rendita il foglio stima le imposte senza il minimo, e l'unico regime col minimo
+  sul prezzo (la società, che il foglio non ha) si risolve in due passi. Le formule, riga per riga,
+  sono in `src/conti/LEGGIMI.md`.
+- **Imposte, provvigioni e oneri non si scrivono più a mano.** Per un caso diverso dal solito si
+  cambiano i parametri di quel calcolo (D-068).
+- **Lo scenario peggiore** resta solo nelle stime scritte per gli investitori (D-033, D-039). I
+  calcoli salvati a tre scenari si leggono ancora; la colonna `calcoli.roi_peggiore` resta nel
+  database ma non si scrive più.
+- **Come si prova.** Le prove di accettazione confrontano il motore con i fogli: entro mezzo centesimo
+  sugli importi e 1e-9 sui rapporti, su sette casi inventati (nel repository) e sui casi veri (file
+  locale, escluso da git). Se un caso non torna si corregge il motore, mai gli attesi.
+
+## D-067 · Il BEST: vuoto vale come il TARGET, e per le unità si calcola o si scrive
+
+- **Scelta:** nel modulo, per prezzo d'acquisto, durata e voci di spesa la colonna BEST lasciata vuota
+  vale come la colonna TARGET. Per le unità finali il BEST è il prezzo per il fattore, arrotondato per
+  eccesso al multiplo, oppure il numero scritto a mano; un BEST scritto a mano più basso del TARGET dà
+  un avviso.
+- **Alternative:** far scrivere due volte ogni valore; BEST delle unità solo calcolato.
+- **Motivo:** nel foglio la colonna BEST parte uguale alla colonna TARGET e si tocca solo dove cambia
+  qualcosa, e sopra la formula del BEST si scrive spesso un numero a mano. Meno da scrivere, stessi numeri.
+
+## D-068 · Ogni calcolo può avere i suoi parametri
+
+- **Scelta:** i parametri di Impostazioni sono i predefiniti. Ogni Calcolo ROI può cambiare per sé i
+  nove parametri del foglio (provvigione d'acquisto e di vendita, tasso del denaro, acconto opere in
+  percentuale o in euro, ROI dell'offerta max e del prezzo limite, imposta sull'utile, soglia dei
+  lavori al mq). Si salvano con i dati del calcolo, e il risultato dice sempre con quali è stato fatto.
+- **Alternative:** parametri solo generali, con imposte, provvigioni e oneri riscrivibili a mano nel risultato.
+- **Motivo:** ogni caso è a sé: la provvigione cambia da un'operazione all'altra, l'acconto opere
+  dipende dall'impresa. È come cambiare le celle PARAMETRI nella copia del foglio di un immobile. Un
+  parametro cambiato si vede e si spiega; un risultato riscritto a mano no.
+- **Soglie.** Le soglie del ROI le cambia solo Luca: nel calcolo si vedono accanto al risultato, così
+  un numero diverso dal solito non passa inosservato.
+
+## D-069 · Cessione del preliminare: lo stesso calcolo, due viste
+
+- **Scelta:** la cessione non è un calcolo a parte. Sono quattro celle in più sullo stesso Calcolo ROI
+  (prezzo scritto nel preliminare, caparra, notaio e registrazione, utile minimo) e la schermata ha due
+  viste, «Acquisto» e «Cessione del preliminare». Il motore rifà il conto al prezzo del preliminare e
+  sopra mette il blocco della cessione e «Se la cessione salta e compriamo noi», come il secondo foglio
+  dei file. Il prezzo max del preliminare è in forma chiusa.
+- **Alternative:** un secondo calcolo con i costi ricopiati; il modello di prima, con il prezzo totale
+  pagato da chi subentra e la ricerca per bisezione.
+- **Motivo:** costi, uscite e parametri si cambiano in un posto solo, e le due letture non possono
+  dire cose diverse. Senza caparra il blocco resta vuoto, come nel foglio.
+
+## D-070 · L'aspetto: struttura da software di lavoro, pelle di Ragoni Group
+
+- **Scelta:** barra laterale color cementina con le icone, intestazione fissa con la ricerca, pannelli
+  bianchi con angoli morbidi su un fondo color pietra, numeri grandi. Un carattere solo, Mona Sans
+  variabile (nei testi le cifre arrivano da Hanken Grotesk: larghe uguali, zero pulito). Il rosso
+  cementina sta solo nella barra; verde, ambra e rosso dicono solo gli esiti; il giallo vuol dire «qui
+  scrivi tu» e sta solo nei moduli dei conti; un pulsante principale per schermata, color inchiostro.
+- **Alternative:** l'aspetto di prima (bianco e nero, filetti, tre caratteri con le grazie, niente
+  ombre né angoli); un tema scuro; copiare la pelle di un altro prodotto.
+- **Motivo:** Luca vuole lavorarci ogni giorno al posto dei fogli, e ha chiesto uno stile moderno. La
+  struttura è quella dei software di lavoro che si usano tutto il giorno; i colori e il carattere sono
+  quelli del sito pubblico, così resta casa sua. Nel repository non c'è codice, testo o grafica presi
+  da altri prodotti.
+- **Regole che ne vengono** (in `src/ui/LEGGIMI.md`): niente etichette tutte in maiuscolo, niente
+  caratteri a spaziatura fissa, niente frecce nei link, niente righe di dati unite da puntini; un
+  pannello dentro un pannello si appiattisce da solo. Le pagine più vecchie hanno ancora qualche riga
+  con i puntini: si tolgono quando si ripassano.
+
+## D-071 · Si entra da «/founder», e la prima pagina si chiama «Oggi»
+
+- **Scelta:** `/founder` è l'ingresso riservato: non sta in nessun menu del sito, porta alla pagina di
+  accesso e da lì, per chi ha già la sessione, alla sua pagina d'inizio. La pagina d'inizio degli
+  interni si chiama «Oggi» e mostra prima quello che c'è da fare.
+- **Alternative:** un link «Area riservata» nel menu del sito; un indirizzo segreto senza accesso.
+- **Motivo:** richiesta di Luca. `/founder` non è una protezione, è solo un indirizzo comodo: la
+  protezione resta l'accesso con la seconda verifica (D-049, D-050). Il rimando da
+  `ragonigroup.com/founder` al dominio del gestionale va messo nel sito pubblico, che ha il suo ramo.
+
+## D-072 · Scadenzario come un'agenda, operazioni come un tabellone
+
+- **Scelta:** le scadenze si leggono per settimana, da lunedì a domenica: prima quelle già passate, poi
+  questa settimana, la prossima e le seguenti, con il giorno scritto in parole. Le operazioni stanno su
+  un tabellone con una colonna per stato, nell'ordine del percorso: gli stati vuoti restano stretti,
+  così il percorso si vede intero senza scorrere di lato. Sul telefono un gruppo per stato.
+- **Alternative:** tabelle con filtri, come nei fogli.
+- **Motivo:** sono le due schermate che si aprono ogni mattina: devono rispondere a «che cosa scade» e
+  «a che punto siamo» senza leggere righe. Le tabelle restano nelle pagine di dettaglio.
+
+## D-073 · La ricerca risponde in parole
+
+- **Scelta:** nei risultati di «Cerca» i valori interni diventano parole (lo stato «in_lavori» si legge
+  «In lavori», il canale e le categorie con i loro nomi), e ogni tipo di risultato ha il suo pannello.
+  La traduzione sta nella pagina (`cerca/valori.ts`), con le sue prove.
+- **Alternative:** cambiare la vista `ricerca_globale` nel database.
+- **Motivo:** la vista sta nelle migrazioni, fuori da `gestionale/`, e questo giro non le tocca. Quando
+  si farà una migrazione per altro, conviene portare lì le parole e togliere la traduzione dalla pagina.

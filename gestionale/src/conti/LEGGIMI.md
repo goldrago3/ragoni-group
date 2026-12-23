@@ -1,8 +1,9 @@
 # Motore dei conti
 
-Qui ci sono tutti i conti del gestionale: il **Calcolo ROI** di un immobile (lo stesso del template
-Google Sheets), il **max veloce** da annuncio, la **cessione del preliminare**, le **aste**, il listino di
-**Ragoni Renovation**, la **ripartizione** tra chi ha messo i soldi, la **cassa** con i salvadanai, i
+Qui ci sono tutti i conti del gestionale: il **Calcolo ROI** di un immobile (lo stesso foglio «Calcolo
+ROI definitivo» del template, cella per cella), la **cessione del preliminare** (il secondo foglio), il
+**preventivo** prima del sopralluogo, il **max veloce** da annuncio, le **aste**, il listino di **Ragoni
+Renovation**, la **ripartizione** tra chi ha messo i soldi, la **cassa** con i salvadanai, i
 **prestiti** degli investitori e il **consuntivo**.
 
 È TypeScript puro: niente Next, React, Node o librerie esterne, solo JavaScript standard. Gira identico
@@ -13,33 +14,36 @@ import { calcolaRoi, PARAMETRI_ESEMPIO } from "@/conti";
 
 const risultato = calcolaRoi(
   {
-    prezzoAcquisto: 120000,
+    prezzoAcquisto: 148000, // un numero vale per TARGET e BEST
     regime: "privato_seconda_casa",
-    renditaCatastale: 1000,
-    durataMesi: { peggiore: 18, target: 12, migliore: 9 },
+    renditaCatastale: null, // senza rendita le imposte si stimano sul prezzo
+    durataMesi: { target: 12, migliore: 10 },
     notaioOneriAsta: 2500,
-    opere: 90000,
-    imprevisti: { peggiore: 12000, target: 9000, migliore: 6000 },
+    opere: 88000,
+    imprevisti: { target: 9000, migliore: 6000 },
     tecnicoPratiche: 8000,
     altriCosti: { condominio: 1200, comuneCatasto: 600, costiMutuo: 0, utenzeVolture: 400,
                   assicurazione: 300, avvocato: 0, stagingRenderPulizie: 1500, altroForfait: 1000 },
-    superfici: { commerciali: 120 },
+    superfici: { commerciali: 118 },
     unitaFinali: [
-      { nome: "Unità A", mq: 70, prezzo: 204000 },
-      { nome: "Unità B", mq: 50, prezzo: 152000 },
+      { nome: "Unità A", mq: 64, prezzo: 203000 },
+      { nome: "Unità B", mq: 54, prezzo: 151000 },
     ],
   },
   PARAMETRI_ESEMPIO, // nel gestionale: i parametri in vigore (Impostazioni > Parametri)
 );
 
-risultato.scenari.target.roi; // 0.3414… (34,14%)
-risultato.offertaMax;         // 116.397,18 circa: il prezzo a cui il peggiore fa il 22%
-risultato.esito;              // "borderline"
-risultato.controlli;          // errori e avvisi, in italiano, pronti da mostrare
+risultato.scenari.target.roi;      // 0.2022… (20,23%)
+risultato.scenari.target.cashOut;  // 266.367,60: la riga SERVONO
+risultato.offertaMax;              // 144.304,64 circa: il prezzo a cui il TARGET fa il 22%
+risultato.prezzoLimite;            // 152.789,86 circa: il prezzo a cui il TARGET fa il 18%
+risultato.esito;                   // "borderline"
+risultato.controlli;               // errori e avvisi, in italiano, pronti da mostrare
 ```
 
-È il caso inventato di `prove/accettazione.esempio.json`, con tutti i conti fatti a mano in
-`prove/accettazione.esempio.md`.
+È l'«Esempio A» di `prove/accettazione.esempio.json`, con i conti fatti a mano in
+`prove/accettazione.esempio.md`. I numeri sono inventati, e inventate sono anche le soglie (22% e 18%):
+quelle vere si scrivono nel gestionale.
 
 ## Le regole che valgono ovunque
 
@@ -123,21 +127,31 @@ Aggiungere mesi a fine mese va all'ultimo giorno: 31 gennaio + 1 mese = 28 febbr
 
 ## Calcolo ROI (`calcolaRoi`)
 
-Tre scenari: **peggiore**, **target** (quello atteso) e **migliore**. Ogni voce si può dare uguale nei tre
-(un numero) oppure per scenario (`{ peggiore, target, migliore }`).
+Riproduce il foglio «Calcolo ROI definitivo» del template, cella per cella. Due scenari: **TARGET** (il
+prezzo di chiusura realistico) e **BEST** (se va meglio delle attese). Nel flipping non c'è uno
+scenario peggiore (DECISIONI.md, D-066). Nei dati e nel codice il BEST si chiama `migliore`; nelle
+schermate i due scenari si chiamano TARGET e BEST, come nel foglio.
 
-### Vendite
+Ogni voce si può dare uguale nei due scenari (un numero) oppure per scenario (`{ target, migliore }`).
 
-Per ogni unità finale si scrive il prezzo atteso: è lo scenario target.
+### Vendite (`calcolaVendite`)
 
-- peggiore = prezzo × coefficiente del peggiore, arrotondato **per difetto** al multiplo;
-- migliore (listino) = prezzo × coefficiente del listino, arrotondato **per eccesso** al multiplo;
-- la vendita di uno scenario è la somma delle unità con un prezzo (le unità senza prezzo non contano,
-  con un avviso). Un prezzo negativo o che non è un numero, e un'unità scritta male (non un oggetto),
-  sono errori: quelle unità non contano.
+Per ogni unità finale si scrive il prezzo di chiusura realistico (la colonna INPUT del foglio).
 
-Con i parametri di esempio (0,93 e 1,03, multipli di 2.500): 204.000 × 0,93 = 189.720 → **187.500**;
-204.000 × 1,03 = 210.120 → **212.500**.
+- **TARGET** = il prezzo scritto. Un prezzo vuoto o zero lascia vuota la riga, come nel foglio: l'unità
+  non conta nella vendita, con un avviso;
+- **BEST** = prezzo × fattore del BEST, arrotondato **per eccesso** al multiplo (nel template +2% ai
+  5.000 €; nei parametri di esempio +3% ai 2.500 €). Se il BEST è scritto a mano (`prezzoMigliore`)
+  vale quello, come quando nel foglio si scrive un numero sopra la formula. Un BEST scritto a mano più
+  basso del TARGET dà l'avviso «BEST da controllare»; uno scritto male è un errore e vale quello calcolato;
+- la vendita di uno scenario è la somma delle unità con un prezzo. Un prezzo negativo o che non è un
+  numero, e un'unità scritta male (non un oggetto), sono errori: quelle unità non contano.
+
+Con i parametri di esempio: 203.000 × 1,03 = 209.090 → **210.000**; 151.000 × 1,03 = 155.530 → **157.500**.
+
+Nei parametri delle vendite ci sono ancora il coefficiente e l'arrotondamento del «peggiore»
+(`prezzoPeggiore`): il Calcolo ROI non li usa più e oggi non li usa nessuna pagina. Restano perché sono
+nei parametri già salvati.
 
 ### Imposte d'acquisto
 
@@ -151,114 +165,180 @@ dove la base è il **valore catastale** (rendita × coefficiente) oppure il **pr
 
 | Regime | Base | Aliquota | Minimo | Fisse | IVA |
 |---|---|---|---|---|---|
-| Da privato, seconda casa | rendita × 126 | 9% | 1.000 € | 50 + 50 € | — |
-| Da privato, prima casa | rendita × 115,5 | 2% | 1.000 € | 50 + 50 € | — |
-| Da impresa con IVA | prezzo | — | — | 200 + 200 + 200 € | 10% |
-| Società | prezzo | 9% | 1.000 € | 50 + 50 € | — |
+| Privato 2ª casa | rendita × 126 | 9% | 1.000 € | 50 + 50 € | nessuna |
+| Privato 1ª casa | rendita × 115,5 | 2% | 1.000 € | 50 + 50 € | nessuna |
+| Impresa IVA 10% | prezzo | nessuna | nessuno | 200 + 200 + 200 € | 10% |
+| Impresa IVA 4% | prezzo | nessuna | nessuno | 200 + 200 + 200 € | 4% |
+| Acquisto come società | prezzo | 9% | 1.000 € | 50 + 50 € | nessuna |
+
+I primi quattro sono i regimi del foglio e danno gli stessi numeri della sua riga «Imposte acquisto».
+«Acquisto come società» è in più: il foglio non lo ha.
 
 Esempio, seconda casa con rendita 1.000: 1.000 × 126 = 126.000; × 9% = 11.340; + 50 + 50 = **11.440 €**.
 
-Se il regime vuole il valore catastale ma la rendita manca (o è zero), le imposte si stimano sul prezzo
-con la stessa aliquota, e c'è l'avviso «Manca la rendita catastale: imposte stimate al 9,0% sul prezzo.».
+Come nel foglio:
+
+- se il regime vuole il valore catastale ma la rendita manca (o è zero), le imposte si stimano sul
+  prezzo con la stessa aliquota, **senza il minimo**, e c'è l'avviso «Manca la rendita catastale: imposte
+  stimate al 9,0% sul prezzo.». Esempio: 148.000 × 9% + 100 = **13.420 €**;
+- a prezzo zero le imposte valgono zero, anche le fisse.
+
 Una rendita negativa o che non è un numero invece è un errore: le imposte non si calcolano. Lo stesso
 con il prezzo mancante o non valido, un regime sconosciuto o le regole del regime incomplete nei
 parametri: `totale` è `null` e gli avvisi dicono perché.
 
-**Da validare col commercialista: prima casa 110 o 115,5.** Il template moltiplica la rendita per 110.
-Per legge il 110 si applica alla rendita **rivalutata del 5%**, quindi sulla rendita scritta in visura
-il coefficiente è 110 × 1,05 = **115,5** (allo stesso modo il 126 della seconda casa è 120 × 1,05). Nei
-parametri c'è 115,5; se il commercialista conferma 110, basta cambiare il parametro dal gestionale.
+«Impresa IVA 4%» è arrivato dopo gli altri: se nei parametri salvati manca, vale la regola di «Impresa
+IVA 10%» con l'IVA al 4% (`regolaDelRegime`; `completaParametriImposte` la aggiunge a quelli letti dal
+database).
+
+**Da validare col commercialista: i coefficienti 115,5 e 126.** Sono quelli del template: 110 e 120 per
+la rendita **rivalutata del 5%** (110 × 1,05 = 115,5; 120 × 1,05 = 126), applicati alla rendita scritta
+in visura. Se il commercialista dice diversamente, basta cambiare il parametro dal gestionale.
 
 ### Le voci di spesa
 
-Nell'ordine del foglio:
+Nell'ordine del foglio (`VOCI_SPESA`):
 
-1. prezzo d'acquisto (uguale nei tre scenari);
-2. imposte (sopra);
-3. provvigione d'acquisto = prezzo × percentuale. **Zero alle aste** e quando vende un privato senza agenzia;
-4. notaio o oneri d'asta;
+1. prezzo d'acquisto (un numero vale nei due scenari, oppure uno per scenario);
+2. imposte d'acquisto (sopra);
+3. provvigione d'acquisto = prezzo × percentuale, IVA inclusa. Alle aste il predefinito è **zero**;
+4. spese del notaio, o oneri d'asta;
 5. opere;
 6. imprevisti;
 7. tecnico e pratiche;
 8. altri costi: condominio, comune e catasto, costi del mutuo, utenze e volture, assicurazione,
-   avvocato, staging-render-pulizie, altro a forfait (otto voci; una vuota conta zero ma dà l'avviso
-   «altri costi non compilati»);
-9. provvigione di vendita = vendita dello scenario × percentuale;
+   avvocato, staging-render-pulizie, altro a forfait. Otto voci, uguali nei due scenari; una vuota
+   conta zero ma dà l'avviso «altri costi non compilati»;
+9. provvigione di vendita = vendita dello scenario × percentuale, IVA inclusa;
 10. oneri finanziari (sotto).
 
-Imposte, provvigioni e oneri finanziari si possono **scrivere a mano** per scenario (`sovrascritture`,
-es. il conto del notaio): il valore scritto sostituisce il calcolo, con l'avviso «valori manuali».
+Imposte, provvigioni e oneri finanziari si calcolano sempre: non si scrivono a mano. Per un caso
+diverso dal solito si cambiano i parametri di quel calcolo (sotto).
 
-### Le formule
+### I parametri di un calcolo
+
+I parametri del gestionale (Impostazioni > Parametri) sono i **predefiniti**. Ogni calcolo può
+cambiarli per sé con `input.parametri`, come le celle PARAMETRI del foglio (C30:C37 e C15): «ogni caso
+è a sé» (D-068). Sono nove: provvigione d'acquisto, provvigione di vendita, tasso del denaro, acconto
+opere in percentuale, acconto opere in euro, ROI dell'offerta max, ROI del prezzo limite, imposta
+sull'utile, soglia dei lavori al mq.
+
+`parametriDelCalcolo` li mette sopra i predefiniti: un valore che manca lascia il predefinito; uno
+scritto male (testo, percentuale fuori da 0–100%) è un errore e lascia anch'esso il predefinito. Il
+risultato dice sempre con quali parametri è stato fatto il conto (`risultato.parametri`).
+
+### Le formule, riga per riga
 
 ```
-capitale impiegato  = tutte le spese tranne provvigione di vendita e oneri finanziari
-oneri finanziari    = tasso annuo × capitale impiegato × mesi / 12
-spese totali        = capitale impiegato + provvigione di vendita + oneri finanziari
+cantiere            = opere + imprevisti + tecnico e pratiche
+acconto applicato   = acconto opere %                                  (riga 36)
+                      oppure, con l'acconto in euro: min(1, acconto € / cantiere)
+anticipato          = prezzo + imposte + provvigione d'acquisto + notaio
+                      + cantiere × acconto applicato + altri costi
+oneri finanziari    = anticipato × tasso annuo × mesi / 12             (riga 35)
+spese totali        = prezzo + imposte + provvigione d'acquisto + notaio + opere + imprevisti
+                      + tecnico e pratiche + altri costi
+                      + provvigione di vendita + oneri finanziari      (riga 37)
 utile               = vendita − spese totali
 ROI                 = utile / spese totali
-lavori              = opere + imprevisti
-lavori non anticipati = lavori × (1 − acconto %)      oppure  max(0, lavori − acconto fisso)
-cash out            = spese totali − provvigione di vendita − lavori non anticipati
-ROE annuo           = (1 + utile / cash out) ^ (12 / mesi) − 1
-utile netto         = utile − max(0, utile) × imposta sull'utile
-ROE netto annuo     = (1 + utile netto / cash out) ^ (12 / mesi) − 1
+SERVONO             = anticipato + oneri finanziari                    (riga 39)
+ROE sul periodo     = utile / SERVONO
+ROE annuo           = (1 + ROE sul periodo) ^ (12 / mesi) − 1
+imposta sull'utile  = max(0, utile) × aliquota
+utile netto         = utile − imposta sull'utile
+ROE annuo netto     = (1 + utile netto / SERVONO) ^ (12 / mesi) − 1
 ```
 
 In parole:
 
-- gli **oneri finanziari** sono un interesse semplice sul capitale impiegato per la durata dello
-  scenario. Con tasso zero valgono zero; con un tasso e senza una durata valida non si sanno: sono
-  `null`, e con loro spese totali, utile e ROI dello scenario (c'è l'errore sulla durata);
-- senza un **prezzo d'acquisto** valido (mancante, negativo, non numerico) gli scenari non si calcolano:
+- l'**acconto opere** dice quanta parte del cantiere (opere, imprevisti, tecnico) si paga prima di
+  vendere: il resto si paga con l'incasso. Se è scritto in euro e maggiore di zero vince sulla
+  percentuale. Gli altri costi pesano sempre per intero;
+- gli **oneri finanziari** sono un interesse semplice su quello che si anticipa, per la durata dello
+  scenario. Con tasso zero valgono zero. Una durata vuota o non positiva nei conti vale zero mesi, come
+  `N()` nel foglio: gli oneri contano zero, il ROE annuo non si calcola e c'è l'errore sulla durata;
+- **SERVONO** (nel risultato `cashOut`) sono i soldi da avere pronti: non c'è la provvigione di vendita
+  né la parte di cantiere pagata dopo l'incasso;
+- il **ROE annuo** porta a dodici mesi il rendimento sui soldi messi, con l'interesse composto. È
+  `null` senza una durata valida; se si perde tutto o di più vale −100%, come nel foglio;
+- una perdita non paga imposte: l'utile netto di una perdita è la perdita stessa;
+- senza un **prezzo d'acquisto** valido (mancante, negativo, non numerico) lo scenario non si calcola:
   spese, utile e ROI sono `null`, mai conti fatti a prezzo zero. Vendite, offerta max e prezzo limite
-  invece sì, perché non dipendono dal prezzo inserito;
+  invece sì, perché non dipendono dal prezzo scritto;
 - un valore scritto male in una voce di spesa (testo, `NaN`, infinito) toglie i totali dello scenario
-  dove compare, con un errore;
-- il **cash out** è quello che esce prima di vendere: la provvigione di vendita e la parte dei lavori che
-  non anticipiamo si pagano col ricavo;
-- il **ROE annuo** porta il rendimento sul cash out a un anno con l'interesse composto. È `null` se il
-  cash out non è positivo o la durata non è maggiore di zero;
-- una perdita non paga imposte: l'utile netto di una perdita è la perdita stessa.
+  dove compare, con un errore.
+
+Con l'esempio in cima alla pagina, scenario TARGET: cantiere 88.000 + 9.000 + 8.000 = 105.000;
+anticipato 148.000 + 13.420 + 4.440 + 2.500 + 105.000 × 80% + 5.000 = 257.360; oneri 257.360 × 3,5% ×
+12 / 12 = 9.007,60; spese 294.447,60; utile 354.000 − 294.447,60 = 59.552,40; ROI 20,23%; SERVONO
+257.360 + 9.007,60 = 266.367,60; ROE annuo 22,36%.
 
 ### Offerta max e prezzo limite
 
-L'**offerta max** è il prezzo d'acquisto a cui il ROI dello scenario **peggiore** vale la soglia
-dell'offerta max (22% negli esempi); il **prezzo limite** è quello a cui vale la soglia del prezzo
-limite (18% negli esempi, più bassa: il prezzo limite è più alto dell'offerta max).
+L'**offerta max** è il prezzo d'acquisto a cui il ROI dello scenario **TARGET** vale la soglia
+dell'offerta max; il **prezzo limite** è quello a cui vale la soglia del prezzo limite, più bassa: il
+prezzo limite è quindi più alto dell'offerta max. Le soglie le cambia solo Luca (negli esempi 22% e 18%).
 
-Al variare del prezzo cambiano imposte (con il minimo di 1.000 €), provvigione d'acquisto e oneri
-finanziari, quindi non c'è una formula chiusa: si cerca il prezzo **per bisezione**. Si parte da zero, si
-raddoppia finché il ROI scende sotto la soglia, poi si dimezza l'intervallo fino a un milionesimo di euro.
-Il risultato è il prezzo più alto a cui il ROI è ancora almeno la soglia: rifacendo il conto a quel
-prezzo il ROI del peggiore vale la soglia (le prove lo controllano entro 1e-6).
+Si calcolano **in forma chiusa**, come la `LET` del foglio (celle F14 e F15). Chiamando `mm` il costo
+del denaro sul periodo (tasso × mesi / 12), le imposte una retta sul prezzo (`aliquota` × prezzo +
+`fisse`, vedi `imposteSulPrezzo`) e `pv` la provvigione di vendita:
 
-È `null`, con un avviso, se nemmeno a prezzo zero si arriva alla soglia. È `null` anche quando non si può
-cercare: parametri sbagliati, nessuna vendita, oppure tasso diverso da zero senza la durata del peggiore
-(e senza oneri scritti a mano).
+```
+prezzo = ( vendita / (1 + soglia)
+           − cantiere × (1 + mm × acconto applicato)
+           − altri costi × (1 + mm)
+           − vendita × pv
+           − (1 + mm) × (fisse + notaio) )
+         / ( (1 + mm) × (1 + aliquota + provvigione d'acquisto) )
+```
+
+Con la rendita il registro è fisso (prezzo-valore) e sta tra le `fisse`; senza rendita, o con l'IVA,
+cresce col prezzo e sta nell'`aliquota`. Rifacendo il conto a quel prezzo il ROI del TARGET vale la
+soglia (le prove lo controllano).
+
+Con l'esempio: 354.000 / 1,22 − 105.000 × 1,028 − 5.000 × 1,035 − 7.080 − 1,035 × 2.600 = 167.277,93;
+diviso 1,035 × 1,12 = 1,1592 → **144.304,64 €**. Al 18%: 177.114 / 1,1592 → **152.789,86 €**.
+
+- È `null` se la vendita del TARGET manca o è zero, con parametri sbagliati, o con un dato scritto male.
+- Può venire **negativo**, come nel foglio: nemmeno gratis si arriva alla soglia. Allora c'è l'avviso
+  `soglia_non_raggiungibile`, e tra i numeri salvati del calcolo il prezzo resta vuoto (un prezzo
+  negativo non si salva).
+- Solo per «Acquisto come società» (registro sul prezzo con un minimo, non è nel foglio): se a quel
+  prezzo il registro starebbe sotto il minimo, si rifà il conto con il registro fermo al minimo.
 
 ### Esito
 
-Si guarda il ROI del **peggiore**, lo stesso scenario dell'offerta max e del prezzo limite:
+Si guarda il ROI del **TARGET**, lo stesso scenario dell'offerta max e del prezzo limite. Le diciture
+sono quelle della riga ESITO del foglio (`ETICHETTE_ESITO`):
 
-| Esito | Quando |
-|---|---|
-| `in_target` | ROI peggiore ≥ soglia dell'offerta max |
-| `borderline` | ROI peggiore ≥ soglia del prezzo limite, ma sotto l'offerta max |
-| `sotto_target` | ROI peggiore sotto la soglia del prezzo limite |
-| `incompleto` | c'è almeno un errore, oppure il ROI del peggiore non si calcola |
+| Esito | Nel foglio | Quando |
+|---|---|---|
+| `in_target` | PASSA | ROI del TARGET ≥ soglia dell'offerta max |
+| `borderline` | BORDERLINE | ROI del TARGET ≥ soglia del prezzo limite, ma sotto l'offerta max |
+| `sotto_target` | SOTTO TARGET | ROI del TARGET sotto la soglia del prezzo limite |
+| `incompleto` | (non c'è) | c'è almeno un errore, oppure il ROI del TARGET non si calcola |
 
-Comprare all'offerta max dà quindi `in_target` (a meno di un margine di 1e-9, contro il rumore del binario).
+Comprare all'offerta max dà quindi PASSA (a meno di un margine di 1e-9, contro il rumore del binario).
+Ogni scenario ha anche il suo esito (`scenari.target.esito`, `scenari.migliore.esito`), come le due
+colonne del foglio. `esitoDaRoi(roi, soglie)` è la stessa regola, per chi ha solo un ROI.
 
-Gli **obiettivi** di ROI e di ROE annuo sono a parte: per ogni scenario `obiettivi` dice se sono
-raggiunti; se lo scenario **target** non li raggiunge c'è un avviso.
+Gli **obiettivi** di ROI e di ROE annuo sono a parte, e sono indicatori: per ogni scenario `obiettivi`
+dice se sono raggiunti; se il TARGET non li raggiunge c'è un avviso, ma l'esito non cambia.
 
-### Indicatori e controllo del computo
+### I tre controlli del foglio
 
-Con i mq commerciali: prezzo d'acquisto al mq, lavori al mq e vendita al mq per scenario. Se i lavori
-(opere + imprevisti) al mq, nello scenario dove sono più bassi, stanno sotto la soglia dei parametri
-(750 €/mq negli esempi), c'è l'avviso «computo da verificare». Senza mq commerciali c'è un avviso; con mq
-commerciali zero, negativi o non numerici un avviso diverso, che dice che non sono validi.
+`controlliFoglio` riporta le tre celle di controllo del foglio, con le stesse diciture:
+
+- **Altri costi** (C13): «OK: completo», «PARZIALE: n voci vuote», «PARZIALE: solo forfait» oppure
+  «MANCA: dettaglio vuoto». Uno zero scritto conta come compilato;
+- **Lavori €/mq** (C14, con la soglia in C15): (opere + imprevisti) del TARGET diviso i mq commerciali.
+  Sotto la soglia dei parametri (750 €/mq negli esempi) c'è l'avviso «computo da verificare». Senza mq
+  commerciali, o con mq non validi, c'è un avviso che lo dice;
+- **Dati obbligatori** (C16): sono otto. Unità finali, mq commerciali, e per il TARGET prezzo
+  d'acquisto, spese del notaio, opere, tecnico e pratiche, durata (basta che siano scritti, anche
+  zero), più una vendita maggiore di zero. «OK: tutti (8)» oppure «MANCA: n dati», con l'elenco.
+
+Tra gli indicatori c'è anche il prezzo d'acquisto al mq commerciale, per scenario.
 
 ### I codici dei controlli
 
@@ -266,33 +346,63 @@ commerciali zero, negativi o non numerici un avviso diverso, che dice che non so
 |---|---|---|
 | `parametri_non_validi` | errore | i parametri hanno un problema (il messaggio dice quale) |
 | `dati_mancanti` | errore | manca il prezzo, la vendita o una durata |
-| `dati_non_validi` | errore | un dato scritto male: prezzo o rendita negativi o non numerici, una voce di spesa o una durata che non è un numero, regime o canale sconosciuto, unità scritte male o con prezzo negativo o non numerico |
+| `dati_non_validi` | errore | un dato scritto male: prezzo o rendita negativi o non numerici, una voce di spesa o una durata che non è un numero, regime o canale sconosciuto, unità o BEST scritti male, un parametro del calcolo fuori misura |
 | `durata_non_positiva` | errore | una durata è zero o negativa |
-| `unita_senza_prezzo` | avviso | alcune unità non hanno il prezzo atteso |
+| `unita_senza_prezzo` | avviso | alcune unità non hanno il prezzo |
+| `best_da_controllare` | avviso | un BEST scritto a mano è più basso del TARGET |
 | `voci_non_compilate` | avviso | notaio, opere, imprevisti o tecnico vuoti in qualche scenario |
 | `altri_costi_non_compilati` | avviso | qualche voce degli altri costi è vuota |
 | `importo_negativo` | avviso | un importo è negativo |
-| `valori_manuali` | avviso | imposte, provvigioni o oneri scritti a mano |
 | `senza_rendita` | avviso | imposte stimate sul prezzo |
 | `mq_commerciali_mancanti` | avviso | non si può controllare il costo dei lavori al mq |
 | `mq_commerciali_non_validi` | avviso | mq commerciali zero, negativi o non numerici: come sopra |
 | `computo_da_verificare` | avviso | lavori al mq sotto la soglia |
-| `soglia_non_raggiungibile` | avviso | nemmeno a prezzo zero si arriva alla soglia |
-| `roi_sotto_obiettivo`, `roe_sotto_obiettivo` | avviso | il target non raggiunge l'obiettivo |
+| `soglia_non_raggiungibile` | avviso | nemmeno a prezzo zero il TARGET arriva alla soglia |
+| `roi_sotto_obiettivo`, `roe_sotto_obiettivo` | avviso | il TARGET non raggiunge l'obiettivo |
+
+## Preventivo (`calcolaPreventivo`)
+
+Riproduce il foglio «Calcolo ROI preventivo» del template: il conto veloce prima del sopralluogo.
+
+- Un prezzo d'acquisto e una durata, uguali nei due scenari.
+- Per TARGET e BEST la vendita totale e sette voci scritte a mano (`VOCI_PREVENTIVO`): opere o
+  rinfrescata; bagno, impianti e scaldabagno; imprevisti; pulizia, APE e pratiche; arretrati di
+  condominio; compenso del delegato o notaio e formalità; altro.
+- Imposte e provvigione d'acquisto come nel Definitivo; provvigione di vendita sulla vendita dello scenario.
+
+```
+spese totali        = prezzo + imposte + provvigione d'acquisto + le sette voci + provvigione di vendita
+utile               = vendita − spese totali
+ROI                 = utile / spese totali
+capitale impiegato  = spese totali − provvigione di vendita
+ROE annuo           = (1 + utile / capitale impiegato) ^ (12 / mesi) − 1
+```
+
+Niente acconto opere, niente oneri finanziari, niente imposta sull'utile, niente offerta max: quelli
+sono del Definitivo. L'esito è quello del TARGET, con le stesse soglie. Del calcolo si possono cambiare
+le due provvigioni e le due soglie del ROI.
+
+Esempio (è l'«Esempio F» delle prove): prezzo 56.000, imposte 5.140, provvigione 1.680, voci 31.600,
+vendita 112.000 con provvigione 2.240 → spese 96.660, utile 15.340, ROI **15,87%** (SOTTO TARGET con le
+soglie di esempio), ROE annuo su 8 mesi **25,33%**.
+
+Il motore c'è ed è provato sui fogli; la schermata del preventivo nel gestionale non c'è ancora
+(PROGRESSO.md).
 
 ## Max veloce da annuncio (`calcolaMaxVeloce`)
 
 Il prezzo massimo stimato in un minuto, dai mq dell'annuncio e dalla zona:
 
 ```
-V          = mq × uscita €/mq della zona (scenario peggiore)
+V          = mq × uscita €/mq della zona (scenario TARGET)
 lavori     = mq × lavori €/mq (si fa con il minimo e con il massimo dell'intervallo)
 prezzo max = (V / (1 + ROI max) − lavori × (1 + imprevisti) − pratiche − forfait − V × provv. vendita)
              / (1 + imposte + provv. acquisto)
 ```
 
-Il prezzo limite è la stessa formula con il ROI limite. Viene da «ROI = V / costi − 1» con i costi
-semplificati: prezzo con imposte e provvigione in percentuale, lavori con gli imprevisti, pratiche,
+V è l'uscita del **TARGET**, il prezzo di chiusura realistico: le soglie si giudicano sul TARGET, come
+nel Calcolo ROI. Il prezzo limite è la stessa formula con il ROI limite. Viene da «ROI = V / costi − 1»
+con i costi semplificati: prezzo con imposte e provvigione in percentuale, lavori con gli imprevisti, pratiche,
 forfait e provvigione di vendita. Alle aste o con un privato senza agenzia la provvigione d'acquisto è zero.
 
 - L'uscita €/mq si può scrivere a mano; altrimenti si cerca la zona (anche con maiuscole o spazi
@@ -305,26 +415,71 @@ forfait e provvigione di vendita. Alle aste o con un privato senza agenzia la pr
 
 ## Cessione del preliminare (`calcolaCessionePreliminare`)
 
-Firmiamo un preliminare a prezzo P versando la caparra, poi cediamo il contratto a chi subentra. V è
-quanto chi subentra accetta di pagare **in tutto**: al venditore va il resto del prezzo (P − caparra), a
-noi la differenza.
+Riproduce il secondo foglio dei file, «CESSIONE DEL PRELIMINARE» (D-069). Firmiamo un preliminare
+versando la caparra, autorizziamo i lavori e poi cediamo il contratto ai compratori finali: loro pagano
+il prezzo ai venditori, a noi resta la differenza.
+
+Si parte dallo **stesso calcolo** dell'acquisto: costi, uscite e parametri sono quelli, e si cambiano
+solo lì. In più ci sono le quattro celle gialle della cessione:
+
+- il **prezzo d'acquisto scritto nel preliminare**, per scenario (se manca vale quello dell'acquisto);
+- la **caparra** ai venditori. Vuota o zero: la cessione non si calcola (`attiva: false`), come nel
+  foglio dove il blocco resta vuoto;
+- **notaio e registrazione** del preliminare;
+- l'**utile minimo** voluto, che serve al prezzo max del preliminare.
+
+Il conto economico si rifà al prezzo del preliminare (`risultato.conto`: è un Calcolo ROI completo, ed
+è quello che vale «se compriamo noi»). Sopra ci sta il blocco della cessione, righe 23-31 del foglio,
+per ciascuno scenario:
 
 ```
-versato al preliminare = caparra + notaio e registrazione + agenzia (importo, o % su P)
-incasso alla cessione  = V − (P − caparra)
-provvigione            = importo, o % su V
-costo del denaro       = importo, oppure tasso × esposizione × mesi / 12
-                         (esposizione predefinita: versato + lavori)
-utile                  = incasso − versato − lavori − provvigione − costo del denaro
-ROI                    = utile / (versato + lavori + provvigione + costo del denaro)
+prezzo d'acquisto (ai venditori)      = prezzo del preliminare
+prezzo di vendita (ai compratori)     = vendita dello scenario
+prezzo della cessione                 = vendita − prezzo d'acquisto
+lavori e cantiere                     = opere + imprevisti + tecnico + altri costi
+agenzie, notaio e costo del denaro    = agenzia d'acquisto + agenzia di vendita + notaio del preliminare
+                                        + (caparra + agenzia d'acquisto + notaio
+                                           + cantiere × acconto applicato + altri costi)
+                                          × tasso × mesi / 12
+UTILE DELLA CESSIONE                  = prezzo della cessione − lavori e cantiere − agenzie, notaio e denaro
+cassa alla firma                      = caparra + agenzia d'acquisto + notaio del preliminare
+cassa totale con i lavori             = cassa alla firma + lavori e cantiere
 ```
 
-Con l'utile minimo si cerca per bisezione il **prezzo massimo del preliminare**: il P più alto a cui
-l'utile è ancora almeno quello minimo. Se nemmeno a P = 0 ci si arriva è `null`, con un avviso.
+Le imposte d'acquisto non ci sono: le paga chi compra al rogito. La caparra torna alla cessione, per
+questo non è un costo ma sta nella cassa.
 
-Le voci facoltative vuote contano zero, con un avviso; un dato negativo o non numerico, una percentuale
-fuori da 0–100% o un tasso del costo del denaro oltre il 100% l'anno sono errori: allora conto e prezzo
-massimo sono `null`.
+Il **prezzo max del preliminare** è il prezzo a cui l'utile della cessione vale l'utile minimo, in forma
+chiusa. Con `denaro` = tasso × mesi / 12:
+
+```
+prezzo max = ( vendita − notaio − lavori e cantiere − agenzia di vendita
+               − denaro × (caparra + notaio + cantiere × acconto applicato + altri costi)
+               − utile minimo )
+             / ( 1 + provvigione d'acquisto × (1 + denaro) )
+```
+
+Senza utile minimo resta vuoto. Se viene negativo c'è l'avviso «nemmeno con un preliminare a prezzo
+zero»; se l'utile del TARGET è sotto il minimo c'è l'avviso che il prezzo supera il prezzo max.
+
+**Se la cessione salta e compriamo noi** (righe 34-37 del foglio), dal conto rifatto al prezzo del
+preliminare, con il notaio del preliminare come spesa in più:
+
+```
+utile se compriamo         = utile del conto − notaio del preliminare
+cassa totale se compriamo  = SERVONO del conto + notaio del preliminare
+cassa in più da trovare    = cassa totale se compriamo − cassa totale della cessione
+ROI se compriamo           = utile se compriamo / (spese totali del conto + notaio del preliminare)
+```
+
+Esempio (l'«Esempio D» delle prove, TARGET): preliminare a 155.000, vendita 408.000, caparra 20.000,
+notaio 1.800, tasso 3% su 14 mesi, acconto 60%. Cessione 253.000; lavori e cantiere 117.000 + 9.350 =
+126.350; agenzie 4.650 + 8.160, notaio 1.800, denaro 106.000 × 3,5% = 3.710, in tutto 18.320; utile
+**108.330**; cassa alla firma 26.450, con i lavori 152.800. Se salta: utile 83.692,50, cassa 269.347,50
+(116.547,50 in più), ROI 25,81%.
+
+Caparra, notaio e utile minimo vuoti contano zero; scritti male (testo, negativi) sono un errore e la
+cessione non si calcola. Una caparra più alta del prezzo del preliminare dà un avviso.
 
 ## Aste (`triageAsta`, `analizzaEsitoAsta`, `statisticheEsitiAste`, conti di legge)
 
@@ -501,54 +656,61 @@ npx tsc --noEmit -p .
 
 - Ogni file ha le sue prove accanto (`*.test.ts`): casi normali, casi limite (null, zero, negativi,
   testi, `NaN`, infiniti, divisioni per zero, durata zero, parametri e elenchi letti male) e prove di
-  proprietà con numeri a caso ma ripetibili (generatore con seme fisso, niente `Math.random`): su 120
-  casi a caso del Calcolo ROI, al prezzo dell'offerta max e del prezzo limite il ROI del peggiore vale
-  la soglia entro 1e-6 e un euro più su è sotto; nei piani dei prestiti nessuna riga è negativa; fee a
-  scaglioni, tranche e ripartizioni sommano al centesimo; gli arrotondamenti a multipli danno lo stesso
-  risultato dei conti in interi fino a dieci miliardi.
-- **Prove di accettazione**: ogni file `prove/*.json` è un caso
-  `{ descrizione, tipo?, tolleranze?, parametri, input, attesi }` e `accettazione.test.ts` li fa girare
-  tutti. Negli attesi le percentuali sono in punti come nel foglio (12.5 vuol dire 12,5%); le tolleranze
-  predefinite sono 1 € e 0,005 punti, e non si possono allargare oltre 1 € e 0,01 punti. Prima di
-  confrontare si controlla la forma del caso: una chiave sconosciuta (es. `offertaMassima` invece di
-  `offertaMax`), attesi vuoti o non numerici, uno scenario sconosciuto fanno fallire la prova, invece di
-  farla passare senza controllare niente.
-- `accettazione.esempio.json` e `accettazione.esempio-asta.json` sono casi **inventati**, con gli attesi
-  calcolati a mano in `accettazione.esempio.md`.
-- `accettazione.locale.json` ha i **numeri veri** del Definitivo: resta sul computer di chi lo usa ed è
-  escluso da git (`*.locale.json` nel `.gitignore` del gestionale). Se c'è, gira con gli altri. Ha anche
-  l'elenco `valoriDaNonPubblicare`: `purezza.test.ts` controlla che nessun file della cartella li contenga.
-- Se un caso vero non torna si corregge il motore, **mai gli attesi**.
+  proprietà con numeri a caso ma ripetibili (generatore con seme fisso, niente `Math.random`): su 160
+  casi a caso del Calcolo ROI, al prezzo dell'offerta max e del prezzo limite il ROI del TARGET vale la
+  soglia e un euro più su è sotto; nei piani dei prestiti nessuna riga è negativa; fee a scaglioni,
+  tranche e ripartizioni sommano al centesimo; gli arrotondamenti a multipli danno lo stesso risultato
+  dei conti in interi fino a dieci miliardi.
+- **Prove di accettazione** (`accettazione.test.ts`): il motore deve dare gli stessi numeri dei fogli.
+  Ogni file in `prove/` è `{ descrizione, tolleranze, casi: [{ nome, fonte, foglio, ingressi, attesi }] }`.
+  Il `foglio` è `definitivo`, `cessione` o `preventivo`. Gli **ingressi** sono le celle gialle del
+  foglio, con i nomi del foglio (il regime si scrive «Privato 2ª casa»); gli **attesi** sono le celle
+  calcolate: per ogni unità TARGET e BEST, i totali, per scenario tutte le righe del conto (imposte,
+  provvigioni, oneri, acconto applicato, spese, utile, SERVONO, ROI, ROE, esito), offerta max, prezzo
+  limite, i tre controlli e, per la cessione, il blocco della cessione e «se salta».
+- Ogni valore atteso si confronta: **0,005 €** sugli importi e **1e-9** su ROI, ROE e percentuali; i
+  testi e i vuoti devono essere uguali. Le tolleranze non si possono allargare. Prima di confrontare si
+  controlla la forma del caso: una chiave sconosciuta, un regime scritto male, attesi troppo pochi (meno
+  di 40 valori per il definitivo, 55 per la cessione, 15 per il preventivo) o un atteso che il motore
+  non conosce fanno fallire la prova, invece di farla passare senza controllare niente.
+- `accettazione.esempio.json` ha sette casi **inventati** (cinque del definitivo, di cui uno con la
+  cessione, e due del preventivo). Gli attesi non vengono dal motore: li ha calcolati una replica
+  indipendente delle formule del foglio, cella per cella. `accettazione.esempio.md` rifà a mano i conti
+  di tre casi, uno per foglio.
+- `accettazione.locale.json` ha i **casi veri**, con i valori letti dai fogli delle operazioni: resta
+  sul computer di chi lo usa ed è escluso da git (`*.locale.json` nel `.gitignore` del gestionale). Se
+  c'è, gira con gli altri. Ha anche l'elenco `valoriDaNonPubblicare`: `purezza.test.ts` controlla che
+  nessun file della cartella li contenga.
+- Se un caso non torna è sbagliato il motore: si corregge il motore, **mai gli attesi**.
 - `purezza.test.ts` fa da guardia: il motore importa solo i suoi file; niente Node, browser, `Date`,
   `Math.random`, `Intl` o `localeCompare` (dipendono dall'ambiente); niente `any` né `ts-ignore`;
   `index.ts` esporta ogni file; il file locale resta escluso da git.
 
 ## Scelte da confermare
 
-Interpretazioni prese dove il template o il brief lasciano spazio. Ognuna è facile da cambiare.
+Interpretazioni prese dove il template o il brief lasciano spazio. Ognuna è facile da cambiare. Il
+Calcolo ROI, la cessione e il preventivo non sono più qui: seguono i fogli e le prove di accettazione
+lo controllano.
 
-1. **Prima casa: 115,5 invece di 110** (sopra). Da validare col commercialista.
-2. **Oneri finanziari**: interesse semplice su tutto il capitale impiegato (prezzo, imposte, provvigione
-   d'acquisto, notaio, opere, imprevisti, tecnico, altri costi) per tutta la durata, anche sui lavori
-   che non anticipiamo. È la formula del brief, ma il caso vero ha tasso zero e acconto opere al 100%:
-   non mette alla prova né gli oneri né i lavori non anticipati. Da riscontrare su un caso con tasso.
-3. **Esito** sul ROI del peggiore, coerente con offerta max e prezzo limite; gli avvisi sugli obiettivi
-   guardano invece il target (le spunte per scenario ci sono tutte).
-4. **Computo da verificare**: si guarda lo scenario con i lavori al mq più bassi.
-5. **Cessione del preliminare**: V come prezzo totale pagato da chi subentra; agenzia in % sul prezzo
-   del preliminare, provvigione in % su V; esposizione predefinita = versato + lavori; ROI sull'impegno
-   (versato + lavori + provvigione + costo del denaro). Modello da confermare.
-6. **Max veloce**: le pratiche sono un dato dell'annuncio (vuoto = zero, con avviso); il forfait degli
-   altri costi è un parametro; un prezzo negativo diventa `null`.
-7. **Ripartizione**: un pagamento parziale di un prestito va prima agli interessi (art. 1194 c.c.); il
+1. **Coefficienti catastali 115,5 e 126** (sopra): sono quelli del template. Da validare col commercialista.
+2. **Acquisto come società**: il foglio non lo ha. È modellato col registro al 9% sul prezzo, senza
+   prezzo-valore, con il minimo di 1.000 €; offerta max e prezzo limite tengono conto del minimo.
+3. **Regimi con IVA**: le imposte fisse sono tre da 200 € (registro, ipotecaria, catastale), come nel
+   foglio (prezzo × IVA + 600).
+4. **Canale asta**: se il calcolo non dice la provvigione d'acquisto, alle aste il predefinito è zero.
+5. **Durata vuota**: nei conti vale zero mesi, come nel foglio, ma nel gestionale è anche un errore e
+   l'esito è «incompleto»: nel foglio la cella vuota passerebbe in silenzio.
+6. **Obiettivi di ROI e di ROE annuo**: sono indicatori, danno un avviso e non cambiano l'esito.
+7. **Max veloce**: V è l'uscita del TARGET; le pratiche sono un dato dell'annuncio (vuoto = zero, con
+   avviso); il forfait degli altri costi è un parametro; un prezzo negativo diventa `null`.
+8. **Ripartizione**: un pagamento parziale di un prestito va prima agli interessi (art. 1194 c.c.); il
    compenso fisso di gestione non supera la quota di utile dell'investitore.
-8. **Partner**: i mesi si contano compreso il giorno corrispondente.
-9. **Triage aste**: senza prezzo limite il colore è «nd»; oltre 10 ribassi non si conta.
-10. **Rendita zero** vale come rendita mancante (imposte stimate sul prezzo).
-11. **Impresa con IVA**: modellata con aliquota proporzionale zero, IVA 10% e tre imposte fisse da 200 €.
+9. **Partner**: i mesi si contano compreso il giorno corrispondente.
+10. **Triage aste**: senza prezzo limite il colore è «nd»; oltre 10 ribassi non si conta.
+11. **Rendita zero** vale come rendita mancante (imposte stimate sul prezzo).
 12. **Vuoto e scritto male**: una voce vuota conta zero con un avviso; un valore scritto male (testo,
     `NaN`, infinito) è un errore e toglie i totali che ne dipendono, invece di contare zero.
-13. **Tetti contro gli errori di battitura**: tasso annuo di prestiti e costo del denaro al massimo 100%
+13. **Tetti contro gli errori di battitura**: tasso annuo dei prestiti al massimo 100%
     (`TASSO_ANNUO_MASSIMO`), piano del prestito al massimo 600 mesi (`MESI_MASSIMI_PRESTITO`). Oltre è
     un errore, non un conto. Nella ripartizione i mesi non hanno tetto (servono anche mesi
     «equivalenti» agli interessi residui), solo il controllo che gli interessi restino un importo vero.

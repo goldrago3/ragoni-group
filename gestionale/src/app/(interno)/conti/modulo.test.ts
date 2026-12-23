@@ -175,14 +175,14 @@ describe("dal modulo ai dati del motore", () => {
   it("dei parametri passano solo quelli scritti: le percentuali in frazione, gli importi in euro", () => {
     const { dati, nonValidi } = datiDaValori(
       modulo((v) => {
-        v.parametri.provvigioneVendita = "2,44";
-        v.parametri.roiOffertaMax = "25";
+        v.parametri.provvigioneVendita = "3,66";
+        v.parametri.roiOffertaMax = "24";
         v.parametri.accontoOpereEuro = "20.000";
         v.parametri.sogliaLavoriEuroMq = "800";
       }),
     );
     expect(nonValidi).toEqual([]);
-    expect(inputDaDati(dati).input.parametri).toEqual({ provvigioneVendita: 0.0244, roiOffertaMax: 0.25, accontoOpereEuro: 20000, sogliaLavoriEuroMq: 800 });
+    expect(inputDaDati(dati).input.parametri).toEqual({ provvigioneVendita: 0.0366, roiOffertaMax: 0.24, accontoOpereEuro: 20000, sogliaLavoriEuroMq: 800 });
   });
 
   it("una percentuale fuori misura o scritta male si segnala e non passa", () => {
@@ -246,10 +246,10 @@ describe("dai dati salvati a una nuova versione", () => {
   });
 
   it("i parametri salvati tornano come si scrivono: percentuali in punti, importi in euro", () => {
-    const parametri = { provvigioneVendita: 0.0244, tassoDenaroAnnuo: 0.035, accontoOpereEuro: 20000, sogliaLavoriEuroMq: 750, roiOffertaMax: null };
+    const parametri = { provvigioneVendita: 0.0366, tassoDenaroAnnuo: 0.035, accontoOpereEuro: 20000, sogliaLavoriEuroMq: 750, roiOffertaMax: null };
     const valori = valoriDaDatiSalvati({ ...INPUT, parametri }, BASE);
     expect(valori.parametri).toMatchObject({
-      provvigioneVendita: "2,44",
+      provvigioneVendita: "3,66",
       tassoDenaroAnnuo: "3,5",
       accontoOpereEuro: "20.000",
       sogliaLavoriEuroMq: "750",
@@ -257,12 +257,12 @@ describe("dai dati salvati a una nuova versione", () => {
       provvigioneAcquisto: "",
     });
     expect(inputDaDati(datiDaValori(valori).dati).input.parametri).toEqual({
-      provvigioneVendita: 0.0244,
+      provvigioneVendita: 0.0366,
       tassoDenaroAnnuo: 0.035,
       accontoOpereEuro: 20000,
       sogliaLavoriEuroMq: 750,
     });
-    expect(testoParametro("roiPrezzoLimite", 0.2)).toBe("20");
+    expect(testoParametro("roiPrezzoLimite", 0.19)).toBe("19");
     expect(testoParametro("accontoOpereEuro", 1500.5)).toBe("1.500,5");
     expect(testoParametro("impostaUtile", "ventiquattro")).toBe("");
   });
@@ -365,7 +365,7 @@ describe("nomi dei campi", () => {
     expect(nomeCampo("unitaFinali", 2, "prezzo")).toBe("unitaFinali.2.prezzo");
     expect(nomeCampo("voci", "opere", "migliore")).toBe("voci.opere.migliore");
     expect(frazione(4.75)).toBe(0.0475);
-    expect(frazione(2.44)).toBe(0.0244);
+    expect(frazione(3.66)).toBe(0.0366);
   });
 
   it("nel riepilogo degli errori ogni campo ha un nome leggibile", () => {

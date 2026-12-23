@@ -816,7 +816,7 @@ export function ModuloCalcolo({ iniziali, parametri, parametriEsempio, prossime,
             titolo="Cessione del preliminare"
             descrizione="Firmiamo il preliminare versando la caparra, facciamo i lavori e cediamo il contratto ai compratori finali. Vendite, costi e parametri sono quelli dell'acquisto: qui si scrivono solo le celle gialle."
           >
-            <div className={stili.campi} data-larghi="">
+            <div className={stili.campi} data-larghi="" data-sopra-conto="">
               <div className={stili.campo} data-doppio="">
                 <span className={stili.etichettaCampo} id="etichetta-prezzo-preliminare">
                   Prezzo d&apos;acquisto nel preliminare

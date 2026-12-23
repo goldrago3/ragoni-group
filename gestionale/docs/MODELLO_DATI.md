@@ -994,13 +994,13 @@ numeri. Una versione salvata non si modifica: se ne salva un'altra. Migrazione 0
 | `tipo` | text | sì | `veloce`, `preventivo`, `definitivo` |
 | `versione` | smallint | sì | > 0 |
 | `titolo` | text | | ≤ 120 |
-| `dati` | jsonb | sì | oggetto, ≤ 200000 byte: i dati inseriti |
+| `dati` | jsonb | sì | oggetto, ≤ 200000 byte: i dati inseriti. Per il Calcolo ROI è l'input del motore (`InputCalcoloRoi`, con i parametri cambiati per quel calcolo in `parametri`) più, se c'è, `cessione` (le celle della cessione del preliminare, D-069) |
 | `parametri` | jsonb | sì | oggetto: i parametri usati |
 | `parametri_esempio` | boolean | sì, pred. false | true = calcolato con parametri di esempio (la pagina lo dice) |
-| `risultato` | jsonb | sì | oggetto |
+| `risultato` | jsonb | sì | oggetto: il risultato del motore; per il Calcolo ROI anche `cessione` (null se non c'è). I calcoli vecchi hanno tre scenari, quelli nuovi `target` e `migliore` |
 | `offerta_max` | numeric(14,2) | | numeri chiave per elenchi e cruscotto |
 | `prezzo_limite` | numeric(14,2) | | |
-| `roi_peggiore` | numeric(9,6) | | frazione |
+| `roi_peggiore` | numeric(9,6) | | frazione. Non si scrive più: il Calcolo ROI ha due scenari, TARGET e BEST (D-066). Resta per i calcoli vecchi |
 | `roi_target` | numeric(9,6) | | frazione |
 | `roe_target` | numeric(9,6) | | frazione |
 | `esito` | text | | `in_target`, `borderline`, `sotto_target` |
