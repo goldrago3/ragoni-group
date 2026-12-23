@@ -1,179 +1,196 @@
 import { describe, expect, it } from "vitest";
-import { calcolaCessionePreliminare, type CostoDenaroCessione, type InputCessionePreliminare } from "./cessione-preliminare";
-import type { ImportoOPercentuale } from "./tipi";
+import { calcolaRoi, type InputCalcoloRoi } from "./calcolo-roi";
+import { calcolaCessionePreliminare, type InputCessionePreliminare } from "./cessione-preliminare";
+import type { ParametriCalcoloRoi } from "./parametri";
+import { PARAMETRI_ESEMPIO } from "./parametri-esempio";
+import { SCENARI_ROI } from "./tipi";
 
-// Caso inventato: preliminare a 200.000 con caparra 20.000, ceduto a chi accetta di pagare 260.000.
-const BASE: InputCessionePreliminare = {
-  prezzoPreliminare: 200000,
-  caparra: 20000,
-  notaioRegistrazione: 2000,
-  utileMinimo: 20000,
-  agenziaPreliminare: { tipo: "percentuale", valore: 0.03 },
-  lavori: 10000,
-  valoreCessione: 260000,
-  provvigioneCessione: { tipo: "percentuale", valore: 0.02 },
-  costoDenaro: { tipo: "tasso", tassoAnnuo: 0.05, mesi: 6 },
+const PARAMETRI: ParametriCalcoloRoi = PARAMETRI_ESEMPIO;
+
+// Caso inventato. Parametri di esempio: agenzia d'acquisto 3%, di vendita 2%, tasso 3,5%, acconto 80%.
+const ACQUISTO: InputCalcoloRoi = {
+  immobile: "Bifamiliare di prova, Via Inventata 9",
+  superfici: { commerciali: 150 },
+  regime: "impresa_iva",
+  canale: "mercato_libero",
+  prezzoAcquisto: 200000,
+  durataMesi: { target: 12, migliore: 9 },
+  notaioOneriAsta: 3000,
+  opere: 60000,
+  imprevisti: 6000,
+  tecnicoPratiche: 4000,
+  altriCosti: { altroForfait: 5000 },
+  unitaFinali: [
+    { nome: "A", mq: 80, prezzo: 190000 },
+    { nome: "B", mq: 70, prezzo: 170000 },
+  ],
 };
+const CESSIONE: InputCessionePreliminare = { caparra: 20000, notaioRegistrazione: 2000, utileMinimo: 30000 };
 
-describe("cessione del preliminare", () => {
-  const { conto, prezzoMaxPreliminare, controlli } = calcolaCessionePreliminare(BASE);
+function presente(valore: number | null | undefined, cosa = "il valore"): number {
+  if (valore === null || valore === undefined) throw new Error(`${cosa} è null: doveva essere calcolato`);
+  return valore;
+}
 
-  it("versato, incasso, provvigione, costo del denaro e utile", () => {
-    expect(controlli).toEqual([]);
-    expect(conto?.agenziaPreliminare).toBeCloseTo(6000, 9); // 3% di 200.000
-    expect(conto?.versatoAlPreliminare).toBeCloseTo(28000, 9); // 20.000 + 2.000 + 6.000
-    expect(conto?.incassoAllaCessione).toBe(80000); // 260.000 - (200.000 - 20.000)
-    expect(conto?.provvigione).toBeCloseTo(5200, 9); // 2% di 260.000
-    expect(conto?.esposizione).toBeCloseTo(38000, 9); // versato + lavori
-    expect(conto?.costoDenaro).toBeCloseTo(950, 9); // 5% × 38.000 × 6 / 12
-    expect(conto?.utile).toBeCloseTo(80000 - 28000 - 10000 - 5200 - 950, 9); // 35.850
-    expect(conto?.roi).toBeCloseTo(35850 / (28000 + 10000 + 5200 + 950), 12);
+describe("cessione del preliminare: il blocco del foglio", () => {
+  const risultato = calcolaCessionePreliminare(ACQUISTO, CESSIONE, PARAMETRI);
+  const target = risultato.scenari.target;
+  // Vendita 360.000; cantiere 70.000 (anticipato all'80%); altri costi 5.000; denaro 3,5% × 12 / 12.
+  const AGENZIA = 200000 * 0.03;
+  const PROVVIGIONE_VENDITA = 360000 * 0.02;
+  const DENARO = (0.035 * 12) / 12;
+
+  it("senza errori, con i dati letti", () => {
+    expect(risultato.controlli).toEqual([]);
+    expect(risultato.attiva).toBe(true);
+    expect(risultato).toMatchObject({ caparra: 20000, notaioRegistrazione: 2000, utileMinimo: 30000 });
   });
 
-  it("prezzo massimo del preliminare per l'utile minimo", () => {
-    // utile(P) = 260.000 - P - 2.000 - 3% P - 10.000 - 5.200 - 2,5% × (32.000 + 3% P) = 242.000 - 1,03075 P
-    expect(prezzoMaxPreliminare ?? 0).toBeCloseTo((242000 - 20000) / 1.03075, 4);
-    const al = calcolaCessionePreliminare({ ...BASE, prezzoPreliminare: prezzoMaxPreliminare });
-    expect(Math.abs((al.conto?.utile ?? 0) - 20000)).toBeLessThan(1e-6);
+  it("prezzo d'acquisto, di vendita e della cessione (vendita − acquisto)", () => {
+    expect(target.prezzoAcquisto).toBe(200000);
+    expect(target.prezzoVendita).toBe(360000);
+    expect(target.prezzoCessione).toBe(160000);
+    expect(risultato.scenari.migliore.prezzoVendita).toBe(375000); // 197.500 + 177.500 (+3% per eccesso ai 2.500)
   });
 
-  it("importi fissi al posto delle percentuali, esposizione scritta a mano", () => {
-    const fissi = calcolaCessionePreliminare({
-      ...BASE,
-      agenziaPreliminare: { tipo: "importo", valore: 4000 },
-      provvigioneCessione: { tipo: "importo", valore: 3000 },
-      costoDenaro: { tipo: "tasso", tassoAnnuo: 0.06, mesi: 12, esposizione: 50000 },
-    });
-    expect(fissi.conto?.versatoAlPreliminare).toBe(26000);
-    expect(fissi.conto?.costoDenaro).toBeCloseTo(3000, 9);
-    expect(fissi.conto?.utile).toBeCloseTo(80000 - 26000 - 10000 - 3000 - 3000, 9);
-    // Con l'agenzia a importo fisso l'utile scende di 1 € per ogni euro di prezzo.
-    expect(fissi.prezzoMaxPreliminare ?? 0).toBeCloseTo(200000 + (38000 - 20000), 4);
-    const importo = calcolaCessionePreliminare({ ...BASE, costoDenaro: { tipo: "importo", valore: 1200 } });
-    expect(importo.conto?.costoDenaro).toBe(1200);
-    expect(importo.conto?.esposizione).toBeNull();
+  it("lavori e cantiere = opere + imprevisti + tecnico + altri costi", () => {
+    expect(target.lavoriCantiere).toBe(75000);
   });
 
-  it("voci vuote: contano zero, con avviso", () => {
-    const risultato = calcolaCessionePreliminare({
-      prezzoPreliminare: 100000,
-      caparra: 10000,
-      valoreCessione: 130000,
-    });
-    expect(risultato.controlli.map((c) => c.codice)).toEqual(["voci_non_compilate"]);
-    expect(risultato.conto?.utile).toBe(130000 - 90000 - 10000);
-    expect(risultato.prezzoMaxPreliminare).toBeNull(); // senza utile minimo
+  it("agenzie, notaio e costo del denaro", () => {
+    const esposto = 20000 + AGENZIA + 2000 + 70000 * 0.8 + 5000;
+    expect(target.agenzieNotaioDenaro).toBeCloseTo(AGENZIA + PROVVIGIONE_VENDITA + 2000 + esposto * DENARO, 9);
   });
 
-  it("dati obbligatori mancanti o negativi: niente conto", () => {
-    const mancanti = calcolaCessionePreliminare({ ...BASE, caparra: null, valoreCessione: null });
-    expect(mancanti.conto).toBeNull();
-    expect(mancanti.controlli[0]?.messaggio).toContain("caparra e valore di cessione");
-    const negativo = calcolaCessionePreliminare({ ...BASE, prezzoPreliminare: -1 });
-    expect(negativo.conto).toBeNull();
-    expect(negativo.controlli.map((c) => c.codice)).toContain("dati_non_validi");
-    const tasso = calcolaCessionePreliminare({ ...BASE, costoDenaro: { tipo: "tasso", tassoAnnuo: -0.01, mesi: 6 } });
-    expect(tasso.controlli.map((c) => c.codice)).toContain("dati_non_validi");
+  it("utile della cessione = prezzo della cessione − lavori e cantiere − agenzie, notaio e denaro", () => {
+    expect(target.utile).toBeCloseTo(160000 - 75000 - presente(target.agenzieNotaioDenaro), 9);
   });
 
-  it("caparra oltre il prezzo: avviso; utile minimo irraggiungibile: null con avviso", () => {
-    expect(calcolaCessionePreliminare({ ...BASE, caparra: 250000 }).controlli.map((c) => c.codice)).toContain(
-      "caparra_oltre_prezzo",
-    );
-    const troppo = calcolaCessionePreliminare({ ...BASE, utileMinimo: 500000 });
-    expect(troppo.prezzoMaxPreliminare).toBeNull();
-    expect(troppo.controlli.map((c) => c.codice)).toContain("utile_minimo_non_raggiungibile");
+  it("cassa alla firma (caparra + agenzia + notaio) e cassa totale con i lavori", () => {
+    expect(target.cassaAllaFirma).toBeCloseTo(20000 + AGENZIA + 2000, 9);
+    expect(target.cassaTotale).toBeCloseTo(20000 + AGENZIA + 2000 + 75000, 9);
+  });
+
+  it("prezzo max del preliminare: a quel prezzo l'utile della cessione vale l'utile minimo", () => {
+    const prezzoMax = presente(target.prezzoMaxPreliminare, "prezzo max");
+    const numeratore = 360000 - 2000 - 75000 - PROVVIGIONE_VENDITA - DENARO * (20000 + 2000 + 70000 * 0.8 + 5000) - 30000;
+    expect(prezzoMax).toBeCloseTo(numeratore / (1 + 0.03 * (1 + DENARO)), 9);
+    const al = calcolaCessionePreliminare(ACQUISTO, { ...CESSIONE, prezzoAcquisto: prezzoMax }, PARAMETRI);
+    expect(Math.abs(presente(al.scenari.target.utile) - 30000)).toBeLessThan(1e-6);
+    // Sopra il prezzo max l'utile scende sotto il minimo, e lo si dice.
+    const sopra = calcolaCessionePreliminare(ACQUISTO, { ...CESSIONE, prezzoAcquisto: prezzoMax + 5000 }, PARAMETRI);
+    expect(sopra.controlli.map((controllo) => controllo.codice)).toEqual(["utile_sotto_minimo"]);
+  });
+
+  it("il BEST usa la sua vendita, i suoi mesi e lo stesso preliminare", () => {
+    const migliore = risultato.scenari.migliore;
+    const denaro = (0.035 * 9) / 12;
+    const esposto = 20000 + AGENZIA + 2000 + 70000 * 0.8 + 5000;
+    expect(migliore.agenzieNotaioDenaro).toBeCloseTo(AGENZIA + 375000 * 0.02 + 2000 + esposto * denaro, 9);
+    expect(presente(migliore.utile)).toBeGreaterThan(presente(target.utile));
+    expect(presente(migliore.prezzoMaxPreliminare)).toBeGreaterThan(presente(target.prezzoMaxPreliminare));
   });
 });
 
-describe("cessione del preliminare: dati scritti male", () => {
-  const messaggi = (input: InputCessionePreliminare): string[] =>
-    calcolaCessionePreliminare(input).controlli.map((c) => `${c.livello} ${c.codice}: ${c.messaggio}`);
-  const senzaConto = (input: InputCessionePreliminare): void => {
-    const risultato = calcolaCessionePreliminare(input);
-    expect(risultato.conto).toBeNull();
-    expect(risultato.prezzoMaxPreliminare).toBeNull();
-  };
+describe("cessione del preliminare: se la cessione salta e compriamo noi", () => {
+  const risultato = calcolaCessionePreliminare(ACQUISTO, CESSIONE, PARAMETRI);
+  const conto = calcolaRoi(ACQUISTO, PARAMETRI);
 
-  it("obbligatori non numerici: «non validi», non «mancano»", () => {
-    for (const prezzoPreliminare of [Number.NaN, Number.POSITIVE_INFINITY, "duecentomila" as unknown as number]) {
-      senzaConto({ ...BASE, prezzoPreliminare });
-      expect(messaggi({ ...BASE, prezzoPreliminare })).toEqual([
-        "errore dati_non_validi: Non sono numeri validi: prezzo del preliminare.",
-      ]);
+  it("il conto economico è quello dell'acquisto allo stesso prezzo", () => {
+    expect(risultato.conto).toEqual(conto);
+  });
+
+  it("utile, cassa e ROI: il notaio del preliminare è una spesa in più", () => {
+    for (const scenario of SCENARI_ROI) {
+      const acquisto = conto.scenari[scenario];
+      const salta = risultato.scenari[scenario].seSalta;
+      expect(salta.utile).toBeCloseTo(presente(acquisto.utile) - 2000, 9);
+      expect(salta.cassaTotale).toBeCloseTo(presente(acquisto.cashOut) + 2000, 9);
+      expect(salta.cassaInPiu).toBeCloseTo(presente(salta.cassaTotale) - presente(risultato.scenari[scenario].cassaTotale), 9);
+      expect(salta.roi).toBeCloseTo((presente(acquisto.utile) - 2000) / (presente(acquisto.speseTotali) + 2000), 12);
     }
-    expect(messaggi({ ...BASE, caparra: Number.NaN, valoreCessione: null })).toEqual([
-      "errore dati_mancanti: Mancano: valore di cessione.",
-      "errore dati_non_validi: Non sono numeri validi: caparra.",
+  });
+});
+
+describe("cessione del preliminare: il prezzo del preliminare", () => {
+  it("predefinito quello dell'acquisto; se la cessione ne scrive uno, il conto si rifà a quello", () => {
+    const suo = calcolaCessionePreliminare(ACQUISTO, { ...CESSIONE, prezzoAcquisto: { target: 210000, migliore: 205000 } }, PARAMETRI);
+    expect(suo.scenari.target.prezzoAcquisto).toBe(210000);
+    expect(suo.scenari.migliore.prezzoAcquisto).toBe(205000);
+    expect(suo.conto.scenari.target.voci.prezzoAcquisto).toBe(210000);
+    expect(suo.conto.scenari.target.voci.imposte).toBeCloseTo(210000 * 0.1 + 600, 9);
+    expect(suo.conto).toEqual(calcolaRoi({ ...ACQUISTO, prezzoAcquisto: { target: 210000, migliore: 205000 } }, PARAMETRI));
+    // Scritto solo per uno scenario: l'altro resta quello dell'acquisto.
+    const soloTarget = calcolaCessionePreliminare(ACQUISTO, { ...CESSIONE, prezzoAcquisto: { target: 210000, migliore: null } }, PARAMETRI);
+    expect(soloTarget.scenari.migliore.prezzoAcquisto).toBe(200000);
+  });
+
+  it("il prezzo max del preliminare non dipende dal prezzo scritto", () => {
+    const a = calcolaCessionePreliminare(ACQUISTO, CESSIONE, PARAMETRI).scenari.target.prezzoMaxPreliminare;
+    const b = calcolaCessionePreliminare(ACQUISTO, { ...CESSIONE, prezzoAcquisto: 150000 }, PARAMETRI).scenari.target.prezzoMaxPreliminare;
+    expect(b).toBe(a);
+  });
+});
+
+describe("cessione del preliminare: vuoti e dati sbagliati", () => {
+  it("senza caparra (vuota o zero) il blocco resta vuoto, come nel foglio; il conto c'è lo stesso", () => {
+    for (const caparra of [null, 0]) {
+      const spenta = calcolaCessionePreliminare(ACQUISTO, { ...CESSIONE, caparra }, PARAMETRI);
+      expect(spenta.attiva).toBe(false);
+      expect(spenta.controlli).toEqual([]);
+      for (const scenario of SCENARI_ROI) {
+        const { scenario: _scenario, seSalta, ...blocco } = spenta.scenari[scenario];
+        expect(Object.values(blocco).every((valore) => valore === null)).toBe(true);
+        expect(Object.values(seSalta).every((valore) => valore === null)).toBe(true);
+      }
+      expect(spenta.conto.scenari.target.roi).not.toBeNull();
+    }
+  });
+
+  it("senza utile minimo non c'è prezzo max; notaio vuoto conta zero", () => {
+    const risultato = calcolaCessionePreliminare(ACQUISTO, { caparra: 20000 }, PARAMETRI);
+    expect(risultato.scenari.target.prezzoMaxPreliminare).toBeNull();
+    expect(risultato.scenari.target.cassaAllaFirma).toBeCloseTo(20000 + 6000, 9);
+    expect(risultato.scenari.target.seSalta.utile).toBeCloseTo(presente(risultato.conto.scenari.target.utile), 9);
+  });
+
+  it("senza prezzo o senza vendita: niente prezzo della cessione né utile, ma il prezzo max sì", () => {
+    const senzaPrezzo = calcolaCessionePreliminare({ ...ACQUISTO, prezzoAcquisto: null }, CESSIONE, PARAMETRI);
+    expect(senzaPrezzo.scenari.target).toMatchObject({ prezzoAcquisto: null, prezzoCessione: null, utile: null, cassaAllaFirma: null });
+    expect(senzaPrezzo.scenari.target.lavoriCantiere).toBe(75000);
+    expect(senzaPrezzo.scenari.target.prezzoMaxPreliminare).not.toBeNull();
+    const senzaVendita = calcolaCessionePreliminare({ ...ACQUISTO, unitaFinali: [] }, CESSIONE, PARAMETRI);
+    expect(senzaVendita.scenari.target).toMatchObject({ prezzoVendita: null, prezzoCessione: null, utile: null, prezzoMaxPreliminare: null });
+  });
+
+  it("caparra, notaio o utile minimo scritti male: errore, e la cessione non si calcola", () => {
+    const risultato = calcolaCessionePreliminare(
+      ACQUISTO,
+      { caparra: -5, notaioRegistrazione: "duemila" as unknown as number, utileMinimo: Number.NaN },
+      PARAMETRI,
+    );
+    expect(risultato.attiva).toBe(false);
+    expect(risultato.controlli).toEqual([
+      expect.objectContaining({
+        codice: "dati_non_validi",
+        livello: "errore",
+        messaggio: expect.stringContaining("caparra, notaio e registrazione del preliminare e utile minimo"),
+      }),
     ]);
   });
 
-  it("voci facoltative negative o non numeriche: errore, non «non compilate»", () => {
-    const input: InputCessionePreliminare = { ...BASE, notaioRegistrazione: -2000, lavori: Number.NaN, utileMinimo: -1 };
-    senzaConto(input);
-    expect(messaggi(input)).toEqual([
-      "errore dati_non_validi: Non sono numeri validi: lavori.",
-      "errore dati_non_validi: Non possono essere negativi: notaio e registrazione e utile minimo.",
-    ]);
-    // Utile minimo zero: si cerca il pareggio, va bene.
-    const pareggio = calcolaCessionePreliminare({ ...BASE, utileMinimo: 0 });
-    expect(pareggio.controlli).toEqual([]);
-    const alPareggio = calcolaCessionePreliminare({ ...BASE, prezzoPreliminare: pareggio.prezzoMaxPreliminare });
-    expect(Math.abs(alPareggio.conto?.utile ?? 1)).toBeLessThan(1e-6);
+  it("caparra oltre il prezzo e utile minimo irraggiungibile: avvisi", () => {
+    const oltre = calcolaCessionePreliminare(ACQUISTO, { ...CESSIONE, caparra: 250000 }, PARAMETRI);
+    expect(oltre.controlli.map((controllo) => controllo.codice)).toContain("caparra_oltre_prezzo");
+    const irraggiungibile = calcolaCessionePreliminare(ACQUISTO, { ...CESSIONE, utileMinimo: 900000 }, PARAMETRI);
+    expect(presente(irraggiungibile.scenari.target.prezzoMaxPreliminare)).toBeLessThan(0);
+    expect(irraggiungibile.controlli.map((controllo) => controllo.codice)).toContain("utile_minimo_non_raggiungibile");
   });
 
-  it("agenzia e provvigione: percentuale tra 0 e 1, importo non negativo", () => {
-    const sbagliate: [ImportoOPercentuale, ImportoOPercentuale][] = [
-      [{ tipo: "percentuale", valore: 3 }, { tipo: "importo", valore: -100 }], // 3 invece di 0,03
-      [{ tipo: "percentuale", valore: -0.01 }, { tipo: "percentuale", valore: Number.NaN }],
-      [{ tipo: "forfait", valore: 100 } as unknown as ImportoOPercentuale, null as unknown as ImportoOPercentuale],
-    ];
-    for (const [agenziaPreliminare, provvigioneCessione] of sbagliate) {
-      const input: InputCessionePreliminare = { ...BASE, agenziaPreliminare, provvigioneCessione };
-      const codici = calcolaCessionePreliminare(input).controlli.map((c) => c.codice);
-      expect(codici).toContain("dati_non_validi");
-      senzaConto(input);
-    }
-    expect(messaggi({ ...BASE, agenziaPreliminare: { tipo: "percentuale", valore: 3 } })).toEqual([
-      "errore dati_non_validi: Non valide: agenzia al preliminare. Una percentuale va tra 0% e 100% (frazione: 0.03 = 3%), un importo non può essere negativo.",
-    ]);
-    // Al 100% e a importo zero vanno bene.
-    const limite = calcolaCessionePreliminare({
-      ...BASE,
-      agenziaPreliminare: { tipo: "percentuale", valore: 1 },
-      provvigioneCessione: { tipo: "importo", valore: 0 },
-    });
-    expect(limite.controlli).toEqual([]);
-    expect(limite.conto?.agenziaPreliminare).toBe(200000);
-  });
-
-  it("costo del denaro: tasso fino al 100% l'anno, mesi ed esposizione non negativi", () => {
-    const sbagliati: [CostoDenaroCessione, string][] = [
-      [{ tipo: "tasso", tassoAnnuo: 5, mesi: 6 }, "100%"], // 5 invece di 0,05
-      [{ tipo: "tasso", tassoAnnuo: Number.NaN, mesi: 6 }, "100%"],
-      [{ tipo: "tasso", tassoAnnuo: 0.05, mesi: -1 }, "mesi"],
-      [{ tipo: "tasso", tassoAnnuo: 0.05, mesi: Number.POSITIVE_INFINITY }, "mesi"],
-      [{ tipo: "tasso", tassoAnnuo: 0.05, mesi: 6, esposizione: -50000 }, "esposizione"],
-      [{ tipo: "importo", valore: -1200 }, "importo non negativo"],
-      [{ tipo: "importo", valore: Number.NaN }, "importo non negativo"],
-      [{ tipo: "mutuo", valore: 1 } as unknown as CostoDenaroCessione, "tasso (con i mesi) oppure un importo"],
-    ];
-    for (const [costoDenaro, testo] of sbagliati) {
-      const input: InputCessionePreliminare = { ...BASE, costoDenaro };
-      senzaConto(input);
-      const controlli = calcolaCessionePreliminare(input).controlli;
-      expect(controlli.map((c) => c.codice)).toEqual(["dati_non_validi"]);
-      expect(controlli[0]?.messaggio).toContain(testo);
-    }
-    // Dentro un costo del denaro scritto a tasso, tasso e mesi vuoti mancano (non contano zero).
-    const vuoto = { tipo: "tasso", tassoAnnuo: null, mesi: null } as unknown as CostoDenaroCessione;
-    expect(messaggi({ ...BASE, costoDenaro: vuoto })).toEqual([
-      "errore dati_mancanti: Manca il tasso del costo del denaro.",
-      "errore dati_mancanti: Mancano i mesi del costo del denaro.",
-    ]);
-    // Al 100% l'anno il conto si fa ancora: 100% × 38.000 × 6 / 12.
-    const alTetto = calcolaCessionePreliminare({ ...BASE, costoDenaro: { tipo: "tasso", tassoAnnuo: 1, mesi: 6 } });
-    expect(alTetto.controlli).toEqual([]);
-    expect(alTetto.conto?.costoDenaro).toBeCloseTo(19000, 9);
+  it("parametri non validi: niente eccezioni, niente cessione", () => {
+    const risultato = calcolaCessionePreliminare(ACQUISTO, CESSIONE, null as unknown as ParametriCalcoloRoi);
+    expect(risultato.attiva).toBe(false);
+    expect(risultato.conto.esito).toBe("incompleto");
+    expect(risultato.scenari.target.utile).toBeNull();
   });
 });

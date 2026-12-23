@@ -1,10 +1,11 @@
 // Imposte d'acquisto. Ogni regime è una regola generica nei parametri (base, aliquota, coefficiente,
 // minimo, fisse, IVA): se cambia la legge si cambiano i parametri, non questo file.
-import { eOggetto, testoPercentuale } from "./controlli";
+import { testoPercentuale } from "./controlli";
 import { numeroValido, statoNumero } from "./numeri";
 import {
   controllaRegolaImposte,
   NOMI_REGIMI,
+  regolaDelRegime,
   type ParametriImposte,
   type RegimeAcquisto,
   type RegolaImposteAcquisto,
@@ -43,12 +44,77 @@ export function messaggioSenzaRendita(aliquota: number): string {
   return `Manca la rendita catastale: imposte stimate al ${testoPercentuale(aliquota, 1)} sul prezzo.`;
 }
 
+/** La regola valida di un regime, oppure i problemi che impediscono di usarla. */
+function leggiRegola(
+  parametri: ParametriImposte,
+  regime: RegimeAcquisto,
+): { regola: RegolaImposteAcquisto; problemi: null } | { regola: null; problemi: string[] } {
+  // Parametri arrivati incompleti (es. da un salvataggio vecchio): niente eccezioni.
+  const regola = regolaDelRegime(parametri, regime);
+  const nomeRegime = Object.hasOwn(NOMI_REGIMI, regime) ? NOMI_REGIMI[regime] : String(regime);
+  const problemi = controllaRegolaImposte(regola, nomeRegime);
+  if (problemi.length > 0) return { regola: null, problemi: problemi.map((problema) => problema.messaggio) };
+  // Da qui la regola ha la forma giusta: controllaRegolaImposte l'ha appena verificata.
+  return { regola: regola as RegolaImposteAcquisto, problemi: null };
+}
+
 /**
- * Calcola le imposte d'acquisto di un regime.
- * Totale = max(minimo, base × aliquota) + prezzo × IVA + imposte fisse.
- * Con base 'valore_catastale' la base è rendita × coefficiente (prezzo-valore); se la rendita manca
- * la base diventa il prezzo e il risultato è segnato come stima. Con prezzo mancante, rendita non
- * valida o parametri incompleti il totale è null, con l'avviso che spiega perché: mai un'eccezione.
+ * Le imposte d'acquisto viste come una retta sul prezzo: imposte(P) = P × aliquota + fisse, per
+ * P > 0. È quello che serve alla forma chiusa di offerta max e prezzo limite (come la LET del foglio).
+ */
+export interface ImposteSulPrezzo {
+  /** La parte che cresce col prezzo: IVA, più il registro quando si calcola sul prezzo. */
+  aliquota: number;
+  /** La parte che non dipende dal prezzo: imposte fisse, più il registro sul valore catastale. */
+  fisse: number;
+  /**
+   * Solo per i regimi col registro sul prezzo e un minimo (non sono nel foglio): sotto il prezzo
+   * minimo / aliquotaRegistro il registro vale il minimo e la retta cambia pendenza.
+   */
+  minimoSulPrezzo: { minimo: number; aliquotaRegistro: number } | null;
+}
+
+/**
+ * La retta delle imposte di un regime. Null se la regola o la rendita non sono valide.
+ * Come nel foglio: con la rendita il registro è fisso (prezzo-valore, minimo compreso); senza
+ * rendita si stima sul prezzo, senza minimo.
+ */
+export function imposteSulPrezzo(
+  regime: RegimeAcquisto,
+  renditaCatastale: number | null,
+  parametri: ParametriImposte,
+): ImposteSulPrezzo | null {
+  const letta = leggiRegola(parametri, regime);
+  if (letta.regola === null) return null;
+  const regola = letta.regola;
+  const sommaFisse = regola.fisse.reduce((somma, fissa) => somma + fissa.importo, 0);
+  if (regola.base === "valore_catastale") {
+    const rendita = numeroValido(renditaCatastale);
+    if (statoNumero(renditaCatastale) === "non_valido" || (rendita !== null && rendita < 0)) return null;
+    if (rendita !== null && rendita > 0) {
+      const registro = Math.max(regola.minimo, rendita * (regola.coefficienteCatastale ?? 0) * regola.aliquota);
+      return { aliquota: regola.iva, fisse: registro + sommaFisse, minimoSulPrezzo: null };
+    }
+    return { aliquota: regola.aliquota + regola.iva, fisse: sommaFisse, minimoSulPrezzo: null };
+  }
+  if (regola.minimo > 0 && regola.aliquota > 0) {
+    return {
+      aliquota: regola.aliquota + regola.iva,
+      fisse: sommaFisse,
+      minimoSulPrezzo: { minimo: regola.minimo, aliquotaRegistro: regola.aliquota },
+    };
+  }
+  return { aliquota: regola.aliquota + regola.iva, fisse: sommaFisse + regola.minimo, minimoSulPrezzo: null };
+}
+
+/**
+ * Calcola le imposte d'acquisto di un regime, come la riga «Imposte acquisto» del foglio.
+ *   - prezzo zero: imposte zero;
+ *   - base 'valore_catastale' con la rendita: max(minimo, rendita × coefficiente × aliquota) + fisse;
+ *   - base 'valore_catastale' senza rendita: prezzo × aliquota + fisse (stima, senza minimo);
+ *   - base 'prezzo': max(minimo, prezzo × aliquota) + prezzo × IVA + fisse.
+ * Con prezzo mancante, rendita non valida o parametri incompleti il totale è null, con l'avviso che
+ * spiega perché: mai un'eccezione.
  */
 export function calcolaImposteAcquisto(dati: DatiImposteAcquisto, parametri: ParametriImposte): RisultatoImposte {
   const nonCalcolate = (tipoBase: RisultatoImposte["tipoBase"], avvisi: string[]): RisultatoImposte => ({
@@ -65,17 +131,9 @@ export function calcolaImposteAcquisto(dati: DatiImposteAcquisto, parametri: Par
     avvisi,
   });
 
-  // Parametri arrivati incompleti (es. da un salvataggio vecchio): niente eccezioni, imposte non calcolate.
-  // Si leggono solo le chiavi proprie: un regime come «toString» non deve pescare dal prototipo.
-  const regimi: unknown = eOggetto(parametri) ? parametri.regimi : undefined;
-  const regola: unknown = eOggetto(regimi) && Object.hasOwn(regimi, dati.regime) ? regimi[dati.regime] : undefined;
-  const nomeRegime = Object.hasOwn(NOMI_REGIMI, dati.regime) ? NOMI_REGIMI[dati.regime] : String(dati.regime);
-  const problemi = controllaRegolaImposte(regola, nomeRegime);
-  if (problemi.length > 0) {
-    return nonCalcolate("prezzo", [...problemi.map((problema) => problema.messaggio), "Imposte non calcolate."]);
-  }
-  // Da qui la regola ha la forma giusta: controllaRegolaImposte l'ha appena verificata.
-  const valida = regola as RegolaImposteAcquisto;
+  const letta = leggiRegola(parametri, dati.regime);
+  if (letta.regola === null) return nonCalcolate("prezzo", [...letta.problemi, "Imposte non calcolate."]);
+  const valida = letta.regola;
 
   const prezzo = numeroValido(dati.prezzo);
   if (prezzo === null || prezzo < 0) {
@@ -108,8 +166,26 @@ export function calcolaImposteAcquisto(dati: DatiImposteAcquisto, parametri: Par
     }
   }
 
+  // Come nel foglio: a prezzo zero non ci sono imposte (nemmeno le fisse).
+  if (prezzo === 0) {
+    return {
+      etichetta: ETICHETTA_STIMA_FISCALE,
+      regime: dati.regime,
+      tipoBase,
+      base: tipoBase === "prezzo" ? 0 : base,
+      stimataSulPrezzo,
+      proporzionale: 0,
+      minimoApplicato: false,
+      iva: 0,
+      fisse: [],
+      totale: 0,
+      avvisi,
+    };
+  }
+
   const proporzionaleSenzaMinimo = base * valida.aliquota;
-  const proporzionale = Math.max(valida.minimo, proporzionaleSenzaMinimo);
+  // Il minimo non si applica alla stima sul prezzo fatta perché manca la rendita (il foglio non lo fa).
+  const proporzionale = stimataSulPrezzo ? proporzionaleSenzaMinimo : Math.max(valida.minimo, proporzionaleSenzaMinimo);
   const minimoApplicato = proporzionale > proporzionaleSenzaMinimo;
   const iva = prezzo * valida.iva;
   const fisse = valida.fisse.map((fissa) => ({ nome: fissa.nome, importo: fissa.importo }));

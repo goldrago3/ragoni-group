@@ -1,7 +1,10 @@
 // Tipi comuni del motore dei conti.
 // Il motore è TypeScript puro: niente Next, React, Node o librerie. Gira identico nel browser e sul server.
 
-/** I tre scenari del Calcolo ROI, nell'ordine del foglio. */
+/**
+ * I tre scenari di investitori, ripartizione, operazioni e Renovation.
+ * Il Calcolo ROI ne usa due soli (target e migliore): vedi SCENARI_ROI.
+ */
 export const SCENARI = ["peggiore", "target", "migliore"] as const;
 export type Scenario = (typeof SCENARI)[number];
 
@@ -11,6 +14,25 @@ export interface PerScenario<T> {
   target: T;
   migliore: T;
 }
+
+/**
+ * I due scenari del Calcolo ROI, nell'ordine del foglio: TARGET (il prezzo di chiusura realistico)
+ * e BEST (se va meglio delle attese). Nel flipping non c'è uno scenario peggiore (D-066).
+ */
+export const SCENARI_ROI = ["target", "migliore"] as const;
+export type ScenarioRoi = (typeof SCENARI_ROI)[number];
+
+/** Come si chiamano i due scenari nel foglio e nelle schermate. */
+export const ETICHETTE_SCENARI_ROI: Record<ScenarioRoi, string> = { target: "TARGET", migliore: "BEST" };
+
+/** Un valore per ciascuno dei due scenari del Calcolo ROI. */
+export interface PerScenarioRoi<T> {
+  target: T;
+  migliore: T;
+}
+
+/** Un valore uguale nei due scenari del Calcolo ROI oppure uno diverso per scenario. */
+export type ValoreScenariRoi<T> = T | PerScenarioRoi<T>;
 
 /** Un importo in euro. `null` vuol dire mancante: una voce vuota non vale zero. */
 export type Importo = number | null;

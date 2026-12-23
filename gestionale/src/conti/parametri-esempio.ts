@@ -24,10 +24,10 @@ export const PARAMETRI_ESEMPIO: ParametriConti = {
   },
   vendite: {
     validiDal: VALIDI_DAL,
-    coefficientePeggiore: 0.93, // esempio
+    coefficientePeggiore: 0.93, // esempio: serve solo alle vendite delle operazioni
     arrotondamentoPeggiore: 2500, // esempio, per difetto
-    coefficienteListino: 1.03, // esempio
-    arrotondamentoListino: 2500, // esempio, per eccesso
+    coefficienteListino: 1.03, // esempio: il fattore del BEST
+    arrotondamentoListino: 2500, // esempio: il BEST si arrotonda per eccesso a questo multiplo
   },
   imposte: {
     validiDal: VALIDI_DAL,
@@ -71,6 +71,19 @@ export const PARAMETRI_ESEMPIO: ParametriConti = {
         ],
         iva: 0.1,
       },
+      impresa_iva_4: {
+        descrizione: "IVA 4% sul prezzo, più registro, ipotecaria e catastale fisse",
+        base: "prezzo",
+        aliquota: 0,
+        coefficienteCatastale: null,
+        minimo: 0,
+        fisse: [
+          { nome: "Registro", importo: 200 },
+          { nome: "Ipotecaria", importo: 200 },
+          { nome: "Catastale", importo: 200 },
+        ],
+        iva: 0.04,
+      },
       societa: {
         descrizione: "Registro 9% sul prezzo (niente prezzo-valore), minimo 1.000 €, più ipotecaria e catastale fisse",
         base: "prezzo",
@@ -95,7 +108,7 @@ export const PARAMETRI_ESEMPIO: ParametriConti = {
     imposte: 0.09, // registro di legge sul prezzo
     provvigioneAcquisto: 0.03, // esempio
     lavoriEuroMq: { minimo: 550, massimo: 650 }, // esempio
-    // Zone inventate, € al mq nello scenario peggiore.
+    // Zone inventate, € al mq nello scenario TARGET.
     uscitePerZona: { Centro: 3200, Semicentro: 2400, Periferia: 1700, Hinterland: 1400 },
   },
   renovation: {
