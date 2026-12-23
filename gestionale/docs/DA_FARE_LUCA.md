@@ -389,62 +389,20 @@ Sul piano gratuito Supabase non fa backup del database. Due strade, scegli tu:
 
 Il ripristino è descritto in SICUREZZA.md. I file (bucket `archivio`) vanno copiati a parte.
 
-## 14. Content Security Policy del sito [dopo]
+## 14. Content Security Policy del sito [fatto il 23/12/2026]
 
-Il gestionale ha già una CSP rigorosa con nonce. Il sito è statico: il nonce non si può usare, ma Astro
-7 calcola da solo le impronte (hash) degli script e degli stili e le scrive nella pagina. Proposta (non
-attivata, come chiesto):
+Attiva: Astro scrive in ogni pagina le impronte di script e stili (`astro.config.mjs`), le regole che
+restano sono in `vercel.json`. Provate tutte le pagine senza errori. Niente da fare.
 
-1. Nel sito ci sono 10 attributi `style="…"` (in `src/viste/*.astro` e `src/components/SchedaImmobile.astro`):
-   vanno spostati in classi CSS, perché con la CSP gli stili in linea sono bloccati.
-2. In `astro.config.mjs`:
+## 15. Il sito legge immobili e progetti dal database [fatto il 21/12/2026]
 
-   ```js
-   security: {
-     csp: {
-       directives: [
-         "default-src 'self'",
-         "img-src 'self' data:",
-         "font-src 'self'",
-         "connect-src 'self'",
-       ],
-     },
-   },
-   ```
+Il codice c'è (D-064). I passi che restano a te sono al punto 26.
 
-   Astro aggiunge a ogni pagina un `<meta http-equiv="content-security-policy">` con `script-src` e
-   `style-src` fatti delle impronte dei 5 script in linea del sito (moduli, menu dei servizi, galleria,
-   filtri, dati strutturati).
-3. In `vercel.json`, nelle intestazioni, le regole che un `<meta>` non può dare:
+## 16. Dipendenze del sito con vulnerabilità note [in attesa di un aggiornamento]
 
-   ```json
-   { "key": "Content-Security-Policy", "value": "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests" }
-   ```
-
-4. `npm run build`, poi `npm run preview` e prova ogni pagina (console del browser senza errori CSP),
-   compreso l'invio dei moduli.
-
-## 15. Il sito legge immobili e progetti dal database [dopo]
-
-Oggi il sito prende immobili e progetti dai file Markdown. Il gestionale li gestisce già nelle tabelle
-`immobili` e `progetti` (sezione Sito del gestionale). Il passaggio, da fare in un lavoro a parte:
-
-1. importare i Markdown di oggi nelle tabelle (una volta);
-2. far leggere al sito le tabelle durante il build (con la chiave publishable e le policy di sola lettura
-   dei soli pubblicati, che esistono già dalla migrazione 0002);
-3. un «Deploy Hook» di Vercel chiamato dal gestionale quando pubblichi, così il sito si ricostruisce.
-
-## 16. Dipendenze del sito con vulnerabilità note [dopo]
-
-`npm audit` nel sito segnala 4 vulnerabilità alte, tutte negli strumenti del build di Vercel (non nel
-sito pubblicato):
-- `tar` (via `@vercel/nft`): si risolve con `npm audit fix` nella cartella principale, poi
-  `npm run check && npm run build && npm run db:prova`.
-- `path-to-regexp` (via `@astrojs/vercel` → `@vercel/routing-utils`): npm propone di tornare a
-  `@astrojs/vercel` 8.0.4, una versione vecchia e incompatibile. Meglio aspettare un aggiornamento di
-  `@astrojs/vercel` e allora `npm update @astrojs/vercel`.
-
-La CI le segnala senza bloccare (per il sito); per il gestionale l'audit è bloccante e oggi è pulito.
+Fatto `npm audit fix` il 23/12/2026. Quelle che restano sono negli strumenti del build di Vercel, non
+nel sito pubblicato, e si chiudono quando esce una versione nuova di `@astrojs/vercel`: allora
+`npm update @astrojs/vercel`. La CI le segnala senza bloccare; per il gestionale l'audit è bloccante.
 
 Per il gestionale la CI salva anche la distinta dei componenti (SBOM, formato CycloneDX) di ogni
 esecuzione: GitHub → **Actions** → «Controlli» → un'esecuzione → **Artifacts** → `sbom-gestionale`
@@ -725,3 +683,19 @@ questi passi resta com'è oggi, con le schede dei file.
 2. **Che cosa vede**: nella scheda del cantiere metti «visibile al cliente» solo sulle voci del
    diario, sulle attività del cronoprogramma e sui documenti che deve vedere; il budget lavori del
    cantiere è il «Preventivo approvato» che legge.
+
+## 28. Mettere online il sito [quando vuoi]
+
+Il sito è finito (23/12/2026). Mancano solo cose tue:
+
+1. **Dominio**: `ragonigroup.com` e `ragonigroup.it` il 23/12/2026 erano liberi. Il .com costa 11,90 $
+   l'anno su Vercel; comprandolo lì si collega da solo al progetto del sito.
+2. **Dati obbligatori**: ragione sociale, partita IVA, indirizzo della sede, email (il telefono è
+   facoltativo). Vanno in `src/lib/config.ts`: finché sono vuoti il sito non li mostra.
+3. **Due righe su chi sei**, per «Chi siamo» (`chiSiamo.fondatore` in `it.ts` e `en.ts`). Facoltative.
+4. **Supabase per i moduli**: senza, i moduli online rispondono con un errore visibile (punto 3 e
+   README del sito).
+5. **Avvocato**: informativa privacy (24 mesi di conservazione è una proposta) e «Casa chiavi in mano»
+   (cercare casa per conto di altri dietro compenso può essere mediazione, L. 39/1989).
+6. Poi il ramo va su `main` e si mette `INDICIZZABILE = true`: se manca un dato obbligatorio il build
+   si ferma e dice quale.

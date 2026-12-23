@@ -56,7 +56,7 @@ const p = t.paginaServizio;
         </div>
       </div>
       {/* Senza i prezzi l'avvertenza del servizio resta, qui sotto. */}
-      {!MOSTRA_PREZZI && s.nota && <p class="nota" style="margin-top: 28px">{s.nota}</p>}
+      {!MOSTRA_PREZZI && s.nota && <p class="nota spazio-28">{s.nota}</p>}
     </div>
   </section>
 
@@ -74,7 +74,7 @@ const p = t.paginaServizio;
               </li>
             ))}
           </ul>
-          {s.nota && <p class="nota" style="margin-top: 22px">{s.nota}</p>}
+          {s.nota && <p class="nota spazio-28">{s.nota}</p>}
         </div>
       </section>
     )

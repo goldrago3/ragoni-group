@@ -2207,3 +2207,30 @@ main:has(> .fascia-nera:last-child) + .piede::before {
 .galleria-blocco--stretta {
   padding-top: clamp(28px, 4.4vw, 64px);
 }
+
+/* Spaziature di singoli elementi: stanno qui e non in style="…", che la CSP blocca. */
+.spazio-8 {
+  margin-top: 8px;
+}
+
+.spazio-28 {
+  margin-top: 28px;
+}
+
+.titolo-colonna {
+  padding-bottom: 16px;
+}
+
+.etichetta-locale--accanto {
+  margin-left: 12px;
+}
+
+.fascia-nera__corpo--colonna {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.testata--sola {
+  padding-bottom: var(--sezione);
+}

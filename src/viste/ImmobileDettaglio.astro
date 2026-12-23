@@ -51,7 +51,7 @@ const percorsi = {
   <Testata titolo={titolo} intro={sintesi} misura="t2">
     <p slot="sopra" class="piccolo">
       <a class="link" href={percorso("immobili", lingua)}>{s.tornaAllElenco}</a>
-      {daMostrareComeLocale(immobile) && <span class="etichetta-locale" style="margin-left: 12px">{t.esempio}</span>}
+      {daMostrareComeLocale(immobile) && <span class="etichetta-locale etichetta-locale--accanto">{t.esempio}</span>}
     </p>
     <p class="t3 cifre">{prezzo}</p>
   </Testata>

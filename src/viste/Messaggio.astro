@@ -15,7 +15,7 @@ const percorsi = tipo === "grazie" ? PERCORSI.grazie : PERCORSI.home;
 ---
 
 <Base lingua={lingua} titolo={t.titoloPagina} percorsi={percorsi} nonIndicizzare>
-  <section class="testata" style="padding-bottom: var(--sezione)">
+  <section class="testata testata--sola">
     <h1 class="t1">{t.titolo}</h1>
     <p class="intro">{t.testo}</p>
     <p><a class="link" href={percorso("home", lingua)}>{t.home}</a></p>

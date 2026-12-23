@@ -121,7 +121,7 @@ export const it = {
     facciamo: "Cosa facciamo noi",
     nonFacciamo: "Cosa resta a te",
     prezzi: "Prezzi",
-    richiamata: "Vuoi parlarne? Ti richiamiamo noi.",
+    richiamata: "Vuoi parlarne? Ti richiamiamo noi.",
   },
 
   casa: {

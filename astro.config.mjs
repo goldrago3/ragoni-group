@@ -40,6 +40,13 @@ export default defineConfig({
   // Le foto degli immobili pubblicati dal gestionale stanno nel bucket pubblico «foto» di
   // Supabase: Astro le scarica al build e ne fa le versioni ridotte, come per quelle in src/assets.
   image: { remotePatterns: [{ protocol: "https", hostname: hostFoto(), pathname: "/storage/v1/object/public/foto/**" }] },
+  // Content Security Policy: Astro scrive in ogni pagina le impronte dei propri script e stili.
+  // Le regole che un <meta> non può dare (frame-ancestors e simili) sono in vercel.json.
+  // Nella copia senza server (file://) «self» non vale niente: lì resta spenta.
+  security:
+    process.env.PUBLIC_COPIA_LOCALE === "1"
+      ? undefined
+      : { csp: { directives: ["default-src 'self'", "img-src 'self' data:", "font-src 'self'", "connect-src 'self'"] } },
   server: { port: 4321 },
   devToolbar: { enabled: false },
 });

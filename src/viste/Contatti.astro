@@ -21,7 +21,7 @@ const c = t.contatti;
 
   <section class="due-colonne">
     <div class="stretta">
-      <h2 class="t3" style="padding-bottom: 16px">{c.recapiti}</h2>
+      <h2 class="t3 titolo-colonna">{c.recapiti}</h2>
       <dl class="dati">
         {CONTATTI.email && (
           <div>
@@ -42,7 +42,7 @@ const c = t.contatti;
       </dl>
     </div>
     <div class="larga">
-      <h2 class="t3" style="padding-bottom: 16px">{c.modulo}</h2>
+      <h2 class="t3 titolo-colonna">{c.modulo}</h2>
       <Modulo tipo="contatto" lingua={lingua} disposizione="due" />
     </div>
   </section>

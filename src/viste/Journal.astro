@@ -32,7 +32,7 @@ const articoli = await articoliVisibili(lingua);
               <a class="articolo-riga" href={percorsoScheda("journal", lingua, slugArticolo(articolo))}>
                 <span class="data piccolo grigio">
                   <time datetime={articolo.data.data.toISOString().slice(0, 10)}>{dataLunga(articolo.data.data, lingua)}</time>
-                  {articolo.data.bozza && <span class="etichetta-locale" style="margin-left: 8px">{j.bozza}</span>}
+                  {articolo.data.bozza && <span class="etichetta-locale etichetta-locale--accanto">{j.bozza}</span>}
                 </span>
                 <span class="t3">{articolo.data.titolo}</span>
                 <span class="riassunto">{articolo.data.descrizione}</span>

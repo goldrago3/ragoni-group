@@ -33,7 +33,7 @@ const percorsi = lingua === "it" ? { it: qui, en: la } : { it: la, en: qui };
   <Testata titolo={articolo.data.titolo} intro={articolo.data.descrizione} misura="t2">
     <p slot="sopra" class="piccolo">
       <a class="link" href={percorso("journal", lingua)}>{j.tornaAllElenco}</a>
-      {articolo.data.bozza && <span class="etichetta-locale" style="margin-left: 12px">{j.bozza}</span>}
+      {articolo.data.bozza && <span class="etichetta-locale etichetta-locale--accanto">{j.bozza}</span>}
     </p>
     <p class="piccolo grigio">
       {j.pubblicatoIl}{" "}

@@ -89,7 +89,7 @@ const tipi = [...new Set(immobili.map((immobile) => immobile.data.tipo))];
 
   <section class="fascia-nera scuro" id="lista">
     <h2 class="t2">{i.lista.titolo}</h2>
-    <div class="fascia-nera__corpo" style="display: flex; flex-direction: column; gap: 22px">
+    <div class="fascia-nera__corpo fascia-nera__corpo--colonna">
       {immobili.length > 0 && <p>{i.vuoto.testo}</p>}
       <Modulo tipo="lista" lingua={lingua} disposizione="due" />
       <p><a class="link" href={percorso("vendi", lingua)}>{i.vuoto.vendi}</a></p>
