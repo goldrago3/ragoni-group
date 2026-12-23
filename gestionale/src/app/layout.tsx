@@ -1,9 +1,7 @@
 // Il layout radice del gestionale: lingua, caratteri, foglio di stile di base, niente indicizzazione.
-// I caratteri sono gli stessi del sito pubblico, serviti da noi (@fontsource): nessuna richiesta
-// a server esterni, e la CSP resta su 'self'.
-import "@fontsource-variable/bodoni-moda/opsz.css";
-import "@fontsource-variable/hanken-grotesk";
-import "@fontsource-variable/cormorant-garamond";
+// Il carattere è quello del sito pubblico, Mona Sans variabile con l'asse della larghezza, servito
+// da noi (@fontsource): nessuna richiesta a server esterni, e la CSP resta su 'self'.
+import "@fontsource-variable/mona-sans/wdth.css";
 import "@/ui/base.css";
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
@@ -24,7 +22,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   // Il contenuto arriva fino ai bordi dello schermo: i margini li danno env(safe-area-inset-*).
   viewportFit: "cover",
-  themeColor: "#ffffff",
+  themeColor: "#4b1019",
   colorScheme: "light",
 };
 
