@@ -23,7 +23,9 @@ function impronta(ip: string | null): string | null {
   return createHash("sha256").update(`${sale}:${ip}`).digest("hex").slice(0, 32);
 }
 
-export const POST: APIRoute = async ({ request, clientAddress }) => {
+export const POST: APIRoute = async (contesto) => {
+  // `clientAddress` si legge più sotto, dentro un try: se l'indirizzo manca, leggerlo qui farebbe cadere la richiesta.
+  const { request } = contesto;
   const tipoContenuto = request.headers.get("content-type") ?? "";
   const vuoleJson = tipoContenuto.includes("application/json") || (request.headers.get("accept") ?? "").includes("application/json");
 
@@ -62,15 +64,22 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   const esito = controlla(dati.tipo, dati);
   if (!esito.ok) return rispondi(422, { ok: false, campi: esito.campi });
 
-  const archivio = scegliArchivio();
+  const archivio = scegliArchivio(request);
   if (!archivio) {
     console.error("[richieste] nessun archivio configurato: mancano le variabili di Supabase.");
     return rispondi(503, { ok: false, errore: "non_configurato" });
   }
 
+  // Anteprima senza database: il modulo risponde come quello vero, non salva niente e lo dice.
+  if (archivio.nome === "prova") {
+    const nota = lingua === "en" ? "Preview: the form works, but this request was not saved." : "Anteprima: il modulo funziona, ma questa richiesta non è stata salvata.";
+    if (vuoleJson) return rispondi(200, { ok: true, prova: true, nota });
+    return new Response(`<!doctype html><meta charset="utf-8"><title>Ragoni Group</title><p>${nota}</p>`, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+  }
+
   let ip: string | null = null;
   try {
-    ip = clientAddress;
+    ip = contesto.clientAddress;
   } catch {
     ip = null;
   }

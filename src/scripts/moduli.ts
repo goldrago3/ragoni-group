@@ -98,12 +98,19 @@ document.querySelectorAll<HTMLFormElement>("form[data-modulo]").forEach((modulo)
         headers: { "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify(Object.fromEntries(new FormData(modulo))),
       });
-      const corpo = (await risposta.json().catch(() => ({}))) as { ok?: boolean; campi?: Record<string, string> };
+      const corpo = (await risposta.json().catch(() => ({}))) as { ok?: boolean; campi?: Record<string, string>; nota?: string };
 
       if (risposta.ok && corpo.ok) {
         modulo.hidden = true;
         if (esito) {
           esito.textContent = messaggi.ok;
+          // Sulle anteprime senza database il server aggiunge una nota: la richiesta non è stata salvata.
+          if (typeof corpo.nota === "string" && corpo.nota) {
+            const nota = document.createElement("span");
+            nota.className = "modulo__esito-nota";
+            nota.textContent = corpo.nota;
+            esito.append(" ", nota);
+          }
           esito.hidden = false;
           esito.focus();
         }

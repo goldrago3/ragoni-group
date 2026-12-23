@@ -614,6 +614,17 @@ time + .etichetta-esempio {
   outline: none;
 }
 
+/* Solo sulle anteprime senza database: il server avvisa che la richiesta non è stata salvata. */
+.modulo__esito-nota {
+  display: block;
+  margin-top: 0.75rem;
+  color: var(--muto);
+  font-weight: 400;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
 .modulo__errore {
   color: var(--rosso);
   font-weight: 600;

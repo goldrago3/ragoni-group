@@ -1,6 +1,8 @@
 // Dove finiscono le richieste dei moduli.
 // - Con le variabili di Supabase: tabelle `richieste` e `iscritti` (vedi supabase/migrations).
 // - Senza, e solo in locale: file .dati/richieste.jsonl e .dati/iscritti.jsonl.
+// - Senza, su un'anteprima di Vercel (indirizzo *.vercel.app): archivio «di prova». Non salva
+//   niente e il modulo lo dice: serve a vedere come risponde prima di collegare il database.
 // - Senza, in produzione: nessun archivio. Il modulo risponde con un errore: una richiesta
 //   non viene mai «persa in silenzio».
 import { appendFile, mkdir, readFile } from "node:fs/promises";
@@ -10,7 +12,7 @@ import { configurazioneSupabase, leggi, type ConfigurazioneSupabase } from "./en
 import type { NuovaRichiesta, NuovoIscritto } from "./richieste";
 
 export interface Archivio {
-  nome: "supabase" | "file";
+  nome: "supabase" | "file" | "prova";
   salvaRichiesta(richiesta: NuovaRichiesta): Promise<void>;
   salvaIscritto(iscritto: NuovoIscritto): Promise<void>;
   /** Quante richieste e iscrizioni sono arrivate dalla stessa impronta negli ultimi minuti. */
@@ -75,10 +77,39 @@ function archivioFile(): Archivio {
   };
 }
 
+function archivioProva(): Archivio {
+  return {
+    nome: "prova",
+    async salvaRichiesta() {},
+    async salvaIscritto() {},
+    async contaRecenti() {
+      return 0;
+    },
+  };
+}
+
+/**
+ * Vero solo su un'anteprima di Vercel aperta dal suo indirizzo *.vercel.app.
+ * Un dominio vero non passa mai di qui, nemmeno se punta a un'anteprima:
+ * lì una richiesta non salvata deve restare un errore.
+ */
+export function eAnteprimaDiProva(richiesta: Request): boolean {
+  if (leggi("VERCEL_ENV") !== "preview") return false;
+  let indirizzi: (string | null)[];
+  try {
+    indirizzi = [new URL(richiesta.url).hostname, richiesta.headers.get("x-forwarded-host"), richiesta.headers.get("host")];
+  } catch {
+    return false;
+  }
+  const presenti = indirizzi.filter((voce): voce is string => typeof voce === "string" && voce.trim() !== "");
+  return presenti.length > 0 && presenti.every((voce) => /\.vercel\.app(:\d+)?$/i.test(voce.split(",")[0].trim()));
+}
+
 /** L'archivio da usare adesso, oppure `null` se il sito non è configurato per salvare. */
-export function scegliArchivio(): Archivio | null {
+export function scegliArchivio(richiesta?: Request): Archivio | null {
   const supabase = configurazioneSupabase();
   if (supabase) return archivioSupabase(supabase);
+  if (richiesta && eAnteprimaDiProva(richiesta)) return archivioProva();
   if (import.meta.env.DEV || leggi("ARCHIVIO_LOCALE") === "1") return archivioFile();
   return null;
 }

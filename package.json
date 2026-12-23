@@ -16,7 +16,8 @@
     "copia": "node scripts/copia-locale.mjs",
     "prova:browser": "node scripts/prove-browser/prova-ui.cjs",
     "prova:copia": "node scripts/prove-browser/prova-copia.cjs",
-    "prova:vetrina": "node scripts/prova-vetrina.mjs"
+    "prova:vetrina": "node scripts/prova-vetrina.mjs",
+    "prova:anteprima": "node scripts/prova-anteprima.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.7",

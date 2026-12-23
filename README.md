@@ -16,6 +16,7 @@ npm run db:prova     # prova le migrazioni su un Postgres in memoria (niente Doc
 npm run prova:moduli # prova i moduli dall'invio al salvataggio (serve `npm run dev` acceso)
 npm run prova:browser # prova il sito in un browser vero, accessibilità compresa (serve `npm run dev` acceso)
 npm run prova:copia  # prova la copia senza server (serve `npm run copia` fatto prima)
+npm run prova:anteprima # prova i moduli delle anteprime senza database (serve `VERCEL_ENV=preview npm run build` fatto prima)
 npm run db:migra     # applica le migrazioni al progetto Supabase di .env.local
 ```
 
@@ -101,6 +102,7 @@ Quattro moduli, un solo indirizzo: `POST /api/richiesta`.
 - **Indirizzo IP:** non viene salvato. Si salva un'impronta non reversibile, che serve solo al limite di invii.
 - **Senza JavaScript:** i moduli funzionano lo stesso e portano alla pagina «Richiesta ricevuta».
 - **Se Supabase non è configurato in produzione:** il modulo risponde con un errore visibile. Una richiesta non viene mai persa in silenzio.
+- **Sulle anteprime di Vercel senza Supabase** (solo dall'indirizzo `*.vercel.app`): il modulo risponde come quello vero, così si può provare, ma non salva niente e lo scrive sotto la conferma. Su un dominio vero questo non succede mai. Lo controlla `npm run prova:anteprima`.
 - **Avviso quando arriva una richiesta:** facoltativo, con un webhook (`NOTIFICA_WEBHOOK_URL`) o una mail tramite Resend. Senza uno dei due le richieste restano nel database e bisogna andarle a guardare.
 
 ## Supabase
