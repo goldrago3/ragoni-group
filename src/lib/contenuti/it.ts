@@ -14,6 +14,16 @@
 //   rientrare nella mediazione (L. 39/1989), che richiede l'iscrizione;
 // - «chiavi in mano» fa pensare a un risultato garantito: va allineato al contratto vero.
 
+import { CONTATTI, SOCIETA } from "../config";
+
+// Nelle pagine legali i dati arrivano da config.ts; finché mancano resta il segnaposto.
+const legale = {
+  societa: SOCIETA.ragioneSociale || "[RAGIONE SOCIALE]",
+  sede: `${SOCIETA.indirizzo || "[INDIRIZZO SEDE]"}, ${SOCIETA.citta}`,
+  partitaIva: SOCIETA.partitaIva || "[P.IVA]",
+  email: CONTATTI.email || "[EMAIL]",
+};
+
 export const it = {
   meta: {
     descrizione:
@@ -360,8 +370,9 @@ export const it = {
     paragrafi: [
       "Ragoni Group è una società immobiliare con base a Cagliari. Compriamo, ristrutturiamo, frazioniamo, vendiamo e affittiamo immobili di nostra proprietà.",
       "Lo stesso metodo lo mettiamo a disposizione di chi cerca casa, di chi deve ristrutturare, di chi vuole comprare all’asta e di chi investe.",
-      "[TESTO SUL FONDATORE: chi è, da quanto lavora nell’immobiliare, che cosa ha fatto finora]",
     ],
+    /** Due righe su chi c’è dietro: chi è, da quanto lavora nell’immobiliare, che cosa ha fatto. Vuoto = non compare. */
+    fondatore: "",
     metodo: {
       titolo: "Come lavoriamo",
       punti: [
@@ -485,7 +496,7 @@ export const it = {
         {
           titolo: "Chi tratta i dati",
           testo: [
-            "Il titolare del trattamento è [RAGIONE SOCIALE], con sede in [INDIRIZZO SEDE], Cagliari, P.IVA [P.IVA]. Per ogni richiesta sui tuoi dati: [EMAIL].",
+            `Il titolare del trattamento è ${legale.societa}, con sede in ${legale.sede}, P.IVA ${legale.partitaIva}. Per ogni richiesta sui tuoi dati: ${legale.email}.`,
           ],
         },
         {
@@ -499,23 +510,23 @@ export const it = {
           titolo: "Perché li usiamo",
           testo: [
             "Per risponderti e dare seguito alla tua richiesta (misure precontrattuali, art. 6.1.b del GDPR).",
-            "Per scriverti quando un immobile arriva sul mercato, solo se ti sei iscritto alla lista e hai dato il consenso (art. 6.1.a). Puoi revocarlo in ogni momento scrivendo a [EMAIL].",
+            `Per scriverti quando un immobile arriva sul mercato, solo se ti sei iscritto alla lista e hai dato il consenso (art. 6.1.a). Puoi revocarlo in ogni momento scrivendo a ${legale.email}.`,
           ],
         },
         {
           titolo: "Per quanto tempo",
-          testo: ["Le richieste: [PERIODO DI CONSERVAZIONE]. L’iscrizione alla lista: finché non la revochi."],
+          testo: ["Le richieste: 24 mesi dall’ultimo contatto, salvo che ne nasca un incarico. L’iscrizione alla lista: finché non la revochi."],
         },
         {
           titolo: "Chi li riceve",
           testo: [
-            "I fornitori che ci servono per far funzionare il sito e l’archivio delle richieste: [ELENCO FORNITORI E PAESI, ad esempio hosting e database]. Non vendiamo i dati e non li usiamo per pubblicità di terzi.",
+            "I fornitori che ci servono per far funzionare il sito e l’archivio delle richieste: Vercel (pubblicazione del sito, server a Francoforte) e Supabase (archivio delle richieste, server nell’Unione Europea). Non vendiamo i dati e non li usiamo per pubblicità di terzi.",
           ],
         },
         {
           titolo: "I tuoi diritti",
           testo: [
-            "Puoi chiedere di vedere, correggere o cancellare i tuoi dati, di limitarne l’uso o di riceverne una copia, scrivendo a [EMAIL]. Puoi anche rivolgerti al Garante per la protezione dei dati personali.",
+            `Puoi chiedere di vedere, correggere o cancellare i tuoi dati, di limitarne l’uso o di riceverne una copia, scrivendo a ${legale.email}. Puoi anche rivolgerti al Garante per la protezione dei dati personali.`,
           ],
         },
       ],

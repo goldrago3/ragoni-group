@@ -1,16 +1,11 @@
 ---
 // La cornice di ogni pagina: meta tag, intestazione, piede e gli script di menu e moduli.
-import "@fontsource-variable/playfair/opsz.css";
-import "@fontsource-variable/playfair/opsz-italic.css";
+import "@fontsource-variable/schibsted-grotesk/wght.css";
 import "../styles/global.css";
-// Gli altri caratteri servono solo a «Prova caratteri»: si caricano solo lì.
-import bodoni from "@fontsource-variable/bodoni-moda/opsz.css?url";
-import cormorant from "@fontsource-variable/cormorant-garamond/index.css?url";
-import hanken from "@fontsource-variable/hanken-grotesk/index.css?url";
 
 import Intestazione from "../components/Intestazione.astro";
 import Piede from "../components/Piede.astro";
-import { COPIA_LOCALE, INDICIZZABILE, NOME, PROVA_CARATTERI, SITE_URL } from "../lib/config";
+import { COPIA_LOCALE, INDICIZZABILE, NOME, SITE_URL } from "../lib/config";
 import { testi } from "../lib/contenuti";
 import { altraLingua, type Lingua } from "../lib/percorsi";
 
@@ -72,15 +67,6 @@ const altra = altraLingua(lingua);
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content={sopraFoto ? "#000000" : "#ffffff"} />
-    {PROVA_CARATTERI && [bodoni, cormorant, hanken].map((foglio) => <link rel="stylesheet" href={foglio} />)}
-    {
-      PROVA_CARATTERI && (
-        <script
-          is:inline
-          set:html={`try { var c = localStorage.getItem("abbinamento"); if (c) document.documentElement.dataset.carattere = c; } catch (e) {}`}
-        />
-      )
-    }
     <slot name="testa" />
   </head>
   <body>
@@ -90,23 +76,9 @@ const altra = altraLingua(lingua);
       <slot />
     </main>
     <Piede lingua={lingua} />
-    {
-      PROVA_CARATTERI && (
-        <details class="prova-caratteri" data-prova-caratteri>
-          <summary aria-label="Prova caratteri">Aa</summary>
-          <div role="group" aria-label="Abbinamenti di caratteri">
-            <button type="button" data-carattere="">Playfair</button>
-            <button type="button" data-carattere="playfair-grotesk">Playfair + Grotesk</button>
-            <button type="button" data-carattere="bodoni">Bodoni + Grotesk</button>
-            <button type="button" data-carattere="cormorant">Cormorant + Grotesk</button>
-          </div>
-        </details>
-      )
-    }
     <script>
       import "../scripts/moduli";
       import "../scripts/menu";
-      import "../scripts/prova-caratteri";
     </script>
   </body>
 </html>

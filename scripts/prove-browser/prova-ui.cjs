@@ -76,15 +76,14 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   verifica('nessuna chiamata a servizi esterni', richiesteEsterne.size === 0, [...richiesteEsterne].join(', '));
   verifica('cookie del contesto: zero', (await ctx.cookies()).length === 0);
 
-  // prova caratteri (solo in locale): cambia i titoli
-  await p.locator('.prova-caratteri summary').click();
-  await p.locator('.prova-caratteri button[data-carattere=bodoni]').click();
-  verifica('prova caratteri: Bodoni sui titoli', (await p.locator('h1').evaluate(e => getComputedStyle(e).fontFamily)).includes('Bodoni Moda'));
-  await p.goto(B + '/contatti', { waitUntil: 'networkidle' });
-  verifica('prova caratteri: la scelta resta cambiando pagina', (await p.locator('h1').evaluate(e => getComputedStyle(e).fontFamily)).includes('Bodoni Moda'));
-  await p.locator('.prova-caratteri summary').click();
-  await p.locator('.prova-caratteri button[data-carattere=""]').click();
-  verifica('prova caratteri: ritorno a Playfair', (await p.locator('h1').evaluate(e => getComputedStyle(e).fontFamily)).includes('Playfair'));
+  // un solo carattere, senza segnaposto in vista fuori dagli esempi
+  const caratteri = await p.evaluate(() => [...new Set([...document.querySelectorAll('body *')].map(e => getComputedStyle(e).fontFamily.split(',')[0].replace(/"/g, '')))]);
+  verifica('tutta la home in Schibsted Grotesk', caratteri.length === 1 && caratteri[0] === 'Schibsted Grotesk Variable' && await p.evaluate(() => document.fonts.check('480 40px "Schibsted Grotesk Variable"')), caratteri.join(', '));
+  for (const percorso of ['/chi-siamo', '/contatti', '/ristrutturazioni', '/en/about', '/en/contact']) {
+    await p.goto(B + percorso, { waitUntil: 'networkidle' });
+    const testo = await p.locator('body').innerText();
+    verifica('nessun segnaposto in ' + percorso, !/\[[A-ZÀ-Ú]/.test(testo), (testo.match(/\[[A-ZÀ-Ú][^\]]*\]/) || [])[0]);
+  }
 
   // filtri immobili (esempi, solo in locale)
   await p.goto(B + '/immobili', { waitUntil: 'networkidle' });

@@ -1,5 +1,5 @@
 ---
-// Contatti: recapiti (segnaposto finché non ci sono) e modulo.
+// Contatti: recapiti (solo quelli compilati in config.ts) e modulo.
 import Modulo from "../components/Modulo.astro";
 import Testata from "../components/Testata.astro";
 import Base from "../layouts/Base.astro";
@@ -23,17 +23,21 @@ const c = t.contatti;
     <div class="stretta">
       <h2 class="t3" style="padding-bottom: 16px">{c.recapiti}</h2>
       <dl class="dati">
-        <div>
-          <dt>{c.email}</dt>
-          <dd>{CONTATTI.email}</dd>
-        </div>
-        <div>
-          <dt>{c.telefono}</dt>
-          <dd>{CONTATTI.telefono}</dd>
-        </div>
+        {CONTATTI.email && (
+          <div>
+            <dt>{c.email}</dt>
+            <dd><a href={`mailto:${CONTATTI.email}`}>{CONTATTI.email}</a></dd>
+          </div>
+        )}
+        {CONTATTI.telefono && (
+          <div>
+            <dt>{c.telefono}</dt>
+            <dd><a href={`tel:${CONTATTI.telefono.replace(/[^+\d]/g, "")}`}>{CONTATTI.telefono}</a></dd>
+          </div>
+        )}
         <div>
           <dt>{c.sede}</dt>
-          <dd>{SOCIETA.sede}</dd>
+          <dd>{[SOCIETA.indirizzo, SOCIETA.citta].filter(Boolean).join(", ")}</dd>
         </div>
       </dl>
     </div>

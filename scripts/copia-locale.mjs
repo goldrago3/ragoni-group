@@ -4,8 +4,7 @@
 //   npm run copia -- --esempi            con immobili, progetti e articoli di esempio
 //   npm run copia -- --in=cartella       scrive in un'altra cartella
 //
-// Nella copia i collegamenti sono relativi, i moduli mostrano la conferma senza inviare
-// nulla e in basso a sinistra c'è «Aa» per provare i caratteri dei titoli.
+// Nella copia i collegamenti sono relativi e i moduli mostrano la conferma senza inviare nulla.
 // Non è il sito da pubblicare: per quello c'è `npm run build`.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -24,7 +23,6 @@ const build = spawnSync("npx", ["astro", "build"], {
   env: {
     ...process.env,
     PUBLIC_COPIA_LOCALE: "1",
-    PUBLIC_PROVA_CARATTERI: "1",
     PUBLIC_MOSTRA_ESEMPI: conEsempi ? "1" : "",
   },
 });

@@ -1,6 +1,6 @@
 ---
 // Piede nero: il marchio a tutta larghezza, le pagine in colonne, i dati societari in fondo.
-import { AREA_RISERVATA_URL, CONTATTI, SOCIETA } from "../lib/config";
+import { AREA_RISERVATA_ATTIVA, AREA_RISERVATA_URL, CONTATTI, NOME, SOCIETA } from "../lib/config";
 import { testi } from "../lib/contenuti";
 import { articoliVisibili, progettiVisibili } from "../lib/dati";
 import { percorso, SERVIZI, type Lingua } from "../lib/percorsi";
@@ -14,6 +14,7 @@ const t = testi(lingua);
 const haProgetti = (await progettiVisibili()).length > 0;
 const haArticoli = (await articoliVisibili(lingua)).length > 0;
 const immobili = percorso("immobili", lingua);
+const sede = [SOCIETA.indirizzo, SOCIETA.citta].filter(Boolean).join(", ");
 
 const colonne = [
   {
@@ -34,15 +35,14 @@ const colonne = [
       { href: percorso("chiSiamo", lingua), nome: t.menu.chiSiamo },
       ...(haProgetti ? [{ href: percorso("progetti", lingua), nome: t.menu.progetti }] : []),
       ...(haArticoli ? [{ href: percorso("journal", lingua), nome: t.menu.journal }] : []),
-      { href: percorso("contatti", lingua), nome: t.menu.contatti },
     ],
   },
 ];
 ---
 
 <footer class="piede scuro">
-  <svg class="piede__marchio" viewBox="0 0 1000 118" role="img" aria-label="Ragoni Group">
-    <text x="0" y="106" textLength="1000" lengthAdjust="spacing">RAGONI GROUP</text>
+  <svg class="piede__marchio" viewBox="0 0 1000 178" role="img" aria-label="Ragoni Group">
+    <text x="-9" y="134" textLength="1005" lengthAdjust="spacing">Ragoni Group</text>
   </svg>
 
   <div class="piede__colonne">
@@ -56,18 +56,19 @@ const colonne = [
     }
     <div class="piede__colonna">
       <p class="piede__titolo">{t.menu.contatti}</p>
-      <p class="piede__riga">{CONTATTI.email}</p>
-      <p class="piede__riga">{CONTATTI.telefono}</p>
-      <p class="piede__riga">{SOCIETA.sede}</p>
+      {CONTATTI.email && <a href={`mailto:${CONTATTI.email}`}>{CONTATTI.email}</a>}
+      {CONTATTI.telefono && <a href={`tel:${CONTATTI.telefono.replace(/[^+\d]/g, "")}`}>{CONTATTI.telefono}</a>}
+      <a href={percorso("contatti", lingua)}>{t.menu.parlaConNoi}</a>
+      <p class="piede__riga">{sede}</p>
     </div>
   </div>
 
   <div class="piede__fondo">
-    <p>{SOCIETA.ragioneSociale}, {t.piede.partitaIva} {SOCIETA.partitaIva}</p>
+    <p>{SOCIETA.ragioneSociale || NOME}{SOCIETA.partitaIva && `, ${t.piede.partitaIva} ${SOCIETA.partitaIva}`}</p>
     <p class="piede__legali">
       <a href={percorso("privacy", lingua)}>{t.piede.privacy}</a>
       <a href={percorso("cookie", lingua)}>{t.piede.cookie}</a>
-      <a href={AREA_RISERVATA_URL} rel="nofollow">{t.piede.areaRiservata}</a>
+      {AREA_RISERVATA_ATTIVA && <a href={AREA_RISERVATA_URL} rel="nofollow">{t.piede.areaRiservata}</a>}
     </p>
   </div>
 </footer>

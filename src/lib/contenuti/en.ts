@@ -2,7 +2,16 @@
 // Same rules as the Italian file: no invented numbers, reviews or clients; anything
 // missing stays in [SQUARE BRACKETS]; no promised returns.
 
+import { CONTATTI, SOCIETA } from "../config";
 import type { Contenuti } from "./it";
+
+// Company data comes from config.ts; the placeholder stays until it is filled in.
+const legale = {
+  societa: SOCIETA.ragioneSociale || "[COMPANY NAME]",
+  sede: `${SOCIETA.indirizzo || "[REGISTERED ADDRESS]"}, ${SOCIETA.citta}`,
+  partitaIva: SOCIETA.partitaIva || "[VAT NUMBER]",
+  email: CONTATTI.email || "[EMAIL]",
+};
 
 export const en: Contenuti = {
   meta: {
@@ -348,8 +357,8 @@ export const en: Contenuti = {
     paragrafi: [
       "Ragoni Group is a real estate company based in Cagliari. We buy, renovate, divide into units, sell and let properties we own.",
       "We offer the same method to people looking for a home, renovating, buying at auction or investing.",
-      "[TEXT ABOUT THE FOUNDER: who they are, how long they have worked in real estate, what they have done so far]",
     ],
+    fondatore: "",
     metodo: {
       titolo: "How we work",
       punti: [
@@ -473,7 +482,7 @@ export const en: Contenuti = {
         {
           titolo: "Who processes the data",
           testo: [
-            "The data controller is [COMPANY NAME], registered office at [REGISTERED ADDRESS], Cagliari, VAT no. [VAT NUMBER]. For any request about your data: [EMAIL].",
+            `The data controller is ${legale.societa}, registered office at ${legale.sede}, VAT no. ${legale.partitaIva}. For any request about your data: ${legale.email}.`,
           ],
         },
         {
@@ -487,23 +496,23 @@ export const en: Contenuti = {
           titolo: "Why we use it",
           testo: [
             "To reply to you and follow up your request (pre-contractual measures, Art. 6(1)(b) GDPR).",
-            "To write to you when a property comes on the market, only if you joined the list and gave consent (Art. 6(1)(a)). You can withdraw it at any time by writing to [EMAIL].",
+            `To write to you when a property comes on the market, only if you joined the list and gave consent (Art. 6(1)(a)). You can withdraw it at any time by writing to ${legale.email}.`,
           ],
         },
         {
           titolo: "For how long",
-          testo: ["Requests: [RETENTION PERIOD]. List subscription: until you withdraw it."],
+          testo: ["Requests: 24 months from the last contact, unless they lead to an engagement. List subscription: until you withdraw it."],
         },
         {
           titolo: "Who receives it",
           testo: [
-            "The suppliers we need to run the site and the archive of requests: [LIST OF SUPPLIERS AND COUNTRIES, for example hosting and database]. We do not sell data and we do not use it for third-party advertising.",
+            "The suppliers we need to run the site and the archive of requests: Vercel (site hosting, servers in Frankfurt) and Supabase (archive of requests, servers in the European Union). We do not sell data and we do not use it for third-party advertising.",
           ],
         },
         {
           titolo: "Your rights",
           testo: [
-            "You can ask to see, correct or delete your data, to restrict its use or to receive a copy, by writing to [EMAIL]. You can also contact the Italian Data Protection Authority (Garante per la protezione dei dati personali).",
+            `You can ask to see, correct or delete your data, to restrict its use or to receive a copy, by writing to ${legale.email}. You can also contact the Italian Data Protection Authority (Garante per la protezione dei dati personali).`,
           ],
         },
       ],

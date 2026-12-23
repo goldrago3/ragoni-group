@@ -1,6 +1,6 @@
 /*
- * Stile del sito, seconda versione (03/12/2026).
- * Bianco e nero, fotografia a tutta larghezza, titoli in Bodoni Moda, testi in Hanken Grotesk.
+ * Stile del sito, terza versione (23/12/2026).
+ * Bianco e nero, fotografia a tutta larghezza, un solo carattere senza grazie: Schibsted Grotesk.
  * Griglia a 12 colonne, margini da 20 px (telefono) a 64 px (schermo largo).
  * Niente ombre, niente angoli arrotondati, niente sfumature.
  */
@@ -16,53 +16,23 @@
   --segnaposto-medio: #a6a6a6;
   --segnaposto-chiaro: #dedede;
 
-  /* Caratteri. Tutto il sito è in Playfair: titoli, testi e marchio.
-     Playfair ha l'asse ottico (opsz): in grande è fine e contrastato, in piccolo si irrobustisce da solo. */
-  --titoli: "Playfair Variable", "Playfair Display", Didot, "Times New Roman", serif;
-  --peso-titoli: 400;
-  --stretta-titoli: -0.012em;
-  --scala-titoli: 1;
-  --ottico-grande: 120;
-  --ottico-piccolo: 48;
-  --testi: "Playfair Variable", "Playfair Display", Georgia, "Times New Roman", serif;
-  --marchio: "Playfair Variable", "Playfair Display", Didot, "Times New Roman", serif;
-  --corpo-marchio: 1.25rem;
-  --spazi-marchio: 0.16em;
-  --corpo-marchio-piede: 134px;
+  /* Caratteri. Tutto il sito è in Schibsted Grotesk: i titoli si distinguono per corpo e
+     spaziatura stretta, non per un secondo carattere. */
+  --titoli: "Schibsted Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  --peso-titoli: 480;
+  --stretta-titoli: -0.034em;
+  --stretta-titoli-piccoli: -0.02em;
+  --testi: "Schibsted Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  --marchio: "Schibsted Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  --peso-marchio: 560;
+  --corpo-marchio: 1.1875rem;
+  --spazi-marchio: 0.01em;
 
   --margine: clamp(20px, 4.4vw, 64px);
   --colonna: 24px;
   --sezione: clamp(72px, 10.4vw, 152px);
   --sezione-corta: clamp(52px, 7vw, 104px);
   --intestazione: 68px;
-}
-
-/* Abbinamenti da provare con «Aa» (solo in locale e nelle anteprime): data-carattere su <html>. */
-:root[data-carattere="playfair-grotesk"] {
-  --testi: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
-}
-
-:root[data-carattere="bodoni"] {
-  --titoli: "Bodoni Moda Variable", "Bodoni 72", Didot, "Times New Roman", serif;
-  --peso-titoli: 500;
-  --stretta-titoli: -0.022em;
-  --ottico-grande: 30;
-  --ottico-piccolo: 20;
-  --testi: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
-  --marchio: "Bodoni Moda Variable", "Bodoni 72", Didot, serif;
-  --spazi-marchio: 0.1em;
-  --corpo-marchio-piede: 120px;
-}
-
-:root[data-carattere="cormorant"] {
-  --titoli: "Cormorant Garamond Variable", "Cormorant Garamond", Garamond, "Times New Roman", serif;
-  --peso-titoli: 600;
-  --stretta-titoli: -0.014em;
-  --scala-titoli: 1.1;
-  --testi: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
-  --marchio: "Cormorant Garamond Variable", "Cormorant Garamond", Garamond, "Times New Roman", serif;
-  --corpo-marchio: 1.4375rem;
-  --corpo-marchio-piede: 128px;
 }
 
 @media (min-width: 960px) {
@@ -88,8 +58,6 @@ body {
   background: var(--bianco);
   color: var(--nero);
   font-family: var(--testi);
-  /* Cifre allineate: quelle «vecchio stile» di Playfair disturbano in prezzi, superfici e numeri dei passaggi. */
-  font-variant-numeric: lining-nums;
   font-size: 1.0625rem;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -178,37 +146,34 @@ ol {
   font-family: var(--titoli);
   font-weight: var(--peso-titoli);
   letter-spacing: var(--stretta-titoli);
-  font-variation-settings: "opsz" var(--ottico-grande);
   text-wrap: balance;
 }
 
 .t-mostra {
-  font-size: calc(clamp(2.75rem, 7.3vw, 7.25rem) * var(--scala-titoli));
+  font-size: clamp(2.75rem, 7.3vw, 7.25rem);
   line-height: 0.96;
 }
 
 .t1 {
-  font-size: calc(clamp(2.75rem, 6.6vw, 6.25rem) * var(--scala-titoli));
+  font-size: clamp(2.75rem, 6.6vw, 6.25rem);
   line-height: 0.97;
 }
 
 .t2 {
-  font-size: calc(clamp(2.125rem, 4.3vw, 4.125rem) * var(--scala-titoli));
+  font-size: clamp(2.125rem, 4.3vw, 4.125rem);
   line-height: 1.02;
 }
 
 .t3 {
-  font-size: calc(clamp(1.625rem, 2.5vw, 2.375rem) * var(--scala-titoli));
+  font-size: clamp(1.625rem, 2.5vw, 2.375rem);
   line-height: 1.08;
-  letter-spacing: -0.012em;
-  font-variation-settings: "opsz" var(--ottico-piccolo);
+  letter-spacing: var(--stretta-titoli-piccoli);
 }
 
 .t4 {
-  font-size: calc(clamp(1.375rem, 1.75vw, 1.625rem) * var(--scala-titoli));
+  font-size: clamp(1.375rem, 1.75vw, 1.625rem);
   line-height: 1.14;
-  letter-spacing: -0.008em;
-  font-variation-settings: "opsz" var(--ottico-piccolo);
+  letter-spacing: var(--stretta-titoli-piccoli);
 }
 
 .grande {
@@ -235,12 +200,12 @@ ol {
 }
 
 .cifre {
-  font-variant-numeric: tabular-nums lining-nums;
+  font-variant-numeric: proportional-nums;
 }
 
 .marchio {
   font-family: var(--marchio);
-  font-weight: 500;
+  font-weight: var(--peso-marchio);
   font-size: var(--corpo-marchio);
   letter-spacing: var(--spazi-marchio);
   line-height: 1;
@@ -452,7 +417,6 @@ ol {
 .modulo__esito {
   font-family: var(--titoli);
   font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" var(--ottico-piccolo);
   font-size: clamp(1.5rem, 2vw, 1.875rem);
   line-height: 1.15;
 }
@@ -673,10 +637,9 @@ ol {
   min-height: 52px;
   font-family: var(--titoli);
   font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" var(--ottico-piccolo);
   font-size: 1.875rem;
   line-height: 1.1;
-  letter-spacing: -0.012em;
+  letter-spacing: var(--stretta-titoli-piccoli);
 }
 
 .foglio__altre {
@@ -952,7 +915,6 @@ ol {
   grid-row: 1 / span 2;
   font-family: var(--titoli);
   font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" var(--ottico-grande);
   font-size: 2.5rem;
   line-height: 0.95;
 }
@@ -1210,9 +1172,9 @@ ol {
   left: 16px;
   bottom: 16px;
   font-family: var(--marchio);
-  font-weight: 500;
+  font-weight: var(--peso-marchio);
   font-size: 0.9375rem;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--spazi-marchio);
   line-height: 1;
   pointer-events: none;
 }
@@ -1484,7 +1446,6 @@ ol {
   grid-row: 1 / span 2;
   font-family: var(--titoli);
   font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" var(--ottico-grande);
   font-size: 2.25rem;
   line-height: 1;
 }
@@ -1939,10 +1900,9 @@ ol {
   margin-top: 2em;
   font-family: var(--titoli);
   font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" var(--ottico-piccolo);
   font-size: clamp(1.75rem, 2.4vw, 2.25rem);
   line-height: 1.1;
-  letter-spacing: -0.012em;
+  letter-spacing: var(--stretta-titoli-piccoli);
 }
 
 .prosa h3 {
@@ -2083,15 +2043,6 @@ ol {
   padding: clamp(48px, 6vw, 88px) var(--margine) 28px;
 }
 
-.piede__marchio {
-  font-family: var(--marchio);
-  font-weight: 500;
-  font-size: clamp(2.25rem, 10.9vw, 11.5rem);
-  letter-spacing: 0.02em;
-  line-height: 0.9;
-  white-space: nowrap;
-}
-
 .piede__colonne {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2148,73 +2099,6 @@ ol {
   }
 }
 
-/* ---------- Prova caratteri: si vede solo in locale e nell'anteprima ---------- */
-
-.prova-caratteri {
-  position: fixed;
-  left: 12px;
-  bottom: 12px;
-  z-index: 70;
-  display: none;
-  align-items: stretch;
-  border: 1px solid var(--nero);
-  background: var(--bianco);
-  color: var(--nero);
-  font-family: var(--testi);
-  font-size: 0.8125rem;
-}
-
-.prova-caratteri summary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  list-style: none;
-  cursor: pointer;
-  font-family: var(--titoli);
-  font-size: 1.0625rem;
-}
-
-.prova-caratteri summary::-webkit-details-marker {
-  display: none;
-}
-
-.prova-caratteri[open] summary {
-  background: var(--nero);
-  color: var(--bianco);
-}
-
-.prova-caratteri > div {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 4px;
-}
-
-/* Su telefono resterebbe sopra i bottoni: la scelta si fa su schermo largo. */
-@media (min-width: 900px) {
-  .prova-caratteri {
-    display: flex;
-  }
-}
-
-.prova-caratteri button {
-  min-height: 32px;
-  padding: 0 10px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.prova-caratteri button[aria-pressed="true"] {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 5px;
-}
-
 /* ---------- Aggiunte ai blocchi sopra ---------- */
 
 .servizi__titolo {
@@ -2269,8 +2153,9 @@ ol {
   overflow: visible;
   fill: currentColor;
   font-family: var(--marchio);
-  font-weight: 500;
-  font-size: var(--corpo-marchio-piede);
+  font-weight: var(--peso-marchio);
+  font-size: 172px;
+  letter-spacing: -0.045em;
   white-space: nowrap;
 }
 

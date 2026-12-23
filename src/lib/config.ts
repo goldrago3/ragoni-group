@@ -6,35 +6,54 @@ export const SITE_URL = "https://ragonigroup.com";
 export const NOME = "Ragoni Group";
 
 /**
- * false = noindex su tutte le pagine e robots.txt chiuso.
- * Va messo a true solo quando i segnaposto tra parentesi quadre sono stati sostituiti.
+ * Dati societari: compaiono nel piede e nelle pagine legali.
+ * Vuoto = non ancora disponibile: sul sito la riga non compare (nelle pagine legali resta un segnaposto).
  */
-export const INDICIZZABILE = false;
-
-/** Dati societari: compaiono nel piede e nelle pagine legali. */
 export const SOCIETA = {
-  ragioneSociale: "[RAGIONE SOCIALE]",
-  partitaIva: "[P.IVA]",
-  sede: "[INDIRIZZO SEDE], Cagliari",
+  ragioneSociale: "",
+  partitaIva: "",
+  /** Via e numero civico, senza la città. */
+  indirizzo: "",
+  citta: "Cagliari",
 };
 
-/** Recapiti pubblici: pagina Contatti e messaggi di errore dei moduli. */
+/** Recapiti pubblici: pagina Contatti, piede, informativa privacy. Vuoto = la riga non compare. */
 export const CONTATTI = {
-  email: "[EMAIL]",
-  telefono: "[TELEFONO]",
+  email: "",
+  telefono: "",
 };
 
 /**
  * Indirizzo dell'accesso all'area riservata, che vive nel gestionale (app.ragonigroup.com).
- * Lo usa il bottone «Accedi» della pagina Area riservata.
+ * Il collegamento nel piede compare solo con AREA_RISERVATA_ATTIVA, cioè quando il gestionale è online.
  */
 export const AREA_RISERVATA_URL = "https://app.ragonigroup.com/accedi";
+export const AREA_RISERVATA_ATTIVA = false;
+
+/** Che cosa manca, qui sopra, prima di aprire il sito ai motori di ricerca. */
+export const MANCANO = [
+  ["la ragione sociale", SOCIETA.ragioneSociale],
+  ["la partita IVA", SOCIETA.partitaIva],
+  ["l'indirizzo della sede", SOCIETA.indirizzo],
+  ["l'email", CONTATTI.email],
+]
+  .filter(([, valore]) => !valore)
+  .map(([nome]) => nome);
+
+/**
+ * false = noindex su tutte le pagine e robots.txt chiuso.
+ * Va messo a true quando il sito va online: se manca un dato obbligatorio il build si ferma e dice quale.
+ */
+export const INDICIZZABILE: boolean = false;
+if (INDICIZZABILE && MANCANO.length > 0) {
+  throw new Error(`INDICIZZABILE è true ma in src/lib/config.ts mancano: ${MANCANO.join(", ")}.`);
+}
 
 /**
  * Versione dell'informativa privacy mostrata sotto i moduli. Viene salvata con ogni
  * richiesta: quando il testo cambia, si cambia anche questa.
  */
-export const INFORMATIVA_VERSIONE = "bozza-2026-12-02";
+export const INFORMATIVA_VERSIONE = "bozza-2026-12-23";
 
 /**
  * La sezione «Prezzi» nelle pagine dei servizi. Spenta il 03/12/2026 su richiesta di Luca, «per ora»:
@@ -45,9 +64,7 @@ export const MOSTRA_PREZZI = false;
 /**
  * Interruttori per le prove, mai accesi nel sito pubblicato:
  * - PUBLIC_COPIA_LOCALE=1 costruisce la copia da guardare senza server (i moduli fingono l'invio);
- * - PUBLIC_PROVA_CARATTERI=1 mostra il selettore dei caratteri (in `npm run dev` c'è sempre);
  * - PUBLIC_MOSTRA_ESEMPI=1 mostra immobili, progetti e articoli di esempio anche fuori da `npm run dev`.
  */
 export const COPIA_LOCALE = import.meta.env.PUBLIC_COPIA_LOCALE === "1";
-export const PROVA_CARATTERI = import.meta.env.DEV || import.meta.env.PUBLIC_PROVA_CARATTERI === "1";
 export const MOSTRA_ESEMPI = import.meta.env.DEV || import.meta.env.PUBLIC_MOSTRA_ESEMPI === "1";

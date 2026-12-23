@@ -2,7 +2,7 @@
 
 Il sito di `ragonigroup.com`: pagine statiche in italiano (`/`) e in inglese (`/en`), più un solo punto che gira sul server per ricevere i moduli. Senza analytics e senza cookie.
 
-Lo stato aggiornato del lavoro, le decisioni prese e le cose ancora da fare sono in [STATO_SITO.md](STATO_SITO.md).
+Che cosa manca per andare online è in fondo, sotto «Pubblicare su Vercel». Il gestionale, che vive in `gestionale/`, ha i suoi documenti in `gestionale/docs/`.
 
 ## Comandi
 
@@ -35,19 +35,21 @@ Le due cartelle sono fuori dal repository e si rifanno a ogni modifica: non sono
 | Moduli | `src/pages/api/richiesta.ts`, l'unica funzione sul server |
 | Archivio delle richieste | Supabase (Postgres). In locale, senza Supabase: file `.dati/*.jsonl` |
 | Contenuti | File Markdown in `src/content` (immobili, progetti, articoli) |
-| Caratteri | Playfair per tutto: marchio, titoli e testi. Servito dal sito stesso, senza chiamate a Google |
+| Caratteri | Schibsted Grotesk (licenza OFL, uso commerciale libero) per tutto: marchio, titoli e testi. Servito dal sito stesso, senza chiamate a Google |
 | Immagini | 12 immagini illustrative in `src/assets/immagini/`, elencate in `src/lib/immagini.ts`, ridimensionate al build |
 | Pubblicazione | Vercel, regione `fra1` (`vercel.json`) |
 
 ## Dove si cambia cosa
 
 - **Testi:** tutti in `src/lib/contenuti/it.ts` e `en.ts`, con le regole in testa al file. Il file inglese deve avere le stesse voci di quello italiano: se ne manca una, `npm run check` lo dice.
-- **Dati societari, email, telefono:** `src/lib/config.ts`. Oggi sono segnaposto tra parentesi quadre.
+- **Dati societari, email, telefono:** `src/lib/config.ts`. Quelli vuoti non compaiono sul sito; nelle pagine legali resta un segnaposto finché non si compilano.
+- **Testo sul fondatore:** `chiSiamo.fondatore` in `it.ts` e `en.ts`. Vuoto = non compare.
+- **Collegamento all'area riservata:** `AREA_RISERVATA_ATTIVA` in `src/lib/config.ts`, da accendere quando il gestionale è online.
 - **Indicizzazione:** `INDICIZZABILE` in `src/lib/config.ts`. Finché è `false` tutte le pagine sono `noindex` e `robots.txt` è chiuso.
 - **Indirizzi delle pagine nelle due lingue:** `src/lib/percorsi.ts`.
 - **Colori, caratteri, griglia:** `src/styles/global.css`. In cima al file ci sono le variabili: nero, bianco, grigi, carattere e peso dei titoli, margini, spazio tra le sezioni.
-- **Provare un altro abbinamento di caratteri:** con `npm run dev`, nella copia senza server e nelle anteprime su Vercel c'è «Aa» in basso a sinistra (solo su schermo largo): Playfair (tutto), Playfair + Grotesk (titoli in Playfair, testi in Hanken Grotesk), Bodoni + Grotesk, Cormorant + Grotesk. Serve a scegliere: nel sito pubblicato il comando non c'è e si carica solo Playfair. Per rendere definitiva un'alternativa si copiano le sue righe da `:root[data-carattere="…"]` dentro `:root` in `src/styles/global.css` e si importa il carattere in `src/layouts/Base.astro`.
-- **Marchio:** oggi è il nome in Playfair, scritto come testo (variabile `--marchio`). Le prove di monogramma, disegnate in Cormorant Garamond, sono in `marchio/`.
+- **Cambiare carattere:** le variabili `--titoli`, `--testi` e `--marchio` in cima a `src/styles/global.css`, più l'importazione in `src/layouts/Base.astro`. Poi si rifanno `public/anteprima.png` e `public/favicon.svg`.
+- **Marchio:** è il nome in Schibsted Grotesk, scritto come testo (variabile `--marchio`). Le prove di monogramma del 03/12, disegnate in Cormorant Garamond, sono in `marchio/`.
 - **Prezzi dei servizi:** la sezione «Prezzi» delle quattro pagine dei servizi è spenta. Si riaccende con `MOSTRA_PREZZI = true` in `src/lib/config.ts`; voci e importi sono in `src/lib/contenuti/it.ts` e `en.ts`.
 - **Immagini delle pagine:** `src/lib/immagini.ts` dice quale file sta dove (apertura della home, testate dei servizi, chiusura). Vedi «Cambiare un'immagine» qui sotto.
 - **Menu e piede:** `src/components/Intestazione.astro` e `Piede.astro`. «Progetti» e «Journal» compaiono da soli quando hanno almeno un contenuto pubblicato.
@@ -121,14 +123,15 @@ Chi visita il sito non può leggere né scrivere le richieste: lo controlla `npm
 Il progetto Vercel è già collegato alla repository GitHub: ogni push fa un nuovo build.
 
 - `main` è il ramo che va online.
-- Le modifiche si fanno sul ramo `anteprima`: Vercel lo costruisce a ogni push su un indirizzo di anteprima, dove c'è anche «Aa». Quando l'anteprima va bene, `anteprima` si unisce a `main`.
+- Le modifiche si fanno sul ramo `anteprima`: Vercel lo costruisce a ogni push su un indirizzo di anteprima. Quando l'anteprima va bene, `anteprima` si unisce a `main`.
 - Finché non c'è un dominio, tutti gli indirizzi `vercel.app` chiedono l'accesso a Vercel: il sito non è pubblico.
 
 Che cosa manca per andare online:
 
 1. Il progetto Supabase per i moduli (vedi sopra).
 2. Nelle variabili del progetto Vercel: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (oppure collega Supabase a Vercel, che crea `SUPABASE_SECRET_KEY`: il sito legge entrambi i nomi) e `RICHIESTE_SALE` con un testo casuale lungo.
-3. Collega il dominio `ragonigroup.com`. `www` reindirizza da solo alla radice.
-4. Quando i segnaposto sono stati sostituiti: `INDICIZZABILE = true` in `src/lib/config.ts`.
+3. Compra il dominio `ragonigroup.com` (il 23/12/2026 era libero, come `ragonigroup.it`) e collegalo al progetto. `www` reindirizza da solo alla radice.
+4. Compila ragione sociale, P.IVA, sede ed email in `src/lib/config.ts` e fai rivedere all'avvocato privacy e «Casa chiavi in mano».
+5. `INDICIZZABILE = true` in `src/lib/config.ts`. Se manca un dato obbligatorio il build si ferma e dice quale.
 
-Tre variabili servono solo alle anteprime e non vanno mai impostate su Vercel: `PUBLIC_COPIA_LOCALE` (moduli finti e noindex), `PUBLIC_PROVA_CARATTERI` (il comando «Aa»), `PUBLIC_MOSTRA_ESEMPI` (contenuti di esempio e bozze). Le imposta da solo `npm run copia`.
+Due variabili servono solo alle anteprime e non vanno mai impostate su Vercel: `PUBLIC_COPIA_LOCALE` (moduli finti e noindex), `PUBLIC_MOSTRA_ESEMPI` (contenuti di esempio e bozze). Le imposta da solo `npm run copia`.

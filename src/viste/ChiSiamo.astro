@@ -25,6 +25,7 @@ const [apertura, ...altri] = c.paragrafi;
   <section class="due-colonne">
     <div class="centrale prosa">
       {altri.map((paragrafo) => <p>{paragrafo}</p>)}
+      {c.fondatore && <p>{c.fondatore}</p>}
     </div>
   </section>
 
