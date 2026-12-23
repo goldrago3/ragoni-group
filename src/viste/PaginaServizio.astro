@@ -39,7 +39,7 @@ const datiPagina = [
   <Apertura titolo={s.titolo} intro={s.intro}>
     <p slot="sopra"><a class="chip chip--indietro" href={percorso("servizi", lingua)}><Icona nome="freccia" />{t.servizi.titolo}</a></p>
   </Apertura>
-  <Foto class="foto-larga" nome={IMMAGINE_SERVIZIO[servizio]} lingua={lingua} subito sizes="(min-width: 1440px) 1312px, 92vw" widths={[640, 960, 1280, 1536]} />
+  <Foto class="foto-larga" nome={IMMAGINE_SERVIZIO[servizio]} lingua={lingua} subito sizes="(min-width: 1440px) 1312px, (min-width: 1024px) calc(100vw - 8rem), (min-width: 640px) calc(100vw - 5rem), calc(112.5vw - 3.4rem)" widths={[640, 960, 1280, 1536]} />
 
   <section class="blocco">
     <h2 class="t2">{p.passi}</h2>

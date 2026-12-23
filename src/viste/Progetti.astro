@@ -24,12 +24,12 @@ const progetti = await progettiVisibili();
 
   {progetti.length > 0 && (
     <div class="progetti">
-      {progetti.map((progetto) => {
+      {progetti.map((progetto, indice) => {
         const d = progetto.data;
         const durata = d.durata_mesi === 1 ? p.scheda.unMese : componi(p.scheda.mesi, { n: numero(d.durata_mesi, lingua) });
         return (
           <a class="progetto" href={percorsoScheda("progetti", lingua, progetto.id)}>
-            <PrimaDopo progetto={progetto} lingua={lingua} />
+            <PrimaDopo progetto={progetto} lingua={lingua} subito={indice === 0} />
             <h2 class="t3">{lingua === "en" ? (d.titolo_en ?? d.titolo) : d.titolo}</h2>
             <p class="grigio">{d.citta}, {p.interventi[d.intervento].toLowerCase()}, {numero(d.mq, lingua)} m², {durata}</p>
             {daMostrareComeLocale(progetto) && <p><span class="etichetta-esempio">{t.immobili.esempio}</span></p>}

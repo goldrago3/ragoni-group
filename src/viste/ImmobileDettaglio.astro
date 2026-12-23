@@ -5,6 +5,7 @@
 import { render } from "astro:content";
 import Chiusura from "../components/Chiusura.astro";
 import Icona from "../components/Icona.astro";
+import FotoRitagliata from "../components/FotoRitagliata.astro";
 import ImmagineSito from "../components/ImmagineSito.astro";
 import Modulo from "../components/Modulo.astro";
 import Base from "../layouts/Base.astro";
@@ -77,6 +78,19 @@ const titoloPagina = titolo.toLowerCase().includes(dati.citta.toLowerCase())
       (candidato) => candidato.length <= TITOLO_MASSIMO,
     ) ?? titolo);
 const descrizionePagina = accorcia(componi(s.descrizionePagina, { luogo, prezzo, mq: numero(dati.mq, lingua), sintesi }));
+
+// Quanto è larga una fotografia della galleria (global.css, .prodotto e .prodotto__foto).
+// Telefono: si scorrono di lato, ognuna prende il 90% della riga (tutta, se è l'unica); i margini della
+// pagina sono 1.5rem e 2.5rem da 640 px. Da 1000 px: due colonne nella parte sinistra della pagina, che è
+// due terzi della riga oppure quello che resta dei 22rem del riquadro con il prezzo; la prima fotografia e
+// l'ultima, se resta sola, prendono la riga intera e diventano orizzontali (3 / 2).
+const GALLERIA = {
+  telefono: foto.length === 1 ? "(min-width: 640px) calc(100vw - 5rem), calc(100vw - 3rem)" : "(min-width: 640px) calc(90vw - 4.5rem), calc(90vw - 2.7rem)",
+  intera: "(min-width: 1440px) 850px, (min-width: 1216px) calc(64.93vw - 5.33rem), (min-width: 1024px) calc(97.4vw - 30rem), calc(97.4vw - 27rem)",
+  meta: "(min-width: 1440px) 419px, (min-width: 1216px) calc(32.47vw - 3.04rem), (min-width: 1024px) calc(48.7vw - 15.375rem), (min-width: 1000px) calc(48.7vw - 13.875rem)",
+};
+const interaRiga = (indice: number) => indice === 0 || (indice === foto.length - 1 && foto.length % 2 === 0);
+
 const anteprime = await Promise.all(foto.slice(0, 3).map((voce) => immagineSociale(voce.src)));
 const immagine = foto[0] && { ...anteprime[0], alt: scegli(foto[0].alt, foto[0].alt_en) };
 const datiPagina = [
@@ -96,11 +110,13 @@ const datiPagina = [
       {foto.map((voce, indice) => (
         <figure>
           <button type="button" class="prodotto__apri" data-apri-foto={indice} aria-label={componi(s.ingrandisci, { foto: scegli(voce.alt, voce.alt_en) })}>
-            <ImmagineSito
+            <FotoRitagliata
               src={voce.src}
               alt=""
-              widths={[640, 960, 1280, 1536]}
-              sizes={indice === 0 ? "(min-width: 1440px) 850px, (min-width: 1000px) 62vw, 80vw" : "(min-width: 1440px) 419px, (min-width: 1000px) 31vw, 80vw"}
+              proporzioni={4 / 5}
+              larghezze={[360, 480, 640, 800, 960, 1200]}
+              sizes={interaRiga(indice) ? GALLERIA.telefono : `${GALLERIA.meta}, ${GALLERIA.telefono}`}
+              larga={interaRiga(indice) ? { da: 1000, proporzioni: 3 / 2, larghezze: [640, 800, 960, 1280, 1700], sizes: GALLERIA.intera } : undefined}
               loading={indice === 0 ? "eager" : "lazy"}
               fetchpriority={indice === 0 ? "high" : undefined}
             />

@@ -1,5 +1,5 @@
 // Prove nel browser sul sito acceso (npm run dev): case, pianta, scheda, moduli,
-// cambio lingua, menu del telefono, accessibilità con axe a 1440 e 390 px.
+// cambio lingua, menu del telefono, fotografie nitide, accessibilità con axe a 1440 e 390 px.
 // Uso: npm run prova:browser   (istruzioni in LEGGIMI.md)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -166,6 +166,45 @@ const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
     }
   }
   await tel.close();
+
+  // ---------- fotografie nitide ----------
+  // Ogni fotografia dichiara quanto è larga a schermo (sizes) e da lì il browser sceglie il file.
+  // Qui si misura quanto serve davvero, contando che il riquadro la ritaglia per riempirsi
+  // (object-fit: cover): dichiarata più stretta la fotografia esce sgranata, più larga pesa per niente.
+  const nitide = await b.newContext(); const n = await nitide.newPage();
+  const storte = [];
+  for (const largo of [360, 390, 768, 1024, 1280, 1440, 1920]) {
+    await n.setViewportSize({ width: largo, height: 900 });
+    for (const percorso of ['/', '/in-vendita', '/in-affitto', '/immobili/esempio-due-case-centro', '/immobili/esempio-affitto-trilocale', '/servizi', '/servizi/aste-giudiziarie', '/chi-siamo', '/vendi-a-noi', '/progetti']) {
+      await n.goto(B + percorso, { waitUntil: 'networkidle' });
+      storte.push(...(await n.evaluate(() => {
+        const metro = document.createElement('div'); metro.style.position = 'absolute'; document.body.append(metro);
+        const pezzi = elenco => { const out = []; let aperte = 0, pezzo = ''; for (const c of elenco) { if (c === '(') aperte++; if (c === ')') aperte--; if (c === ',' && aperte === 0) { out.push(pezzo.trim()); pezzo = ''; } else pezzo += c; } out.push(pezzo.trim()); return out; };
+        const sbagliate = [];
+        for (const img of document.querySelectorAll('img[sizes]')) {
+          const riquadro = img.getBoundingClientRect();
+          if (img.closest('dialog') || riquadro.width < 2) continue;
+          // in un <picture> vale la prima fonte adatta allo schermo, poi l'immagine stessa
+          const fonti = img.parentElement.tagName === 'PICTURE' ? [...img.parentElement.querySelectorAll('source')] : [];
+          const fonte = fonti.find(f => !f.media || matchMedia(f.media).matches) || img;
+          let dichiarata = null;
+          for (const pezzo of pezzi(fonte.getAttribute('sizes'))) {
+            let fine = 0;
+            if (pezzo.startsWith('(')) { let aperte = 0; for (fine = 0; fine < pezzo.length; fine++) { if (pezzo[fine] === '(') aperte++; if (pezzo[fine] === ')' && --aperte === 0) break; } fine++; }
+            if (fine === 0 || matchMedia(pezzo.slice(0, fine)).matches) { metro.style.width = pezzo.slice(fine).trim(); dichiarata = metro.getBoundingClientRect().width; break; }
+          }
+          const forma = Number(fonte.getAttribute('width')) / Number(fonte.getAttribute('height'));
+          const serve = getComputedStyle(img).objectFit === 'cover' ? Math.max(riquadro.width, riquadro.height * forma) : riquadro.width;
+          const quanto = dichiarata / serve;
+          if (!(quanto >= 0.9 && quanto <= 1.25)) sbagliate.push(`${innerWidth}px ${location.pathname} ${(img.className || img.closest('[class]').className).toString().slice(0, 28)}: dichiarata ${Math.round(dichiarata)}, servono ${Math.round(serve)}`);
+        }
+        metro.remove();
+        return sbagliate;
+      })));
+    }
+  }
+  verifica('fotografie: la larghezza dichiarata è quella che serve, a 7 larghezze su 10 pagine', storte.length === 0, storte.length + ' sbagliate: ' + storte.slice(0, 6).join(' || '));
+  await nitide.close();
 
   // ---------- accessibilità (axe) ----------
   for (const w of [1440, 390]) {

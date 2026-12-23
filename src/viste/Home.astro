@@ -3,7 +3,7 @@
 // i servizi su fondo scuro, «Vendi a noi», le domande frequenti, la richiamata.
 import Foto from "../components/Foto.astro";
 import Icona from "../components/Icona.astro";
-import ImmagineSito from "../components/ImmagineSito.astro";
+import FotoRitagliata from "../components/FotoRitagliata.astro";
 import Pianta from "../components/Pianta.astro";
 import Richiamata from "../components/Richiamata.astro";
 import SchedaImmobile from "../components/SchedaImmobile.astro";
@@ -76,7 +76,7 @@ const dati = [organizzazione(lingua, t.meta.descrizione), sito(), domandeFrequen
         </a>
         {casa ? (
           <a class="frammento frammento--casa" href={casa.href}>
-            {casa.foto && <span class="frammento__figura"><ImmagineSito src={casa.foto} alt="" widths={[160, 240]} sizes="64px" /></span>}
+            {casa.foto && <span class="frammento__figura"><FotoRitagliata src={casa.foto} alt="" proporzioni={1} larghezze={[64, 128, 192]} sizes="64px" /></span>}
             <span class="frammento__testo">
               {casa.esempio ? <span class="etichetta-esempio">{t.immobili.esempio}</span> : <span class="grigio">{casa.contratto}</span>}
               <strong>{casa.titolo}</strong>
@@ -146,7 +146,8 @@ const dati = [organizzazione(lingua, t.meta.descrizione), sito(), domandeFrequen
         <p class="grande">{h.vendi.testo}</p>
         <a class="bottone" href={percorso("vendi", lingua)}>{h.vendi.link}</a>
       </div>
-      <Foto nome="prima" lingua={lingua} sizes="(min-width: 1440px) 656px, (min-width: 900px) 46vw, 92vw" widths={[640, 960, 1280, 1536]} />
+      {/* Il riquadro è alto almeno 280 px (34rem da 900 px): la fotografia lo riempie in altezza, quindi serve più larga di lui. */}
+      <Foto nome="prima" lingua={lingua} sizes="(min-width: 900px) 816px, (min-width: 640px) calc(100vw - 5rem), (min-width: 468px) calc(100vw - 3rem), 420px" widths={[480, 640, 960, 1280, 1536]} />
     </div>
   </section>
 

@@ -1,0 +1,53 @@
+---
+// Una fotografia ritagliata al build sulla forma del riquadro che la mostra.
+// Il riquadro la riempie tutta (object-fit: cover). Se il file avesse un'altra forma, il browser
+// sceglierebbe quello largo quanto il riquadro e lo ingrandirebbe per coprirne l'altezza: una
+// fotografia orizzontale in un riquadro verticale uscirebbe sgranata, e peserebbe di più.
+// Dove il riquadro cambia forma da una certa larghezza di schermo in su, `larga` dà il secondo ritaglio.
+import { getImage } from "astro:assets";
+import { misureDi, ritaglio, type Sorgente } from "../lib/foto";
+
+interface Forma {
+  /** Larghezza diviso altezza del riquadro: 4 / 5, 3 / 2, 1. */
+  proporzioni: number;
+  /** Le larghezze dei file tra cui il browser sceglie, in pixel. */
+  larghezze: number[];
+  /** Quanto è largo il riquadro a schermo. */
+  sizes: string;
+}
+
+interface Props extends Forma {
+  src: Sorgente;
+  alt: string;
+  class?: string;
+  /** Il riquadro sugli schermi larghi almeno `da` pixel, quando lì ha un'altra forma. */
+  larga?: Forma & { da: number };
+  loading?: "eager" | "lazy";
+  fetchpriority?: "high";
+}
+
+const { src, alt, class: classe, proporzioni, larghezze, sizes, larga, loading = "lazy", fetchpriority } = Astro.props;
+const file = await misureDi(src);
+
+function versioni(forma: Forma) {
+  // Il file più grande è il ritaglio intero, se la fotografia non arriva alla larghezza più alta chiesta.
+  // Le larghezze a un soffio da quella sarebbero doppioni.
+  const { width, height } = ritaglio(file, forma.proporzioni, Math.max(...forma.larghezze));
+  const widths = [...forma.larghezze.filter((larghezza) => larghezza <= width * 0.9), width];
+  return getImage({ src, width, height, fit: "cover", widths, format: "webp", quality: 78 });
+}
+
+const stretta = await versioni({ proporzioni, larghezze, sizes });
+const ampia = larga && (await versioni(larga));
+---
+
+{
+  ampia && larga ? (
+    <picture>
+      <source media={`(min-width: ${larga.da}px)`} srcset={ampia.srcSet.attribute} sizes={larga.sizes} width={ampia.attributes.width} height={ampia.attributes.height} />
+      <img class={classe} src={stretta.src} srcset={stretta.srcSet.attribute} sizes={sizes} width={stretta.attributes.width} height={stretta.attributes.height} alt={alt} loading={loading} decoding="async" fetchpriority={fetchpriority} />
+    </picture>
+  ) : (
+    <img class={classe} src={stretta.src} srcset={stretta.srcSet.attribute} sizes={sizes} width={stretta.attributes.width} height={stretta.attributes.height} alt={alt} loading={loading} decoding="async" fetchpriority={fetchpriority} />
+  )
+}

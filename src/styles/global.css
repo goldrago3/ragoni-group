@@ -114,6 +114,11 @@ img {
   height: auto;
 }
 
+/* <picture> sceglie solo il file: nella pagina conta l'immagine che contiene. */
+picture {
+  display: contents;
+}
+
 a {
   color: inherit;
 }
@@ -1144,6 +1149,13 @@ time + .etichetta-esempio {
   inset: 0;
   opacity: 0;
   transition: opacity 0.4s ease;
+}
+
+/* Sul telefono non si «passa sopra»: la seconda fotografia non c'è, e così non viene nemmeno scaricata. */
+@media (hover: none) {
+  .scheda__foto .scheda__seconda {
+    display: none;
+  }
 }
 
 .scheda__stato {
