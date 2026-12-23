@@ -426,7 +426,7 @@ export const en: Contenuti = {
       altro: "Something else",
     },
     scegli: "Choose",
-    indirizzo: "Property address",
+    indirizzo: "Property address and town",
     statoImmobile: "Condition of the property",
     statiImmobile: {
       da_ristrutturare: "To renovate",

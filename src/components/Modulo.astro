@@ -124,7 +124,7 @@ const cerco = Object.entries(m.listaInteressi);
         <>
           <div class="campo campo--largo">
             <label for={`${id}-indirizzo`}>{m.indirizzo}</label>
-            <input id={`${id}-indirizzo`} type="text" name="indirizzo" autocomplete="street-address" required maxlength="200" aria-describedby={`${id}-indirizzo-errore`} />
+            <input id={`${id}-indirizzo`} type="text" name="indirizzo" autocomplete="address-line1" required maxlength="200" aria-describedby={`${id}-indirizzo-errore`} />
             <p class="errore" id={`${id}-indirizzo-errore`} data-errore-di="indirizzo" hidden />
           </div>
           <div class="campo">

@@ -442,7 +442,7 @@ export const it = {
       altro: "Altro",
     },
     scegli: "Scegli",
-    indirizzo: "Indirizzo dell’immobile",
+    indirizzo: "Indirizzo e comune dell’immobile",
     statoImmobile: "Stato dell’immobile",
     statiImmobile: {
       da_ristrutturare: "Da ristrutturare",

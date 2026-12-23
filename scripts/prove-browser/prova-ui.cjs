@@ -1,5 +1,5 @@
 // Prove nel browser sul sito acceso (npm run dev): case, pianta, scheda, moduli,
-// cambio lingua, menu del telefono, fotografie nitide, accessibilità con axe a 1440 e 390 px.
+// cambio lingua, menu del telefono, fotografie nitide, pagine chiuse bene, accessibilità con axe a 1440 e 390 px.
 // Uso: npm run prova:browser   (istruzioni in LEGGIMI.md)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -205,6 +205,16 @@ const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
   }
   verifica('fotografie: la larghezza dichiarata è quella che serve, a 7 larghezze su 10 pagine', storte.length === 0, storte.length + ' sbagliate: ' + storte.slice(0, 6).join(' || '));
   await nitide.close();
+
+  // ---------- pagine chiuse bene ----------
+  // Uno <script> scritto in un file .astro dopo la chiusura del layout finisce dopo </html>:
+  // il browser lo esegue lo stesso, ma la pagina non è più HTML valido. Va scritto dentro il layout.
+  const aperte = [];
+  for (const percorso of ['/', '/in-vendita', '/in-affitto', '/immobili/esempio-due-case-centro', '/servizi', '/servizi/aste-giudiziarie', '/chi-siamo', '/contatti', '/vendi-a-noi', '/progetti', '/progetti/esempio-frazionamento', '/journal', '/journal/come-funziona-un-asta-giudiziaria', '/privacy', '/cookie', '/grazie', '/founder', '/en', '/en/properties/esempio-due-case-centro']) {
+    const html = await (await fetch(B + percorso)).text();
+    if (!/<\/html>\s*$/.test(html)) aperte.push(percorso);
+  }
+  verifica('niente dopo la chiusura della pagina, su 19 pagine', aperte.length === 0, aperte.join(', '));
 
   // ---------- accessibilità (axe) ----------
   for (const w of [1440, 390]) {
