@@ -70,6 +70,13 @@ main {
   flex: 1;
 }
 
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 img,
 svg {
   display: block;
