@@ -784,6 +784,13 @@ nessuno C) e un'impresa solo i suoi preventivi, SAL e pagamenti; i clienti solo 
 Funzioni pure: prove unitarie accanto al file (`src/app/(interno)/esempio/_lib/conti.test.ts`),
 con `import { describe, expect, it } from "vitest";`.
 
+Righe d'esempio: sempre di fantasia, nella forma delle celle del foglio (D-075). Nelle prove, nei
+commenti, nei testi d'aiuto e nei documenti non entrano immobili, annunci, lotti, procedure,
+persone, agenzie, telefoni o importi presi da un foglio: per i collegamenti usa
+`https://esempio-annunci.it/…` e `https://aste.esempio.test/…`, per i nomi «Via delle Prove»,
+«Agenzia delle Prove», «Custode Finto». `src/riservatezza.test.ts` ferma i collegamenti alla
+pagina di un annuncio o di un lotto su un portale; il resto lo guardi tu.
+
 Il giro delle pagine (`e2e/giro.ts`, `e2e/giro.spec.ts`, `e2e/telefono.spec.ts`) apre nel
 browser ogni pagina raggiungibile dal menu, una per forma di indirizzo, partendo da ogni voce del
 menu, dal computer (1280 px) e dal telefono: risposta sotto 400, un `h1`, nessun errore del

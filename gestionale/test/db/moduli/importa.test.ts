@@ -80,7 +80,7 @@ describe("importazione", () => {
   it("l'Archivio entra archiviato, con motivo, data del foglio e stato di prima", async () => {
     const righe = [
       INTESTAZIONE_ARCHIVIO,
-      ["15/12/2026", "Provanube - Via Giotto 40", "", "DREAM Prove", "180", "239.000 €", "Verde", "Terratetto", "Prezzo / numeri", "Da vedere", "", "Nota", "87", "FALSE", "FRAZ"],
+      ["15/12/2026", "Provanube - Via dei Collaudi 40", "", "Case di Prova", "150", "200.000 €", "Verde", "Terratetto", "Prezzo / numeri", "Da vedere", "", "Nota", "12", "FALSE", "FRAZ"],
     ];
     const esito = await importaFoglio(utenteDiProva("socio"), "archivio", righe, false);
     expect(esito.conteggi.creati).toBe(1);
@@ -268,9 +268,9 @@ describe("archivio esiti delle aste", () => {
   const righe = (): string[][] => [
     ["ARCHIVIO ASTE · ESITI E LOTTI CHIUSI"],
     INTESTAZIONE,
-    ["Esitopoli - Via degli Esiti 1", "RGE 901/2024 · lotto unico", "", "Casa", "100", "2", "15/12/2026", "176.000 €", "132.000 €", "60.000 €", "Non partecipato", "Deserta", "", "", "Troppi lavori."],
-    ["Esitopoli - Via degli Esiti 2", "RGE 902/2024 · lotto 5", "", "Negozio C/1", "116", "2", "03/12/2026", "155.100 €", "116.325 €", "", "Non partecipato", "Aggiudicata", "116.501 €", "75%", ""],
-    ["Esitopoli - Via degli Esiti 3", "RGE 903/2024 · lotto unico", "", "Casa", "133", "1", "04/12/2026", "71.928 €", "53.946 €", "", "Non partecipato", "", "", "", "Centro storico A1."],
+    ["Esitopoli - Via degli Esiti 1", "RGE 901/2024 · lotto unico", "", "Casa", "100", "2", "10/11/2026", "160.000 €", "120.000 €", "70.000 €", "Non partecipato", "Deserta", "", "", "Troppi lavori."],
+    ["Esitopoli - Via degli Esiti 2", "RGE 902/2024 · lotto 5", "", "Negozio C/1", "110", "2", "12/11/2026", "140.000 €", "105.000 €", "", "Non partecipato", "Aggiudicata", "105.500 €", "75%", ""],
+    ["Esitopoli - Via degli Esiti 3", "RGE 903/2024 · lotto unico", "", "Casa", "130", "1", "13/11/2026", "80.000 €", "60.000 €", "", "Non partecipato", "", "", "", "Fuori zona."],
   ];
   it("lotti chiusi con l'esito, lo scartato senza; la seconda volta sono doppioni", async () => {
     const prova = await importaFoglio(utenteDiProva("socio"), "esiti", righe(), true);
@@ -287,9 +287,9 @@ describe("archivio esiti delle aste", () => {
        where b.comune = 'Esitopoli' order by b.civico`,
     );
     expect(lotti.righe).toEqual([
-      { via: "Via degli Esiti", censimento: "chiuso", stato: "abbandonato", motivo: null, esito: "deserta", aggiudicazione: null, max: "60000.00", data: "2026-12-15" },
-      { via: "Via degli Esiti", censimento: "chiuso", stato: "non_aggiudicato", motivo: null, esito: "aggiudicato_altri", aggiudicazione: "116501.00", max: null, data: "2026-12-03" },
-      { via: "Via degli Esiti", censimento: "scartato", stato: "abbandonato", motivo: "Centro storico A1.", esito: null, aggiudicazione: null, max: null, data: null },
+      { via: "Via degli Esiti", censimento: "chiuso", stato: "abbandonato", motivo: null, esito: "deserta", aggiudicazione: null, max: "70000.00", data: "2026-11-10" },
+      { via: "Via degli Esiti", censimento: "chiuso", stato: "non_aggiudicato", motivo: null, esito: "aggiudicato_altri", aggiudicazione: "105500.00", max: null, data: "2026-11-12" },
+      { via: "Via degli Esiti", censimento: "scartato", stato: "abbandonato", motivo: "Fuori zona.", esito: null, aggiudicazione: null, max: null, data: null },
     ]);
     const ancora = await importaFoglio(utenteDiProva("socio"), "esiti", righe(), false);
     expect(ancora.conteggi).toMatchObject({ creati: 0, doppioni: 3 });

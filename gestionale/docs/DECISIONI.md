@@ -2543,3 +2543,23 @@ Supera D-011 e D-013, aggiorna D-012.
   poi una migrazione nuova prende il numero dopo l'ultima scritta: la prossima è la 0048.
 - **Stato:** provata su PGlite, non applicata a nessun database. Si applica con le altre
   (DA_FARE_LUCA.md, punto 3).
+
+## D-075 · Righe d'esempio sempre di fantasia, nella forma dei fogli
+
+- **Scelta:** quello che D-002 dice dei parametri vale per ogni riga d'esempio. Nelle prove, nei commenti,
+  nei dati dimostrativi, nei testi d'aiuto e nei documenti non entrano immobili, annunci, lotti,
+  procedure, persone, agenzie, telefoni o importi presi da un foglio: si scrivono righe di fantasia con
+  la stessa forma delle celle (`Comune - Via … civico (zona)`, `RGE n/anno · lotto`, `gg/mm/aa hh:mm`),
+  che è quello che le prove dei preset devono coprire. Delle schede restano titoli, istruzioni e
+  intestazioni, perché i preset li riconoscono. Le prove dell'importazione
+  (`src/app/(interno)/importa/_lib/preset.test.ts`, `test/db/moduli/importa.test.ts`) e i commenti di
+  `_lib/preset.ts` sono scritti così; l'invito della pagina Sito › Progetti non nomina un indirizzo.
+- **Alternative:** un elenco di parole vietate dentro il repository (l'elenco stesso direbbe quello che
+  non deve dire); nessuna guardia.
+- **Motivo:** un foglio racconta che cosa si sta valutando e con chi. Alle prove serve la forma delle
+  celle, non il contenuto. Vale anche quando il repository sarà privato: ci entreranno collaboratori e
+  strumenti.
+- **Prove:** `src/riservatezza.test.ts` fallisce se un file del gestionale o una migrazione porta alla
+  pagina di un annuncio o di un lotto su un portale: il collegamento è il segno più riconoscibile di
+  una riga copiata da un foglio. Nomi, telefoni e importi non si riconoscono da una regola: restano
+  all'attenzione di chi scrive (SVILUPPO.md, §12).

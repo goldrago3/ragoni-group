@@ -799,6 +799,10 @@ cancellazione).
 - Un caricamento diretto nuovo passa da `preparaCaricamento` e `confermaCaricamento`
   (`src/server/documenti.ts`), con il percorso di `percorsoDocumento`: è quello che la pulizia
   notturna riconosce per togliere i file mai confermati (0035).
+- Righe d'esempio sempre di fantasia (D-075): in prove, commenti, testi d'aiuto e documenti non
+  entrano immobili, lotti, procedure, persone, agenzie, telefoni o importi presi da un foglio.
+  `src/riservatezza.test.ts` ferma i collegamenti alla pagina di un annuncio o di un lotto su un
+  portale; il resto lo guarda chi scrive.
 
 ## 6. Rotazione della chiave di cifratura
 

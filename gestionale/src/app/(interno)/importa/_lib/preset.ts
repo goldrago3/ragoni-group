@@ -1,7 +1,7 @@
 // L'importazione da Google Sheets ed Excel: dai fogli di oggi alle tabelle del gestionale.
 // Qui le regole pure, senza database: quali colonne riconosce ogni preset, dove sta la riga delle
-// intestazioni, come si legge ogni cella («390.000 €», «16/12/2026», «Da vedere»,
-// «Cagliari - Via Olbia 25 (Sonnino)»). Il server (src/server/moduli/importa.ts) scrive solo le
+// intestazioni, come si legge ogni cella («250.000 €», «16/12/2026», «Da vedere»,
+// «Cagliari - Via delle Prove 25 (Marina)»). Il server (src/server/moduli/importa.ts) scrive solo le
 // righe che passano da qui, con le stesse regole di «Nuovo annuncio» e dello strumento MCP.
 //
 // I preset nascono dalle intestazioni vere del foglio Mercato_Libero_Scouting (schede Pipeline e
@@ -431,7 +431,7 @@ export function leggiData(testo: string): string | null {
 /** Un civico: «25», «25/A», «12b», «25-27», «snc». */
 const CIVICO = /^(\d{1,4}([/-]?[a-z]|[/-]\d{1,4})?|snc)$/i;
 const DA_CHIEDERE = /\s*[-–,]?\s*(via\s+e\s+)?civico\s+da\s+chiedere\s*/i;
-/** Le parentesi che descrivono invece di dare la zona: «(vicino Via Carmine)», «(palazzina 5 unità)». */
+/** Le parentesi che descrivono invece di dare la zona: «(vicino Via delle Prove)», «(palazzina 5 unità)». */
 const NON_ZONA = /\d|da chiedere|^(vicino|tra|davanti|affaccio|angolo|non|blocco|dietro|accanto|fronte)\b/i;
 
 export interface Indirizzo {
@@ -442,11 +442,11 @@ export interface Indirizzo {
 }
 
 /**
- * «Cagliari - Via Olbia 25 (Sonnino)» → comune Cagliari, via «Via Olbia», civico 25, zona Sonnino.
- * «Assemini - Via Po, ufficio 55 mq (centro) - civico da chiedere» → via «Via Po», zona centro:
- * quello che segue la virgola descrive l'immobile e resta nella nota dell'importazione. Una
- * parentesi che descrive («vicino Via Carmine», «palazzina 5 unità») non è una zona; «angolo Via …»
- * si toglie dalla via.
+ * «Cagliari - Via delle Prove 25 (Marina)» → comune Cagliari, via «Via delle Prove», civico 25, zona
+ * Marina. «Assemini - Via dei Collaudi, ufficio 60 mq (centro) - civico da chiedere» → via «Via dei
+ * Collaudi», zona centro: quello che segue la virgola descrive l'immobile e resta nella nota
+ * dell'importazione. Una parentesi che descrive («vicino Via delle Prove», «palazzina 5 unità») non
+ * è una zona; «angolo Via …» si toglie dalla via.
  */
 export function leggiImmobile(testo: string): Indirizzo {
   let resto = testo.replace(/\s+/g, " ").trim();
@@ -755,8 +755,8 @@ export interface Procedura {
 }
 
 /**
- * «RGE 257/2023 · lotto unico» → 257/2023, lotto unico; «F 143/1995 (fallimento) · lotto 1» →
- * F 143/1995, lotto 1; «Ruolo 586/2019 (contenzioso civile, Trib. Novara) · lotto 3» → anche il
+ * «RGE 901/2023 · lotto unico» → 901/2023, lotto unico; «F 77/1995 (fallimento) · lotto 1» →
+ * F 77/1995, lotto 1; «Ruolo 902/2019 (contenzioso civile, Trib. Sassari) · lotto 3» → anche il
  * tribunale. Senza «Trib.» il tribunale resta vuoto: non si indovina.
  */
 export function leggiProcedura(testo: string): Procedura {
@@ -848,7 +848,7 @@ export interface ChiusuraLotto {
   };
 }
 
-/** «Non partecipato», «Offerta depositata», «Gara (Gianmarco)», «Vinta»… */
+/** «Non partecipato», «Offerta depositata», «Gara (socio)», «Vinta»… */
 export function leggiNoi(testo: string): { cosa: CosaAbbiamoFatto; vinta: boolean } {
   const t = testo.toLowerCase();
   const vinta = /\bvint|aggiudicat/.test(t) && !/non\s+aggiudicat/.test(t);
@@ -929,8 +929,8 @@ export function leggiRigaLotto(
     return i === undefined ? "" : (riga[i] ?? "").trim();
   };
   const avvisi: string[] = [];
-  // «Cagliari (Pirri) - Via Santa Rosalia 54-58 · L1»: il «· L1» è il lotto, la parentesi del comune è la zona;
-  // «Via Italia / ingresso carrabile Via Austria»: vale la prima via.
+  // «Cagliari (Borgo) - Via dei Collaudi 54-58 · L1»: il «· L1» è il lotto, la parentesi del comune è la zona;
+  // «Via delle Prove / ingresso carrabile Via dei Collaudi»: vale la prima via.
   const immobile = cella("immobile");
   const pulito = immobile.replace(/\s*·\s*L\s*\d+\s*$/i, "");
   const conComune = /^([^()\-–]+?)\s*\(([^()]+)\)\s*([-–]\s.*)$/.exec(pulito);
@@ -1262,13 +1262,13 @@ function categoriaDaColonna(intestazione: string | undefined, ruolo: string): Ca
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** Un nome che è una ditta e non una persona: «SGF Edilizia», «EDI Service srl». */
+/** Un nome che è una ditta e non una persona: «Prove Edilizia», «Collaudi Service srl». */
 const DITTA = /\b(s\.?r\.?l\.?s?|s\.?n\.?c\.?|s\.?a\.?s\.?|s\.?p\.?a\.?|edilizia|impianti|immobiliare|costruzioni)(\b|$)/i;
 /** Valori che non sono un'azienda: «Agenzia da verificare», «?». */
 const AZIENDA_VUOTA = /^(.*\bda (verificare|capire|chiedere)|n\.?d\.?|-+|\?+)$/i;
 const VIA = /^(via|viale|v\.le|piazza|p\.zza|corso|largo|vico|vicolo|località|loc\.|strada)\b/i;
 
-/** «Monserrato, Via Monte Linas 17» → comune e indirizzo; «Quartu S.E.» → solo il comune. */
+/** «Monserrato, Via delle Prove 17» → comune e indirizzo; «Quartu S.E.» → solo il comune. */
 export function leggiZona(testo: string): { comune?: string; indirizzo?: string } {
   const t = testo.trim();
   if (!t) return {};
