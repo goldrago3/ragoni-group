@@ -1,0 +1,16 @@
+---
+// L'inizio delle pagine interne: titolo grande a sinistra, una frase accanto.
+interface Props {
+  titolo: string;
+  intro?: string;
+}
+
+const { titolo, intro } = Astro.props;
+---
+
+<header class="apertura">
+  <slot name="sopra" />
+  <h1 class="t1">{titolo}</h1>
+  {intro && <p class="apertura__intro grande">{intro}</p>}
+  <slot />
+</header>

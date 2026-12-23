@@ -48,13 +48,13 @@ Le due cartelle sono fuori dal repository e si rifanno a ogni modifica: non sono
 - **Indicizzazione:** `INDICIZZABILE` in `src/lib/config.ts`. Finché è `false` tutte le pagine sono `noindex` e `robots.txt` è chiuso.
 - **Indirizzi delle pagine nelle due lingue:** `src/lib/percorsi.ts`.
 - **Colori, caratteri, griglia:** `src/styles/global.css`. In cima al file ci sono le variabili: nero, bianco, grigi, carattere e peso dei titoli, margini, spazio tra le sezioni.
-- **Cambiare carattere:** le variabili `--titoli`, `--testi` e `--marchio` in cima a `src/styles/global.css`, più l'importazione in `src/layouts/Base.astro`. Poi si rifanno `public/anteprima.png` e `public/favicon.svg`.
+- **Cambiare carattere:** le variabili `--titoli`, `--testi` e `--marchio` in cima a `src/styles/global.css`, più l'importazione in `src/layouts/Base.astro`. Poi si rifanno `public/anteprima.jpg` e `public/favicon.svg`.
 - **Marchio:** è il nome in Schibsted Grotesk, scritto come testo (variabile `--marchio`). Le prove di monogramma del 03/12, disegnate in Cormorant Garamond, sono in `marchio/`.
 - **Prezzi dei servizi:** la sezione «Prezzi» delle quattro pagine dei servizi è spenta. Si riaccende con `MOSTRA_PREZZI = true` in `src/lib/config.ts`; voci e importi sono in `src/lib/contenuti/it.ts` e `en.ts`.
 - **Immagini delle pagine:** `src/lib/immagini.ts` dice quale file sta dove (apertura della home, testate dei servizi, chiusura). Vedi «Cambiare un'immagine» qui sotto.
 - **Menu e piede:** `src/components/Intestazione.astro` e `Piede.astro`. «Progetti» e «Journal» compaiono da soli quando hanno almeno un contenuto pubblicato.
 - **Immagini della galleria in home:** basta copiarle in `src/assets/galleria/` (istruzioni nel `LEGGIMI.md` della cartella). Finché la cartella è vuota la galleria mostra quattro delle immagini del sito.
-- **Immagine di anteprima per WhatsApp e LinkedIn:** `public/anteprima.png`, vedi `scripts/anteprima-social/LEGGIMI.md`.
+- **Immagine di anteprima per WhatsApp e LinkedIn:** `public/anteprima.jpg`, vedi `scripts/anteprima-social/LEGGIMI.md`.
 - **Reindirizzamento da `www` e intestazioni di sicurezza:** `vercel.json`.
 
 ## Cambiare un'immagine

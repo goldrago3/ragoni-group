@@ -2,17 +2,13 @@
 // La versione inglese è in en.ts e ha la stessa forma (la controlla il compilatore).
 //
 // Regole (brief di Luca, dicembre 2026):
-// - niente numeri, recensioni o clienti inventati: ciò che manca resta tra [PARENTESI QUADRE];
-// - nessun rendimento promesso e nessuna cifra di ritorno negli investimenti;
-// - nelle ristrutturazioni il ruolo è di consulente: imprese e direttore dei lavori
-//   lavorano per il cliente;
-// - gli immobili in vendita sono secondari: prima la struttura e i servizi;
-// - si dice la verità anche quando è scomoda («Oggi non abbiamo immobili sul mercato»).
+// - il cuore del sito sono le case in vendita; i servizi vengono dopo;
+// - niente numeri, recensioni o clienti inventati;
+// - nessun rendimento promesso, nessuna tariffa e nessuna percentuale pubblicata;
+// - si dice la verità anche quando è scomoda («Oggi non abbiamo case in vendita»).
 //
-// DA VALIDARE CON L'AVVOCATO prima della pubblicazione:
-// - «Casa chiavi in mano»: cercare immobili per conto di un cliente dietro compenso può
-//   rientrare nella mediazione (L. 39/1989), che richiede l'iscrizione;
-// - «chiavi in mano» fa pensare a un risultato garantito: va allineato al contratto vero.
+// DA VALIDARE CON L'AVVOCATO prima della pubblicazione: cercare immobili per conto di un cliente
+// dietro compenso («Aste», «Investimenti») può rientrare nella mediazione (L. 39/1989).
 
 import { CONTATTI, SOCIETA } from "../config";
 
@@ -27,20 +23,15 @@ const legale = {
 export const it = {
   meta: {
     descrizione:
-      "Ragoni Group, a Cagliari: ricerca della casa, verifiche, ristrutturazione e pratiche con una sola struttura. Assistenza alle aste giudiziarie e agli investimenti immobiliari in Sardegna.",
+      "Case ristrutturate in vendita e in affitto a Cagliari e nell’hinterland. Aste giudiziarie, analisi e investimenti immobiliari in Sardegna.",
   },
 
   menu: {
+    vendita: "In vendita",
+    affitto: "In affitto",
     servizi: "Servizi",
-    immobili: "Immobili",
-    progetti: "Progetti",
     chiSiamo: "Chi siamo",
-    journal: "Journal",
     contatti: "Contatti",
-    inVendita: "In vendita",
-    inAffitto: "In affitto",
-    vendiANoi: "Vendi a noi",
-    parlaConNoi: "Parla con noi",
     apri: "Menu",
     chiudi: "Chiudi",
     principale: "Sezioni principali",
@@ -49,141 +40,90 @@ export const it = {
     saltaAlContenuto: "Vai al contenuto",
   },
 
-  /** I quattro servizi: menu, home e pagine. L'ordine è quello di SERVIZI in percorsi.ts. */
-  servizi: {
-    casa: {
-      nome: "Casa chiavi in mano",
-      riga: "Cerchiamo l’immobile, lo verifichiamo, lo ristrutturiamo e lo consegniamo.",
+  home: {
+    titoloPagina: "Ragoni Group, case ristrutturate in vendita a Cagliari",
+    titolo: ["Compriamo case da rifare.", "Le vendiamo rifatte."],
+    testo: "Bilocali e trilocali ristrutturati, a Cagliari e nell’hinterland.",
+    vendita: "In vendita",
+    affitto: "In affitto",
+    tutteVendita: "Tutte le case in vendita",
+    tutteAffitto: "Tutte le case in affitto",
+    servizi: {
+      titolo: "Quello che facciamo per le nostre case, lo facciamo anche per te.",
+      testo: "Aste, conti e acquisto. In italiano o in inglese, anche se vivi all’estero.",
+      tutti: "Tutti i servizi",
     },
-    ristrutturazioni: {
-      nome: "Ristrutturazioni",
-      riga: "Hai già comprato casa e gestiamo i lavori per tuo conto.",
-    },
-    aste: {
-      nome: "Aste giudiziarie",
-      riga: "Ti seguiamo dalla scelta del lotto al decreto di trasferimento.",
-    },
-    investimenti: {
-      nome: "Investimenti",
-      riga: "Ti affianchiamo dalla ricerca dell’immobile all’uscita.",
+    vendi: {
+      titolo: "Hai una casa da rifare?",
+      testo: "La compriamo noi, da ristrutturare o da dividere. Rispondiamo sempre, anche quando la risposta è no.",
+      link: "Vendila a noi",
     },
   },
 
-  home: {
-    titoloPagina: "Ragoni Group, immobiliare a Cagliari",
-    titolo: ["Dalla ricerca della casa", "alla consegna delle chiavi,", "una sola struttura."],
+  /** La pianta in home: un appartamento che diventa due, con i colori delle tavole di progetto. */
+  pianta: {
+    titolo: "Una casa troppo grande diventa due case giuste.",
     testo:
-      "Ragoni Group trova l’immobile, verifica carte e numeri, gestisce cantiere e pratiche, e ti segue anche dopo la consegna. A Cagliari e in Sardegna.",
-    azione: "Fatti richiamare",
-    vediServizi: "Vedi i servizi",
-    richiamata: "Ti richiamiamo noi",
-    metodo: {
-      titolo: "Tu decidi. Di ricerca, carte, cantiere e pratiche ci occupiamo noi.",
-      testo:
-        "Hai un riferimento solo, dalla prima telefonata alla consegna. I costi li vedi prima di partire e ogni spesa la approvi tu.",
-      passi: [
-        { nome: "Ricerca", testo: "Ti portiamo solo gli immobili che reggono ai numeri." },
-        { nome: "Verifiche", testo: "Documenti, conformità e impianti, prima di firmare." },
-        { nome: "Acquisto", testo: "Proposta, preliminare e rogito, con il notaio che scegli." },
-        { nome: "Cantiere", testo: "Progetto, preventivi e imprese: seguiamo tempi e costi." },
-        { nome: "Consegna", testo: "Chiavi, documenti in ordine e assistenza anche dopo." },
-      ],
+      "Nelle tavole di cantiere il giallo si demolisce e il rosso si costruisce. Così un appartamento difficile da vendere diventa un bilocale e un trilocale.",
+    scelta: "Fase dei lavori",
+    prima: "Prima",
+    cantiere: "Cantiere",
+    dopo: "Dopo",
+    descrizione:
+      "Pianta di un appartamento di 123 metri quadri diviso in un bilocale di 56 e un trilocale di 67, ognuno con il suo ingresso e il suo bagno.",
+    intero: "Appartamento, 123 m²",
+    unitaA: "Bilocale, 56 m²",
+    unitaB: "Trilocale, 67 m²",
+    demolito: "Si demolisce",
+    costruito: "Si costruisce",
+    nota: "Pianta illustrativa.",
+  },
+
+  richiamata: {
+    titolo: "Lascia i tuoi dati, ti richiamiamo noi.",
+    testo: "Per vedere una casa, per un’asta o per un investimento.",
+  },
+
+  servizi: {
+    titoloPagina: "Aste giudiziarie, analisi e investimenti immobiliari",
+    descrizione:
+      "Assistenza alle aste giudiziarie, analisi di investimento e affiancamento negli acquisti immobiliari a Cagliari e in Sardegna, anche per clienti internazionali.",
+    titolo: "Servizi",
+    intro: "Compriamo e ristrutturiamo case per noi. Con lo stesso metodo seguiamo chi compra all’asta e chi investe.",
+    scopri: "Come funziona",
+    voci: {
+      aste: {
+        nome: "Aste giudiziarie",
+        riga: "Siamo specializzati nelle aste: scegliamo il lotto, leggiamo la perizia e ti seguiamo nella partecipazione.",
+      },
+      analisi: {
+        nome: "Analisi di investimento",
+        riga: "I conti su un immobile prima che tu lo compri: costi, lavori, tempi e prezzo di uscita.",
+      },
+      investimenti: {
+        nome: "Investimenti",
+        riga: "Ti seguiamo dalla ricerca dell’immobile alla vendita o all’affitto.",
+      },
     },
-    galleria: {
-      etichetta: "Immagini",
-      precedente: "Immagine precedente",
-      successiva: "Immagine successiva",
-      segnaposto: "[Render o fotografia, senza didascalia]",
-      render: "Render",
-      conteggio: "Immagine {n} di {totale}",
-    },
-    immobili: {
-      nessuno: "Oggi non abbiamo immobili sul mercato.",
-      lista: "Iscriviti alla lista",
-      listaTitolo: "I prossimi arrivano prima in lista.",
-      alcuni: "Immobili sul mercato",
-      tutti: "Vedi tutti gli immobili",
-    },
-    vendi: {
-      titolo: "Hai un immobile da vendere?",
-      testo:
-        "Compriamo immobili da ristrutturare o da frazionare, a Cagliari e in Sardegna. Ti rispondiamo sempre, anche quando la risposta è no.",
-      link: "Vendi a noi",
-    },
-    chiusura: {
-      titolo: "Una casa da cercare, da ristrutturare o da vendere?",
-    },
+  },
+
+  /** Clienti internazionali e i tre obiettivi: in «Servizi» e in «Investimenti». */
+  internazionali: {
+    titolo: "Compri dall’estero?",
+    testo:
+      "Lavoriamo con clienti internazionali che investono in Sardegna. Parliamo italiano e inglese, e l’immobile resta intestato a te.",
+    obiettivi: [
+      { nome: "Per affittare", testo: "Una casa da mettere a reddito, con i conti fatti sui canoni reali della zona." },
+      { nome: "Per viverci", testo: "La prima casa, verificata nelle carte e negli impianti prima della firma." },
+      { nome: "Per rivendere", testo: "Una casa da ristrutturare, con il prezzo di uscita stimato prima di comprarla." },
+    ],
   },
 
   paginaServizio: {
     passi: "Come funziona",
-    ruoli: "Chi fa cosa",
     facciamo: "Cosa facciamo noi",
     nonFacciamo: "Cosa resta a te",
-    prezzi: "Prezzi",
-    richiamata: "Vuoi parlarne? Ti richiamiamo noi.",
-  },
-
-  casa: {
-    titoloPagina: "Casa chiavi in mano",
-    descrizione:
-      "Cerchiamo la casa, verifichiamo documenti e numeri, seguiamo acquisto, progetto e cantiere fino alla consegna. A Cagliari e in Sardegna.",
-    titolo: "Casa chiavi in mano",
-    intro:
-      "Cerchi casa e non vuoi occuparti di ricerca, verifiche, cantiere e pratiche. Lo fa la nostra struttura, dall’inizio alla fine, e tu ricevi la casa finita.",
-    passi: [
-      { nome: "Richiesta", testo: "Zona, metratura, budget complessivo e tempi. Ti diciamo subito se la richiesta sta in piedi." },
-      { nome: "Ricerca", testo: "Selezioniamo gli immobili e ti portiamo solo quelli che reggono ai numeri." },
-      { nome: "Verifiche", testo: "Documenti, conformità urbanistica e catastale, stato degli impianti, stima dei lavori e del costo finale." },
-      { nome: "Acquisto", testo: "Ti seguiamo su proposta, preliminare e rogito, insieme al notaio che scegli." },
-      { nome: "Progetto e cantiere", testo: "Definiamo il progetto con te, raccogliamo i preventivi e seguiamo imprese, tempi e costi." },
-      { nome: "Consegna", testo: "Chiavi, documenti in ordine e assistenza anche dopo." },
-    ],
-    facciamo: [
-      "Ricerca e selezione degli immobili",
-      "Verifiche tecniche e documentali prima dell’acquisto",
-      "Coordinamento di progetto, imprese e cantiere",
-      "Pratiche e documenti fino alla consegna",
-    ],
-    nonFacciamo: [
-      "La casa la compri tu, a tuo nome",
-      "Scegli tu il notaio e approvi ogni spesa",
-      "Imprese e direttore dei lavori rispondono a te",
-    ],
-    prezzi: [{ voce: "Casa chiavi in mano", prezzo: "[PREZZO]", nota: "" }],
-    nota: "",
-  },
-
-  ristrutturazioni: {
-    titoloPagina: "Gestione delle ristrutturazioni",
-    descrizione:
-      "Hai comprato casa a Cagliari o in Sardegna e devi ristrutturarla: gestiamo i lavori per tuo conto, dai preventivi alla consegna.",
-    titolo: "Ristrutturazioni",
-    intro:
-      "Hai comprato casa e devi ristrutturarla. Gestiamo i lavori per tuo conto, dai preventivi alla consegna: tu decidi, noi coordiniamo.",
-    passi: [
-      { nome: "Call gratuita", testo: "Venti minuti per capire immobile, obiettivi e budget." },
-      { nome: "Advisory preliminare", testo: "Un primo parere su cosa conviene fare, in che ordine e con quale budget di massima." },
-      { nome: "Preventivi e computo", testo: "Computo metrico e preventivi confrontabili tra più imprese. Se prosegui con noi, il costo viene scalato." },
-      { nome: "Project management", testo: "Coordiniamo imprese e direttore dei lavori, controlliamo avanzamento, costi e varianti fino alla consegna." },
-    ],
-    facciamo: [
-      "Selezione e confronto delle imprese",
-      "Controllo di tempi, costi e varianti",
-      "Un riferimento unico per tutto il cantiere",
-    ],
-    nonFacciamo: [
-      "Le imprese le incarichi tu e lavorano per te",
-      "Anche il direttore dei lavori è un tuo professionista",
-      "Ogni spesa la approvi tu, prima",
-    ],
-    prezzi: [
-      { voce: "Call di 20 minuti", prezzo: "Gratuita", nota: "" },
-      { voce: "Advisory preliminare", prezzo: "350 € + IVA", nota: "" },
-      { voce: "Preventivi e computo", prezzo: "750 € + IVA", nota: "Scalati se si prosegue" },
-      { voce: "Project management", prezzo: "10% dei lavori", nota: "Minimo 9.000 € + IVA" },
-    ],
-    nota: "Lavoriamo come consulenti: non siamo l’impresa che esegue i lavori.",
+    altri: "Gli altri servizi",
   },
 
   aste: {
@@ -191,91 +131,100 @@ export const it = {
     descrizione:
       "Assistenza a chi vuole comprare casa all’asta giudiziaria in Sardegna: scelta del lotto, perizia, sopralluogo, prezzo massimo, offerta telematica e dopo l’aggiudicazione.",
     titolo: "Aste giudiziarie",
-    intro:
-      "Comprare all’asta può convenire, se sai che cosa stai comprando. Ti seguiamo dalla scelta del lotto fino a dopo l’aggiudicazione.",
+    intro: "All’asta si compra bene se si sa che cosa si compra. Ti seguiamo dalla scelta del lotto alle chiavi.",
     passi: [
-      { nome: "Ricerca del lotto", testo: "Cerchiamo tra le vendite in corso i lotti che corrispondono a zona, tipo di immobile e budget." },
-      { nome: "Perizia e avviso di vendita", testo: "Li leggiamo con te: stato di occupazione, difformità, vincoli, spese che restano a chi compra." },
-      { nome: "Sopralluogo", testo: "Quando è possibile visitiamo l’immobile, per confrontare la perizia con lo stato reale." },
-      { nome: "Stima dei lavori e del valore finale", testo: "Quanto costa sistemarlo e quanto può valere dopo." },
-      { nome: "Prezzo massimo da offrire", testo: "Il prezzo oltre il quale l’acquisto non conviene più. Si decide prima, non durante la gara." },
-      { nome: "Offerta telematica", testo: "Ti affianchiamo nella preparazione e nell’invio dell’offerta, che resta a tuo nome." },
-      { nome: "Dopo l’aggiudicazione", testo: "Saldo del prezzo, decreto di trasferimento, liberazione dell’immobile e avvio dei lavori." },
+      { nome: "Scelta del lotto", testo: "Tra le vendite in corso cerchiamo quelle giuste per zona, tipo di casa e budget." },
+      { nome: "Perizia e avviso", testo: "Li leggiamo per te: occupazione, difformità, vincoli, spese che restano a chi compra." },
+      { nome: "Sopralluogo", testo: "Visitiamo l’immobile con il custode e confrontiamo la perizia con lo stato reale." },
+      { nome: "Prezzo massimo", testo: "Stimiamo lavori e valore finale, e fissiamo prima della gara la cifra da non superare." },
+      { nome: "Partecipazione", testo: "Prepariamo con te l’offerta telematica, che resta a tuo nome, e seguiamo la gara." },
+      { nome: "Dopo l’aggiudicazione", testo: "Saldo, decreto di trasferimento, liberazione e, se vuoi, i lavori." },
     ],
     facciamo: [
       "Analisi tecnica ed economica del lotto",
       "Affiancamento in ogni passaggio della procedura",
-      "Gestione dei lavori dopo l’acquisto, se la vuoi",
+      "Coordinamento dei lavori dopo l’acquisto, se lo vuoi",
     ],
     nonFacciamo: [
       "L’offerta la presenti tu, a tuo nome",
       "Il prezzo massimo lo decidi tu",
-      "Per le questioni legali lavoriamo con il tuo avvocato",
-    ],
-    prezzi: [
-      { voce: "Analisi di un lotto", prezzo: "[PREZZO]", nota: "" },
-      { voce: "Affiancamento fino all’aggiudicazione", prezzo: "[PREZZO]", nota: "" },
-      { voce: "Dopo l’aggiudicazione", prezzo: "[PREZZO]", nota: "" },
+      "Per le questioni legali c’è il tuo avvocato",
     ],
     nota: "Non siamo uno studio legale e non garantiamo l’aggiudicazione.",
   },
 
-  investimenti: {
-    titoloPagina: "Affiancamento negli investimenti immobiliari",
+  analisi: {
+    titoloPagina: "Analisi di investimento immobiliare",
     descrizione:
-      "Affianchiamo chi investe in immobili a Cagliari e in Sardegna, dalla ricerca all’uscita. I conti si fanno prima. Nessun rendimento promesso.",
-    titolo: "Investimenti",
-    intro:
-      "Affianchiamo chi investe in immobili, dalla ricerca dell’operazione fino all’uscita. I conti si fanno prima, compresi gli scenari in cui va peggio del previsto.",
+      "Hai trovato un immobile a Cagliari o in Sardegna? Facciamo i conti prima che tu firmi: mercato, lavori, rischi, tempi e prezzo massimo di acquisto.",
+    titolo: "Analisi di investimento",
+    intro: "Hai trovato un immobile e vuoi sapere se regge. Facciamo i conti prima che tu firmi, anche quelli scomodi.",
     passi: [
-      { nome: "Obiettivo", testo: "Capitale disponibile, tempi e rischio che sei disposto a correre. Se l’obiettivo non è realistico, lo diciamo." },
-      { nome: "Ricerca", testo: "Cerchiamo le operazioni sul mercato libero e alle aste giudiziarie." },
-      { nome: "Analisi", testo: "Costi di acquisto, lavori, imposte, tempi e prezzo di uscita, in più scenari." },
-      { nome: "Acquisto", testo: "Ti seguiamo su trattativa, verifiche e atto." },
-      { nome: "Lavori", testo: "Seguiamo il cantiere come facciamo sugli immobili nostri." },
+      { nome: "L’immobile", testo: "Ci mandi l’annuncio, la perizia o l’indirizzo. Se si può, lo andiamo a vedere." },
+      { nome: "Il mercato", testo: "A quanto si vendono e si affittano davvero case simili nella stessa zona." },
+      { nome: "I lavori", testo: "Quanto costa sistemarlo, sui prezzi delle imprese locali." },
+      { nome: "I rischi", testo: "Occupazione, difformità, vincoli, spese di condominio: quello che può far saltare i conti." },
+      { nome: "Il conto finale", testo: "Costo totale, tempi, prezzo di uscita o canone, e la cifra massima a cui ha senso comprare." },
+    ],
+    facciamo: [
+      "Un’analisi scritta, con i numeri in chiaro",
+      "Il prezzo massimo a cui conviene comprare",
+      "Un parere netto: comprare, trattare o lasciare perdere",
+    ],
+    nonFacciamo: [
+      "La decisione è tua",
+      "Le verifiche urbanistiche le firma un tecnico abilitato",
+      "Per imposte e contratti ci sono commercialista e notaio",
+    ],
+    nota: "Un’analisi riduce gli errori, non li elimina. Non promettiamo rendimenti.",
+  },
+
+  investimenti: {
+    titoloPagina: "Investimenti immobiliari in Sardegna",
+    descrizione:
+      "Affianchiamo chi investe in immobili a Cagliari e in Sardegna, anche dall’estero: ricerca, analisi, acquisto, lavori, vendita o affitto. Nessun rendimento promesso.",
+    titolo: "Investimenti",
+    intro: "Investi in un immobile in Sardegna e noi seguiamo l’operazione, dalla ricerca alla vendita o all’affitto.",
+    passi: [
+      { nome: "Obiettivo", testo: "Capitale, tempi e rischio che sei disposto a correre. Se non è realistico, lo diciamo." },
+      { nome: "Ricerca", testo: "Guardiamo sia il mercato libero sia le aste giudiziarie." },
+      { nome: "Analisi", testo: "Acquisto, lavori, imposte, tempi e prezzo di uscita, anche nel caso in cui va peggio." },
+      { nome: "Acquisto", testo: "Ti seguiamo in trattativa, verifiche e atto." },
+      { nome: "Lavori", testo: "Seguiamo il cantiere come facciamo sulle case nostre." },
       { nome: "Uscita", testo: "Vendita o affitto, secondo il piano deciso all’inizio." },
     ],
     facciamo: [
       "Ricerca e analisi delle operazioni",
-      "Gestione di lavori e pratiche",
+      "Coordinamento di lavori e pratiche",
       "Affiancamento nella vendita o nell’affitto",
     ],
     nonFacciamo: [
+      "L’immobile è intestato a te",
       "Le decisioni restano tue, a ogni passaggio",
-      "Il rischio dell’operazione resta di chi investe",
+      "Il rischio dell’operazione è di chi investe",
     ],
-    prezzi: [{ voce: "Affiancamento su un’operazione", prezzo: "[PREZZO]", nota: "" }],
-    nota: "Non promettiamo rendimenti e non pubblichiamo cifre di ritorno. Ogni operazione immobiliare comporta rischi: tempi più lunghi, costi più alti, prezzi di vendita più bassi del previsto.",
+    nota: "Non promettiamo rendimenti. Ogni operazione immobiliare comporta rischi: tempi più lunghi, costi più alti, prezzi di vendita più bassi del previsto.",
   },
 
   immobili: {
-    titoloPagina: "Immobili in vendita e in affitto",
-    descrizione:
-      "Gli immobili di proprietà di Ragoni Group in vendita e in affitto a Cagliari e in Sardegna. Iscriviti alla lista per saperlo per primo.",
-    titolo: "Immobili",
-    intro: "Gli immobili di nostra proprietà, in vendita e in affitto.",
-    vuoto: {
-      titolo: "Oggi non abbiamo immobili sul mercato.",
-      testo: "Quando ne mettiamo uno in vendita o in affitto, chi è in lista lo sa per primo.",
-      vendi: "Hai un immobile da vendere? Valutiamo l’acquisto diretto.",
+    vendita: {
+      titoloPagina: "Case ristrutturate in vendita a Cagliari",
+      descrizione: "Le case ristrutturate da Ragoni Group in vendita a Cagliari e nell’hinterland: bilocali e trilocali, con foto, planimetrie e prezzi.",
+      titolo: "In vendita",
+      intro: "Le nostre case ristrutturate, a Cagliari e nell’hinterland.",
+      vuoto: "Oggi non abbiamo case in vendita.",
     },
-    lista: { titolo: "Iscriviti alla lista" },
-    filtri: {
-      titolo: "Filtra gli immobili",
-      contratto: "Contratto",
-      tutti: "Tutti",
-      vendita: "In vendita",
-      affitto: "In affitto",
-      citta: "Città",
-      tutteLeCitta: "Tutte",
-      tipo: "Tipo",
-      tuttiITipi: "Tutti",
-      mqMin: "Metri quadri, da",
-      prezzoMax: "Prezzo, fino a",
-      azzera: "Azzera i filtri",
-      risultati: "{n} immobili",
-      unRisultato: "1 immobile",
-      nessunRisultato: "Nessun immobile con questi filtri.",
+    affitto: {
+      titoloPagina: "Case in affitto a Cagliari",
+      descrizione: "Le case di Ragoni Group in affitto a Cagliari e nell’hinterland.",
+      titolo: "In affitto",
+      intro: "Case ristrutturate da noi, da affittare.",
+      vuoto: "Oggi non abbiamo case in affitto.",
+    },
+    concluse: { vendita: "Già vendute", affitto: "Già affittate" },
+    lista: {
+      titolo: "La prossima la sai per primo.",
+      testo: "Quando mettiamo sul mercato una casa scriviamo prima a chi è in lista.",
     },
     tipi: {
       appartamento: "Appartamento",
@@ -295,22 +244,35 @@ export const it = {
     scheda: {
       vendita: "In vendita",
       affitto: "In affitto",
+      da: "da {prezzo}",
       alMese: "al mese",
       suRichiesta: "Prezzo su richiesta",
+      soluzioni: "Scegli la soluzione",
+      caratteristiche: "Caratteristiche",
       mq: "Superficie",
       locali: "Locali",
+      unLocale: "1 locale",
+      nLocali: "{n} locali",
       bagni: "Bagni",
       piano: "Piano",
       classe: "Classe energetica",
-      zona: "Zona",
+      consegna: "Consegna",
       stato: "Stato",
       tipo: "Tipo",
-      informazioni: "Chiedi informazioni su questo immobile",
-      tornaAllElenco: "Tutti gli immobili",
+      compreso: "Compreso nel prezzo",
+      planimetria: "Planimetria",
+      descrizione: "La casa",
+      foto: "Fotografie della casa",
+      chiedi: "Chiedi informazioni",
+      chiama: "Chiama",
+      informazioni: "Vuoi vederla?",
+      informazioniTesto: "Lascia un recapito: ti rispondiamo con la planimetria, i dettagli e i giorni per la visita.",
+      messaggio: "Vorrei informazioni su «{titolo}».",
+      messaggioSoluzione: "Vorrei informazioni su «{titolo}», soluzione «{soluzione}».",
       soloItaliano: "",
-      fotoSegnaposto: "[Fotografia dell’immobile]",
+      render: "Render",
     },
-    esempio: "Esempio, visibile solo in locale",
+    esempio: "Esempio",
   },
 
   progetti: {
@@ -365,11 +327,11 @@ export const it = {
   chiSiamo: {
     titoloPagina: "Chi siamo",
     descrizione:
-      "Ragoni Group è una società immobiliare con base a Cagliari: compra, ristruttura, fraziona, vende e affitta immobili propri e segue chi vuole fare lo stesso.",
+      "Ragoni Group compra case da rifare a Cagliari e nell’hinterland, le ristruttura e le rimette in vendita o in affitto.",
     titolo: "Chi siamo",
     paragrafi: [
-      "Ragoni Group è una società immobiliare con base a Cagliari. Compriamo, ristrutturiamo, frazioniamo, vendiamo e affittiamo immobili di nostra proprietà.",
-      "Lo stesso metodo lo mettiamo a disposizione di chi cerca casa, di chi deve ristrutturare, di chi vuole comprare all’asta e di chi investe.",
+      "Compriamo case da rifare a Cagliari e nell’hinterland. Le ristrutturiamo, quando serve le dividiamo, e le rimettiamo in vendita o in affitto.",
+      "Le case che trovi su questo sito sono nostre: chi risponde alle domande è chi ha seguito il cantiere. Con lo stesso metodo seguiamo chi compra all’asta e chi investe in Sardegna.",
     ],
     /** Due righe su chi c’è dietro: chi è, da quanto lavora nell’immobiliare, che cosa ha fatto. Vuoto = non compare. */
     fondatore: "",
@@ -377,8 +339,8 @@ export const it = {
       titolo: "Come lavoriamo",
       punti: [
         { nome: "I conti si fanno prima", testo: "Costi, tempi e rischi sul tavolo prima di firmare qualsiasi cosa." },
-        { nome: "Diciamo anche di no", testo: "Se un immobile o un’operazione non regge, lo diciamo." },
         { nome: "Le carte contano quanto i muri", testo: "Documenti, conformità e pratiche seguiti con la stessa cura del cantiere." },
+        { nome: "Diciamo anche di no", testo: "Se una casa o un’operazione non regge, lo diciamo." },
       ],
     },
   },
@@ -389,7 +351,7 @@ export const it = {
     titolo: "Journal",
     intro: "Appunti su aste, ristrutturazioni e mercato immobiliare in Sardegna.",
     vuoto: { titolo: "I primi articoli sono in scrittura.", testo: "" },
-    bozza: "Bozza, visibile solo in locale",
+    bozza: "Bozza",
     tornaAllElenco: "Tutti gli articoli",
     pubblicatoIl: "Pubblicato il",
   },
@@ -414,11 +376,10 @@ export const it = {
     facoltativo: "facoltativo",
     interesse: "Mi interessa",
     interessi: {
-      casa: "Casa chiavi in mano",
-      ristrutturazioni: "Ristrutturazione",
-      aste: "Asta giudiziaria",
-      investimenti: "Investimento",
-      immobili: "Un immobile in vendita o in affitto",
+      immobili: "Una casa in vendita o in affitto",
+      aste: "Un’asta giudiziaria",
+      analisi: "Un’analisi di investimento",
+      investimenti: "Un investimento",
       vendi: "Vendere un immobile",
       altro: "Altro",
     },
@@ -480,10 +441,21 @@ export const it = {
 
   piede: {
     navigazione: "Altre pagine",
+    vendi: "Vendi a noi",
+    progetti: "Progetti",
+    journal: "Journal",
     privacy: "Privacy",
     cookie: "Cookie",
     partitaIva: "P.IVA",
-    areaRiservata: "Area riservata",
+  },
+
+  /** L’accesso di servizio, fuori dal menu: /founder. */
+  founder: {
+    titoloPagina: "Accesso",
+    titolo: "Accesso riservato",
+    testo: "Il gestionale non è ancora online. Quando lo sarà, da qui si entra direttamente.",
+    entra: "Entra nel gestionale",
+    home: "Torna al sito",
   },
 
   legali: {

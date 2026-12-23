@@ -29,12 +29,14 @@ export default defineConfig({
     defaultLocale: "it",
     routing: { prefixDefaultLocale: false },
   },
+  // La cartella delle schede da sola non è una pagina: rimanda all'elenco.
+  redirects: { "/immobili": "/in-vendita", "/en/properties": "/en/for-sale" },
   integrations: [
     sitemap({
       i18n: { defaultLocale: "it", locales: { it: "it-IT", en: "en-GB" } },
-      // Fuori dalla mappa: pagine di conferma e pagine legali in bozza.
+      // Fuori dalla mappa: pagine di conferma, pagine legali in bozza e l'accesso di servizio.
       filter: (pagina) =>
-        !/\/(grazie|thank-you|privacy|cookie|cookies)\/?$/.test(new URL(pagina).pathname),
+        !/\/(founder|grazie|thank-you|privacy|cookie|cookies)\/?$/.test(new URL(pagina).pathname),
     }),
   ],
   // Le foto degli immobili pubblicati dal gestionale stanno nel bucket pubblico «foto» di

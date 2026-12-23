@@ -1,7 +1,8 @@
 ---
 // «Vendi a noi»: come funziona e il modulo con i dati dell'immobile.
+import Apertura from "../components/Apertura.astro";
+import Foto from "../components/Foto.astro";
 import Modulo from "../components/Modulo.astro";
-import Testata from "../components/Testata.astro";
 import Base from "../layouts/Base.astro";
 import { testi } from "../lib/contenuti";
 import { PERCORSI, type Lingua } from "../lib/percorsi";
@@ -16,26 +17,20 @@ const v = t.vendi;
 ---
 
 <Base lingua={lingua} titolo={v.titoloPagina} descrizione={v.descrizione} percorsi={PERCORSI.vendi}>
-  <Testata titolo={v.titolo} intro={v.intro} foto="prima" lingua={lingua}>
-    <a class="bottone" href="#modulo">{t.moduli.invia.vendita}</a>
-  </Testata>
+  <Apertura titolo={v.titolo} intro={v.intro}>
+    <p><a class="bottone" href="#modulo">{t.moduli.invia.vendita}</a></p>
+  </Apertura>
+  <Foto class="foto-larga" nome="prima" lingua={lingua} subito sizes="100vw" widths={[640, 960, 1280, 1536]} />
 
-  <section class="sezione">
-    <h2 class="t3 sezione__titolo">{t.paginaServizio.passi}</h2>
-    <ol class="passi sezione__corpo">
-      {
-        v.passi.map((passo) => (
-          <li class="passo">
-            <span class="passo__nome t4">{passo.nome}</span>
-            <span class="passo__testo">{passo.testo}</span>
-          </li>
-        ))
-      }
+  <section class="blocco">
+    <h2 class="t2">{t.paginaServizio.passi}</h2>
+    <ol class="passi">
+      {v.passi.map((passo) => <li><h3 class="t4">{passo.nome}</h3><p>{passo.testo}</p></li>)}
     </ol>
   </section>
 
-  <section class="fascia-nera scuro" id="modulo">
-    <h2 class="t2">{v.modulo}</h2>
+  <section class="chiusura" id="modulo">
+    <div class="chiusura__testo"><h2 class="t2">{v.modulo}</h2></div>
     <Modulo tipo="vendita" lingua={lingua} disposizione="due" />
   </section>
 </Base>

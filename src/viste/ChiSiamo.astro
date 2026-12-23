@@ -1,8 +1,8 @@
 ---
-// «Chi siamo»: apertura, fotografia a tutta larghezza, testo e il metodo in tre punti.
-import FasciaRichiamata from "../components/FasciaRichiamata.astro";
+// «Chi siamo»: apertura, fotografia, testo e il metodo in tre punti.
+import Apertura from "../components/Apertura.astro";
 import Foto from "../components/Foto.astro";
-import Testata from "../components/Testata.astro";
+import Richiamata from "../components/Richiamata.astro";
 import Base from "../layouts/Base.astro";
 import { testi } from "../lib/contenuti";
 import { PERCORSI, type Lingua } from "../lib/percorsi";
@@ -12,36 +12,29 @@ interface Props {
 }
 
 const { lingua } = Astro.props;
-const t = testi(lingua);
-const c = t.chiSiamo;
+const c = testi(lingua).chiSiamo;
 const [apertura, ...altri] = c.paragrafi;
 ---
 
 <Base lingua={lingua} titolo={c.titoloPagina} descrizione={c.descrizione} percorsi={PERCORSI.chiSiamo}>
-  <Testata titolo={c.titolo} intro={apertura} />
+  <Apertura titolo={c.titolo} />
 
-  <Foto class="foto-larga" nome="tetti" lingua={lingua} subito sizes="100vw" widths={[640, 960, 1280, 1536]} />
-
-  <section class="due-colonne">
-    <div class="centrale prosa">
+  <section class="racconto">
+    <p class="t2 racconto__frase">{apertura}</p>
+    <Foto class="racconto__alta" nome="scala" lingua={lingua} subito sizes="(min-width: 900px) 38vw, 92vw" widths={[480, 800, 1024]} />
+    <div class="racconto__testo grande">
       {altri.map((paragrafo) => <p>{paragrafo}</p>)}
       {c.fondatore && <p>{c.fondatore}</p>}
     </div>
+    <Foto class="racconto__larga" nome="cucina" lingua={lingua} sizes="(min-width: 900px) 50vw, 92vw" widths={[640, 960, 1280, 1536]} />
   </section>
 
-  <section class="sezione">
-    <h2 class="t3 sezione__titolo">{c.metodo.titolo}</h2>
-    <ul class="sezione__corpo punti">
-      {
-        c.metodo.punti.map((punto) => (
-          <li class="punto">
-            <span class="t4">{punto.nome}</span>
-            <span>{punto.testo}</span>
-          </li>
-        ))
-      }
+  <section class="blocco">
+    <h2 class="t2">{c.metodo.titolo}</h2>
+    <ul class="terzi">
+      {c.metodo.punti.map((punto) => <li><h3 class="t4">{punto.nome}</h3><p>{punto.testo}</p></li>)}
     </ul>
   </section>
 
-  <FasciaRichiamata lingua={lingua} />
+  <Richiamata lingua={lingua} />
 </Base>

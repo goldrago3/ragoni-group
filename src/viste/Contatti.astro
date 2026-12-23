@@ -1,7 +1,7 @@
 ---
 // Contatti: recapiti (solo quelli compilati in config.ts) e modulo.
+import Apertura from "../components/Apertura.astro";
 import Modulo from "../components/Modulo.astro";
-import Testata from "../components/Testata.astro";
 import Base from "../layouts/Base.astro";
 import { CONTATTI, SOCIETA } from "../lib/config";
 import { testi } from "../lib/contenuti";
@@ -12,37 +12,21 @@ interface Props {
 }
 
 const { lingua } = Astro.props;
-const t = testi(lingua);
-const c = t.contatti;
+const c = testi(lingua).contatti;
 ---
 
 <Base lingua={lingua} titolo={c.titoloPagina} descrizione={c.descrizione} percorsi={PERCORSI.contatti}>
-  <Testata titolo={c.titolo} intro={c.intro} foto="terrazza" lingua={lingua} />
+  <Apertura titolo={c.titolo} intro={c.intro} />
 
-  <section class="due-colonne">
-    <div class="stretta">
-      <h2 class="t3 titolo-colonna">{c.recapiti}</h2>
-      <dl class="dati">
-        {CONTATTI.email && (
-          <div>
-            <dt>{c.email}</dt>
-            <dd><a href={`mailto:${CONTATTI.email}`}>{CONTATTI.email}</a></dd>
-          </div>
-        )}
-        {CONTATTI.telefono && (
-          <div>
-            <dt>{c.telefono}</dt>
-            <dd><a href={`tel:${CONTATTI.telefono.replace(/[^+\d]/g, "")}`}>{CONTATTI.telefono}</a></dd>
-          </div>
-        )}
-        <div>
-          <dt>{c.sede}</dt>
-          <dd>{[SOCIETA.indirizzo, SOCIETA.citta].filter(Boolean).join(", ")}</dd>
-        </div>
-      </dl>
-    </div>
-    <div class="larga">
-      <h2 class="t3 titolo-colonna">{c.modulo}</h2>
+  <section class="contatti">
+    <h2 class="solo-lettori">{c.recapiti}</h2>
+    <dl class="dati">
+      {CONTATTI.telefono && <div><dt>{c.telefono}</dt><dd><a href={`tel:${CONTATTI.telefono.replace(/[^+\d]/g, "")}`}>{CONTATTI.telefono}</a></dd></div>}
+      {CONTATTI.email && <div><dt>{c.email}</dt><dd><a href={`mailto:${CONTATTI.email}`}>{CONTATTI.email}</a></dd></div>}
+      <div><dt>{c.sede}</dt><dd>{[SOCIETA.indirizzo, SOCIETA.citta].filter(Boolean).join(", ")}</dd></div>
+    </dl>
+    <div class="contatti__modulo">
+      <h2 class="t3">{c.modulo}</h2>
       <Modulo tipo="contatto" lingua={lingua} disposizione="due" />
     </div>
   </section>

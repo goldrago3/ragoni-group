@@ -1,8 +1,8 @@
 ---
 // Un articolo del Journal, scritto in Markdown.
 import { getCollection, render } from "astro:content";
-import FasciaRichiamata from "../components/FasciaRichiamata.astro";
-import Testata from "../components/Testata.astro";
+import Richiamata from "../components/Richiamata.astro";
+import Apertura from "../components/Apertura.astro";
 import Base from "../layouts/Base.astro";
 import { testi } from "../lib/contenuti";
 import { dataLunga, slugArticolo, type Articolo } from "../lib/dati";
@@ -30,22 +30,22 @@ const percorsi = lingua === "it" ? { it: qui, en: la } : { it: la, en: qui };
 ---
 
 <Base lingua={lingua} titolo={articolo.data.titolo} descrizione={articolo.data.descrizione} percorsi={percorsi} nonIndicizzare={articolo.data.bozza}>
-  <Testata titolo={articolo.data.titolo} intro={articolo.data.descrizione} misura="t2">
+  <Apertura titolo={articolo.data.titolo} intro={articolo.data.descrizione}>
     <p slot="sopra" class="piccolo">
       <a class="link" href={percorso("journal", lingua)}>{j.tornaAllElenco}</a>
-      {articolo.data.bozza && <span class="etichetta-locale etichetta-locale--accanto">{j.bozza}</span>}
+      {articolo.data.bozza && <span class="etichetta-esempio">{j.bozza}</span>}
     </p>
     <p class="piccolo grigio">
       {j.pubblicatoIl}{" "}
       <time datetime={articolo.data.data.toISOString().slice(0, 10)}>{dataLunga(articolo.data.data, lingua)}</time>
     </p>
-  </Testata>
+  </Apertura>
 
-  <article class="sezione sezione--corta">
-    <div class="sezione__corpo prosa">
+  <article class="lettura">
+    <div class="prosa">
       <Content />
     </div>
   </article>
 
-  <FasciaRichiamata lingua={lingua} />
+  <Richiamata lingua={lingua} />
 </Base>

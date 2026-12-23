@@ -1,17 +1,15 @@
 ---
-// La home: fotografia di apertura con il titolo, metodo e richiamata, servizi su nero,
-// galleria, immobili e «Vendi a noi», chiusura con una fotografia a tutta larghezza.
+// La home: fotografia di apertura, le case in vendita, la pianta che si divide, i servizi, la richiamata.
 import Foto from "../components/Foto.astro";
-import Galleria from "../components/Galleria.astro";
-import Modulo from "../components/Modulo.astro";
+import Pianta from "../components/Pianta.astro";
+import Richiamata from "../components/Richiamata.astro";
 import SchedaImmobile from "../components/SchedaImmobile.astro";
-import Servizi from "../components/Servizi.astro";
+import SenzaCase from "../components/SenzaCase.astro";
 import Base from "../layouts/Base.astro";
-import { NOME, SITE_URL } from "../lib/config";
+import { CONTATTI, NOME, SITE_URL } from "../lib/config";
 import { testi } from "../lib/contenuti";
-import { immobiliVisibili } from "../lib/dati";
-import { immaginiGalleria } from "../lib/galleria";
-import { PERCORSI, percorso, type Lingua } from "../lib/percorsi";
+import { immobiliVisibili, sulMercato } from "../lib/dati";
+import { PERCORSI, percorso, SERVIZI, type Lingua } from "../lib/percorsi";
 
 interface Props {
   lingua: Lingua;
@@ -20,9 +18,9 @@ interface Props {
 const { lingua } = Astro.props;
 const t = testi(lingua);
 const h = t.home;
-const immobili = (await immobiliVisibili()).filter((immobile) => immobile.data.stato === "disponibile");
-const inEvidenza = immobili.slice(0, 3);
-const galleria = immaginiGalleria(lingua);
+const immobili = (await immobiliVisibili()).filter(sulMercato);
+const vendita = immobili.filter((immobile) => immobile.data.contratto === "vendita").slice(0, 6);
+const affitto = immobili.filter((immobile) => immobile.data.contratto === "affitto").slice(0, 3);
 
 const datiStrutturati = {
   "@context": "https://schema.org",
@@ -32,6 +30,8 @@ const datiStrutturati = {
   description: t.meta.descrizione,
   areaServed: { "@type": "AdministrativeArea", name: "Sardegna" },
   address: { "@type": "PostalAddress", addressLocality: "Cagliari", addressCountry: "IT" },
+  ...(CONTATTI.telefono && { telephone: CONTATTI.telefono }),
+  ...(CONTATTI.email && { email: CONTATTI.email }),
 };
 ---
 
@@ -39,90 +39,70 @@ const datiStrutturati = {
   <script slot="testa" type="application/ld+json" set:html={JSON.stringify(datiStrutturati)} />
 
   <section class="eroe">
-    <Foto
-      class="eroe__foto"
-      nome="soggiorno"
-      lingua={lingua}
-      subito
-      sizes="100vw"
-      widths={[640, 960, 1280, 1536]}
-    />
+    <Foto class="eroe__foto" nome="soggiorno" lingua={lingua} subito sizes="100vw" widths={[640, 960, 1280, 1536]} />
     <div class="eroe__testo">
-      <h1 class="t1">
-        {h.titolo.map((riga) => <span class="riga">{riga} </span>)}
-      </h1>
+      <h1 class="t0">{h.titolo.map((riga) => <span>{riga} </span>)}</h1>
       <div class="eroe__sotto">
-        <p class="eroe__intro grande">{h.testo}</p>
-        <div class="eroe__azioni">
-          <a class="bottone bottone--chiaro" href="#richiamata">{h.azione}</a>
-          <a class="link" href="#servizi">{h.vediServizi}</a>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="metodo">
-    <div class="metodo__testa">
-      <div class="metodo__frase">
-        <h2 class="t2">{h.metodo.titolo}</h2>
-        <p class="grande">{h.metodo.testo}</p>
-      </div>
-      <div class="richiamata" id="richiamata">
-        <h3 class="t4">{h.richiamata}</h3>
-        <Modulo tipo="richiamata" lingua={lingua} />
-      </div>
-    </div>
-    <ol class="passi-riga">
-      {
-        h.metodo.passi.map((passo) => (
-          <li>
-            <span class="nome">{passo.nome}</span>
-            <span class="testo">{passo.testo}</span>
-          </li>
-        ))
-      }
-    </ol>
-  </section>
-
-  <Servizi lingua={lingua} />
-
-  <div class="galleria-blocco">
-    <Galleria lingua={lingua} immagini={galleria} />
-  </div>
-
-  {
-    inEvidenza.length > 0 && (
-      <section class="sezione" aria-labelledby="immobili-titolo">
-        <h2 class="t2 sezione__largo" id="immobili-titolo">{h.immobili.alcuni}</h2>
-        <div class="sezione__largo schede">
-          {inEvidenza.map((immobile) => <SchedaImmobile immobile={immobile} lingua={lingua} />)}
-        </div>
-        <p class="sezione__largo">
-          <a class="link" href={percorso("immobili", lingua)}>{h.immobili.tutti}</a>
+        <p class="grande">{h.testo}</p>
+        <p class="eroe__azioni">
+          <a class="bottone bottone--chiaro" href={percorso("vendita", lingua)}>{h.vendita}</a>
+          <a class="bottone bottone--vetro" href={percorso("affitto", lingua)}>{h.affitto}</a>
         </p>
-      </section>
-    )
-  }
-
-  <section class="due-blocchi">
-    <div class="blocco">
-      <h2 class="t2">{inEvidenza.length === 0 ? h.immobili.nessuno : h.immobili.listaTitolo}</h2>
-      <p class="grande">{t.immobili.vuoto.testo}</p>
-      <a class="bottone" href={`${percorso("immobili", lingua)}#lista`}>{h.immobili.lista}</a>
-    </div>
-    <div class="blocco">
-      <Foto nome="prima" lingua={lingua} sizes="(min-width: 900px) 46vw, 92vw" widths={[480, 800, 1200, 1536]} />
-      <h2 class="t3">{h.vendi.titolo}</h2>
-      <p>{h.vendi.testo}</p>
-      <a class="link" href={percorso("vendi", lingua)}>{h.vendi.link}</a>
+      </div>
     </div>
   </section>
 
-  <section class="fascia-foto">
-    <Foto nome="tetti" lingua={lingua} sizes="100vw" widths={[640, 960, 1280, 1536]} />
-    <div class="fascia-foto__testo">
-      <h2 class="t2">{h.chiusura.titolo}</h2>
-      <a class="bottone bottone--chiaro" href={percorso("contatti", lingua)}>{t.menu.parlaConNoi}</a>
+  <section class="vetrina" aria-labelledby="vendita-titolo">
+    <div class="vetrina__testa">
+      <h2 class="t1" id="vendita-titolo">{h.vendita}</h2>
+      {vendita.length > 0 && <a class="link" href={percorso("vendita", lingua)}>{h.tutteVendita}</a>}
+    </div>
+    {vendita.length > 0 ? (
+      <div class="schede" data-quante={Math.min(vendita.length, 3)}>
+        {vendita.map((immobile) => <SchedaImmobile immobile={immobile} lingua={lingua} />)}
+      </div>
+    ) : <SenzaCase lingua={lingua} titolo={t.immobili.vendita.vuoto} />}
+  </section>
+
+  <Pianta lingua={lingua} />
+
+  {affitto.length > 0 && (
+    <section class="vetrina" aria-labelledby="affitto-titolo">
+      <div class="vetrina__testa">
+        <h2 class="t1" id="affitto-titolo">{h.affitto}</h2>
+        <a class="link" href={percorso("affitto", lingua)}>{h.tutteAffitto}</a>
+      </div>
+      <div class="schede" data-quante={affitto.length}>
+        {affitto.map((immobile) => <SchedaImmobile immobile={immobile} lingua={lingua} sizes={affitto.length === 1 ? "(min-width: 800px) 60vw, 92vw" : undefined} />)}
+      </div>
+    </section>
+  )}
+
+  <section class="fascia-servizi">
+    <div class="fascia-servizi__testa">
+      <h2 class="t2">{h.servizi.titolo}</h2>
+      <p class="grande">{h.servizi.testo}</p>
+    </div>
+    <ul class="indice">
+      {SERVIZI.map((servizio) => (
+        <li>
+          <a href={percorso(servizio, lingua)}>
+            <span class="t2">{t.servizi.voci[servizio].nome}</span>
+            <span>{t.servizi.voci[servizio].riga}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="affianco">
+    <Foto nome="prima" lingua={lingua} sizes="(min-width: 900px) 58vw, 100vw" widths={[640, 960, 1280, 1536]} />
+    <div class="affianco__testo">
+      <h2 class="t2">{h.vendi.titolo}</h2>
+      <p class="grande">{h.vendi.testo}</p>
+      <a class="bottone" href={percorso("vendi", lingua)}>{h.vendi.link}</a>
     </div>
   </section>
+
+  <Richiamata lingua={lingua} />
 </Base>

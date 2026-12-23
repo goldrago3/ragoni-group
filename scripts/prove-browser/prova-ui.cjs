@@ -1,4 +1,4 @@
-// Prove nel browser sul sito acceso (npm run dev): menu, servizi, galleria, filtri, moduli,
+// Prove nel browser sul sito acceso (npm run dev): case, pianta, scheda, moduli,
 // cambio lingua, menu del telefono, accessibilità con axe a 1440 e 390 px.
 // Uso: npm run prova:browser   (istruzioni in LEGGIMI.md)
 const { chromium } = require('playwright');
@@ -24,31 +24,28 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   verifica('intestazione piena dopo lo scorrimento', (await fondo()) === 'rgb(255, 255, 255)', await fondo());
   await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(500);
 
-  // servizi: passando su una voce cambia la fotografia accanto
-  await p.locator('#servizi').scrollIntoViewIfNeeded();
-  await p.locator('[data-servizio=investimenti]').hover(); await p.waitForTimeout(200);
-  verifica('servizi: la fotografia segue la voce', await p.locator('.servizi__strato[data-attiva]').getAttribute('data-per') === 'investimenti' && await p.locator('.servizi__strato[data-attiva]').count() === 1);
-  await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(300);
+  // le case: tre schede in vendita, prezzo «da», seconda fotografia al passaggio
+  verifica('home: tre case in vendita e una in affitto', await p.locator('.vetrina').first().locator('[data-immobile]').count() === 3 && await p.locator('[data-immobile]').count() === 4);
+  verifica('home: prezzo «da» quando ci sono più soluzioni', (await p.locator('.scheda__prezzo').first().textContent()).startsWith('da 162.000'));
+  await p.locator('[data-immobile]').first().hover(); await p.waitForTimeout(600);
+  verifica('passando sulla casa si vede la seconda fotografia', await p.locator('.scheda__seconda').first().evaluate(e => getComputedStyle(e).opacity) === '1');
 
-  // menu Servizi
-  await p.locator('.nav summary').first().click();
-  verifica('menu Servizi aperto', await p.locator('.nav details').first().evaluate(d => d.open));
-  verifica('pannello con 4 servizi visibile', await p.locator('.nav details[open] .pannello a').count() === 4 && await p.locator('.nav details[open] .pannello').isVisible());
-  await p.screenshot({ path: out + '/ui-menu-servizi.png', clip: { x: 0, y: 0, width: 1440, height: 420 } });
-  await p.locator('.nav summary').nth(1).click();
-  verifica('aprendo Immobili si chiude Servizi', await p.locator('.nav details').first().evaluate(d => !d.open) && await p.locator('.nav details').nth(1).evaluate(d => d.open));
-  await p.screenshot({ path: out + '/ui-menu-immobili.png', clip: { x: 0, y: 0, width: 1440, height: 300 } });
-  await p.keyboard.press('Escape');
-  verifica('Esc chiude il menu', await p.locator('.nav details[open]').count() === 0);
-  await p.locator('.nav summary').first().click(); await p.mouse.click(700, 700);
-  verifica('clic fuori chiude il menu', await p.locator('.nav details[open]').count() === 0);
+  // la pianta: da sola ripercorre i lavori, poi comanda chi guarda
+  const fase = () => p.locator('[data-pianta] input:checked').getAttribute('value');
+  const opacita = c => p.locator(c).evaluate(e => Number(getComputedStyle(e).opacity));
+  verifica('pianta: si parte da «Prima»', (await fase()) === 'prima');
+  await p.locator('.pianta__disegno').evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await p.waitForTimeout(5200);
+  verifica('pianta: da sola arriva a «Dopo», due case arredate', (await fase()) === 'dopo' && await opacita('.p-arredi') === 1 && await opacita('.p-vecchi') === 0);
+  await p.locator('[data-pianta] label', { hasText: 'Cantiere' }).click(); await p.waitForTimeout(1500);
+  verifica('pianta: «Cantiere» mostra giallo e rosso', await p.locator('.p-vecchi path').evaluate(e => getComputedStyle(e).stroke) === 'rgb(240, 180, 0)' && await p.locator('.p-nuovi path').first().evaluate(e => getComputedStyle(e).stroke) === 'rgb(179, 32, 47)');
+  await p.locator('[data-pianta]').screenshot({ path: out + '/ui-pianta.png' });
 
-  // galleria
-  const attiva = () => p.locator('[data-diapositiva]').evaluateAll(els => els.findIndex(e => e.hasAttribute('data-attiva')));
-  const prima = await attiva();
-  await p.locator('.galleria__comandi [data-passo="1"]').click();
-  verifica('la freccia cambia immagine', (await attiva()) !== prima);
-  verifica('annuncio per lettori di schermo', (await p.locator('[data-conteggio]').textContent()).includes('2 di 4'));
+  // /founder non è collegato da nessuna parte e «chiavi in mano» non c'è più
+  const collegamenti = await p.locator('a').evaluateAll(els => els.map(e => e.href).join(' '));
+  const casa = await p.locator('body').innerText();
+  verifica('nessun collegamento a /founder in home', !collegamenti.includes('founder'));
+  verifica('niente «chiavi in mano» in home', !/chiavi in mano/i.test(casa));
 
   // modulo richiamata: errori e invio
   const modulo = p.locator('form[data-modulo]').first();
@@ -62,7 +59,7 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   await modulo.locator('button[type=submit]').click();
   await p.locator('[data-esito]:not([hidden])').first().waitFor({ timeout: 8000 });
   verifica('messaggio di conferma', (await p.locator('[data-esito]:not([hidden])').first().textContent()).includes('Richiesta ricevuta'));
-  await p.locator('.metodo__testa').screenshot({ path: out + '/ui-modulo-ok.png' });
+  await p.locator('#richiamata').screenshot({ path: out + '/ui-modulo-ok.png' });
 
   // nessuna immagine rotta in home (dopo aver scorso tutta la pagina)
   await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise(r => setTimeout(r, 120)); } });
@@ -78,29 +75,39 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
 
   // un solo carattere, senza segnaposto in vista fuori dagli esempi
   const caratteri = await p.evaluate(() => [...new Set([...document.querySelectorAll('body *')].map(e => getComputedStyle(e).fontFamily.split(',')[0].replace(/"/g, '')))]);
-  verifica('tutta la home in Schibsted Grotesk', caratteri.length === 1 && caratteri[0] === 'Schibsted Grotesk Variable' && await p.evaluate(() => document.fonts.check('480 40px "Schibsted Grotesk Variable"')), caratteri.join(', '));
-  for (const percorso of ['/chi-siamo', '/contatti', '/ristrutturazioni', '/en/about', '/en/contact']) {
+  verifica('tutta la home in Mona Sans', caratteri.length === 1 && caratteri[0] === 'Mona Sans Variable' && await p.evaluate(() => document.fonts.check('500 40px "Mona Sans Variable"')), caratteri.join(', '));
+  for (const percorso of ['/chi-siamo', '/contatti', '/servizi', '/servizi/analisi-di-investimento', '/in-vendita', '/en/about', '/en/contact', '/founder']) {
     await p.goto(B + percorso, { waitUntil: 'networkidle' });
     const testo = await p.locator('body').innerText();
     verifica('nessun segnaposto in ' + percorso, !/\[[A-ZÀ-Ú]/.test(testo), (testo.match(/\[[A-ZÀ-Ú][^\]]*\]/) || [])[0]);
   }
 
-  // filtri immobili (esempi, solo in locale)
+  // elenchi e rimandi
   await p.goto(B + '/immobili', { waitUntil: 'networkidle' });
-  const visibili = () => p.locator('[data-immobile]:not([hidden])').count();
-  verifica('tre schede di esempio', await visibili() === 3);
-  await p.selectOption('#filtro-contratto', 'affitto');
-  verifica('filtro affitto: 1 scheda', await visibili() === 1 && (await p.locator('[data-conteggio]').textContent()) === '1 immobile');
-  await p.selectOption('#filtro-contratto', ''); await p.fill('#filtro-mq', '100');
-  verifica('filtro 100 m²: 1 scheda', await visibili() === 1);
-  await p.fill('#filtro-mq', ''); await p.fill('#filtro-prezzo', '500');
-  verifica('filtro prezzo 500: nessuna, con messaggio', await visibili() === 0 && await p.locator('[data-nessuno]').isVisible());
-  await p.locator('.filtri__azzera').click(); await p.waitForTimeout(100);
-  verifica('azzera i filtri', await visibili() === 3);
-  await p.goto(B + '/immobili?contratto=vendita', { waitUntil: 'networkidle' });
-  verifica('/immobili?contratto=vendita arriva filtrato', await visibili() === 2 && await p.inputValue('#filtro-contratto') === 'vendita');
+  verifica('/immobili rimanda a /in-vendita', new URL(p.url()).pathname === '/in-vendita' && await p.locator('[data-immobile]').count() === 3);
+  verifica('la voce del menu è segnata', (await p.locator('.nav a[aria-current=page]').textContent()) === 'In vendita');
+
+  // la scheda di una casa: scelta della soluzione, prezzo, messaggio già scritto
+  await p.goto(B + '/immobili/esempio-due-case-centro', { waitUntil: 'networkidle' });
+  const prezzo = () => p.locator('.prodotto__prezzo').textContent();
+  const messaggio = () => p.locator('[data-messaggio]').inputValue();
+  verifica('scheda: prezzo a partire da', (await prezzo()).startsWith('da 162.000'), await prezzo());
+  await p.locator('.soluzione', { hasText: 'Trilocale' }).click();
+  verifica('scheda: scegliendo il trilocale cambia il prezzo', (await prezzo()).startsWith('189.000'), await prezzo());
+  verifica('scheda: il messaggio nomina la soluzione', (await messaggio()).includes('soluzione «Trilocale»'), await messaggio());
+  await p.fill('[data-messaggio]', 'Lo scrivo io');
+  await p.locator('.soluzione', { hasText: 'Bilocale' }).click();
+  verifica('scheda: un messaggio scritto a mano non si tocca', (await messaggio()) === 'Lo scrivo io');
+  await p.locator('.prodotto').screenshot({ path: out + '/ui-scheda.png' });
+  const riquadro = await p.locator('.prodotto__scheda').evaluate(async e => { window.scrollTo({ top: 700, behavior: 'instant' }); await new Promise(r => setTimeout(r, 200)); return e.getBoundingClientRect().top; });
+  verifica('scheda: prezzo e dati restano in vista scorrendo', riquadro > 0 && riquadro < 120, String(riquadro));
+
+  // /founder: fuori dai motori di ricerca, senza menu
+  await p.goto(B + '/founder', { waitUntil: 'networkidle' });
+  verifica('/founder: noindex e senza menu', (await p.locator('meta[name=robots]').getAttribute('content')).includes('noindex') && await p.locator('.intestazione').count() === 0);
 
   // lista immobili: consenso obbligatorio
+  await p.goto(B + '/in-vendita', { waitUntil: 'networkidle' });
   const lista = p.locator('#lista form[data-modulo]');
   await lista.locator('[name=email]').fill('prova@esempio.it');
   await lista.locator('button[type=submit]').click();
@@ -108,9 +115,9 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   await p.locator('#lista').screenshot({ path: out + '/ui-lista-errore.png' });
 
   // cambio lingua
-  await p.goto(B + '/aste', { waitUntil: 'networkidle' });
-  await p.locator('.lingue a[hreflang=en]').click(); await p.waitForLoadState('networkidle');
-  verifica('cambio lingua da /aste porta a /en/auctions', new URL(p.url()).pathname === '/en/auctions' && await p.locator('html').getAttribute('lang') === 'en');
+  await p.goto(B + '/servizi/aste-giudiziarie', { waitUntil: 'networkidle' });
+  await p.locator('.nav__lingua').click(); await p.waitForLoadState('networkidle');
+  verifica('cambio lingua dalle aste alla pagina inglese', new URL(p.url()).pathname === '/en/services/court-auctions' && await p.locator('html').getAttribute('lang') === 'en');
   await ctx.close();
 
   // ---------- telefono ----------
@@ -120,15 +127,25 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   await t.locator('.menu-telefono > summary').click();
   verifica('menu del telefono aperto', await t.locator('.menu-telefono .foglio').isVisible());
   await t.screenshot({ path: out + '/ui-menu-telefono.png' });
-  await t.locator('.foglio a', { hasText: 'Aste giudiziarie' }).click(); await t.waitForLoadState('networkidle');
-  verifica('dal menu del telefono si arriva ad /aste', new URL(t.url()).pathname === '/aste');
+  await t.locator('.foglio a', { hasText: 'Servizi' }).click(); await t.waitForLoadState('networkidle');
+  verifica('dal menu del telefono si arriva a /servizi', new URL(t.url()).pathname === '/servizi');
+  await t.goto(B + '/immobili/esempio-due-case-centro', { waitUntil: 'networkidle' });
+  verifica('telefono: prezzo e bottone restano in basso', await t.locator('.barra-prezzo').evaluate(e => Math.abs(e.getBoundingClientRect().bottom - innerHeight) < 2));
+  for (const largo of [320, 390, 768, 1024, 1920]) {
+    await t.setViewportSize({ width: largo, height: 844 });
+    for (const percorso of ['/', '/in-vendita', '/immobili/esempio-due-case-centro', '/servizi', '/servizi/investimenti', '/chi-siamo', '/contatti', '/en']) {
+      await t.goto(B + percorso);
+      const fuori = await t.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (fuori > 0) verifica(`${largo}px ${percorso}: niente scorrimento di lato`, false, fuori + 'px');
+    }
+  }
   await tel.close();
 
   // ---------- accessibilità (axe) ----------
   const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
   for (const w of [1440, 390]) {
     const c = await b.newContext({ viewport: { width: w, height: 900 } }); const a = await c.newPage();
-    for (const percorso of ['/', '/aste', '/ristrutturazioni', '/immobili', '/immobili/esempio-bilocale-cagliari', '/vendi-a-noi', '/chi-siamo', '/contatti', '/privacy', '/en', '/en/renovations', '/journal/come-funziona-un-asta-giudiziaria', '/progetti']) {
+    for (const percorso of ['/', '/in-vendita', '/in-affitto', '/immobili/esempio-due-case-centro', '/servizi', '/servizi/aste-giudiziarie', '/servizi/investimenti', '/vendi-a-noi', '/chi-siamo', '/contatti', '/privacy', '/founder', '/en', '/en/services/investment-analysis', '/journal/come-funziona-un-asta-giudiziaria', '/progetti']) {
       await a.goto(B + percorso, { waitUntil: 'networkidle' });
       await a.evaluate(axe);
       const esito = await a.evaluate(async () => (await axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'best-practice'] })).violations.map(v => v.id + ' (' + v.nodes.length + '): ' + v.nodes[0].html.slice(0, 90)));

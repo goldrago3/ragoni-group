@@ -1,6 +1,6 @@
 ---
 // Privacy e Cookie: bozze in attesa della revisione legale, fuori dai motori di ricerca.
-import Testata from "../components/Testata.astro";
+import Apertura from "../components/Apertura.astro";
 import Base from "../layouts/Base.astro";
 import { INFORMATIVA_VERSIONE } from "../lib/config";
 import { testi } from "../lib/contenuti";
@@ -17,12 +17,12 @@ const testo = l[pagina];
 ---
 
 <Base lingua={lingua} titolo={testo.titoloPagina} percorsi={PERCORSI[pagina]} nonIndicizzare>
-  <Testata titolo={testo.titolo} misura="t2">
+  <Apertura titolo={testo.titolo}>
     <p slot="sopra"><span class="avviso-bozza">{l.bozza}</span></p>
-  </Testata>
+  </Apertura>
 
-  <section class="sezione sezione--corta">
-    <div class="sezione__corpo prosa">
+  <section class="lettura">
+    <div class="prosa">
       {
         testo.sezioni.map((sezione) => (
           <>

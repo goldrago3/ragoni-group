@@ -14,9 +14,11 @@ interface Props {
   interesse?: string;
   /** Slug dell'immobile, nelle richieste che partono da una scheda. */
   immobile?: string;
+  /** Testo già scritto nel messaggio: chi scrive lo può cambiare. */
+  messaggio?: string;
 }
 
-const { tipo, lingua, disposizione = "colonna", interesse, immobile } = Astro.props;
+const { tipo, lingua, disposizione = "colonna", interesse, immobile, messaggio } = Astro.props;
 const m = testi(lingua).moduli;
 const id = `${tipo}-${Math.random().toString(36).slice(2, 8)}`;
 const messaggi = {
@@ -96,7 +98,7 @@ const cerco = Object.entries(m.listaInteressi);
     }
 
     {
-      tipo === "contatto" && (
+      tipo === "contatto" && !immobile && (
         <div class="campo">
           <label for={`${id}-interesse`}>{m.interesse}</label>
           <select id={`${id}-interesse`} name="interesse">
@@ -111,7 +113,7 @@ const cerco = Object.entries(m.listaInteressi);
       tipo === "contatto" && (
         <div class="campo campo--largo">
           <label for={`${id}-messaggio`}>{m.messaggio}</label>
-          <textarea id={`${id}-messaggio`} name="messaggio" required maxlength="4000" aria-describedby={`${id}-messaggio-errore`} />
+          <textarea id={`${id}-messaggio`} name="messaggio" required maxlength="4000" aria-describedby={`${id}-messaggio-errore`} data-messaggio set:text={messaggio ?? ""} />
           <p class="errore" id={`${id}-messaggio-errore`} data-errore-di="messaggio" hidden />
         </div>
       )

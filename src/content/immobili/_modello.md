@@ -23,6 +23,19 @@ sintesi_en: "One line that says what it is and why it matters."
 #   - src: ../../assets/immobili/bilocale-via-roma/01.jpg
 #     alt: "Soggiorno con cucina a vista"
 #     alt_en: "Living room with open kitchen"
+# Se la stessa casa si vende in più modi (unità, pacchetti), la scheda mostra «da …» e fa scegliere:
+# soluzioni:
+#   - nome: "Bilocale"
+#     nome_en: "One-bedroom flat"
+#     nota: "56 m², soggiorno con cucina, camera, bagno"
+#     nota_en: "56 m², living room with kitchen, bedroom, bathroom"
+#     prezzo: 162000
+#     stato: disponibile        # come sopra: una soluzione venduta resta visibile ma non si sceglie
+# compreso: ["Impianti nuovi", "Bagno completo"]
+# compreso_en: ["New systems", "Complete bathroom"]
+# consegna: "Primavera 2027"
+# consegna_en: "Spring 2027"
+# planimetria: ../../assets/immobili/bilocale-via-roma/pianta.png
 render: false                 # true = le immagini sono render: compare l'etichetta «Render»
 pubblicato_il: 2026-12-01
 bozza: false                  # true = si vede solo in locale

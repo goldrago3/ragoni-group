@@ -1,0 +1,24 @@
+---
+// Chi compra dall'estero, con i tre obiettivi: affittare, viverci, rivendere.
+import { testi } from "../lib/contenuti";
+import type { Lingua } from "../lib/percorsi";
+import Foto from "./Foto.astro";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const t = testi(lingua).internazionali;
+---
+
+<section class="internazionali">
+  <Foto nome="tetti" lingua={lingua} sizes="100vw" widths={[640, 960, 1280, 1536]} />
+  <div class="internazionali__testo">
+    <h2 class="t2">{t.titolo}</h2>
+    <p class="grande">{t.testo}</p>
+  </div>
+  <ul class="terzi">
+    {t.obiettivi.map((obiettivo) => <li><h3 class="t4">{obiettivo.nome}</h3><p>{obiettivo.testo}</p></li>)}
+  </ul>
+</section>

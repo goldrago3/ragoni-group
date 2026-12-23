@@ -116,7 +116,7 @@ if (codice === 0) {
   verifica("testo in Markdown reso", scheda.includes("<strong>scritto</strong>"));
   verifica("foto nell'ordine giusto (la prima è la cucina)", scheda.indexOf("Cucina dal gestionale") > -1 && scheda.indexOf("Cucina dal gestionale") < scheda.indexOf("Seconda foto"));
   verifica("foto ridotte da Astro (/_astro/)", /src="\/_astro\/[^"]+\.webp"/.test(scheda), "nessuna immagine in /_astro/");
-  const elenco = await pagina("immobili");
+  const elenco = await pagina("in-vendita");
   verifica("l'immobile è nell'elenco", elenco.includes("/immobili/bilocale-prova-gestionale"));
   const progetto = await pagina("progetti", "progetto-prova-gestionale");
   verifica("pagina del progetto", progetto.includes("Frazionamento dal gestionale"));

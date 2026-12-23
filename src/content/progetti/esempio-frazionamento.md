@@ -1,6 +1,6 @@
 ---
-titolo: "[ESEMPIO] Frazionamento in due unità"
-titolo_en: "[EXAMPLE] Subdivision into two units"
+titolo: "Frazionamento in due unità"
+titolo_en: "Subdivision into two units"
 citta: Cagliari
 intervento: frazionamento
 mq: 120

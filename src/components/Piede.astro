@@ -1,9 +1,10 @@
 ---
-// Piede nero: il marchio a tutta larghezza, le pagine in colonne, i dati societari in fondo.
-import { AREA_RISERVATA_ATTIVA, AREA_RISERVATA_URL, CONTATTI, NOME, SOCIETA } from "../lib/config";
+// Piede: nome in grande, le pagine, i recapiti (solo quelli compilati in config.ts) e i dati di legge.
+// «Progetti» e «Journal» compaiono solo quando hanno contenuti.
+import { CONTATTI, NOME, SOCIETA } from "../lib/config";
 import { testi } from "../lib/contenuti";
 import { articoliVisibili, progettiVisibili } from "../lib/dati";
-import { percorso, SERVIZI, type Lingua } from "../lib/percorsi";
+import { MENU, percorso, SERVIZI, type Lingua } from "../lib/percorsi";
 
 interface Props {
   lingua: Lingua;
@@ -11,64 +12,37 @@ interface Props {
 
 const { lingua } = Astro.props;
 const t = testi(lingua);
-const haProgetti = (await progettiVisibili()).length > 0;
-const haArticoli = (await articoliVisibili(lingua)).length > 0;
-const immobili = percorso("immobili", lingua);
-const sede = [SOCIETA.indirizzo, SOCIETA.citta].filter(Boolean).join(", ");
-
-const colonne = [
-  {
-    titolo: t.menu.servizi,
-    voci: SERVIZI.map((chiave) => ({ href: percorso(chiave, lingua), nome: t.servizi[chiave].nome })),
-  },
-  {
-    titolo: t.menu.immobili,
-    voci: [
-      { href: `${immobili}?contratto=vendita`, nome: t.menu.inVendita },
-      { href: `${immobili}?contratto=affitto`, nome: t.menu.inAffitto },
-      { href: percorso("vendi", lingua), nome: t.menu.vendiANoi },
-    ],
-  },
-  {
-    titolo: "Ragoni Group",
-    voci: [
-      { href: percorso("chiSiamo", lingua), nome: t.menu.chiSiamo },
-      ...(haProgetti ? [{ href: percorso("progetti", lingua), nome: t.menu.progetti }] : []),
-      ...(haArticoli ? [{ href: percorso("journal", lingua), nome: t.menu.journal }] : []),
-    ],
-  },
+const altre = [
+  { href: percorso("vendi", lingua), nome: t.piede.vendi },
+  ...((await progettiVisibili()).length > 0 ? [{ href: percorso("progetti", lingua), nome: t.piede.progetti }] : []),
+  ...((await articoliVisibili(lingua)).length > 0 ? [{ href: percorso("journal", lingua), nome: t.piede.journal }] : []),
 ];
+const legali = [
+  NOME,
+  SOCIETA.ragioneSociale !== NOME ? SOCIETA.ragioneSociale : "",
+  SOCIETA.indirizzo ? `${SOCIETA.indirizzo}, ${SOCIETA.citta}` : SOCIETA.citta,
+  SOCIETA.partitaIva ? `${t.piede.partitaIva} ${SOCIETA.partitaIva}` : "",
+].filter(Boolean);
 ---
 
-<footer class="piede scuro">
-  <svg class="piede__marchio" viewBox="0 0 1000 178" role="img" aria-label="Ragoni Group">
-    <text x="-9" y="134" textLength="1005" lengthAdjust="spacing">Ragoni Group</text>
-  </svg>
-
-  <div class="piede__colonne">
-    {
-      colonne.map((colonna) => (
-        <nav class="piede__colonna" aria-label={colonna.titolo}>
-          <p class="piede__titolo">{colonna.titolo}</p>
-          {colonna.voci.map((voce) => <a href={voce.href}>{voce.nome}</a>)}
-        </nav>
-      ))
-    }
-    <div class="piede__colonna">
-      <p class="piede__titolo">{t.menu.contatti}</p>
-      {CONTATTI.email && <a href={`mailto:${CONTATTI.email}`}>{CONTATTI.email}</a>}
-      {CONTATTI.telefono && <a href={`tel:${CONTATTI.telefono.replace(/[^+\d]/g, "")}`}>{CONTATTI.telefono}</a>}
-      <a href={percorso("contatti", lingua)}>{t.menu.parlaConNoi}</a>
-      <p class="piede__riga">{sede}</p>
-    </div>
-  </div>
-
+<footer class="piede">
+  <p class="piede__marchio" aria-hidden="true">{NOME}</p>
+  <nav class="piede__colonne" aria-label={t.piede.navigazione}>
+    <ul>{MENU.map((pagina) => <li><a href={percorso(pagina, lingua)}>{t.menu[pagina]}</a></li>)}</ul>
+    <ul>{SERVIZI.map((servizio) => <li><a href={percorso(servizio, lingua)}>{t.servizi.voci[servizio].nome}</a></li>)}</ul>
+    <ul>{altre.map((voce) => <li><a href={voce.href}>{voce.nome}</a></li>)}</ul>
+    {(CONTATTI.telefono || CONTATTI.email) && (
+      <ul>
+        {CONTATTI.telefono && <li><a href={`tel:${CONTATTI.telefono.replace(/[^+\d]/g, "")}`}>{CONTATTI.telefono}</a></li>}
+        {CONTATTI.email && <li><a href={`mailto:${CONTATTI.email}`}>{CONTATTI.email}</a></li>}
+      </ul>
+    )}
+  </nav>
   <div class="piede__fondo">
-    <p>{SOCIETA.ragioneSociale || NOME}{SOCIETA.partitaIva && `, ${t.piede.partitaIva} ${SOCIETA.partitaIva}`}</p>
-    <p class="piede__legali">
+    <p>{legali.join(", ")}</p>
+    <p>
       <a href={percorso("privacy", lingua)}>{t.piede.privacy}</a>
       <a href={percorso("cookie", lingua)}>{t.piede.cookie}</a>
-      {AREA_RISERVATA_ATTIVA && <a href={AREA_RISERVATA_URL} rel="nofollow">{t.piede.areaRiservata}</a>}
     </p>
   </div>
 </footer>

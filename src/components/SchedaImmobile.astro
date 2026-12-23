@@ -1,60 +1,50 @@
 ---
-// La scheda di un immobile negli elenchi. I dati negli attributi data-* servono ai filtri.
-import { Image } from "astro:assets";
-import { testi } from "../lib/contenuti";
-import { misure } from "../lib/foto";
-import { daMostrareComeLocale, euro, numero, type Immobile } from "../lib/dati";
+// Una casa negli elenchi, come un prodotto: fotografia verticale, nome, dati, prezzo.
+// Passandoci sopra si vede la seconda fotografia.
+import { componi, testi } from "../lib/contenuti";
+import { daMostrareComeLocale, euro, numero, prezzoDi, type Immobile } from "../lib/dati";
 import { percorsoScheda, type Lingua } from "../lib/percorsi";
-import Segnaposto from "./Segnaposto.astro";
+import ImmagineSito from "./ImmagineSito.astro";
 
 interface Props {
   immobile: Immobile;
   lingua: Lingua;
   /** Livello del titolo: 2 negli elenchi, 3 sotto un titolo di sezione. */
   livello?: 2 | 3;
+  sizes?: string;
+  /** true = è tra le prime cose che si vedono: si carica subito. */
+  subito?: boolean;
 }
 
-const { immobile, lingua, livello = 3 } = Astro.props;
+const { immobile, lingua, livello = 3, sizes = "(min-width: 1000px) 31vw, (min-width: 640px) 46vw, 92vw", subito = false } = Astro.props;
 const Titolo = `h${livello}` as "h2" | "h3";
 const dati = immobile.data;
 const t = testi(lingua).immobili;
 const titolo = lingua === "en" ? (dati.titolo_en ?? dati.titolo) : dati.titolo;
-const copertina = dati.copertina ?? dati.foto[0]?.src;
-const righe = [
-  dati.zona ? `${dati.citta}, ${dati.zona}` : dati.citta,
+const prima = dati.copertina ?? dati.foto[0]?.src;
+const seconda = dati.foto.map((foto) => foto.src).find((src) => (typeof src === "string" ? src : src.src) !== (typeof prima === "string" ? prima : prima?.src));
+const luogo = dati.zona ? `${dati.zona}, ${dati.citta}` : dati.citta;
+const misure = [
   `${numero(dati.mq, lingua)} m²`,
-  dati.locali ? `${dati.locali} ${t.scheda.locali.toLowerCase()}` : null,
+  dati.locali ? (dati.locali === 1 ? t.scheda.unLocale : componi(t.scheda.nLocali, { n: dati.locali })) : null,
 ].filter(Boolean);
-const prezzo = dati.prezzo
-  ? `${euro(dati.prezzo, lingua)}${dati.contratto === "affitto" ? ` ${t.scheda.alMese}` : ""}`
-  : t.scheda.suRichiesta;
+const { valore, daPartire } = prezzoDi(dati);
+const cifra = valore ? euro(valore, lingua) : t.scheda.suRichiesta;
+const prezzo = `${daPartire ? componi(t.scheda.da, { prezzo: cifra }) : cifra}${valore && dati.contratto === "affitto" ? ` ${t.scheda.alMese}` : ""}`;
+const larghezze = [480, 720, 960, 1200];
 ---
 
-<a
-  class="scheda"
-  href={percorsoScheda("immobili", lingua, immobile.id)}
-  data-immobile
-  data-contratto={dati.contratto}
-  data-citta={dati.citta}
-  data-tipo={dati.tipo}
-  data-mq={dati.mq}
-  data-prezzo={dati.prezzo ?? ""}
->
+<a class="scheda" href={percorsoScheda("immobili", lingua, immobile.id)} data-immobile>
   <div class="scheda__foto">
-    {
-      copertina ? (
-        <Image src={copertina} {...misure(copertina)} alt="" widths={[480, 720, 960]} sizes="(min-width: 1100px) 31vw, (min-width: 700px) 46vw, 92vw" />
-      ) : (
-        <Segnaposto testo={t.scheda.fotoSegnaposto} />
-      )
-    }
-    <span class="scheda__stato">
-      {dati.stato === "disponibile" ? t.scheda[dati.contratto] : t.stati[dati.stato]}
-    </span>
-    {copertina && dati.render && <span class="etichetta-render">{testi(lingua).home.galleria.render}</span>}
+    {prima && <ImmagineSito src={prima} alt="" widths={larghezze} sizes={sizes} loading={subito ? "eager" : "lazy"} />}
+    {prima && seconda && <ImmagineSito class="scheda__seconda" src={seconda} alt="" widths={larghezze} sizes={sizes} />}
+    {dati.stato !== "disponibile" && <span class="scheda__stato">{t.stati[dati.stato]}</span>}
+    {prima && dati.render && <span class="etichetta-render">{t.scheda.render}</span>}
   </div>
-  <Titolo class="scheda__titolo t4">{titolo}</Titolo>
-  <p class="scheda__dati">{righe.join(", ")}</p>
-  <p class="scheda__prezzo cifre">{prezzo}</p>
-  {daMostrareComeLocale(immobile) && <p class="piccolo spazio-8"><span class="etichetta-locale">{t.esempio}</span></p>}
+  <div class="scheda__testo">
+    <Titolo class="scheda__titolo t4">{titolo}</Titolo>
+    <p class="scheda__prezzo">{prezzo}</p>
+    <p class="scheda__dati">{luogo}<br />{misure.join(", ")}</p>
+    {daMostrareComeLocale(immobile) && <p><span class="etichetta-esempio">{t.esempio}</span></p>}
+  </div>
 </a>

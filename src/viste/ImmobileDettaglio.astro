@@ -1,12 +1,14 @@
 ---
-// La pagina di un immobile: fotografie, dati, descrizione e richiesta di informazioni.
+// La pagina di una casa, fatta come quella di un prodotto: fotografie a sinistra e, sempre in vista
+// a destra, nome, prezzo, scelta della soluzione, dati e richiesta. Sul telefono le fotografie si
+// scorrono con il dito e prezzo e bottone restano in basso.
 import { render } from "astro:content";
-import Galleria from "../components/Galleria.astro";
+import ImmagineSito from "../components/ImmagineSito.astro";
 import Modulo from "../components/Modulo.astro";
-import Testata from "../components/Testata.astro";
 import Base from "../layouts/Base.astro";
-import { testi } from "../lib/contenuti";
-import { daMostrareComeLocale, euro, numero, type Immobile } from "../lib/dati";
+import { CONTATTI } from "../lib/config";
+import { componi, testi } from "../lib/contenuti";
+import { daMostrareComeLocale, euro, numero, prezzoDi, sulMercato, type Immobile } from "../lib/dati";
 import { percorso, percorsoScheda, type Lingua } from "../lib/percorsi";
 
 interface Props {
@@ -16,69 +18,143 @@ interface Props {
 
 const { lingua, immobile } = Astro.props;
 const dati = immobile.data;
-const t = testi(lingua).immobili;
+const tutti = testi(lingua);
+const t = tutti.immobili;
 const s = t.scheda;
 const { Content } = await render(immobile);
+const scegli = <T,>(it: T, en: T | undefined): T => (lingua === "en" ? (en ?? it) : it);
 
-const titolo = lingua === "en" ? (dati.titolo_en ?? dati.titolo) : dati.titolo;
-const sintesi = lingua === "en" ? (dati.sintesi_en ?? dati.sintesi) : dati.sintesi;
+const titolo = scegli(dati.titolo, dati.titolo_en);
+const sintesi = scegli(dati.sintesi, dati.sintesi_en);
 const paragrafiEn = lingua === "en" && dati.testo_en ? dati.testo_en.split(/\n\s*\n/) : null;
-const prezzo = dati.prezzo
-  ? `${euro(dati.prezzo, lingua)}${dati.contratto === "affitto" ? ` ${s.alMese}` : ""}`
-  : s.suRichiesta;
-const immagini = dati.foto.map((foto) => ({
-  src: foto.src,
-  alt: lingua === "en" ? (foto.alt_en ?? foto.alt) : foto.alt,
-  render: dati.render,
-}));
+const luogo = dati.zona ? `${dati.zona}, ${dati.citta}` : dati.citta;
+const alMese = dati.contratto === "affitto" ? ` ${s.alMese}` : "";
+const scritto = (valore?: number) => (valore ? `${euro(valore, lingua)}${alMese}` : s.suRichiesta);
+const { valore, daPartire } = prezzoDi(dati);
+const prezzo = daPartire ? componi(s.da, { prezzo: scritto(valore) }) : scritto(valore);
+
+const soluzioni = dati.soluzioni.map((soluzione) => {
+  const nome = scegli(soluzione.nome, soluzione.nome_en);
+  return {
+    nome,
+    nota: scegli(soluzione.nota, soluzione.nota_en),
+    prezzo: scritto(soluzione.prezzo),
+    libera: soluzione.stato === "disponibile",
+    stato: t.stati[soluzione.stato],
+    frase: componi(s.messaggioSoluzione, { titolo, soluzione: nome }),
+  };
+});
+const foto = dati.foto.length > 0 ? dati.foto : dati.copertina ? [{ src: dati.copertina, alt: titolo, alt_en: titolo }] : [];
 const righe = [
-  [s.stato, dati.stato === "disponibile" ? s[dati.contratto] : t.stati[dati.stato]],
+  dati.stato !== "disponibile" ? [s.stato, t.stati[dati.stato]] : null,
   [s.tipo, t.tipi[dati.tipo]],
-  [s.zona, dati.zona ? `${dati.citta}, ${dati.zona}` : dati.citta],
   [s.mq, `${numero(dati.mq, lingua)} m²`],
   dati.locali ? [s.locali, String(dati.locali)] : null,
   dati.bagni ? [s.bagni, String(dati.bagni)] : null,
   dati.piano ? [s.piano, dati.piano] : null,
   dati.classe_energetica ? [s.classe, dati.classe_energetica] : null,
+  dati.consegna ? [s.consegna, scegli(dati.consegna, dati.consegna_en)] : null,
 ].filter((riga): riga is string[] => riga !== null);
+const compreso = scegli(dati.compreso, dati.compreso_en);
 const percorsi = {
   it: percorsoScheda("immobili", "it", immobile.id),
   en: percorsoScheda("immobili", "en", immobile.id),
 };
+const elenco = percorso(dati.contratto, lingua);
+const aperto = sulMercato(immobile);
+const telefono = CONTATTI.telefono.replace(/[^+\d]/g, "");
 ---
 
 <Base lingua={lingua} titolo={titolo} descrizione={sintesi} percorsi={percorsi} nonIndicizzare={daMostrareComeLocale(immobile)}>
-  <Testata titolo={titolo} intro={sintesi} misura="t2">
-    <p slot="sopra" class="piccolo">
-      <a class="link" href={percorso("immobili", lingua)}>{s.tornaAllElenco}</a>
-      {daMostrareComeLocale(immobile) && <span class="etichetta-locale etichetta-locale--accanto">{t.esempio}</span>}
-    </p>
-    <p class="t3 cifre">{prezzo}</p>
-  </Testata>
-
-  <div class="galleria-blocco galleria-blocco--stretta">
-    <Galleria lingua={lingua} immagini={immagini} segnaposto={s.fotoSegnaposto} />
-  </div>
-
-  <section class="dettaglio">
-    <dl class="dati dettaglio__dati">
-      {
-        righe.map(([nome, valore]) => (
-          <div>
-            <dt>{nome}</dt>
-            <dd>{valore}</dd>
-          </div>
-        ))
-      }
-    </dl>
-    <div class="dettaglio__testo prosa">
-      {paragrafiEn ? paragrafiEn.map((paragrafo) => <p>{paragrafo}</p>) : <Content />}
-      {lingua === "en" && !paragrafiEn && s.soloItaliano && <p class="piccolo grigio">{s.soloItaliano}</p>}
+  <article class="prodotto">
+    <div class="prodotto__foto" role="region" aria-label={s.foto} tabindex="0">
+      {foto.map((voce, indice) => (
+        <figure>
+          <ImmagineSito
+            src={voce.src}
+            alt={scegli(voce.alt, voce.alt_en)}
+            widths={[640, 960, 1280, 1536]}
+            sizes={indice === 0 ? "(min-width: 1000px) 62vw, 92vw" : "(min-width: 1000px) 31vw, 92vw"}
+            loading={indice === 0 ? "eager" : "lazy"}
+            fetchpriority={indice === 0 ? "high" : undefined}
+          />
+          {dati.render && <span class="etichetta-render">{s.render}</span>}
+        </figure>
+      ))}
     </div>
-  </section>
 
-  <section class="fascia-nera scuro">
-    <h2 class="t2">{s.informazioni}</h2>
-    <Modulo tipo="contatto" lingua={lingua} disposizione="due" interesse="immobili" immobile={immobile.id} />
-  </section>
+    <div class="prodotto__scheda">
+      <p class="piccolo"><a class="link" href={elenco}>{tutti.menu[dati.contratto]}</a>{daMostrareComeLocale(immobile) && <span class="etichetta-esempio">{t.esempio}</span>}</p>
+      <h1 class="t3">{titolo}</h1>
+      <p class="prodotto__luogo">{luogo}</p>
+      <p class="prodotto__prezzo t2" data-prezzo-scelto>{prezzo}</p>
+      <p>{sintesi}</p>
+
+      {soluzioni.length > 1 && (
+        <fieldset class="soluzioni" data-soluzioni>
+          <legend>{s.soluzioni}</legend>
+          {soluzioni.map((soluzione) => (
+            <label class="soluzione">
+              <input type="radio" name="soluzione" value={soluzione.nome} disabled={!soluzione.libera} data-prezzo={soluzione.prezzo} data-frase={soluzione.frase} />
+              <span class="soluzione__nome">{soluzione.nome}</span>
+              <span class="soluzione__prezzo">{soluzione.libera ? soluzione.prezzo : soluzione.stato}</span>
+              {soluzione.nota && <span class="soluzione__nota">{soluzione.nota}</span>}
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      {aperto && (
+        <p class="prodotto__azioni">
+          <a class="bottone" href="#richiesta">{s.chiedi}</a>
+          {telefono && <a class="bottone bottone--filo" href={`tel:${telefono}`}>{s.chiama}</a>}
+        </p>
+      )}
+
+      <h2 class="solo-lettori">{s.caratteristiche}</h2>
+      <dl class="dati">
+        {righe.map(([nome, contenuto]) => <div><dt>{nome}</dt><dd>{contenuto}</dd></div>)}
+      </dl>
+    </div>
+
+    <div class="prodotto__testo">
+      <section class="prosa">
+        <h2 class="t3">{s.descrizione}</h2>
+        {paragrafiEn ? paragrafiEn.map((paragrafo) => <p>{paragrafo}</p>) : <Content />}
+        {lingua === "en" && !paragrafiEn && <p class="piccolo grigio">{s.soloItaliano}</p>}
+      </section>
+      {compreso.length > 0 && (
+        <section>
+          <h2 class="t3">{s.compreso}</h2>
+          <ul class="righe">{compreso.map((voce) => <li>{voce}</li>)}</ul>
+        </section>
+      )}
+      {dati.planimetria && (
+        <section>
+          <h2 class="t3">{s.planimetria}</h2>
+          <ImmagineSito class="prodotto__pianta" src={dati.planimetria} alt={`${s.planimetria}: ${titolo}`} widths={[640, 960, 1280]} sizes="(min-width: 1000px) 62vw, 92vw" />
+        </section>
+      )}
+    </div>
+  </article>
+
+  {aperto && (
+    <>
+      <section class="chiusura" id="richiesta">
+        <div class="chiusura__testo">
+          <h2 class="t2">{s.informazioni}</h2>
+          <p class="grande">{s.informazioniTesto}</p>
+        </div>
+        <Modulo tipo="contatto" lingua={lingua} disposizione="due" interesse="immobili" immobile={immobile.id} messaggio={componi(s.messaggio, { titolo })} />
+      </section>
+      <div class="barra-prezzo">
+        <span data-prezzo-scelto>{prezzo}</span>
+        <a class="bottone" href="#richiesta">{s.chiedi}</a>
+      </div>
+    </>
+  )}
 </Base>
+
+<script>
+  import "../scripts/soluzioni";
+</script>

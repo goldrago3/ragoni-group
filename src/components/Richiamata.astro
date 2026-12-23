@@ -1,0 +1,23 @@
+---
+// Fascia di chiusura: «Lascia i tuoi dati, ti richiamiamo noi», con nome e telefono.
+import { testi } from "../lib/contenuti";
+import type { Lingua } from "../lib/percorsi";
+import Modulo from "./Modulo.astro";
+
+interface Props {
+  lingua: Lingua;
+  /** Servizio da cui parte la richiesta. */
+  interesse?: string;
+}
+
+const { lingua, interesse } = Astro.props;
+const t = testi(lingua).richiamata;
+---
+
+<section class="chiusura" id="richiamata">
+  <div class="chiusura__testo">
+    <h2 class="t2">{t.titolo}</h2>
+    <p class="grande">{t.testo}</p>
+  </div>
+  <Modulo tipo="richiamata" lingua={lingua} interesse={interesse} />
+</section>

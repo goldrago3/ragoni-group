@@ -1,0 +1,32 @@
+---
+// Le due fotografie di un progetto, prima e dopo, affiancate.
+import type { Progetto } from "../lib/dati";
+import { testi } from "../lib/contenuti";
+import type { Lingua } from "../lib/percorsi";
+import ImmagineSito from "./ImmagineSito.astro";
+
+interface Props {
+  progetto: Progetto;
+  lingua: Lingua;
+}
+
+const { progetto, lingua } = Astro.props;
+const d = progetto.data;
+const t = testi(lingua);
+const coppia = [
+  { src: d.foto_prima, nome: t.progetti.scheda.prima },
+  { src: d.foto_dopo, nome: t.progetti.scheda.dopo },
+];
+---
+
+<div class="prima-dopo">
+  {coppia.map(({ src, nome }) => src && (
+    <figure>
+      <div class="foto">
+        <ImmagineSito src={src} alt="" widths={[640, 960, 1280]} sizes="(min-width: 700px) 46vw, 92vw" />
+        {d.render && <span class="etichetta-render">{t.immobili.scheda.render}</span>}
+      </div>
+      <figcaption>{nome}</figcaption>
+    </figure>
+  ))}
+</div>

@@ -34,12 +34,33 @@ const immobili = defineCollection({
       foto: z
         .array(z.object({ src: image(), alt: z.string(), alt_en: z.string().optional() }))
         .default([]),
+      /** Quando la stessa casa si vende in più modi (unità di un frazionamento, pacchetti di finitura):
+       *  la scheda mostra «da …» e fa scegliere. Senza prezzo la soluzione è «su richiesta». */
+      soluzioni: z
+        .array(
+          z.object({
+            nome: z.string(),
+            nome_en: z.string().optional(),
+            nota: z.string().optional(),
+            nota_en: z.string().optional(),
+            prezzo: z.number().positive().optional(),
+            stato: z.enum(["disponibile", "in_trattativa", "venduto", "affittato"]).default("disponibile"),
+          }),
+        )
+        .default([]),
+      /** Che cosa è compreso nel prezzo: una riga per voce. */
+      compreso: z.array(z.string()).default([]),
+      compreso_en: z.array(z.string()).optional(),
+      /** Per esempio «Primavera 2027». Senza, la riga non compare. */
+      consegna: z.string().optional(),
+      consegna_en: z.string().optional(),
+      planimetria: image().optional(),
       pubblicato_il: z.coerce.date(),
-      /** true = si vede solo con `npm run dev`, mai nel sito pubblicato. */
       /** true = le immagini sono render e non fotografie: compare l'etichetta «Render». */
       render: z.boolean().default(false),
+      /** true = si vede solo in locale e nelle anteprime, mai nel sito pubblicato. */
       bozza: z.boolean().default(false),
-      /** true = scheda di esempio: solo in locale, con l'etichetta «Esempio». */
+      /** true = scheda di esempio: solo in locale e nelle anteprime, con l'etichetta «Esempio». */
       esempio: z.boolean().default(false),
     }),
 });

@@ -1,6 +1,6 @@
 ---
 // La cornice di ogni pagina: meta tag, intestazione, piede e gli script di menu e moduli.
-import "@fontsource-variable/schibsted-grotesk/wght.css";
+import "@fontsource-variable/mona-sans/wdth.css";
 import "../styles/global.css";
 
 import Intestazione from "../components/Intestazione.astro";
@@ -22,6 +22,8 @@ interface Props {
   home?: boolean;
   /** true = la pagina si apre con una fotografia a tutta larghezza: l'intestazione ci sta sopra. */
   sopraFoto?: boolean;
+  /** true = senza menu e senza piede: la pagina di servizio /founder. */
+  nuda?: boolean;
 }
 
 const {
@@ -32,6 +34,7 @@ const {
   nonIndicizzare = false,
   home = false,
   sopraFoto = false,
+  nuda = false,
 } = Astro.props;
 const t = testi(lingua);
 const titoloCompleto = home ? titolo : `${titolo} | ${NOME}`;
@@ -62,20 +65,20 @@ const altra = altraLingua(lingua);
     <meta property="og:url" content={canonico} />
     <meta property="og:locale" content={lingua === "it" ? "it_IT" : "en_GB"} />
     <meta property="og:locale:alternate" content={altra === "it" ? "it_IT" : "en_GB"} />
-    <meta property="og:image" content={assoluto("/anteprima.png")} />
+    <meta property="og:image" content={assoluto("/anteprima.jpg")} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content={sopraFoto ? "#000000" : "#ffffff"} />
+    <meta name="theme-color" content="#ffffff" />
     <slot name="testa" />
   </head>
   <body>
     <a class="salta" href="#contenuto">{t.menu.saltaAlContenuto}</a>
-    <Intestazione lingua={lingua} percorsi={percorsi} sopraFoto={sopraFoto} />
+    {!nuda && <Intestazione lingua={lingua} percorsi={percorsi} sopraFoto={sopraFoto} />}
     <main id="contenuto">
       <slot />
     </main>
-    <Piede lingua={lingua} />
+    {!nuda && <Piede lingua={lingua} />}
     <script>
       import "../scripts/moduli";
       import "../scripts/menu";

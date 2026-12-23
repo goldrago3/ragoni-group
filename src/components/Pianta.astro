@@ -1,0 +1,147 @@
+---
+// L'elemento firma del sito: la pianta di un appartamento che diventa due, disegnata in SVG con i
+// colori delle tavole comparative italiane (giallo = si demolisce, rosso = si costruisce).
+// Tre fasi scelte con tre pulsanti di opzione: funziona anche senza JavaScript (vedi scripts/pianta.ts).
+// Le misure qui sotto sono in metri: 16 × 8 m, meno il pianerottolo (2,4 × 2,2 m) = 123 m² lordi.
+// Il muro nuovo a 7,05 m dà 56 e 67 m².
+import { testi } from "../lib/contenuti";
+import type { Lingua } from "../lib/percorsi";
+
+interface Props {
+  lingua: Lingua;
+}
+
+const { lingua } = Astro.props;
+const t = testi(lingua).pianta;
+
+const M = 50; // unità del disegno per metro
+type Punto = [number, number];
+const n = (valore: number) => Math.round(valore * M * 10) / 10;
+const linea = ([x1, y1]: Punto, [x2, y2]: Punto) => `M${n(x1)} ${n(y1)}L${n(x2)} ${n(y2)}`;
+/** Riquadro: angolo, larghezza, altezza. */
+const box = (x: number, y: number, w: number, h: number) => ({ x: n(x), y: n(y), width: n(w), height: n(h) });
+/** Porta: cardine, anta aperta e anta chiusa (spostamenti dal cardine), con l'arco tra le due. */
+const porta = ([x, y]: Punto, [ax, ay]: Punto, [cx, cy]: Punto) => {
+  const raggio = n(Math.hypot(ax, ay));
+  const verso = ax * cy - ay * cx > 0 ? 1 : 0;
+  return `M${n(x)} ${n(y)}l${n(ax)} ${n(ay)}A${raggio} ${raggio} 0 0 ${verso} ${n(x + cx)} ${n(y + cy)}`;
+};
+
+const perimetro = `M0 0H${n(6.8)}V${n(2.2)}H${n(9.2)}V0H${n(16)}V${n(8)}H0Z`;
+const alloggioA = `M0 0H${n(6.8)}V${n(2.2)}H${n(7.05)}V${n(8)}H0Z`;
+const alloggioB = `M${n(9.2)} 0H${n(16)}V${n(8)}H${n(7.05)}V${n(2.2)}H${n(9.2)}Z`;
+const finestre: Array<[number, number, number]> = [
+  [1.5, 0, 1.2], [4.2, 0, 1.2], [10.6, 0, 1.2], [13.4, 0, 1.2],
+  [1.6, 8, 1.2], [5.3, 8, 0.8], [7.9, 8, 1.2], [10.6, 8, 0.7], [13.5, 8, 1.2],
+];
+const gradini = Array.from({ length: 7 }, (_, i) => linea([6.98 + i * 0.3, 0.2], [6.98 + i * 0.3, 1.15])).join("");
+
+// Prima: un corridoio lungo sedici metri, sette stanze, un bagno.
+const vecchi = [
+  linea([0, 3.5], [2.2, 3.5]), linea([3, 3.5], [3.9, 3.5]), linea([4.7, 3.5], [6.8, 3.5]), linea([3.4, 0], [3.4, 3.5]),
+  linea([6.8, 2.2], [6.8, 3.5]), linea([9.2, 2.2], [9.2, 3.5]),
+  linea([9.2, 3.5], [11.2, 3.5]), linea([12, 3.5], [13, 3.5]), linea([13.8, 3.5], [16, 3.5]), linea([12.5, 0], [12.5, 3.5]),
+  linea([0, 4.7], [2.6, 4.7]), linea([3.4, 4.7], [4.6, 4.7]), linea([5.4, 4.7], [7.6, 4.7]), linea([8.4, 4.7], [10.5, 4.7]),
+  linea([11.3, 4.7], [13, 4.7]), linea([13.8, 4.7], [16, 4.7]),
+  linea([4, 4.7], [4, 8]), linea([6.6, 4.7], [6.6, 8]), linea([9.9, 4.7], [9.9, 8]), linea([12.1, 4.7], [12.1, 8]),
+];
+const porteVecchie = [
+  porta([2.2, 3.5], [0, -0.8], [0.8, 0]), porta([4.7, 3.5], [0, -0.8], [-0.8, 0]),
+  porta([11.2, 3.5], [0, -0.8], [0.8, 0]), porta([13.8, 3.5], [0, -0.8], [-0.8, 0]),
+  porta([2.6, 4.7], [0, 0.8], [0.8, 0]), porta([4.6, 4.7], [0, 0.8], [0.8, 0]), porta([7.6, 4.7], [0, 0.8], [0.8, 0]),
+  porta([10.5, 4.7], [0, 0.8], [0.8, 0]), porta([13, 4.7], [0, 0.8], [0.8, 0]),
+];
+
+// Dopo: due case. Il primo muro è quello che le divide.
+const nuovi = [
+  linea([7.05, 2.2], [7.05, 8]),
+  linea([0, 4.3], [4.8, 4.3]), linea([5.8, 4.3], [7.05, 4.3]), linea([4.45, 5.3], [4.45, 8]), linea([4.45, 5.5], [5, 5.5]), linea([5.75, 5.5], [7.05, 5.5]),
+  linea([7.05, 4.3], [10.3, 4.3]), linea([11.5, 4.3], [16, 4.3]), linea([9.85, 5.3], [9.85, 8]), linea([12.1, 5.3], [12.1, 8]),
+  linea([9.85, 5.5], [10.05, 5.5]), linea([10.8, 5.5], [12.1, 5.5]),
+];
+const porteNuove = [
+  porta([6.8, 0.9], [-0.9, 0], [0, 0.9]), porta([4.45, 4.5], [-0.8, 0], [0, 0.8]), porta([5, 5.5], [0, 0.75], [0.75, 0]),
+  porta([9.85, 4.5], [-0.8, 0], [0, 0.8]), porta([12.1, 4.5], [0.8, 0], [0, 0.8]), porta([10.05, 5.5], [0, 0.75], [0.75, 0]),
+];
+/** Arredi, tutti con l'angolo in alto a sinistra. `r` arrotonda gli spigoli. */
+const pezzo = (x: number, y: number, w: number, h: number, r = 0) => ({ ...box(x, y, w, h), rx: n(r) });
+/** Cucina in linea contro un muro verticale: piano, lavello e quattro fuochi. */
+const cucina = (x: number) => ({
+  pezzi: [pezzo(x, 0.35, 0.6, 3.4), pezzo(x + 0.11, 0.75, 0.38, 0.62, 0.08), pezzo(x + 0.07, 2.25, 0.46, 0.62)],
+  fuochi: [[0.19, 2.42], [0.41, 2.42], [0.19, 2.7], [0.41, 2.7]].map(([dx, y]) => ({ cx: n(x + dx), cy: n(y), r: 3.6 })),
+});
+const tavolo = (x: number, y: number) => [
+  pezzo(x, y, 1.5, 0.86), pezzo(x + 0.2, y - 0.44, 0.42, 0.38, 0.1), pezzo(x + 0.88, y - 0.44, 0.42, 0.38, 0.1),
+  pezzo(x + 0.2, y + 0.92, 0.42, 0.38, 0.1), pezzo(x + 0.88, y + 0.92, 0.42, 0.38, 0.1),
+];
+const cucine = [cucina(0.18), cucina(15.22)];
+const arredi = [
+  ...cucine.flatMap((c) => c.pezzi), ...tavolo(2.3, 1.5), ...tavolo(12.6, 1.5),
+  // Bilocale: divano, letto matrimoniale, armadio, bagno.
+  pezzo(2.2, 3.3, 2.1, 0.88, 0.1), pezzo(2.4, 3.3, 0.85, 0.64, 0.06), pezzo(3.25, 3.3, 0.85, 0.64, 0.06),
+  pezzo(0.18, 5.4, 2, 1.7, 0.05), pezzo(0.28, 5.54, 0.44, 0.64, 0.1), pezzo(0.28, 6.32, 0.44, 0.64, 0.1), pezzo(0.95, 5.4, 1.23, 1.7, 0.05), pezzo(3.77, 5.75, 0.58, 2.05),
+  pezzo(6.02, 5.62, 0.9, 1.2), pezzo(6.62, 7.08, 0.3, 0.48), pezzo(6.18, 7.13, 0.5, 0.38, 0.18), pezzo(4.55, 6.5, 0.46, 1), pezzo(4.63, 6.78, 0.3, 0.44, 0.15),
+  // Trilocale: divano, camera matrimoniale, cameretta, bagno.
+  pezzo(9.38, 0.4, 0.88, 2.1, 0.1), pezzo(9.62, 0.6, 0.64, 0.85, 0.06), pezzo(9.62, 1.45, 0.64, 0.85, 0.06),
+  pezzo(13.82, 5.4, 2, 1.7, 0.05), pezzo(15.28, 5.54, 0.44, 0.64, 0.1), pezzo(15.28, 6.32, 0.44, 0.64, 0.1), pezzo(13.82, 5.4, 1.23, 1.7, 0.05), pezzo(13.2, 4.42, 2.6, 0.55),
+  pezzo(7.22, 5.85, 0.95, 1.97, 0.05), pezzo(7.38, 7.3, 0.63, 0.42, 0.1), pezzo(7.22, 5.85, 0.95, 1.2, 0.05), pezzo(7.22, 4.42, 1.6, 0.55), pezzo(9.2, 6.2, 0.55, 1.3), pezzo(8.72, 6.62, 0.4, 0.44, 0.1),
+  pezzo(11.12, 5.62, 0.9, 1.2), pezzo(11.72, 7.08, 0.3, 0.48), pezzo(11.28, 7.13, 0.5, 0.38, 0.18), pezzo(9.95, 6.5, 0.46, 1), pezzo(10.03, 6.78, 0.3, 0.44, 0.15),
+];
+/** Quota sotto la pianta: linea con i due tagli alle estremità. */
+const quota = (da: number, a: number) => `${linea([da, 8.75], [a, 8.75])}${linea([da, 8.6], [da, 8.9])}${linea([a, 8.6], [a, 8.9])}`;
+const fasi = ["prima", "cantiere", "dopo"] as const;
+---
+
+<section class="pianta" data-pianta aria-labelledby="pianta-titolo">
+  <div class="pianta__testa">
+    <h2 class="t2" id="pianta-titolo">{t.titolo}</h2>
+    <p class="grande">{t.testo}</p>
+  </div>
+  <fieldset class="fasi">
+    <legend class="solo-lettori">{t.scelta}</legend>
+    {fasi.map((fase) => (
+      <label>
+        <input type="radio" name="fase-pianta" value={fase} checked={fase === "dopo"} />
+        <span>{t[fase]}</span>
+      </label>
+    ))}
+  </fieldset>
+  <svg class="pianta__disegno" viewBox="-14 -14 828 500" role="img" aria-label={t.descrizione}>
+    <path class="p-fondo" d={perimetro} />
+    <path class="p-alloggio-a" d={alloggioA} />
+    <path class="p-alloggio-b" d={alloggioB} />
+    <path class="p-scala" d={gradini} />
+    <g class="p-arredi">{arredi.map((arredo) => <rect {...arredo} />)}{cucine.flatMap((c) => c.fuochi).map((fuoco) => <circle {...fuoco} />)}</g>
+    <g class="p-porte-vecchie"><path d={porteVecchie.join("")} /></g>
+    <g class="p-vecchi"><path d={vecchi.join("")} /></g>
+    <g class="p-nuovi">{nuovi.map((muro) => <path d={muro} pathLength="1" />)}</g>
+    <path class="p-muri" d={perimetro} />
+    <path class="p-muri" d={linea([6.8, 0], [9.2, 0])} />
+    <g>
+      {finestre.map(([x, y, w]) => (
+        <>
+          <rect class="p-luce" {...box(x, y - 0.17, w, 0.34)} />
+          <path class="p-filo" d={`${linea([x, y - 0.05], [x + w, y - 0.05])}${linea([x, y + 0.05], [x + w, y + 0.05])}`} />
+        </>
+      ))}
+    </g>
+    <rect class="p-luce" {...box(7.9, 2.03, 0.9, 0.34)} />
+    <path class="p-filo" d={porta([7.9, 2.2], [0, 0.9], [0.9, 0])} />
+    <rect class="p-luce p-ingresso-nuovo" {...box(6.63, 0.9, 0.34, 0.9)} />
+    <g class="p-porte-nuove"><path d={porteNuove.join("")} /></g>
+    <g class="p-quota p-quota--intero"><path d={quota(0, 16)} /><text x={n(8)} y="474">{t.intero}</text></g>
+    <g class="p-quota p-quota--due">
+      <path d={quota(0, 6.95)} /><text x={n(3.5)} y="474">{t.unitaA}</text>
+      <path d={quota(7.15, 16)} /><text x={n(11.6)} y="474">{t.unitaB}</text>
+    </g>
+    <g class="p-quota p-quota--legenda">
+      <rect class="p-campione p-campione--giallo" x="0" y="448" width="44" height="10" /><text x="58" y="464">{t.demolito}</text>
+      <rect class="p-campione p-campione--rosso" x="352" y="448" width="44" height="10" /><text x="410" y="464">{t.costruito}</text>
+    </g>
+  </svg>
+  <p class="pianta__nota piccolo">{t.nota}</p>
+</section>
+
+<script>
+  import "../scripts/pianta";
+</script>

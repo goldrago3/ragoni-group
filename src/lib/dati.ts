@@ -1,5 +1,5 @@
 // Lettura di immobili, progetti e articoli dai file di src/content.
-// Bozze ed esempi si vedono solo in locale (`npm run dev`): nel sito pubblicato non esistono.
+// Bozze ed esempi si vedono solo in locale e nelle anteprime: nel sito pubblicato non esistono.
 import { getCollection, type CollectionEntry } from "astro:content";
 import { MOSTRA_ESEMPI } from "./config";
 import type { Lingua } from "./percorsi";
@@ -19,6 +19,19 @@ export async function immobiliVisibili(): Promise<Immobile[]> {
   return tutti
     .filter(visibile)
     .sort((a, b) => b.data.pubblicato_il.valueOf() - a.data.pubblicato_il.valueOf());
+}
+
+/** Il prezzo da mostrare: quello della scheda, oppure il più basso tra le soluzioni ancora libere. */
+export function prezzoDi(dati: Immobile["data"]): { valore?: number; daPartire: boolean } {
+  const libere = dati.soluzioni.filter((soluzione) => soluzione.stato === "disponibile");
+  const prezzi = (libere.length > 0 ? libere : dati.soluzioni).flatMap(({ prezzo }) => (prezzo ? [prezzo] : []));
+  if (prezzi.length === 0) return { valore: dati.prezzo, daPartire: false };
+  return { valore: Math.min(...prezzi), daPartire: new Set(prezzi).size > 1 };
+}
+
+/** «Venduto» e «affittato» non sono più sul mercato: stanno in fondo agli elenchi. */
+export function sulMercato(immobile: Immobile): boolean {
+  return immobile.data.stato === "disponibile" || immobile.data.stato === "in_trattativa";
 }
 
 export async function progettiVisibili(): Promise<Progetto[]> {

@@ -24,11 +24,12 @@ export const CONTATTI = {
 };
 
 /**
- * Indirizzo dell'accesso all'area riservata, che vive nel gestionale (app.ragonigroup.com).
- * Il collegamento nel piede compare solo con AREA_RISERVATA_ATTIVA, cioè quando il gestionale è online.
+ * L'accesso al gestionale. Sul sito non c'è nessun collegamento: ci si arriva scrivendo /founder.
+ * Con AREA_RISERVATA_ATTIVA = true (gestionale online) /founder porta dritto alla pagina di accesso.
+ * La protezione vera è l'accesso del gestionale, non l'indirizzo nascosto.
  */
 export const AREA_RISERVATA_URL = "https://app.ragonigroup.com/accedi";
-export const AREA_RISERVATA_ATTIVA = false;
+export const AREA_RISERVATA_ATTIVA: boolean = false;
 
 /** Che cosa manca, qui sopra, prima di aprire il sito ai motori di ricerca. */
 export const MANCANO = [
@@ -56,15 +57,11 @@ if (INDICIZZABILE && MANCANO.length > 0) {
 export const INFORMATIVA_VERSIONE = "bozza-2026-12-23";
 
 /**
- * La sezione «Prezzi» nelle pagine dei servizi. Spenta il 03/12/2026 su richiesta di Luca, «per ora»:
- * voci e importi restano in `src/lib/contenuti/`. Per rimetterla basta `true`.
- */
-export const MOSTRA_PREZZI = false;
-
-/**
  * Interruttori per le prove, mai accesi nel sito pubblicato:
  * - PUBLIC_COPIA_LOCALE=1 costruisce la copia da guardare senza server (i moduli fingono l'invio);
  * - PUBLIC_MOSTRA_ESEMPI=1 mostra immobili, progetti e articoli di esempio anche fuori da `npm run dev`.
+ * Le anteprime di Vercel mostrano sempre gli esempi, con l'etichetta: il sito vero no.
  */
 export const COPIA_LOCALE = import.meta.env.PUBLIC_COPIA_LOCALE === "1";
-export const MOSTRA_ESEMPI = import.meta.env.DEV || import.meta.env.PUBLIC_MOSTRA_ESEMPI === "1";
+const ANTEPRIMA = typeof process !== "undefined" && process.env.VERCEL_ENV === "preview";
+export const MOSTRA_ESEMPI = import.meta.env.DEV || ANTEPRIMA || import.meta.env.PUBLIC_MOSTRA_ESEMPI === "1";

@@ -110,13 +110,9 @@ export const IMMAGINI = {
 
 export type NomeImmagine = keyof typeof IMMAGINI;
 
-/** L'immagine che accompagna ogni servizio, in home e in testa alla sua pagina. */
+/** L'immagine che accompagna ogni servizio. */
 export const IMMAGINE_SERVIZIO: Record<Servizio, NomeImmagine> = {
-  casa: "ingresso",
-  ristrutturazioni: "cantiere",
-  aste: "carte",
-  investimenti: "facciata",
+  aste: "facciata",
+  analisi: "carte",
+  investimenti: "cantiere",
 };
-
-/** Le immagini della galleria in home finché src/assets/galleria è vuota. */
-export const GALLERIA_PREDEFINITA: NomeImmagine[] = ["cucina", "camera", "bagno", "terrazza"];
