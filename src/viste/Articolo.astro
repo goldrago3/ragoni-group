@@ -3,6 +3,7 @@
 import { getCollection, render } from "astro:content";
 import Richiamata from "../components/Richiamata.astro";
 import Apertura from "../components/Apertura.astro";
+import Icona from "../components/Icona.astro";
 import Base from "../layouts/Base.astro";
 import { testi } from "../lib/contenuti";
 import { dataLunga, slugArticolo, type Articolo } from "../lib/dati";
@@ -31,8 +32,8 @@ const percorsi = lingua === "it" ? { it: qui, en: la } : { it: la, en: qui };
 
 <Base lingua={lingua} titolo={articolo.data.titolo} descrizione={articolo.data.descrizione} percorsi={percorsi} nonIndicizzare={articolo.data.bozza}>
   <Apertura titolo={articolo.data.titolo} intro={articolo.data.descrizione}>
-    <p slot="sopra" class="piccolo">
-      <a class="link" href={percorso("journal", lingua)}>{j.tornaAllElenco}</a>
+    <p slot="sopra">
+      <a class="chip chip--indietro" href={percorso("journal", lingua)}><Icona nome="freccia" />{j.tornaAllElenco}</a>
       {articolo.data.bozza && <span class="etichetta-esempio">{j.bozza}</span>}
     </p>
     <p class="piccolo grigio">

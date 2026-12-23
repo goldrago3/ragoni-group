@@ -1,6 +1,7 @@
 ---
 // «In vendita» e «In affitto»: le case sul mercato, e in fondo quelle già concluse (se ce ne sono).
 import Apertura from "../components/Apertura.astro";
+import Chiusura from "../components/Chiusura.astro";
 import Modulo from "../components/Modulo.astro";
 import Richiamata from "../components/Richiamata.astro";
 import SchedaImmobile from "../components/SchedaImmobile.astro";
@@ -26,7 +27,7 @@ const conclusi = tutti.filter((immobile) => !sulMercato(immobile));
 <Base lingua={lingua} titolo={t.titoloPagina} descrizione={t.descrizione} percorsi={PERCORSI[contratto]}>
   <Apertura titolo={t.titolo} intro={aperti.length > 0 ? t.intro : undefined} />
 
-  <section class="vetrina vetrina--elenco">
+  <section class="sezione vetrina vetrina--elenco">
     {aperti.length > 0 ? (
       <div class="schede" data-quante={Math.min(aperti.length, 3)}>
         {aperti.map((immobile, indice) => <SchedaImmobile immobile={immobile} lingua={lingua} livello={2} subito={indice < 3} />)}
@@ -35,7 +36,7 @@ const conclusi = tutti.filter((immobile) => !sulMercato(immobile));
   </section>
 
   {conclusi.length > 0 && (
-    <section class="vetrina vetrina--concluse">
+    <section class="sezione vetrina vetrina--concluse">
       <h2 class="t3">{i.concluse[contratto]}</h2>
       <div class="schede" data-quante="4">
         {conclusi.map((immobile) => <SchedaImmobile immobile={immobile} lingua={lingua} sizes="(min-width: 1000px) 23vw, 46vw" />)}
@@ -44,12 +45,8 @@ const conclusi = tutti.filter((immobile) => !sulMercato(immobile));
   )}
 
   {aperti.length > 0 ? (
-    <section class="chiusura" id="lista">
-      <div class="chiusura__testo">
-        <h2 class="t2">{i.lista.titolo}</h2>
-        <p class="grande">{i.lista.testo}</p>
-      </div>
+    <Chiusura id="lista" titolo={i.lista.titolo} testo={i.lista.testo}>
       <Modulo tipo="lista" lingua={lingua} />
-    </section>
+    </Chiusura>
   ) : <Richiamata lingua={lingua} />}
 </Base>

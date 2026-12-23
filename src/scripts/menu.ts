@@ -1,6 +1,5 @@
 // Il menu del telefono è un elemento <details>: si apre anche senza JavaScript.
-// Qui si aggiunge il resto: Esc lo chiude, la pagina sotto non scorre, e l'intestazione
-// diventa piena appena si scorre via dalla fotografia.
+// Qui si aggiunge il resto: Esc lo chiude e, mentre è aperto, la pagina sotto non scorre.
 const menu = document.querySelector<HTMLDetailsElement>("details[data-menu]");
 
 if (menu) {
@@ -12,11 +11,4 @@ if (menu) {
   });
   // Allargando la finestra il menu del telefono sparisce: non deve restare aperto.
   window.matchMedia("(min-width: 960px)").addEventListener("change", () => (menu.open = false));
-}
-
-const intestazione = document.querySelector<HTMLElement>(".intestazione");
-if (intestazione) {
-  const aggiorna = () => intestazione.toggleAttribute("data-scorsa", window.scrollY > 24);
-  aggiorna();
-  window.addEventListener("scroll", aggiorna, { passive: true });
 }

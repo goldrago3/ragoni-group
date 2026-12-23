@@ -35,8 +35,16 @@ export const en: Contenuti = {
 
   home: {
     titoloPagina: "Ragoni Group, renovated homes for sale in Cagliari",
+    luogo: "Cagliari, Sardinia",
     titolo: ["We buy homes that need work.", "We sell them finished."],
-    testo: "Renovated one and two-bedroom flats, in and around Cagliari, Sardinia.",
+    testo: "One and two-bedroom flats we renovate ourselves, for sale and to rent.",
+    vedi: "See the homes for sale",
+    vendiCasa: "Sell us your home",
+    nota: "The homes are ours: you talk to the people who ran the works.",
+    frammenti: {
+      pianta: "One big home, two that are right",
+      piantaVai: "See the floor plan",
+    },
     vendita: "For sale",
     affitto: "To rent",
     tutteVendita: "All homes for sale",
@@ -50,6 +58,36 @@ export const en: Contenuti = {
       titolo: "Have a home that needs work?",
       testo: "We buy it ourselves, to renovate or to divide. We always reply, even when the answer is no.",
       link: "Sell it to us",
+    },
+    domande: {
+      titolo: "Common questions.",
+      voci: [
+        {
+          domanda: "Are the homes yours?",
+          risposta:
+            "Yes. We buy them, renovate them and put them back on the market ourselves, for sale or to rent. The people who answer your questions are the ones who ran the works.",
+        },
+        {
+          domanda: "Where are the homes?",
+          risposta:
+            "In and around Cagliari. If the right one is not here today, join the list: when we put a home on the market, we write to the list first.",
+        },
+        {
+          domanda: "Will you buy my home too?",
+          risposta:
+            "Yes, if it needs renovating or can be divided. Send us the address, its condition and the size: we consider buying it directly and always reply, even when the answer is no.",
+        },
+        {
+          domanda: "Can you help me buy at auction?",
+          risposta:
+            "Yes. We choose the lot with you, read the survey and the notice of sale, visit the property and set the figure not to exceed before bidding. You submit the bid, in your own name.",
+        },
+        {
+          domanda: "I live abroad: can I buy in Sardinia with you?",
+          risposta:
+            "Yes. We work with international clients, in English and Italian, and the property is always in your name. We do not promise returns.",
+        },
+      ],
     },
   },
 
@@ -429,7 +467,10 @@ export const en: Contenuti = {
   },
 
   piede: {
-    navigazione: "Other pages",
+    riga: "Renovated homes for sale and to rent, in and around Cagliari.",
+    case: "Homes",
+    luogo: "Cagliari, Sardinia",
+    navigazione: "Site pages",
     vendi: "Sell to us",
     progetti: "Projects",
     journal: "Journal",

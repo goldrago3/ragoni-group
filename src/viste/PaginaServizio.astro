@@ -2,6 +2,7 @@
 // La pagina di un servizio: apertura con fotografia, i passaggi in ordine, chi fa cosa.
 import Apertura from "../components/Apertura.astro";
 import Foto from "../components/Foto.astro";
+import Icona from "../components/Icona.astro";
 import Internazionali from "../components/Internazionali.astro";
 import Richiamata from "../components/Richiamata.astro";
 import Base from "../layouts/Base.astro";
@@ -22,9 +23,9 @@ const p = t.paginaServizio;
 
 <Base lingua={lingua} titolo={s.titoloPagina} descrizione={s.descrizione} percorsi={PERCORSI[servizio]}>
   <Apertura titolo={s.titolo} intro={s.intro}>
-    <p slot="sopra" class="piccolo"><a class="link" href={percorso("servizi", lingua)}>{t.servizi.titolo}</a></p>
+    <p slot="sopra"><a class="chip chip--indietro" href={percorso("servizi", lingua)}><Icona nome="freccia" />{t.servizi.titolo}</a></p>
   </Apertura>
-  <Foto class="foto-larga" nome={IMMAGINE_SERVIZIO[servizio]} lingua={lingua} subito sizes="100vw" widths={[640, 960, 1280, 1536]} />
+  <Foto class="foto-larga" nome={IMMAGINE_SERVIZIO[servizio]} lingua={lingua} subito sizes="(min-width: 1440px) 1312px, 92vw" widths={[640, 960, 1280, 1536]} />
 
   <section class="blocco">
     <h2 class="t2">{p.passi}</h2>
@@ -34,18 +35,25 @@ const p = t.paginaServizio;
   </section>
 
   <section class="patti">
-    <div><h2 class="t3">{p.facciamo}</h2><ul class="righe">{s.facciamo.map((voce) => <li>{voce}</li>)}</ul></div>
+    <div><h2 class="t3">{p.facciamo}</h2><ul class="righe righe--spunte">{s.facciamo.map((voce) => <li>{voce}</li>)}</ul></div>
     <div><h2 class="t3">{p.nonFacciamo}</h2><ul class="righe">{s.nonFacciamo.map((voce) => <li>{voce}</li>)}</ul></div>
     <p class="patti__nota">{s.nota}</p>
   </section>
 
   {servizio === "investimenti" && <Internazionali lingua={lingua} />}
 
-  <section class="blocco blocco--altri">
-    <h2 class="t3">{p.altri}</h2>
-    <ul class="indice indice--chiaro">
+  <section class="blocco">
+    <h2 class="t2">{p.altri}</h2>
+    <ul class="riquadri riquadri--chiari riquadri--due">
       {SERVIZI.filter((altro) => altro !== servizio).map((altro) => (
-        <li><a href={percorso(altro, lingua)}><span class="t3">{t.servizi.voci[altro].nome}</span><span>{t.servizi.voci[altro].riga}</span></a></li>
+        <li>
+          <a class="riquadro" href={percorso(altro, lingua)}>
+            <span class="riquadro__icona"><Icona nome={altro} /></span>
+            <h3 class="t3">{t.servizi.voci[altro].nome}</h3>
+            <p>{t.servizi.voci[altro].riga}</p>
+            <span class="riquadro__vai">{t.servizi.scopri}<Icona nome="freccia" /></span>
+          </a>
+        </li>
       ))}
     </ul>
   </section>

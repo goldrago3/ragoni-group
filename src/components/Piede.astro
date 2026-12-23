@@ -1,10 +1,11 @@
 ---
-// Piede: nome in grande, le pagine, i recapiti (solo quelli compilati in config.ts) e i dati di legge.
+// Piede: segno e nome, le pagine in colonne, i recapiti (solo quelli compilati in config.ts) e i dati di legge.
 // «Progetti» e «Journal» compaiono solo quando hanno contenuti.
 import { CONTATTI, NOME, SOCIETA } from "../lib/config";
 import { testi } from "../lib/contenuti";
 import { articoliVisibili, progettiVisibili } from "../lib/dati";
-import { MENU, percorso, SERVIZI, type Lingua } from "../lib/percorsi";
+import { percorso, SERVIZI, type Lingua } from "../lib/percorsi";
+import Marchio from "./Marchio.astro";
 
 interface Props {
   lingua: Lingua;
@@ -12,37 +13,61 @@ interface Props {
 
 const { lingua } = Astro.props;
 const t = testi(lingua);
-const altre = [
+const case_ = [
+  { href: percorso("vendita", lingua), nome: t.menu.vendita },
+  { href: percorso("affitto", lingua), nome: t.menu.affitto },
   { href: percorso("vendi", lingua), nome: t.piede.vendi },
+];
+const noi = [
+  { href: percorso("chiSiamo", lingua), nome: t.menu.chiSiamo },
+  { href: percorso("contatti", lingua), nome: t.menu.contatti },
   ...((await progettiVisibili()).length > 0 ? [{ href: percorso("progetti", lingua), nome: t.piede.progetti }] : []),
   ...((await articoliVisibili(lingua)).length > 0 ? [{ href: percorso("journal", lingua), nome: t.piede.journal }] : []),
 ];
 const legali = [
-  NOME,
+  `© ${new Date().getFullYear()} ${NOME}`,
   SOCIETA.ragioneSociale !== NOME ? SOCIETA.ragioneSociale : "",
-  SOCIETA.indirizzo ? `${SOCIETA.indirizzo}, ${SOCIETA.citta}` : SOCIETA.citta,
+  SOCIETA.indirizzo ? `${SOCIETA.indirizzo}, ${SOCIETA.citta}` : "",
   SOCIETA.partitaIva ? `${t.piede.partitaIva} ${SOCIETA.partitaIva}` : "",
 ].filter(Boolean);
 ---
 
 <footer class="piede">
-  <p class="piede__marchio" aria-hidden="true">{NOME}</p>
-  <nav class="piede__colonne" aria-label={t.piede.navigazione}>
-    <ul>{MENU.map((pagina) => <li><a href={percorso(pagina, lingua)}>{t.menu[pagina]}</a></li>)}</ul>
-    <ul>{SERVIZI.map((servizio) => <li><a href={percorso(servizio, lingua)}>{t.servizi.voci[servizio].nome}</a></li>)}</ul>
-    <ul>{altre.map((voce) => <li><a href={voce.href}>{voce.nome}</a></li>)}</ul>
-    {(CONTATTI.telefono || CONTATTI.email) && (
-      <ul>
-        {CONTATTI.telefono && <li><a href={`tel:${CONTATTI.telefono.replace(/[^+\d]/g, "")}`}>{CONTATTI.telefono}</a></li>}
-        {CONTATTI.email && <li><a href={`mailto:${CONTATTI.email}`}>{CONTATTI.email}</a></li>}
-      </ul>
-    )}
-  </nav>
+  <div class="piede__alto">
+    <div class="piede__marca">
+      <Marchio />
+      <p>{t.piede.riga}</p>
+    </div>
+    <nav class="piede__colonne" aria-label={t.piede.navigazione}>
+      <div>
+        <h2>{t.piede.case}</h2>
+        <ul>{case_.map((voce) => <li><a href={voce.href}>{voce.nome}</a></li>)}</ul>
+      </div>
+      <div>
+        <h2>{t.menu.servizi}</h2>
+        <ul>{SERVIZI.map((servizio) => <li><a href={percorso(servizio, lingua)}>{t.servizi.voci[servizio].nome}</a></li>)}</ul>
+      </div>
+      <div>
+        <h2>{NOME}</h2>
+        <ul>{noi.map((voce) => <li><a href={voce.href}>{voce.nome}</a></li>)}</ul>
+      </div>
+      {(CONTATTI.telefono || CONTATTI.email) && (
+        <div>
+          <h2>{t.contatti.recapiti}</h2>
+          <ul>
+            {CONTATTI.telefono && <li><a href={`tel:${CONTATTI.telefono.replace(/[^+\d]/g, "")}`}>{CONTATTI.telefono}</a></li>}
+            {CONTATTI.email && <li><a href={`mailto:${CONTATTI.email}`}>{CONTATTI.email}</a></li>}
+          </ul>
+        </div>
+      )}
+    </nav>
+  </div>
   <div class="piede__fondo">
-    <p>{legali.join(", ")}</p>
-    <p>
+    <p class="piede__legali">
+      <span>{legali.join(", ")}</span>
       <a href={percorso("privacy", lingua)}>{t.piede.privacy}</a>
       <a href={percorso("cookie", lingua)}>{t.piede.cookie}</a>
     </p>
+    <p class="piede__luogo">{t.piede.luogo}</p>
   </div>
 </footer>

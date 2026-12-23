@@ -3,6 +3,8 @@
 // a destra, nome, prezzo, scelta della soluzione, dati e richiesta. Sul telefono le fotografie si
 // scorrono con il dito e prezzo e bottone restano in basso.
 import { render } from "astro:content";
+import Chiusura from "../components/Chiusura.astro";
+import Icona from "../components/Icona.astro";
 import ImmagineSito from "../components/ImmagineSito.astro";
 import Modulo from "../components/Modulo.astro";
 import Base from "../layouts/Base.astro";
@@ -84,10 +86,10 @@ const telefono = CONTATTI.telefono.replace(/[^+\d]/g, "");
     </div>
 
     <div class="prodotto__scheda">
-      <p class="piccolo"><a class="link" href={elenco}>{tutti.menu[dati.contratto]}</a>{daMostrareComeLocale(immobile) && <span class="etichetta-esempio">{t.esempio}</span>}</p>
-      <h1 class="t3">{titolo}</h1>
+      <p class="prodotto__sopra"><a class="chip chip--indietro" href={elenco}><Icona nome="freccia" />{tutti.menu[dati.contratto]}</a>{daMostrareComeLocale(immobile) && <span class="etichetta-esempio">{t.esempio}</span>}</p>
+      <h1>{titolo}</h1>
       <p class="prodotto__luogo">{luogo}</p>
-      <p class="prodotto__prezzo t2" data-prezzo-scelto>{prezzo}</p>
+      <p class="prodotto__prezzo" data-prezzo-scelto>{prezzo}</p>
       <p>{sintesi}</p>
 
       {soluzioni.length > 1 && (
@@ -107,7 +109,7 @@ const telefono = CONTATTI.telefono.replace(/[^+\d]/g, "");
       {aperto && (
         <p class="prodotto__azioni">
           <a class="bottone" href="#richiesta">{s.chiedi}</a>
-          {telefono && <a class="bottone bottone--filo" href={`tel:${telefono}`}>{s.chiama}</a>}
+          {telefono && <a class="bottone bottone--chiaro" href={`tel:${telefono}`}>{s.chiama}</a>}
         </p>
       )}
 
@@ -126,7 +128,7 @@ const telefono = CONTATTI.telefono.replace(/[^+\d]/g, "");
       {compreso.length > 0 && (
         <section>
           <h2 class="t3">{s.compreso}</h2>
-          <ul class="righe">{compreso.map((voce) => <li>{voce}</li>)}</ul>
+          <ul class="righe righe--spunte">{compreso.map((voce) => <li>{voce}</li>)}</ul>
         </section>
       )}
       {dati.planimetria && (
@@ -140,13 +142,9 @@ const telefono = CONTATTI.telefono.replace(/[^+\d]/g, "");
 
   {aperto && (
     <>
-      <section class="chiusura" id="richiesta">
-        <div class="chiusura__testo">
-          <h2 class="t2">{s.informazioni}</h2>
-          <p class="grande">{s.informazioniTesto}</p>
-        </div>
+      <Chiusura id="richiesta" titolo={s.informazioni} testo={s.informazioniTesto}>
         <Modulo tipo="contatto" lingua={lingua} disposizione="due" interesse="immobili" immobile={immobile.id} messaggio={componi(s.messaggio, { titolo })} />
-      </section>
+      </Chiusura>
       <div class="barra-prezzo">
         <span data-prezzo-scelto>{prezzo}</span>
         <a class="bottone" href="#richiesta">{s.chiedi}</a>

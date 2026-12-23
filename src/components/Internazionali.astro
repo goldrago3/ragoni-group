@@ -13,12 +13,14 @@ const t = testi(lingua).internazionali;
 ---
 
 <section class="internazionali">
-  <Foto nome="tetti" lingua={lingua} sizes="100vw" widths={[640, 960, 1280, 1536]} />
-  <div class="internazionali__testo">
-    <h2 class="t2">{t.titolo}</h2>
-    <p class="grande">{t.testo}</p>
+  <div class="pannello pannello--scuro">
+    <div class="pannello__testo">
+      <h2 class="t2">{t.titolo}</h2>
+      <p class="grande">{t.testo}</p>
+    </div>
+    <Foto nome="tetti" lingua={lingua} sizes="(min-width: 900px) 46vw, 92vw" widths={[640, 960, 1280, 1536]} />
+    <ul class="terzi">
+      {t.obiettivi.map((obiettivo) => <li><h3 class="t4">{obiettivo.nome}</h3><p>{obiettivo.testo}</p></li>)}
+    </ul>
   </div>
-  <ul class="terzi">
-    {t.obiettivi.map((obiettivo) => <li><h3 class="t4">{obiettivo.nome}</h3><p>{obiettivo.testo}</p></li>)}
-  </ul>
 </section>

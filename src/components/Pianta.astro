@@ -1,5 +1,5 @@
 ---
-// L'elemento firma del sito: la pianta di un appartamento che diventa due, disegnata in SVG con i
+// L'elemento firma del sito: la frase grande e, sotto, la pianta di un appartamento che diventa due, disegnata in SVG con i
 // colori delle tavole comparative italiane (giallo = si demolisce, rosso = si costruisce).
 // Tre fasi scelte con tre pulsanti di opzione: funziona anche senza JavaScript (vedi scripts/pianta.ts).
 // Le misure qui sotto sono in metri: 16 × 8 m, meno il pianerottolo (2,4 × 2,2 m) = 123 m² lordi.
@@ -90,56 +90,60 @@ const arredi = [
 /** Quota sotto la pianta: linea con i due tagli alle estremità. */
 const quota = (da: number, a: number) => `${linea([da, 8.75], [a, 8.75])}${linea([da, 8.6], [da, 8.9])}${linea([a, 8.6], [a, 8.9])}`;
 const fasi = ["prima", "cantiere", "dopo"] as const;
+// La frase si accende una parola alla volta mentre si scorre (global.css, «Movimento»).
+const parole = t.titolo.split(" ");
 ---
 
-<section class="pianta" data-pianta aria-labelledby="pianta-titolo">
-  <div class="pianta__testa">
-    <h2 class="t2" id="pianta-titolo">{t.titolo}</h2>
-    <p class="grande">{t.testo}</p>
+<section class="gancio pianta" id="pianta" data-pianta aria-labelledby="pianta-titolo">
+  <h2 class="gancio__frase" id="pianta-titolo">{parole.map((parola) => <><span class="parola">{parola}</span>{" "}</>)}</h2>
+  <div class="tavolo">
+    <div class="tavolo__testo">
+      <p class="grande">{t.testo}</p>
+      <fieldset class="fasi">
+        <legend class="solo-lettori">{t.scelta}</legend>
+        {fasi.map((fase) => (
+          <label>
+            <input type="radio" name="fase-pianta" value={fase} checked={fase === "dopo"} />
+            <span>{t[fase]}</span>
+          </label>
+        ))}
+      </fieldset>
+      <p class="pianta__nota piccolo">{t.nota}</p>
+    </div>
+    <svg class="pianta__disegno" viewBox="-14 -14 828 500" role="img" aria-label={t.descrizione}>
+      <path class="p-fondo" d={perimetro} />
+      <path class="p-alloggio-a" d={alloggioA} />
+      <path class="p-alloggio-b" d={alloggioB} />
+      <path class="p-scala" d={gradini} />
+      <g class="p-arredi">{arredi.map((arredo) => <rect {...arredo} />)}{cucine.flatMap((c) => c.fuochi).map((fuoco) => <circle {...fuoco} />)}</g>
+      <g class="p-porte-vecchie"><path d={porteVecchie.join("")} /></g>
+      <g class="p-vecchi"><path d={vecchi.join("")} /></g>
+      <g class="p-nuovi">{nuovi.map((muro) => <path d={muro} pathLength="1" />)}</g>
+      <path class="p-muri" d={perimetro} />
+      <path class="p-muri" d={linea([6.8, 0], [9.2, 0])} />
+      <g>
+        {finestre.map(([x, y, w]) => (
+          <>
+            <rect class="p-luce" {...box(x, y - 0.17, w, 0.34)} />
+            <path class="p-filo" d={`${linea([x, y - 0.05], [x + w, y - 0.05])}${linea([x, y + 0.05], [x + w, y + 0.05])}`} />
+          </>
+        ))}
+      </g>
+      <rect class="p-luce" {...box(7.9, 2.03, 0.9, 0.34)} />
+      <path class="p-filo" d={porta([7.9, 2.2], [0, 0.9], [0.9, 0])} />
+      <rect class="p-luce p-ingresso-nuovo" {...box(6.63, 0.9, 0.34, 0.9)} />
+      <g class="p-porte-nuove"><path d={porteNuove.join("")} /></g>
+      <g class="p-quota p-quota--intero"><path d={quota(0, 16)} /><text x={n(8)} y="474">{t.intero}</text></g>
+      <g class="p-quota p-quota--due">
+        <path d={quota(0, 6.95)} /><text x={n(3.5)} y="474">{t.unitaA}</text>
+        <path d={quota(7.15, 16)} /><text x={n(11.6)} y="474">{t.unitaB}</text>
+      </g>
+      <g class="p-quota p-quota--legenda">
+        <rect class="p-campione p-campione--giallo" x="0" y="448" width="44" height="10" /><text x="58" y="464">{t.demolito}</text>
+        <rect class="p-campione p-campione--rosso" x="352" y="448" width="44" height="10" /><text x="410" y="464">{t.costruito}</text>
+      </g>
+    </svg>
   </div>
-  <fieldset class="fasi">
-    <legend class="solo-lettori">{t.scelta}</legend>
-    {fasi.map((fase) => (
-      <label>
-        <input type="radio" name="fase-pianta" value={fase} checked={fase === "dopo"} />
-        <span>{t[fase]}</span>
-      </label>
-    ))}
-  </fieldset>
-  <svg class="pianta__disegno" viewBox="-14 -14 828 500" role="img" aria-label={t.descrizione}>
-    <path class="p-fondo" d={perimetro} />
-    <path class="p-alloggio-a" d={alloggioA} />
-    <path class="p-alloggio-b" d={alloggioB} />
-    <path class="p-scala" d={gradini} />
-    <g class="p-arredi">{arredi.map((arredo) => <rect {...arredo} />)}{cucine.flatMap((c) => c.fuochi).map((fuoco) => <circle {...fuoco} />)}</g>
-    <g class="p-porte-vecchie"><path d={porteVecchie.join("")} /></g>
-    <g class="p-vecchi"><path d={vecchi.join("")} /></g>
-    <g class="p-nuovi">{nuovi.map((muro) => <path d={muro} pathLength="1" />)}</g>
-    <path class="p-muri" d={perimetro} />
-    <path class="p-muri" d={linea([6.8, 0], [9.2, 0])} />
-    <g>
-      {finestre.map(([x, y, w]) => (
-        <>
-          <rect class="p-luce" {...box(x, y - 0.17, w, 0.34)} />
-          <path class="p-filo" d={`${linea([x, y - 0.05], [x + w, y - 0.05])}${linea([x, y + 0.05], [x + w, y + 0.05])}`} />
-        </>
-      ))}
-    </g>
-    <rect class="p-luce" {...box(7.9, 2.03, 0.9, 0.34)} />
-    <path class="p-filo" d={porta([7.9, 2.2], [0, 0.9], [0.9, 0])} />
-    <rect class="p-luce p-ingresso-nuovo" {...box(6.63, 0.9, 0.34, 0.9)} />
-    <g class="p-porte-nuove"><path d={porteNuove.join("")} /></g>
-    <g class="p-quota p-quota--intero"><path d={quota(0, 16)} /><text x={n(8)} y="474">{t.intero}</text></g>
-    <g class="p-quota p-quota--due">
-      <path d={quota(0, 6.95)} /><text x={n(3.5)} y="474">{t.unitaA}</text>
-      <path d={quota(7.15, 16)} /><text x={n(11.6)} y="474">{t.unitaB}</text>
-    </g>
-    <g class="p-quota p-quota--legenda">
-      <rect class="p-campione p-campione--giallo" x="0" y="448" width="44" height="10" /><text x="58" y="464">{t.demolito}</text>
-      <rect class="p-campione p-campione--rosso" x="352" y="448" width="44" height="10" /><text x="410" y="464">{t.costruito}</text>
-    </g>
-  </svg>
-  <p class="pianta__nota piccolo">{t.nota}</p>
 </section>
 
 <script>

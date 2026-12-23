@@ -1,40 +1,47 @@
 ---
-// Nome a sinistra, cinque voci a destra, senza tendine. Sul telefono il menu si apre a tutto schermo.
-// Resta in alto mentre si scorre; sopra una fotografia parte trasparente (vedi global.css).
-import { NOME } from "../lib/config";
+// Segno e nome a sinistra, le pagine accanto, a destra la lingua e «Contatti» in un bottone.
+// Resta in alto mentre si scorre. Sul telefono le voci stanno in un menu a tutto schermo.
 import { testi } from "../lib/contenuti";
 import { altraLingua, MENU, percorso, type Lingua } from "../lib/percorsi";
+import Marchio from "./Marchio.astro";
 
 interface Props {
   lingua: Lingua;
   percorsi: { it: string; en: string };
-  /** true = la pagina si apre con una fotografia: l'intestazione parte trasparente, in bianco. */
-  sopraFoto?: boolean;
 }
 
-const { lingua, percorsi, sopraFoto = false } = Astro.props;
+const { lingua, percorsi } = Astro.props;
 const t = testi(lingua).menu;
 const qui = Astro.url.pathname.replace(/(\/index\.html|\/)$/, "") || "/";
 const voci = MENU.map((pagina) => {
   const href = percorso(pagina, lingua);
   // Dentro un servizio la voce «Servizi» resta segnata.
   const corrente = href === qui ? ("page" as const) : qui.startsWith(`${href}/`) ? ("true" as const) : undefined;
-  return { href, nome: t[pagina], corrente };
+  return { pagina, href, nome: t[pagina], corrente };
 });
+// «Contatti» è l'ultima voce del menu: su schermo grande diventa il bottone a destra.
+const pagine = voci.filter((voce) => voce.pagina !== "contatti");
+const contatti = voci.find((voce) => voce.pagina === "contatti");
 const altra = altraLingua(lingua);
 ---
 
-<header class="intestazione" data-sopra={sopraFoto ? "" : undefined}>
-  <a class="marchio" href={percorso("home", lingua)}>{NOME}</a>
-  <nav class="nav" aria-label={t.principale}>
-    {voci.map((voce) => <a href={voce.href} aria-current={voce.corrente}>{voce.nome}</a>)}
-    <a class="nav__lingua" href={percorsi[altra]} hreflang={altra} lang={altra} aria-label={t.altraLingua}>{altra.toUpperCase()}</a>
-  </nav>
-  <details class="menu-telefono" data-menu>
-    <summary><span class="apri">{t.apri}</span><span class="chiudi">{t.chiudi}</span></summary>
-    <nav class="foglio" aria-label={t.principale}>
-      {voci.map((voce) => <a href={voce.href} aria-current={voce.corrente}>{voce.nome}</a>)}
-      <a class="foglio__lingua" href={percorsi[altra]} hreflang={altra} lang={altra}>{t.altraLingua}</a>
+<header class="intestazione">
+  <div class="contenitore intestazione__dentro">
+    <Marchio href={percorso("home", lingua)} />
+    <nav class="nav" aria-label={t.principale}>
+      {pagine.map((voce) => <a href={voce.href} aria-current={voce.corrente}>{voce.nome}</a>)}
     </nav>
-  </details>
+    <div class="intestazione__destra">
+      <a class="nav__lingua" href={percorsi[altra]} hreflang={altra} lang={altra} aria-label={t.altraLingua}>{altra.toUpperCase()}</a>
+      {contatti && <a class="bottone bottone--piccolo" href={contatti.href} aria-current={contatti.corrente}>{contatti.nome}</a>}
+    </div>
+    <details class="menu-telefono" data-menu>
+      <summary><span class="solo-lettori apri">{t.apri}</span><span class="solo-lettori chiudi">{t.chiudi}</span></summary>
+      <nav class="foglio" aria-label={t.principale}>
+        {pagine.map((voce) => <a href={voce.href} aria-current={voce.corrente}>{voce.nome}</a>)}
+        {contatti && <a class="bottone" href={contatti.href} aria-current={contatti.corrente}>{contatti.nome}</a>}
+        <a class="foglio__lingua" href={percorsi[altra]} hreflang={altra} lang={altra}>{t.altraLingua}</a>
+      </nav>
+    </details>
+  </div>
 </header>

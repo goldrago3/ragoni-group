@@ -1,0 +1,21 @@
+---
+// Il riquadro che chiude una pagina: a sinistra che cosa si chiede, a destra il modulo sul suo foglio bianco.
+interface Props {
+  /** L'ancora a cui puntano i bottoni della pagina. */
+  id: string;
+  titolo: string;
+  testo?: string;
+}
+
+const { id, titolo, testo } = Astro.props;
+---
+
+<section class="chiusura" id={id}>
+  <div class="pannello pannello--alone">
+    <div class="pannello__testo">
+      <h2 class="t2">{titolo}</h2>
+      {testo && <p class="grande">{testo}</p>}
+    </div>
+    <div class="cartella"><slot /></div>
+  </div>
+</section>

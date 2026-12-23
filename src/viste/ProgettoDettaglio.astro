@@ -2,6 +2,7 @@
 // La pagina di un progetto: prima e dopo, dati dell'intervento e racconto.
 import { render } from "astro:content";
 import Apertura from "../components/Apertura.astro";
+import Icona from "../components/Icona.astro";
 import PrimaDopo from "../components/PrimaDopo.astro";
 import Richiamata from "../components/Richiamata.astro";
 import Base from "../layouts/Base.astro";
@@ -40,8 +41,8 @@ const percorsi = {
 
 <Base lingua={lingua} titolo={titolo} descrizione={sintesi} percorsi={percorsi} nonIndicizzare={daMostrareComeLocale(progetto)}>
   <Apertura titolo={titolo} intro={sintesi}>
-    <p slot="sopra" class="piccolo">
-      <a class="link" href={percorso("progetti", lingua)}>{s.tornaAllElenco}</a>{daMostrareComeLocale(progetto) && <span class="etichetta-esempio">{t.immobili.esempio}</span>}
+    <p slot="sopra">
+      <a class="chip chip--indietro" href={percorso("progetti", lingua)}><Icona nome="freccia" />{s.tornaAllElenco}</a>{daMostrareComeLocale(progetto) && <span class="etichetta-esempio">{t.immobili.esempio}</span>}
     </p>
   </Apertura>
 

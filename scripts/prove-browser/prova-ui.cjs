@@ -17,12 +17,17 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   p.on('request', r => { const h = new URL(r.url()).host; if (h !== new URL(B).host && !r.url().startsWith('data:')) richiesteEsterne.add(h); });
   await p.goto(B + '/', { waitUntil: 'networkidle' });
 
-  // intestazione sopra la fotografia: trasparente in cima, piena dopo lo scorrimento
-  const fondo = () => p.locator('.intestazione').evaluate(e => getComputedStyle(e).backgroundColor);
-  verifica('intestazione trasparente in cima alla home', (await fondo()) === 'rgba(0, 0, 0, 0)', await fondo());
-  await p.evaluate(() => window.scrollTo(0, 400)); await p.waitForTimeout(500);
-  verifica('intestazione piena dopo lo scorrimento', (await fondo()) === 'rgb(255, 255, 255)', await fondo());
-  await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(500);
+  // apertura: titolo sfumato, la casa finita con accanto la pianta e la prima casa in vendita
+  await p.waitForTimeout(1800); // il tempo dell'ingresso: il testo sale, la casa si mette a fuoco
+  verifica('home: titolo sfumato', (await p.locator('.eroe h1').evaluate(e => getComputedStyle(e).backgroundImage)).includes('linear-gradient'));
+  verifica('home: accanto alla casa, la pianta e la prima casa in vendita', await p.locator('.frammento--pianta').getAttribute('href') === '#pianta' && await p.locator('.frammento--casa').getAttribute('href') === await p.locator('[data-immobile]').first().getAttribute('href'));
+  await p.screenshot({ path: out + '/ui-apertura.png' });
+
+  // intestazione: resta in cima scorrendo, con il velo bianco sfocato
+  const velo = await p.locator('.intestazione').evaluate(e => getComputedStyle(e, '::before').backdropFilter);
+  await p.evaluate(() => window.scrollTo(0, 400)); await p.waitForTimeout(300);
+  verifica('intestazione: resta in cima, velata e sfocata', velo.includes('blur') && await p.locator('.intestazione').evaluate(e => e.getBoundingClientRect().top) === 0, velo);
+  await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(300);
 
   // le case: tre schede in vendita, prezzo «da», seconda fotografia al passaggio
   verifica('home: tre case in vendita e una in affitto', await p.locator('.vetrina').first().locator('[data-immobile]').count() === 3 && await p.locator('[data-immobile]').count() === 4);
@@ -40,6 +45,11 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   await p.locator('[data-pianta] label', { hasText: 'Cantiere' }).click(); await p.waitForTimeout(1500);
   verifica('pianta: «Cantiere» mostra giallo e rosso', await p.locator('.p-vecchi path').evaluate(e => getComputedStyle(e).stroke) === 'rgb(240, 180, 0)' && await p.locator('.p-nuovi path').first().evaluate(e => getComputedStyle(e).stroke) === 'rgb(179, 32, 47)');
   await p.locator('[data-pianta]').screenshot({ path: out + '/ui-pianta.png' });
+
+  // domande frequenti: se ne apre una alla volta
+  await p.locator('.domanda summary').nth(0).click();
+  await p.locator('.domanda summary').nth(1).click();
+  verifica('domande: aperta solo l\'ultima scelta', await p.locator('.domanda[open]').count() === 1 && await p.locator('.domanda').nth(1).evaluate(e => e.open));
 
   // /founder non è collegato da nessuna parte e «chiavi in mano» non c'è più
   const collegamenti = await p.locator('a').evaluateAll(els => els.map(e => e.href).join(' '));
@@ -75,7 +85,7 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
 
   // un solo carattere, senza segnaposto in vista fuori dagli esempi
   const caratteri = await p.evaluate(() => [...new Set([...document.querySelectorAll('body *')].map(e => getComputedStyle(e).fontFamily.split(',')[0].replace(/"/g, '')))]);
-  verifica('tutta la home in Mona Sans', caratteri.length === 1 && caratteri[0] === 'Mona Sans Variable' && await p.evaluate(() => document.fonts.check('500 40px "Mona Sans Variable"')), caratteri.join(', '));
+  verifica('tutta la home in Schibsted Grotesk', caratteri.length === 1 && caratteri[0] === 'Schibsted Grotesk Variable' && await p.evaluate(() => document.fonts.check('600 40px "Schibsted Grotesk Variable"')), caratteri.join(', '));
   for (const percorso of ['/chi-siamo', '/contatti', '/servizi', '/servizi/analisi-di-investimento', '/in-vendita', '/en/about', '/en/contact', '/founder']) {
     await p.goto(B + percorso, { waitUntil: 'networkidle' });
     const testo = await p.locator('body').innerText();
@@ -133,7 +143,7 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   verifica('telefono: prezzo e bottone restano in basso', await t.locator('.barra-prezzo').evaluate(e => Math.abs(e.getBoundingClientRect().bottom - innerHeight) < 2));
   for (const largo of [320, 390, 768, 1024, 1920]) {
     await t.setViewportSize({ width: largo, height: 844 });
-    for (const percorso of ['/', '/in-vendita', '/immobili/esempio-due-case-centro', '/servizi', '/servizi/investimenti', '/chi-siamo', '/contatti', '/en']) {
+    for (const percorso of ['/', '/in-vendita', '/immobili/esempio-due-case-centro', '/servizi', '/servizi/aste-giudiziarie', '/servizi/investimenti', '/vendi-a-noi', '/chi-siamo', '/contatti', '/progetti', '/founder', '/en']) {
       await t.goto(B + percorso);
       const fuori = await t.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       if (fuori > 0) verifica(`${largo}px ${percorso}: niente scorrimento di lato`, false, fuori + 'px');
@@ -147,6 +157,7 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
     const c = await b.newContext({ viewport: { width: w, height: 900 } }); const a = await c.newPage();
     for (const percorso of ['/', '/in-vendita', '/in-affitto', '/immobili/esempio-due-case-centro', '/servizi', '/servizi/aste-giudiziarie', '/servizi/investimenti', '/vendi-a-noi', '/chi-siamo', '/contatti', '/privacy', '/founder', '/en', '/en/services/investment-analysis', '/journal/come-funziona-un-asta-giudiziaria', '/progetti']) {
       await a.goto(B + percorso, { waitUntil: 'networkidle' });
+      await a.waitForTimeout(1800); // a ingresso finito: a metà dissolvenza i contrasti non sono quelli veri
       await a.evaluate(axe);
       const esito = await a.evaluate(async () => (await axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'best-practice'] })).violations.map(v => v.id + ' (' + v.nodes.length + '): ' + v.nodes[0].html.slice(0, 90)));
       verifica(`axe ${w}px ${percorso}`, esito.length === 0, esito.join(' || '));

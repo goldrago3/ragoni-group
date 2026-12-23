@@ -1,15 +1,18 @@
 ---
-// La home: fotografia di apertura, le case in vendita, la pianta che si divide, i servizi, la richiamata.
+// La home: titolo e casa finita in apertura, le case in vendita, la frase con la pianta che si divide,
+// i servizi su fondo scuro, «Vendi a noi», le domande frequenti, la richiamata.
 import Foto from "../components/Foto.astro";
+import Icona from "../components/Icona.astro";
+import ImmagineSito from "../components/ImmagineSito.astro";
 import Pianta from "../components/Pianta.astro";
 import Richiamata from "../components/Richiamata.astro";
 import SchedaImmobile from "../components/SchedaImmobile.astro";
 import SenzaCase from "../components/SenzaCase.astro";
 import Base from "../layouts/Base.astro";
 import { CONTATTI, NOME, SITE_URL } from "../lib/config";
-import { testi } from "../lib/contenuti";
-import { immobiliVisibili, sulMercato } from "../lib/dati";
-import { PERCORSI, percorso, SERVIZI, type Lingua } from "../lib/percorsi";
+import { componi, testi } from "../lib/contenuti";
+import { daMostrareComeLocale, euro, immobiliVisibili, prezzoDi, sulMercato } from "../lib/dati";
+import { PERCORSI, percorso, percorsoScheda, SERVIZI, type Lingua } from "../lib/percorsi";
 
 interface Props {
   lingua: Lingua;
@@ -21,6 +24,22 @@ const h = t.home;
 const immobili = (await immobiliVisibili()).filter(sulMercato);
 const vendita = immobili.filter((immobile) => immobile.data.contratto === "vendita").slice(0, 6);
 const affitto = immobili.filter((immobile) => immobile.data.contratto === "affitto").slice(0, 3);
+
+// Il frammento accanto alla fotografia di apertura: la prima casa sul mercato, se c'è.
+const prima = vendita[0] ?? affitto[0];
+const casa = prima && (() => {
+  const dati = prima.data;
+  const { valore, daPartire } = prezzoDi(dati);
+  const cifra = valore ? euro(valore, lingua) : t.immobili.scheda.suRichiesta;
+  return {
+    href: percorsoScheda("immobili", lingua, prima.id),
+    foto: dati.copertina ?? dati.foto[0]?.src,
+    titolo: lingua === "en" ? (dati.titolo_en ?? dati.titolo) : dati.titolo,
+    prezzo: `${daPartire ? componi(t.immobili.scheda.da, { prezzo: cifra }) : cifra}${valore && dati.contratto === "affitto" ? ` ${t.immobili.scheda.alMese}` : ""}`,
+    contratto: t.immobili.scheda[dati.contratto],
+    esempio: daMostrareComeLocale(prima),
+  };
+})();
 
 const datiStrutturati = {
   "@context": "https://schema.org",
@@ -35,28 +54,59 @@ const datiStrutturati = {
 };
 ---
 
-<Base lingua={lingua} titolo={h.titoloPagina} percorsi={PERCORSI.home} home sopraFoto>
+<Base lingua={lingua} titolo={h.titoloPagina} percorsi={PERCORSI.home} home>
   <script slot="testa" type="application/ld+json" set:html={JSON.stringify(datiStrutturati)} />
 
   <section class="eroe">
-    <Foto class="eroe__foto" nome="soggiorno" lingua={lingua} subito sizes="100vw" widths={[640, 960, 1280, 1536]} />
-    <div class="eroe__testo">
-      <h1 class="t0">{h.titolo.map((riga) => <span>{riga} </span>)}</h1>
-      <div class="eroe__sotto">
-        <p class="grande">{h.testo}</p>
-        <p class="eroe__azioni">
-          <a class="bottone bottone--chiaro" href={percorso("vendita", lingua)}>{h.vendita}</a>
-          <a class="bottone bottone--vetro" href={percorso("affitto", lingua)}>{h.affitto}</a>
-        </p>
+    <div class="eroe__testa">
+      <p class="eroe__luogo">{h.luogo}</p>
+      <h1 class="t0 sfumato">{h.titolo.map((riga) => <span>{riga} </span>)}</h1>
+      <p class="eroe__sotto grande">{h.testo}</p>
+      <p class="eroe__azioni">
+        <a class="bottone bottone--grande" href={percorso("vendita", lingua)}>{h.vedi}</a>
+        <a class="bottone bottone--grande bottone--chiaro" href={percorso("vendi", lingua)}>{h.vendiCasa}</a>
+      </p>
+      <p class="eroe__nota">{h.nota}</p>
+    </div>
+
+    <div class="palco">
+      <div class="palco__alone" aria-hidden="true"></div>
+      <Foto class="palco__finestra" nome="soggiorno" lingua={lingua} subito sizes="(min-width: 1200px) 1120px, 92vw" widths={[640, 960, 1280, 1536]} />
+      <div class="palco__frammenti">
+        <a class="frammento frammento--pianta" href="#pianta">
+          <span class="frammento__figura frammento__figura--pianta">
+            <svg viewBox="-3 -3 166 86" aria-hidden="true">
+              <path d="M0 0H68V22H70.5V80H0Z" fill="#fbe6e2"></path>
+              <path d="M92 0H160V80H70.5V22H92Z" fill="#fdecd2"></path>
+              <path d="M70.5 22V80" fill="none" stroke="#b3202f" stroke-width="5"></path>
+              <path d="M0 0H68V22H92V0H160V80H0Z" fill="none" stroke="#1a1012" stroke-width="5" stroke-linejoin="round"></path>
+            </svg>
+          </span>
+          <span class="frammento__testo"><strong>{h.frammenti.pianta}</strong><span class="grigio">{h.frammenti.piantaVai}</span></span>
+        </a>
+        {casa ? (
+          <a class="frammento frammento--casa" href={casa.href}>
+            {casa.foto && <span class="frammento__figura"><ImmagineSito src={casa.foto} alt="" widths={[160, 240]} sizes="64px" /></span>}
+            <span class="frammento__testo">
+              {casa.esempio ? <span class="etichetta-esempio">{t.immobili.esempio}</span> : <span class="grigio">{casa.contratto}</span>}
+              <strong>{casa.titolo}</strong>
+              <span class="frammento__prezzo">{casa.prezzo}</span>
+            </span>
+          </a>
+        ) : (
+          <a class="frammento frammento--casa" href="#lista">
+            <span class="frammento__testo"><strong>{t.immobili.vendita.vuoto}</strong><span class="grigio">{t.immobili.lista.titolo}</span></span>
+          </a>
+        )}
       </div>
     </div>
   </section>
 
-  <section class="vetrina" aria-labelledby="vendita-titolo">
-    <div class="vetrina__testa">
-      <h2 class="t1" id="vendita-titolo">{h.vendita}</h2>
-      {vendita.length > 0 && <a class="link" href={percorso("vendita", lingua)}>{h.tutteVendita}</a>}
-    </div>
+  <section class="sezione vetrina" aria-labelledby="vendita-titolo">
+    <header class="testata testata--riga">
+      <h2 class="t2" id="vendita-titolo">{h.vendita}</h2>
+      {vendita.length > 0 && <a class="chip" href={percorso("vendita", lingua)}>{h.tutteVendita}<Icona nome="freccia" /></a>}
+    </header>
     {vendita.length > 0 ? (
       <div class="schede" data-quante={Math.min(vendita.length, 3)}>
         {vendita.map((immobile) => <SchedaImmobile immobile={immobile} lingua={lingua} />)}
@@ -67,40 +117,58 @@ const datiStrutturati = {
   <Pianta lingua={lingua} />
 
   {affitto.length > 0 && (
-    <section class="vetrina" aria-labelledby="affitto-titolo">
-      <div class="vetrina__testa">
-        <h2 class="t1" id="affitto-titolo">{h.affitto}</h2>
-        <a class="link" href={percorso("affitto", lingua)}>{h.tutteAffitto}</a>
-      </div>
+    <section class="sezione vetrina" aria-labelledby="affitto-titolo">
+      <header class="testata testata--riga">
+        <h2 class="t2" id="affitto-titolo">{h.affitto}</h2>
+        <a class="chip" href={percorso("affitto", lingua)}>{h.tutteAffitto}<Icona nome="freccia" /></a>
+      </header>
       <div class="schede" data-quante={affitto.length}>
         {affitto.map((immobile) => <SchedaImmobile immobile={immobile} lingua={lingua} sizes={affitto.length === 1 ? "(min-width: 800px) 60vw, 92vw" : undefined} />)}
       </div>
     </section>
   )}
 
-  <section class="fascia-servizi">
-    <div class="fascia-servizi__testa">
-      <h2 class="t2">{h.servizi.titolo}</h2>
+  <section class="scuro" aria-labelledby="servizi-titolo">
+    <header class="testata">
+      <p class="etichetta">{t.menu.servizi}</p>
+      <h2 class="t2" id="servizi-titolo">{h.servizi.titolo}</h2>
       <p class="grande">{h.servizi.testo}</p>
-    </div>
-    <ul class="indice">
+    </header>
+    <ul class="riquadri">
       {SERVIZI.map((servizio) => (
         <li>
-          <a href={percorso(servizio, lingua)}>
-            <span class="t2">{t.servizi.voci[servizio].nome}</span>
-            <span>{t.servizi.voci[servizio].riga}</span>
+          <a class="riquadro" href={percorso(servizio, lingua)}>
+            <span class="riquadro__icona"><Icona nome={servizio} /></span>
+            <h3 class="t3">{t.servizi.voci[servizio].nome}</h3>
+            <p>{t.servizi.voci[servizio].riga}</p>
+            <span class="riquadro__vai">{t.servizi.scopri}<Icona nome="freccia" /></span>
           </a>
         </li>
       ))}
     </ul>
+    <p class="scuro__fondo"><a class="link" href={percorso("servizi", lingua)}>{h.servizi.tutti}</a></p>
   </section>
 
-  <section class="affianco">
-    <Foto nome="prima" lingua={lingua} sizes="(min-width: 900px) 58vw, 100vw" widths={[640, 960, 1280, 1536]} />
-    <div class="affianco__testo">
-      <h2 class="t2">{h.vendi.titolo}</h2>
-      <p class="grande">{h.vendi.testo}</p>
-      <a class="bottone" href={percorso("vendi", lingua)}>{h.vendi.link}</a>
+  <section class="sezione">
+    <div class="pannello pannello--foto">
+      <div class="pannello__testo">
+        <h2 class="t2">{h.vendi.titolo}</h2>
+        <p class="grande">{h.vendi.testo}</p>
+        <a class="bottone" href={percorso("vendi", lingua)}>{h.vendi.link}</a>
+      </div>
+      <Foto nome="prima" lingua={lingua} sizes="(min-width: 900px) 46vw, 92vw" widths={[640, 960, 1280, 1536]} />
+    </div>
+  </section>
+
+  <section class="domande" aria-labelledby="domande-titolo">
+    <h2 class="t2" id="domande-titolo">{h.domande.titolo}</h2>
+    <div class="domande__elenco">
+      {h.domande.voci.map((voce) => (
+        <details class="domanda" name="domande">
+          <summary><h3 class="t4">{voce.domanda}</h3><Icona nome="piu" /></summary>
+          <p>{voce.risposta}</p>
+        </details>
+      ))}
     </div>
   </section>
 

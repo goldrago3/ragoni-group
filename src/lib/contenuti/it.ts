@@ -42,8 +42,17 @@ export const it = {
 
   home: {
     titoloPagina: "Ragoni Group, case ristrutturate in vendita a Cagliari",
+    luogo: "Cagliari e hinterland",
     titolo: ["Compriamo case da rifare.", "Le vendiamo rifatte."],
-    testo: "Bilocali e trilocali ristrutturati, a Cagliari e nell’hinterland.",
+    testo: "Bilocali e trilocali ristrutturati da noi, in vendita e in affitto.",
+    vedi: "Vedi le case in vendita",
+    vendiCasa: "Vendi a noi la tua casa",
+    nota: "Le case sono nostre: risponde chi ha seguito il cantiere.",
+    /** I due riquadri piccoli accanto alla fotografia di apertura. */
+    frammenti: {
+      pianta: "Da una casa grande, due case giuste",
+      piantaVai: "Guarda la pianta",
+    },
     vendita: "In vendita",
     affitto: "In affitto",
     tutteVendita: "Tutte le case in vendita",
@@ -57,6 +66,37 @@ export const it = {
       titolo: "Hai una casa da rifare?",
       testo: "La compriamo noi, da ristrutturare o da dividere. Rispondiamo sempre, anche quando la risposta è no.",
       link: "Vendila a noi",
+    },
+    /** Le risposte ripetono solo quello che il sito dice già nelle altre pagine. */
+    domande: {
+      titolo: "Domande frequenti.",
+      voci: [
+        {
+          domanda: "Le case sono vostre?",
+          risposta:
+            "Sì. Le compriamo, le ristrutturiamo e le rimettiamo in vendita o in affitto noi. Chi risponde alle domande è chi ha seguito il cantiere.",
+        },
+        {
+          domanda: "Dove sono le case?",
+          risposta:
+            "A Cagliari e nell’hinterland. Se oggi non c’è quella giusta, entra in lista: quando mettiamo sul mercato una casa scriviamo prima a chi è in lista.",
+        },
+        {
+          domanda: "Comprate anche la mia casa?",
+          risposta:
+            "Sì, se è da ristrutturare o da dividere. Mandaci indirizzo, stato e metri quadri: valutiamo l’acquisto diretto e rispondiamo sempre, anche quando la risposta è no.",
+        },
+        {
+          domanda: "Mi seguite se compro all’asta?",
+          risposta:
+            "Sì. Scegliamo il lotto con te, leggiamo perizia e avviso, visitiamo l’immobile e fissiamo prima della gara la cifra da non superare. L’offerta la presenti tu, a tuo nome.",
+        },
+        {
+          domanda: "Vivo all’estero: posso comprare in Sardegna con voi?",
+          risposta:
+            "Sì. Lavoriamo con clienti internazionali, in italiano e in inglese, e l’immobile resta intestato a te. Non promettiamo rendimenti.",
+        },
+      ],
     },
   },
 
@@ -440,7 +480,10 @@ export const it = {
   },
 
   piede: {
-    navigazione: "Altre pagine",
+    riga: "Case ristrutturate in vendita e in affitto, a Cagliari e nell’hinterland.",
+    case: "Case",
+    luogo: "Cagliari, Sardegna",
+    navigazione: "Pagine del sito",
     vendi: "Vendi a noi",
     progetti: "Progetti",
     journal: "Journal",

@@ -2,7 +2,8 @@
 // L'accesso al gestionale, fuori dal menu e fuori dai motori di ricerca. Con il gestionale online
 // (AREA_RISERVATA_ATTIVA in config.ts) questa pagina porta dritto all'accesso.
 import Base from "../layouts/Base.astro";
-import { AREA_RISERVATA_ATTIVA, AREA_RISERVATA_URL, NOME } from "../lib/config";
+import Marchio from "../components/Marchio.astro";
+import { AREA_RISERVATA_ATTIVA, AREA_RISERVATA_URL } from "../lib/config";
 import { testi } from "../lib/contenuti";
 import { percorso } from "../lib/percorsi";
 
@@ -12,15 +13,15 @@ const t = testi("it").founder;
 <Base lingua="it" titolo={t.titoloPagina} percorsi={{ it: "/founder", en: "/founder" }} nonIndicizzare nuda>
   {AREA_RISERVATA_ATTIVA && <meta slot="testa" http-equiv="refresh" content={`0;url=${AREA_RISERVATA_URL}`} />}
   <section class="soglia">
-    <p class="marchio">{NOME}</p>
-    <div>
+    <Marchio />
+    <div class="soglia__testo">
       <h1 class="t1">{t.titolo}</h1>
       {!AREA_RISERVATA_ATTIVA && <p class="grande">{t.testo}</p>}
     </div>
     <p>
       {AREA_RISERVATA_ATTIVA
-        ? <a class="bottone" href={AREA_RISERVATA_URL}>{t.entra}</a>
-        : <a class="bottone" href={percorso("home", "it")}>{t.home}</a>}
+        ? <a class="bottone bottone--bianco" href={AREA_RISERVATA_URL}>{t.entra}</a>
+        : <a class="bottone bottone--bianco" href={percorso("home", "it")}>{t.home}</a>}
     </p>
   </section>
 </Base>

@@ -1,0 +1,17 @@
+---
+// Il segno (l'iniziale in un quadrato rosso) e il nome.
+import { NOME } from "../lib/config";
+
+interface Props {
+  /** Con un indirizzo è un collegamento (di solito alla home); senza, solo il nome. */
+  href?: string;
+}
+
+const { href } = Astro.props;
+const Elemento = href ? "a" : "div";
+---
+
+<Elemento class="marchio" href={href}>
+  <span class="marchio__segno" aria-hidden="true">{NOME.charAt(0)}</span>
+  <span>{NOME}</span>
+</Elemento>

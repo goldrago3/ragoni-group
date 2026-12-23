@@ -17,9 +17,9 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   p.on('console', m => { if (m.type() === 'error') errori.push(m.text().slice(0, 120)); });
   await p.goto(base + '/index.html', { waitUntil: 'load' });
   await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(800);
-  verifica('Mona Sans caricato per i titoli', await p.evaluate(() => document.fonts.check('500 40px "Mona Sans Variable"')) && (await p.locator('h1').evaluate(e => getComputedStyle(e).fontFamily)).includes('Mona Sans'));
-  verifica('Mona Sans anche nei testi', (await p.evaluate(() => getComputedStyle(document.body).fontFamily)).includes('Mona Sans'));
-  verifica('fotografia di apertura caricata', await p.locator('.eroe__foto img').evaluate(i => i.complete && i.naturalWidth > 0));
+  verifica('Schibsted Grotesk caricato per i titoli', await p.evaluate(() => document.fonts.check('600 40px "Schibsted Grotesk Variable"')) && (await p.locator('h1').evaluate(e => getComputedStyle(e).fontFamily)).includes('Schibsted Grotesk'));
+  verifica('Schibsted Grotesk anche nei testi', (await p.evaluate(() => getComputedStyle(document.body).fontFamily)).includes('Schibsted Grotesk'));
+  verifica('fotografia di apertura caricata', await p.locator('.palco__finestra img').evaluate(i => i.complete && i.naturalWidth > 0));
   await p.locator('.nav a', { hasText: 'Servizi' }).click(); await p.waitForLoadState('load');
   await p.locator('.servizio').first().click(); await p.waitForLoadState('load');
   verifica('dal menu si arriva alle aste', p.url().endsWith('/servizi/aste-giudiziarie/index.html') && (await p.locator('h1').textContent()).includes('Aste'), p.url());
