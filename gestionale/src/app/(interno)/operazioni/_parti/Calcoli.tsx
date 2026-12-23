@@ -24,12 +24,14 @@ function esito(valore: string | null) {
 
 function UnCalcolo({ c }: { c: CalcoloCollegato }) {
   const scenari = scenariDaRisultato(c.risultato);
+  // Le righe sono gli scenari che il calcolo ha (target e best); senza il conto salvato restano i
+  // numeri del target scritti accanto al calcolo.
   const righe: RigaScenario[] = scenari
-    ? SCENARI.map((s) => ({ scenario: NOMI_SCENARI[s], ...scenari[s] }))
-    : [
-        { scenario: NOMI_SCENARI.peggiore, roi: c.roiPeggiore, roeAnnuo: null, utile: null, vendita: null, speseTotali: null },
-        { scenario: NOMI_SCENARI.target, roi: c.roiTarget, roeAnnuo: c.roeTarget, utile: null, vendita: null, speseTotali: null },
-      ];
+    ? SCENARI.flatMap((s) => {
+        const numeri = scenari[s];
+        return numeri ? [{ scenario: NOMI_SCENARI[s], ...numeri }] : [];
+      })
+    : [{ scenario: NOMI_SCENARI.target, roi: c.roiTarget, roeAnnuo: c.roeTarget, utile: null, vendita: null, speseTotali: null }];
   return (
     <Riquadro
       titolo={nomeCalcolo(c.tipo, c.versione)}

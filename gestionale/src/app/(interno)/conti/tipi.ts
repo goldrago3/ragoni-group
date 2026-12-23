@@ -18,8 +18,9 @@ export function nomeCalcolo(tipo: TipoCalcolo, versione: number): string {
 
 export const ESITI = ["in_target", "borderline", "sotto_target", "incompleto"] as const satisfies readonly Esito[];
 
+/** Le parole del foglio (PASSA, BORDERLINE, SOTTO TARGET), senza maiuscole. */
 export const NOMI_ESITI: Record<Esito, string> = {
-  in_target: "In target",
+  in_target: "Passa",
   borderline: "Borderline",
   sotto_target: "Sotto target",
   incompleto: "Incompleto",
@@ -32,11 +33,11 @@ export const TONI_ESITI: Record<Esito, Tono> = {
   incompleto: "spento",
 };
 
-/** Che cosa vuol dire ogni esito (D-011: decide il ROI dello scenario peggiore). */
+/** Che cosa vuol dire ogni esito (D-066: decide il ROI dello scenario target). */
 export const SPIEGAZIONI_ESITI: Record<Esito, string> = {
-  in_target: "Il ROI del peggiore arriva alla soglia dell'offerta max.",
-  borderline: "Il ROI del peggiore sta tra la soglia del prezzo limite e quella dell'offerta max.",
-  sotto_target: "Il ROI del peggiore resta sotto la soglia del prezzo limite.",
+  in_target: "Il ROI del target arriva alla soglia dell'offerta max.",
+  borderline: "Il ROI del target sta tra la soglia del prezzo limite e quella dell'offerta max.",
+  sotto_target: "Il ROI del target resta sotto la soglia del prezzo limite.",
   incompleto: "Mancano dati o parametri: l'esito non si può dire.",
 };
 

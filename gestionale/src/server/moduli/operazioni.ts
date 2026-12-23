@@ -841,7 +841,6 @@ export interface CalcoloCollegato {
   titolo: string | null;
   offertaMax: number | null;
   prezzoLimite: number | null;
-  roiPeggiore: number | null;
   roiTarget: number | null;
   roeTarget: number | null;
   esito: string | null;
@@ -862,7 +861,6 @@ export async function calcoliCollegati(utente: Utente, beneId: string): Promise<
       titolo: string | null;
       offerta_max: number | null;
       prezzo_limite: number | null;
-      roi_peggiore: number | null;
       roi_target: number | null;
       roe_target: number | null;
       esito: string | null;
@@ -872,7 +870,7 @@ export async function calcoliCollegati(utente: Utente, beneId: string): Promise<
     }>(sql`
       select distinct on (c.tipo) c.id, c.tipo, c.versione::int as versione, c.titolo,
         c.offerta_max::float8 as offerta_max, c.prezzo_limite::float8 as prezzo_limite,
-        c.roi_peggiore::float8 as roi_peggiore, c.roi_target::float8 as roi_target, c.roe_target::float8 as roe_target,
+        c.roi_target::float8 as roi_target, c.roe_target::float8 as roe_target,
         c.esito, c.parametri_esempio, c.risultato, ${istante("c.creato_il")} as creato_il
       from public.calcoli c
       where c.bene_id = ${beneId} and c.tipo in ('preventivo', 'definitivo')
@@ -889,7 +887,6 @@ export async function calcoliCollegati(utente: Utente, beneId: string): Promise<
       titolo: r.titolo,
       offertaMax: numero(r.offerta_max),
       prezzoLimite: numero(r.prezzo_limite),
-      roiPeggiore: numero(r.roi_peggiore),
       roiTarget: numero(r.roi_target),
       roeTarget: numero(r.roe_target),
       esito: r.esito,

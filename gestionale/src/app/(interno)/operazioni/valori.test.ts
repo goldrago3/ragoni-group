@@ -274,7 +274,12 @@ describe("Calcolo ROI collegato", () => {
     expect(scenariDaRisultato(null)).toBeNull();
     const s = scenariDaRisultato({ scenari: { target: { roi: 0.2, roeAnnuo: "x", utile: 40000 } } });
     expect(s?.target).toEqual({ roi: 0.2, roeAnnuo: null, utile: 40000, vendita: null, speseTotali: null });
-    expect(s?.peggiore.roi).toBeNull();
+    // Il calcolo ha solo gli scenari che ha: il peggiore c'era nei calcoli vecchi, a tre scenari.
+    expect(s?.peggiore).toBeUndefined();
+    expect(s?.migliore).toBeUndefined();
+    const due = scenariDaRisultato({ scenari: { target: { roi: 0.25 }, migliore: { roi: 0.31, utile: 52000 } } });
+    expect(Object.keys(due ?? {})).toEqual(["target", "migliore"]);
+    expect(due?.migliore?.utile).toBe(52000);
   });
 
   it("il previsto è lo scenario target, o le colonne salvate se il JSON manca", () => {

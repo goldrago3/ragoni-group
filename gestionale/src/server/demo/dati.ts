@@ -19,6 +19,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import {
   aggiungiMesi,
+  calcolaCessionePreliminare,
   calcolaMaxVeloce,
   calcolaRoi,
   compensoPartner,
@@ -27,8 +28,10 @@ import {
   ripartisciOperazione,
   scomponiData,
   type InputCalcoloRoi,
+  type InputCessionePreliminare,
   type InputMaxVeloce,
   type RisultatoCalcoloRoi,
+  type RisultatoCessionePreliminare,
   type RisultatoMaxVeloce,
 } from "@/conti";
 import { numeroBozza } from "@/app/(interno)/fatture/_lib/numerazione";
@@ -750,10 +753,10 @@ function inputAsta(prezzo: number): InputCalcoloRoi {
     unitaIniziali: [{ nome: "Appartamento", mq: 96 }],
     unitaFinali: [{ nome: "Appartamento ristrutturato", mq: 96, prezzo: 279000 }],
     superfici: { commerciali: 96, netti: 82, balconi: 8 },
-    durataMesi: { peggiore: 16, target: 13, migliore: 11 },
+    durataMesi: { target: 13, migliore: 11 },
     notaioOneriAsta: 1800,
-    opere: { peggiore: 70000, target: 66000, migliore: 66000 },
-    imprevisti: { peggiore: 8000, target: 6000, migliore: 6000 },
+    opere: 66000,
+    imprevisti: 6000,
     tecnicoPratiche: 7500,
     altriCosti: {
       condominio: 2300,
@@ -785,10 +788,10 @@ function inputFrazionamento(prezzo: number): InputCalcoloRoi {
       { nome: "Unità D", mq: 38, prezzo: 95000 },
     ],
     superfici: { commerciali: 152, netti: 131 },
-    durataMesi: { peggiore: 20, target: 16, migliore: 14 },
+    durataMesi: { target: 16, migliore: 14 },
     notaioOneriAsta: 3300,
-    opere: { peggiore: 112000, target: 106000, migliore: 106000 },
-    imprevisti: { peggiore: 12000, target: 8000, migliore: 8000 },
+    opere: 106000,
+    imprevisti: 8000,
     tecnicoPratiche: 11500,
     altriCosti: {
       condominio: 1200,
@@ -802,6 +805,48 @@ function inputFrazionamento(prezzo: number): InputCalcoloRoi {
     },
   };
 }
+
+/**
+ * Il cambio d'uso in trattativa: un ufficio che diventa tre appartamenti. È il calcolo di esempio
+ * con la cessione del preliminare: si firma versando la caparra e si cede il contratto ai compratori.
+ */
+function inputCambioUso(prezzo: number): InputCalcoloRoi {
+  return {
+    immobile: "Cagliari - Via Esempio 45 (Centro)",
+    canale: "mercato_libero",
+    regime: "privato_seconda_casa",
+    renditaCatastale: 1150,
+    prezzoAcquisto: prezzo,
+    unitaIniziali: [{ nome: "Ufficio", mq: 160 }],
+    unitaFinali: [
+      { nome: "Bilocale A", mq: 48, prezzo: 136000 },
+      { nome: "Bilocale B", mq: 50, prezzo: 139000 },
+      { nome: "Trilocale", mq: 62, prezzo: 172000, prezzoMigliore: 180000 },
+    ],
+    superfici: { commerciali: 160, netti: 138 },
+    durataMesi: { target: 14, migliore: 12 },
+    notaioOneriAsta: 3500,
+    opere: 118000,
+    imprevisti: 9500,
+    tecnicoPratiche: 12000,
+    altriCosti: {
+      condominio: 1600,
+      comuneCatasto: 14500,
+      costiMutuo: 0,
+      utenzeVolture: 900,
+      assicurazione: 850,
+      avvocato: 1200,
+      stagingRenderPulizie: 2400,
+      altroForfait: 1500,
+    },
+    // In questa trattativa l'agenzia d'acquisto ha concordato una provvigione ridotta: è un parametro del calcolo.
+    parametri: { provvigioneAcquisto: 0.02 },
+  };
+}
+
+/** Le celle della cessione: il prezzo nel preliminare è quello dell'acquisto. */
+const CESSIONE_CAMBIO_USO: InputCessionePreliminare = { prezzoAcquisto: null, caparra: 20000, notaioRegistrazione: 2500, utileMinimo: 60000 };
+const PREZZO_CAMBIO_USO = 168000;
 
 interface Veloce {
   dati: InputMaxVeloce;
@@ -1055,6 +1100,8 @@ interface Conti {
   astaDefinitivo: RisultatoCalcoloRoi;
   frazPreventivo: RisultatoCalcoloRoi;
   frazDefinitivo: RisultatoCalcoloRoi;
+  cambioUsoPreventivo: RisultatoCalcoloRoi;
+  cambioUsoCessione: RisultatoCessionePreliminare;
   astaVeloce: Veloce;
   frazVeloce: Veloce;
   annunci: Map<string, Veloce>;
@@ -1071,6 +1118,8 @@ function calcolaConti(): Conti {
     astaDefinitivo: calcolaRoi(inputAsta(98500), PARAMETRI_ROI),
     frazPreventivo: calcolaRoi(inputFrazionamento(105000), PARAMETRI_ROI),
     frazDefinitivo: calcolaRoi(inputFrazionamento(100000), PARAMETRI_ROI),
+    cambioUsoPreventivo: calcolaRoi(inputCambioUso(PREZZO_CAMBIO_USO), PARAMETRI_ROI),
+    cambioUsoCessione: calcolaCessionePreliminare(inputCambioUso(PREZZO_CAMBIO_USO), CESSIONE_CAMBIO_USO, PARAMETRI_ROI),
     astaVeloce: veloce(96, "Centro", 7500, true),
     frazVeloce: veloce(152, "Semicentro", 11500),
     annunci,
@@ -1091,12 +1140,15 @@ async function seminaScouting(pg: PGlite, c: Calendario, conti: Conti): Promise<
     },
     ...ANNUNCI.map((a) => {
       const v = conti.annunci.get(a.bene);
+      // L'ufficio in trattativa ha già il suo Calcolo ROI: offerta max e prezzo limite vengono da lì.
+      const roi = a.bene === B.trattativa && conti.cambioUsoPreventivo.offertaMax !== null ? conti.cambioUsoPreventivo : null;
       return {
         id: a.bene, canale: "mercato", comune: a.comune, via: a.via, civico: a.civico, zona: a.zona, provincia: "CA", cap: a.cap,
         tipologia: a.tipologia, piano: a.piano, mq_commerciali: a.mq, unita_iniziali: 1, categoria_catastale: a.categoria_catastale,
         occupazione: a.occupazione, link: `https://annunci.esempio.test/${a.annuncio.slice(-4)}`,
-        offerta_max: v?.max ?? null, prezzo_limite: v?.limite ?? null, fonte_max: v ? "veloce" : null,
-        max_aggiornato_il: v ? c.t(a.creato + 1) : null, creato_da: U.sara, creato_il: c.t(a.creato),
+        offerta_max: roi ? roi.offertaMax : (v?.max ?? null), prezzo_limite: roi ? roi.prezzoLimite : (v?.limite ?? null),
+        fonte_max: roi ? "calcolo" : v ? "veloce" : null,
+        max_aggiornato_il: roi ? c.t(-2) : v ? c.t(a.creato + 1) : null, creato_da: U.sara, creato_il: c.t(a.creato),
       };
     }),
     {
@@ -1251,9 +1303,15 @@ async function seminaScouting(pg: PGlite, c: Calendario, conti: Conti): Promise<
 
   // Calcoli salvati: dati, parametri e risultato del motore, con i numeri chiave.
   let numeroCalcolo = 1;
-  const rigaRoi = (bene: string, tipo: string, titolo: string, input: InputCalcoloRoi, r: RisultatoCalcoloRoi, giorni: number, autore: string): Riga => ({
-    id: id("de", numeroCalcolo++), bene_id: bene, tipo, versione: 1, titolo, dati: input, parametri: PARAMETRI_ROI, parametri_esempio: true,
-    risultato: r, offerta_max: r.offertaMax, prezzo_limite: r.prezzoLimite, roi_peggiore: limita(r.scenari.peggiore.roi),
+  // Stessa forma del gestionale (src/server/moduli/conti.ts): la cessione del preliminare, se c'è,
+  // sta dentro i dati e dentro il risultato.
+  const rigaRoi = (
+    bene: string, tipo: string, titolo: string, input: InputCalcoloRoi, r: RisultatoCalcoloRoi, giorni: number, autore: string,
+    cessione: { input: InputCessionePreliminare; risultato: RisultatoCessionePreliminare } | null = null,
+  ): Riga => ({
+    id: id("de", numeroCalcolo++), bene_id: bene, tipo, versione: 1, titolo, dati: cessione ? { ...input, cessione: cessione.input } : input,
+    parametri: PARAMETRI_ROI, parametri_esempio: true,
+    risultato: { ...r, cessione: cessione?.risultato ?? null }, offerta_max: r.offertaMax, prezzo_limite: r.prezzoLimite,
     roi_target: limita(r.scenari.target.roi), roe_target: limita(r.scenari.target.roeAnnuo),
     esito: r.esito === "incompleto" ? null : r.esito, creato_da: autore, creato_il: c.t(giorni),
   });
@@ -1268,6 +1326,10 @@ async function seminaScouting(pg: PGlite, c: Calendario, conti: Conti): Promise<
     rigaVeloce(B.frazionamento, conti.frazVeloce, -458, U.sara),
     rigaRoi(B.frazionamento, "preventivo", "Prezzo trattato con l'agente", inputFrazionamento(105000), conti.frazPreventivo, -440, U.sara),
     rigaRoi(B.frazionamento, "definitivo", "Prezzo concordato: 100.000 €", inputFrazionamento(100000), conti.frazDefinitivo, -420, U.sara),
+    rigaRoi(B.trattativa, "preventivo", "In cessione del preliminare, a 168.000 €", inputCambioUso(PREZZO_CAMBIO_USO), conti.cambioUsoPreventivo, -2, U.aldo, {
+      input: CESSIONE_CAMBIO_USO,
+      risultato: conti.cambioUsoCessione,
+    }),
     ...ANNUNCI.flatMap((a) => {
       const v = conti.annunci.get(a.bene);
       return v ? [rigaVeloce(a.bene, v, a.creato + 1, U.sara)] : [];
@@ -1787,7 +1849,8 @@ async function seminaInvestitori(pg: PGlite, c: Calendario, conti: Conti, movime
   const euro = (valore: number) => valore.toFixed(2);
   const utileIvo = Math.round(((rigaIvo?.quotaUtile ?? 0) - (rigaIvo?.compensoPagato ?? 0)) * 100) / 100;
   const utileIngrid = Math.round(utileAsta * 0.4);
-  const utileIngridPeggiore = Math.min(utileIngrid, Math.round((conti.astaDefinitivo.scenari.peggiore.utile ?? 0) * 0.4));
+  // Il Calcolo ROI ha solo target e best: il peggiore dell'investitore è una stima prudente, il 15% sotto il target.
+  const utileIngridPeggiore = Math.round(utileIngrid * 0.85);
   // Il prestito di prova ha sempre una scadenza: rientro e durata delle stime si contano da lì.
   const scadenzaPrestito = prestito.dataScadenza;
   if (!scadenzaPrestito) throw new Error("Il prestito di prova deve avere una scadenza.");
@@ -1806,7 +1869,7 @@ async function seminaInvestitori(pg: PGlite, c: Calendario, conti: Conti, movime
     stima(P.ivoContoFrazionamento, -7, "rientro", mese(fineFraz, 3), mese(fineFraz)),
     stima(P.ivoContoFrazionamento, -7, "chiusura", mese(fineFraz, 3), mese(fineFraz)),
     stima(P.ivoContoFrazionamento, -7, "durata", String(mesiInteri(c.g(-430), fineFraz) + 3), String(mesiInteri(c.g(-430), fineFraz))),
-    stima(P.ingridAsta, -14, "utile", euro(utileIngridPeggiore), euro(utileIngrid), "Peggiore e target dal Calcolo ROI definitivo dell'operazione."),
+    stima(P.ingridAsta, -14, "utile", euro(utileIngridPeggiore), euro(utileIngrid), "Target dal Calcolo ROI definitivo dell'operazione; peggiore con il 15% in meno."),
     stima(P.ingridAsta, -14, "rimborso", euro(60000), euro(60000)),
     stima(P.ingridAsta, -14, "rientro", mese(fineAsta, 3), mese(fineAsta)),
     stima(P.ingridAsta, -14, "chiusura", mese(fineAsta, 3), mese(fineAsta)),
@@ -1828,7 +1891,8 @@ async function seminaInvestitori(pg: PGlite, c: Calendario, conti: Conti, movime
   ]);
 
   // Le unità del frazionamento: due vendute, una con il preliminare, una libera.
-  const listino = new Map(conti.frazDefinitivo.vendite.unita.map((u) => [u.nome, u.listino]));
+  // Il listino è il BEST del calcolo: il prezzo atteso con il suo margine, arrotondato.
+  const listino = new Map(conti.frazDefinitivo.vendite.unita.map((u) => [u.nome, u.migliore]));
   await inserisci(pg, "unita", [
     { id: id("ee", 1), operazione_id: O.frazionamento, nome: "Unità A", mq: 36, prezzo_atteso: 92000, prezzo_listino: listino.get("Unità A"), stato: "venduta", prezzo_vendita: 91500, acquirente_id: K.acquirenteA, data_proposta: c.g(-75), data_preliminare: c.g(-70), data_rogito: c.g(-20), posizione: 1 },
     { id: id("ee", 2), operazione_id: O.frazionamento, nome: "Unità B", mq: 38, prezzo_atteso: 95000, prezzo_listino: listino.get("Unità B"), stato: "venduta", prezzo_vendita: 96000, acquirente_id: K.acquirenteB, data_proposta: c.g(-58), data_preliminare: c.g(-55), data_rogito: c.g(-8), posizione: 2 },

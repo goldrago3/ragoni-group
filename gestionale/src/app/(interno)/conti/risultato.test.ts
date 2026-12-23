@@ -1,22 +1,22 @@
 // Rileggere un calcolo salvato: numeri per le colonne del database, separazione dei dati,
-// ricalcolo con i parametri salvati, differenze con i numeri salvati e righe della tabella
-// voci × scenari. Il caso è quello inventato del LEGGIMI dei conti, con i parametri di esempio.
+// ricalcolo con i parametri salvati, differenze con i numeri salvati e righe delle tabelle
+// voci × scenari (acquisto e cessione del preliminare). Il caso è quello inventato delle prove del
+// modulo (caso-esempio.ts), con i parametri di esempio.
 import { describe, expect, it } from "vitest";
 import {
   calcolaCessionePreliminare,
   calcolaMaxVeloce,
   calcolaRoi,
+  ETICHETTE_ESITO,
   PARAMETRI_ESEMPIO,
-  SCENARI,
+  SCENARI_ROI,
   VOCI_ALTRI_COSTI,
   VOCI_SPESA,
-  type InputCalcoloRoi,
-  type InputCessionePreliminare,
-  type ParametriCalcoloRoi,
 } from "@/conti";
-import esempio from "@/conti/prove/accettazione.esempio.json";
+import { ATTESI, CESSIONE, INPUT, PARAMETRI_ROI, TOLLERANZE } from "./caso-esempio";
 import {
   contaControlli,
+  contoCessione,
   contoPerScenari,
   differenzeRoi,
   differenzeVeloce,
@@ -29,17 +29,12 @@ import {
   rileggiVeloce,
   separaDati,
   testoControlli,
-  vociCessioneVuote,
+  type GruppoConto,
   type NumeriSalvati,
 } from "./risultato";
 
-const INPUT = esempio.input as unknown as InputCalcoloRoi;
-const PARAMETRI_ROI: ParametriCalcoloRoi = {
-  calcolo: PARAMETRI_ESEMPIO.calcolo,
-  vendite: PARAMETRI_ESEMPIO.vendite,
-  imposte: PARAMETRI_ESEMPIO.imposte,
-};
 const RISULTATO = calcolaRoi(INPUT, PARAMETRI_ROI);
+const CON_CESSIONE = { ...INPUT, cessione: CESSIONE };
 
 /** I numeri come li salva il server nelle colonne del calcolo. */
 function salvati(): NumeriSalvati {
@@ -47,11 +42,40 @@ function salvati(): NumeriSalvati {
     offertaMax: prezzoColonna(RISULTATO.offertaMax),
     prezzoLimite: prezzoColonna(RISULTATO.prezzoLimite),
     esito: RISULTATO.esito === "incompleto" ? null : RISULTATO.esito,
-    roiPeggiore: Number(RISULTATO.scenari.peggiore.roi?.toFixed(6)),
     roiTarget: Number(RISULTATO.scenari.target.roi?.toFixed(6)),
     roeTarget: Number(RISULTATO.scenari.target.roeAnnuo?.toFixed(6)),
   };
 }
+
+/** Un numero calcolato contro quello atteso del foglio, con lo scarto ammesso. */
+function circa(valore: number | null, atteso: number, tolleranza: number) {
+  expect(valore).not.toBeNull();
+  expect(Math.abs((valore ?? Number.NaN) - atteso)).toBeLessThanOrEqual(tolleranza);
+}
+
+const righeDi = (gruppi: GruppoConto[]) => gruppi.flatMap((gruppo) => gruppo.righe);
+
+describe("il caso d'esempio", () => {
+  it("nella forma in cui lo salva il gestionale dà i numeri del foglio", () => {
+    circa(RISULTATO.offertaMax, ATTESI.offertaMax, TOLLERANZE.importi);
+    circa(RISULTATO.prezzoLimite, ATTESI.prezzoLimite, TOLLERANZE.importi);
+    for (const [scenario, attesi] of [
+      ["target", ATTESI.target],
+      ["migliore", ATTESI.best],
+    ] as const) {
+      const s = RISULTATO.scenari[scenario];
+      circa(s.vendita, attesi.vendita, TOLLERANZE.importi);
+      circa(s.speseTotali, attesi.speseTotali, TOLLERANZE.importi);
+      circa(s.utile, attesi.utileLordo, TOLLERANZE.importi);
+      circa(s.cashOut, attesi.servono, TOLLERANZE.importi);
+      circa(s.roi, attesi.roi, TOLLERANZE.rapporti);
+      circa(s.roeAnnuo, attesi.roeAnnuo, TOLLERANZE.rapporti);
+      expect(s.esito === null ? null : ETICHETTE_ESITO[s.esito]).toBe(attesi.esito);
+    }
+    // L'esito del calcolo lo decide il ROI del target.
+    expect(RISULTATO.esito).toBe("borderline");
+  });
+});
 
 describe("numeri per le colonne", () => {
   it("i rendimenti fuori misura non si salvano", () => {
@@ -75,10 +99,9 @@ describe("numeri per le colonne", () => {
 
 describe("rileggere un Calcolo ROI", () => {
   it("separa la cessione dai dati del motore", () => {
-    const cessione = { prezzoPreliminare: 120000, caparra: 20000, valoreCessione: 150000 };
-    const separati = separaDati({ ...INPUT, cessione });
+    const separati = separaDati(CON_CESSIONE);
     expect(separati.input).toEqual(INPUT);
-    expect(separati.cessione).toEqual(cessione);
+    expect(separati.cessione).toEqual(CESSIONE);
     expect(separaDati(INPUT).cessione).toBeNull();
     // Dati strani: un input vuoto che il motore sa giudicare, mai un'eccezione.
     expect(separaDati(null).input).toMatchObject({ unitaFinali: [], prezzoAcquisto: null, durataMesi: null });
@@ -89,9 +112,19 @@ describe("rileggere un Calcolo ROI", () => {
     const riletto = rileggiRoi(INPUT, PARAMETRI_ROI);
     expect(riletto.risultato).toEqual(RISULTATO);
     expect(riletto.cessione).toBeNull();
+    expect(riletto.cessioneInput).toBeNull();
     // Lo strumento MCP salva tutti i parametri dei conti: servono solo i tre gruppi del calcolo.
     expect(parametriRoiDa(PARAMETRI_ESEMPIO)).toEqual(PARAMETRI_ROI);
     expect(rileggiRoi(INPUT, PARAMETRI_ESEMPIO).risultato).toEqual(RISULTATO);
+  });
+
+  it("con la cessione salvata rifà anche il foglio della cessione, senza toccare il conto d'acquisto", () => {
+    const riletto = rileggiRoi(CON_CESSIONE, PARAMETRI_ROI);
+    expect(riletto.cessioneInput).toEqual(CESSIONE);
+    expect(riletto.risultato).toEqual(RISULTATO);
+    expect(riletto.cessione).toEqual(calcolaCessionePreliminare(INPUT, CESSIONE, PARAMETRI_ROI));
+    expect(riletto.cessione?.attiva).toBe(true);
+    expect(riletto.cessione?.scenari.target.utile).not.toBeNull();
   });
 
   it("dati o parametri rovinati danno un calcolo incompleto, non un errore", () => {
@@ -100,6 +133,7 @@ describe("rileggere un Calcolo ROI", () => {
       [null, null],
       [INPUT, {}],
       ["testo", []],
+      [{ ...INPUT, cessione: { caparra: "tanta" } }, {}],
     ] as const) {
       const riletto = rileggiRoi(dati, parametri);
       expect(riletto.risultato.esito).toBe("incompleto");
@@ -112,6 +146,7 @@ describe("rileggere un Calcolo ROI", () => {
     const offertaMax = (salvati().offertaMax ?? 0) + 100;
     expect(differenzeRoi({ ...salvati(), offertaMax }, RISULTATO)).toEqual(["offerta max"]);
     expect(differenzeRoi({ ...salvati(), esito: "in_target", roiTarget: 0.5 }, RISULTATO)).toEqual(["esito", "ROI del target"]);
+    expect(differenzeRoi({ ...salvati(), prezzoLimite: null, roeTarget: null }, RISULTATO)).toEqual(["prezzo limite", "ROE annuo del target"]);
     // Un centesimo di scarto (lo strumento MCP arrotonda, il gestionale tronca) non è una differenza.
     expect(differenzeRoi({ ...salvati(), prezzoLimite: (salvati().prezzoLimite ?? 0) + 0.01 }, RISULTATO)).toEqual([]);
   });
@@ -138,9 +173,9 @@ describe("rileggere un max veloce", () => {
   });
 });
 
-describe("la tabella voci × scenari", () => {
+describe("la tabella voci × scenari dell'acquisto", () => {
   const gruppi = contoPerScenari(RISULTATO);
-  const righe = gruppi.flatMap((gruppo) => gruppo.righe);
+  const righe = righeDi(gruppi);
   const riga = (chiave: string) => righe.find((r) => r.chiave === chiave);
 
   it("ha le righe del foglio, nell'ordine del foglio", () => {
@@ -152,36 +187,94 @@ describe("la tabella voci × scenari", () => {
     const altri = spese.indexOf("altriCosti");
     expect(spese.slice(altri + 1, altri + 1 + VOCI_ALTRI_COSTI.length)).toEqual(VOCI_ALTRI_COSTI.map((voce) => `altriCosti.${voce}`));
     expect(spese.at(-1)).toBe("speseTotali");
+    expect(new Set(righe.map((r) => r.chiave)).size).toBe(righe.length);
   });
 
-  it("i valori vengono dagli scenari del risultato, e le stime fiscali sono segnate", () => {
-    for (const scenario of SCENARI) {
+  it("ha due colonne sole, TARGET e BEST, con i valori degli scenari del risultato", () => {
+    for (const r of righe) expect(Object.keys(r.valori)).toEqual([...SCENARI_ROI]);
+    for (const scenario of SCENARI_ROI) {
       expect(riga("vendita")?.valori[scenario]).toBe(RISULTATO.scenari[scenario].vendita);
       expect(riga("speseTotali")?.valori[scenario]).toBe(RISULTATO.scenari[scenario].speseTotali);
       expect(riga("roi")?.valori[scenario]).toBe(RISULTATO.scenari[scenario].roi);
+      expect(riga("cashOut")?.valori[scenario]).toBe(RISULTATO.scenari[scenario].cashOut);
     }
-    expect(riga("imposte")?.stima).toBe(true);
-    expect(riga("utileNetto")?.stima).toBe(true);
-    expect(riga("roeNettoAnnuo")?.stima).toBe(true);
-    expect(riga("utile")?.stima).toBe(false);
-    expect(riga("roi")?.roi).toBe(true);
-    expect(riga("altriCosti.condominio")?.tipo).toBe("dettaglio");
+    expect(riga("durataMesi")?.valori).toEqual({ target: 12, migliore: 10 });
+    expect(riga("imprevisti")?.valori).toEqual({ target: 9000, migliore: 6000 });
   });
 
-  it("le voci scritte a mano sono segnate solo negli scenari dove lo sono", () => {
-    const conMano = calcolaRoi({ ...INPUT, sovrascritture: { imposte: { peggiore: 9000, target: null, migliore: null } } }, PARAMETRI_ROI);
-    const imposte = contoPerScenari(conMano)
-      .flatMap((gruppo) => gruppo.righe)
-      .find((r) => r.chiave === "imposte");
-    expect(imposte?.aMano).toEqual(["peggiore"]);
-    expect(imposte?.valori.peggiore).toBe(9000);
-    expect(riga("imposte")?.aMano).toEqual([]);
+  it("le stime fiscali sono segnate, il ROI si giudica con le soglie, ogni riga ha il suo formato", () => {
+    expect(righe.filter((r) => r.stima).map((r) => r.chiave)).toEqual(["imposte", "impostaUtile", "utileNetto", "roeNettoAnnuo"]);
+    expect(righe.filter((r) => r.roi).map((r) => r.chiave)).toEqual(["roi"]);
+    expect(riga("utile")).toMatchObject({ formato: "euro", tipo: "risultato", stima: false });
+    expect(riga("roi")).toMatchObject({ formato: "percentuale", tipo: "risultato" });
+    expect(riga("speseTotali")?.tipo).toBe("totale");
+    expect(riga("durataMesi")?.formato).toBe("mesi");
+    // L'acconto sulle opere è una percentuale tonda: senza decimali.
+    expect(riga("accontoApplicato")).toMatchObject({ formato: "quota", valori: { target: 0.8, migliore: 0.8 } });
+    expect(riga("venditaEuroMq")).toMatchObject({ formato: "euroMq", valori: { target: 3000 } });
+  });
+
+  it("il dettaglio degli altri costi è uguale nei due scenari e somma alla voce", () => {
+    expect(riga("altriCosti.condominio")).toMatchObject({ tipo: "dettaglio", valori: { target: 1200, migliore: 1200 } });
+    const dettaglio = VOCI_ALTRI_COSTI.map((voce) => riga(`altriCosti.${voce}`)?.valori.target ?? 0);
+    expect(dettaglio.reduce((somma, valore) => somma + valore, 0)).toBe(riga("altriCosti")?.valori.target);
+    expect(riga("altriCosti")?.valori.target).toBe(ATTESI.target.altriCosti);
   });
 
   it("un valore che manca resta null (la tabella scrive «—»), mai zero", () => {
-    const vuoto = contoPerScenari(calcolaRoi({ ...INPUT, opere: null, prezzoAcquisto: null }, PARAMETRI_ROI));
-    const opere = vuoto.flatMap((gruppo) => gruppo.righe).find((r) => r.chiave === "opere");
-    expect(opere?.valori).toEqual({ peggiore: null, target: null, migliore: null });
+    const vuoto = righeDi(contoPerScenari(calcolaRoi({ ...INPUT, opere: null, prezzoAcquisto: null }, PARAMETRI_ROI)));
+    expect(vuoto.find((r) => r.chiave === "opere")?.valori).toEqual({ target: null, migliore: null });
+    expect(vuoto.find((r) => r.chiave === "roi")?.valori).toEqual({ target: null, migliore: null });
+    expect(vuoto.find((r) => r.chiave === "prezzoEuroMq")?.valori).toEqual({ target: null, migliore: null });
+  });
+});
+
+describe("la tabella della cessione del preliminare", () => {
+  const cessione = calcolaCessionePreliminare(INPUT, CESSIONE, PARAMETRI_ROI);
+  const gruppi = contoCessione(cessione);
+  const righe = righeDi(gruppi);
+  const riga = (chiave: string) => righe.find((r) => r.chiave === chiave);
+
+  it("ha il blocco della cessione e, sotto, «se la cessione salta», nell'ordine del foglio", () => {
+    expect(gruppi.map((gruppo) => gruppo.chiave)).toEqual(["cessione", "seSalta"]);
+    expect(gruppi[0]?.righe.map((r) => r.chiave)).toEqual([
+      "prezzoAcquisto",
+      "prezzoVendita",
+      "prezzoCessione",
+      "lavoriCantiere",
+      "agenzieNotaioDenaro",
+      "utile",
+      "cassaAllaFirma",
+      "cassaTotale",
+      "prezzoMaxPreliminare",
+    ]);
+    expect(gruppi[1]?.righe.map((r) => r.chiave)).toEqual(["seSalta.utile", "seSalta.roi", "seSalta.cassaInPiu", "seSalta.cassaTotale"]);
+    expect(righe.filter((r) => r.roi).map((r) => r.chiave)).toEqual(["seSalta.roi"]);
+    expect(righe.some((r) => r.stima)).toBe(false);
+  });
+
+  it("i valori vengono dagli scenari della cessione", () => {
+    for (const scenario of SCENARI_ROI) {
+      const s = cessione.scenari[scenario];
+      expect(riga("utile")?.valori[scenario]).toBe(s.utile);
+      expect(riga("cassaAllaFirma")?.valori[scenario]).toBe(s.cassaAllaFirma);
+      expect(riga("cassaTotale")?.valori[scenario]).toBe(s.cassaTotale);
+      expect(riga("prezzoMaxPreliminare")?.valori[scenario]).toBe(s.prezzoMaxPreliminare);
+      expect(riga("seSalta.utile")?.valori[scenario]).toBe(s.seSalta.utile);
+      expect(riga("seSalta.roi")?.valori[scenario]).toBe(s.seSalta.roi);
+      // Il prezzo della cessione è la vendita ai compratori meno l'acquisto dai venditori.
+      expect(riga("prezzoCessione")?.valori[scenario]).toBe((s.prezzoVendita ?? Number.NaN) - (s.prezzoAcquisto ?? Number.NaN));
+    }
+    // Il prezzo del preliminare non è scritto: vale quello dell'acquisto.
+    expect(riga("prezzoAcquisto")?.valori).toEqual({ target: 148000, migliore: 148000 });
+    expect(riga("prezzoVendita")?.valori.target).toBe(ATTESI.target.vendita);
+    expect(riga("utile")?.valori.target).not.toBeNull();
+  });
+
+  it("senza caparra il foglio resta vuoto: tutte le righe a null, mai zero", () => {
+    const senza = calcolaCessionePreliminare(INPUT, { ...CESSIONE, caparra: null }, PARAMETRI_ROI);
+    expect(senza.attiva).toBe(false);
+    for (const r of righeDi(contoCessione(senza))) expect(r.valori).toEqual({ target: null, migliore: null });
   });
 });
 
@@ -199,40 +292,5 @@ describe("parole dei controlli", () => {
     expect(elencoParole(["offerta max", "prezzo limite"])).toBe("offerta max e prezzo limite");
     expect(elencoParole(["offerta max", "prezzo limite", "esito"])).toBe("offerta max, prezzo limite ed esito");
     expect(elencoParole(["a", "b", "c"])).toBe("a, b e c");
-  });
-});
-
-describe("voci vuote della cessione", () => {
-  // Gli obbligatori, con importi tondi inventati: le voci facoltative si aggiungono una prova alla volta.
-  const base: InputCessionePreliminare = { prezzoPreliminare: 200000, caparra: 20000, valoreCessione: 260000 };
-  const piena: InputCessionePreliminare = {
-    ...base,
-    notaioRegistrazione: 1000,
-    agenziaPreliminare: { tipo: "importo", valore: 0 },
-    lavori: 0,
-    provvigioneCessione: { tipo: "percentuale", valore: 0.03 },
-    costoDenaro: { tipo: "importo", valore: 0 },
-  };
-  const avvisoVuote = (input: InputCessionePreliminare) =>
-    calcolaCessionePreliminare(input).controlli.find((controllo) => controllo.codice === "voci_non_compilate");
-
-  it("una voce scritta, anche a zero, non è vuota: il motore non la segnala", () => {
-    expect(vociCessioneVuote(piena).size).toBe(0);
-    expect(avvisoVuote(piena)).toBeUndefined();
-  });
-
-  it("sono vuote le stesse voci che il motore conta zero e segnala come non compilate", () => {
-    expect([...vociCessioneVuote(base)].sort()).toEqual(
-      ["agenziaPreliminare", "costoDenaro", "lavori", "notaioRegistrazione", "provvigioneCessione"],
-    );
-    expect(avvisoVuote(base)).toBeDefined();
-    const conto = calcolaCessionePreliminare(base).conto;
-    expect(conto?.notaioRegistrazione).toBe(0);
-    expect(conto?.costoDenaro).toBe(0);
-
-    const dueVuote: InputCessionePreliminare = { ...piena, lavori: null, costoDenaro: null };
-    expect([...vociCessioneVuote(dueVuote)].sort()).toEqual(["costoDenaro", "lavori"]);
-    expect(avvisoVuote(dueVuote)?.messaggio).toContain("lavori");
-    expect(avvisoVuote(dueVuote)?.messaggio).toContain("costo del denaro");
   });
 });

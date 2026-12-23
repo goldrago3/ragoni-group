@@ -11,7 +11,6 @@ import { calcolaMaxVeloce, type ParametriMaxVeloce } from "@/conti";
 import { formatoEuroMq, leggiNumero } from "@/lib/formato";
 import { STATO_VUOTO } from "@/lib/moduli";
 import {
-  Avviso,
   BarraAzioni,
   CampoImporto,
   CampoNumero,
@@ -22,6 +21,7 @@ import {
   Importo,
   Kpi,
   Percentuale,
+  Pila,
   Pulsante,
   Sezione,
   Selezione,
@@ -52,7 +52,7 @@ const NOMI_CAMPI: Record<string, string> = {
   bene: "Immobile",
   mq: "Mq commerciali",
   zona: "Zona",
-  uscita: "Uscita €/mq del peggiore",
+  uscita: "Uscita target al mq",
   pratiche: "Tecnico e pratiche",
 };
 
@@ -78,7 +78,7 @@ export function CalcolatoreMaxVeloce({ parametri, parametriEsempio, beni, inizia
         .sort(([a], [b]) => a.localeCompare(b, "it"))
         .map(([nome, valore]) => ({
           valore: nome,
-          etichetta: `${nome} · ${formatoEuroMq(valore)}`,
+          etichetta: `${nome} (${formatoEuroMq(valore)})`,
         })),
     [parametri.uscitePerZona],
   );
@@ -127,9 +127,9 @@ export function CalcolatoreMaxVeloce({ parametri, parametriEsempio, beni, inizia
                 <CampoNumero
                   id={idCampo("uscita")}
                   nome="uscita"
-                  etichetta="Uscita €/mq del peggiore"
+                  etichetta="Uscita target al mq"
                   suffisso="€/m²"
-                  aiuto="Il prezzo al mq a cui vendiamo di sicuro, nello scenario peggiore."
+                  aiuto="Il prezzo al mq a cui si chiude davvero: è il target."
                   value={uscita}
                   onChange={(evento) => setUscita(evento.target.value)}
                   errore={errore("uscita")}
@@ -142,7 +142,7 @@ export function CalcolatoreMaxVeloce({ parametri, parametriEsempio, beni, inizia
                   etichetta="Zona"
                   vuota="Scegli la zona"
                   opzioni={zone}
-                  aiuto="L'uscita di riferimento al mq, nello scenario peggiore."
+                  aiuto="L'uscita target al mq della zona, dai parametri."
                   value={zona}
                   onChange={(evento) => setZona(evento.target.value)}
                   errore={errore("zona")}
@@ -205,148 +205,147 @@ export function CalcolatoreMaxVeloce({ parametri, parametriEsempio, beni, inizia
             titolo="Risultato"
             descrizione="Con i lavori al minimo e al massimo di riferimento. Si salva l'estremo prudente: lavori al massimo."
           >
-            {parametriEsempio ? (
-              <Avviso tipo="attenzione" titolo="Parametri di esempio">
-                I valori del max veloce sono ancora quelli di esempio: questi numeri non sono veri.
-              </Avviso>
-            ) : null}
-            {/* Solo i numeri chiave si annunciano mentre si scrive: tutta la colonna sarebbe troppo. */}
-            <div aria-live="polite">
-              <GruppoKpi colonne={3} etichetta="Numeri chiave del max veloce">
-                <Kpi
-                  etichetta="Offerta max"
-                  valore={<Importo valore={massimi?.prezzoMax ?? null} decimali={0} />}
-                  nota={
-                    minimi ? (
+            <Pila>
+              {/* Solo i numeri chiave si annunciano mentre si scrive: tutta la colonna sarebbe troppo. */}
+              <div aria-live="polite">
+                <GruppoKpi colonne={3} etichetta="Numeri chiave del max veloce">
+                  <Kpi
+                    etichetta="Offerta max"
+                    valore={<Importo valore={massimi?.prezzoMax ?? null} decimali={0} />}
+                    nota={
+                      minimi ? (
+                        <>
+                          Con lavori al minimo: <Importo valore={minimi.prezzoMax} decimali={0} />.
+                        </>
+                      ) : undefined
+                    }
+                  />
+                  <Kpi
+                    etichetta="Prezzo limite"
+                    valore={<Importo valore={massimi?.prezzoLimite ?? null} decimali={0} />}
+                    nota={
+                      minimi ? (
+                        <>
+                          Con lavori al minimo: <Importo valore={minimi.prezzoLimite} decimali={0} />.
+                        </>
+                      ) : undefined
+                    }
+                  />
+                  <Kpi
+                    etichetta="Uscita target"
+                    valore={<Importo valore={risultato.uscita} decimali={0} />}
+                    nota={
                       <>
-                        Con lavori al minimo: <Importo valore={minimi.prezzoMax} decimali={0} />.
+                        <Importo valore={risultato.uscitaEuroMq} decimali={0} alMq /> per i mq dell&apos;annuncio.
                       </>
-                    ) : undefined
-                  }
-                  stima
-                />
-                <Kpi
-                  etichetta="Prezzo limite"
-                  valore={<Importo valore={massimi?.prezzoLimite ?? null} decimali={0} />}
-                  nota={
-                    minimi ? (
-                      <>
-                        Con lavori al minimo: <Importo valore={minimi.prezzoLimite} decimali={0} />.
-                      </>
-                    ) : undefined
-                  }
-                  stima
-                />
-                <Kpi
-                  etichetta="Uscita del peggiore"
-                  valore={<Importo valore={risultato.uscita} decimali={0} />}
-                  nota={
-                    <>
-                      <Importo valore={risultato.uscitaEuroMq} decimali={0} alMq /> per i mq dell&apos;annuncio.
-                    </>
-                  }
-                />
-              </GruppoKpi>
-            </div>
-            <div className={stili.scorrimento}>
-              <table className={stili.estremi}>
-                <caption className="solo-lettori">Il max veloce con i lavori al minimo e al massimo</caption>
-                <thead>
-                  <tr>
-                    <th scope="col" className={stili.testaScenario}>
-                      Voce
-                    </th>
-                    <th scope="col" className={stili.testaScenario}>
-                      Lavori al minimo
-                    </th>
-                    <th scope="col" className={stili.testaScenario}>
-                      Lavori al massimo
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className={stili.rigaConto} data-tipo="voce">
-                    <th scope="row" className={stili.voceRiga}>
-                      Lavori al mq
-                    </th>
-                    <td className={stili.cellaScenario}>
-                      <Importo valore={minimi?.lavoriEuroMq ?? parametri.lavoriEuroMq.minimo} decimali={0} alMq />
-                    </td>
-                    <td className={stili.cellaScenario}>
-                      <Importo valore={massimi?.lavoriEuroMq ?? parametri.lavoriEuroMq.massimo} decimali={0} alMq />
-                    </td>
-                  </tr>
-                  <tr className={stili.rigaConto} data-tipo="voce">
-                    <th scope="row" className={stili.voceRiga}>
-                      Lavori
-                    </th>
-                    <td className={stili.cellaScenario}>
-                      <Importo valore={minimi?.lavori ?? null} decimali={0} />
-                    </td>
-                    <td className={stili.cellaScenario}>
-                      <Importo valore={massimi?.lavori ?? null} decimali={0} />
-                    </td>
-                  </tr>
-                  <tr className={stili.rigaConto} data-tipo="totale">
-                    <th scope="row" className={stili.voceRiga}>
-                      Offerta max
-                    </th>
-                    <td className={stili.cellaScenario}>
-                      <Importo valore={minimi?.prezzoMax ?? null} decimali={0} />
-                    </td>
-                    <td className={stili.cellaScenario}>
-                      <Importo valore={massimi?.prezzoMax ?? null} decimali={0} />
-                    </td>
-                  </tr>
-                  <tr className={stili.rigaConto} data-tipo="risultato">
-                    <th scope="row" className={stili.voceRiga}>
-                      Prezzo limite
-                    </th>
-                    <td className={stili.cellaScenario}>
-                      <Importo valore={minimi?.prezzoLimite ?? null} decimali={0} />
-                    </td>
-                    <td className={stili.cellaScenario}>
-                      <Importo valore={massimi?.prezzoLimite ?? null} decimali={0} />
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p className={stili.nota}>
-              <EtichettaStima />
-            </p>
-            <h3 className="titolo-3">Controlli</h3>
-            <ElencoControlli controlli={risultato.controlli} />
-            <details className={stili.apribile}>
-              <summary className={stili.apribileTitolo}>Come si calcola</summary>
-              <div className={stili.apribileCorpo}>
-                <p className="prosa">
-                  L&apos;uscita del peggiore (mq × uscita al mq) si divide per 1 più il ROI voluto; si tolgono i lavori con il loro margine di
-                  imprevisti, le pratiche, i costi fissi e la provvigione di vendita; il tutto si divide per 1 più imposte e provvigione
-                  d&apos;acquisto. Il prezzo limite è lo stesso conto con il ROI del prezzo limite.
-                </p>
-                <ul className={stili.controlli}>
-                  <li>
-                    ROI voluto: <Percentuale frazione={parametri.roiMax} decimali={1} />; ROI del prezzo limite:{" "}
-                    <Percentuale frazione={parametri.roiLimite} decimali={1} />.
-                  </li>
-                  <li>
-                    Lavori di riferimento: da <Importo valore={parametri.lavoriEuroMq.minimo} decimali={0} alMq /> a{" "}
-                    <Importo valore={parametri.lavoriEuroMq.massimo} decimali={0} alMq />, più il{" "}
-                    <Percentuale frazione={parametri.imprevisti} decimali={1} /> di imprevisti.
-                  </li>
-                  <li>
-                    Costi fissi: <Importo valore={parametri.forfait} decimali={0} />. Provvigione di vendita:{" "}
-                    <Percentuale frazione={parametri.provvigioneVendita} decimali={1} />.
-                  </li>
-                  <li>
-                    Imposte d&apos;acquisto: <Percentuale frazione={parametri.imposte} decimali={1} /> del prezzo (stima). Provvigione
-                    d&apos;acquisto: <Percentuale frazione={parametri.provvigioneAcquisto} decimali={1} />, zero alle aste e con un privato senza
-                    agenzia.
-                  </li>
-                </ul>
+                    }
+                  />
+                </GruppoKpi>
               </div>
-            </details>
+              <div className={stili.scorrimento}>
+                <table className={stili.estremi}>
+                  <caption className="solo-lettori">Il max veloce con i lavori al minimo e al massimo</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" className={stili.testaScenario}>
+                        Voce
+                      </th>
+                      <th scope="col" className={stili.testaScenario}>
+                        Lavori al minimo
+                      </th>
+                      <th scope="col" className={stili.testaScenario}>
+                        Lavori al massimo
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className={stili.rigaConto} data-tipo="voce">
+                      <th scope="row" className={stili.voceRiga}>
+                        Lavori al mq
+                      </th>
+                      <td className={stili.cellaScenario}>
+                        <Importo valore={minimi?.lavoriEuroMq ?? parametri.lavoriEuroMq.minimo} decimali={0} alMq />
+                      </td>
+                      <td className={stili.cellaScenario}>
+                        <Importo valore={massimi?.lavoriEuroMq ?? parametri.lavoriEuroMq.massimo} decimali={0} alMq />
+                      </td>
+                    </tr>
+                    <tr className={stili.rigaConto} data-tipo="voce">
+                      <th scope="row" className={stili.voceRiga}>
+                        Lavori
+                      </th>
+                      <td className={stili.cellaScenario}>
+                        <Importo valore={minimi?.lavori ?? null} decimali={0} />
+                      </td>
+                      <td className={stili.cellaScenario}>
+                        <Importo valore={massimi?.lavori ?? null} decimali={0} />
+                      </td>
+                    </tr>
+                    <tr className={stili.rigaConto} data-tipo="totale">
+                      <th scope="row" className={stili.voceRiga}>
+                        Offerta max
+                      </th>
+                      <td className={stili.cellaScenario}>
+                        <Importo valore={minimi?.prezzoMax ?? null} decimali={0} />
+                      </td>
+                      <td className={stili.cellaScenario}>
+                        <Importo valore={massimi?.prezzoMax ?? null} decimali={0} />
+                      </td>
+                    </tr>
+                    <tr className={stili.rigaConto} data-tipo="risultato">
+                      <th scope="row" className={stili.voceRiga}>
+                        Prezzo limite
+                      </th>
+                      <td className={stili.cellaScenario}>
+                        <Importo valore={minimi?.prezzoLimite ?? null} decimali={0} />
+                      </td>
+                      <td className={stili.cellaScenario}>
+                        <Importo valore={massimi?.prezzoLimite ?? null} decimali={0} />
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              {/* Che i parametri in vigore sono di esempio lo dice già l'avviso in testa alla pagina: qui basta una riga. */}
+              <p className={stili.nota}>
+                {parametriEsempio ? "Conto fatto con i parametri di esempio: non sono numeri veri. " : null}
+                <EtichettaStima />
+              </p>
+              <div>
+                <h3 className="titolo-3">Controlli</h3>
+                <ElencoControlli controlli={risultato.controlli} />
+              </div>
+              <details className={stili.apribile}>
+                <summary className={stili.apribileTitolo}>Come si calcola</summary>
+                <div className={stili.apribileCorpo}>
+                  <p>
+                    L&apos;uscita target (mq × uscita al mq) si divide per 1 più il ROI voluto; si tolgono i lavori con il loro margine di
+                    imprevisti, le pratiche, i costi fissi e la provvigione di vendita; il tutto si divide per 1 più imposte e provvigione
+                    d&apos;acquisto. Il prezzo limite è lo stesso conto con il ROI del prezzo limite.
+                  </p>
+                  <ul className={stili.controlli}>
+                    <li>
+                      ROI voluto: <Percentuale frazione={parametri.roiMax} decimali={1} />; ROI del prezzo limite:{" "}
+                      <Percentuale frazione={parametri.roiLimite} decimali={1} />.
+                    </li>
+                    <li>
+                      Lavori di riferimento: da <Importo valore={parametri.lavoriEuroMq.minimo} decimali={0} alMq /> a{" "}
+                      <Importo valore={parametri.lavoriEuroMq.massimo} decimali={0} alMq />, più il{" "}
+                      <Percentuale frazione={parametri.imprevisti} decimali={1} /> di imprevisti.
+                    </li>
+                    <li>
+                      Costi fissi: <Importo valore={parametri.forfait} decimali={0} />. Provvigione di vendita:{" "}
+                      <Percentuale frazione={parametri.provvigioneVendita} decimali={1} />.
+                    </li>
+                    <li>
+                      Imposte d&apos;acquisto: <Percentuale frazione={parametri.imposte} decimali={1} /> del prezzo (stima). Provvigione
+                      d&apos;acquisto: <Percentuale frazione={parametri.provvigioneAcquisto} decimali={1} />, zero alle aste e con un privato senza
+                      agenzia.
+                    </li>
+                  </ul>
+                </div>
+              </details>
+            </Pila>
           </Sezione>
         </div>
       </div>

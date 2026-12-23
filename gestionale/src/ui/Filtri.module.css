@@ -22,7 +22,7 @@
 .ricerca {
   position: relative;
   display: flex;
-  flex: 1 1 18rem;
+  flex: 1 1 15rem;
   align-items: center;
   max-width: 26rem;
   min-height: var(--tocco);
@@ -83,17 +83,16 @@
   min-width: 0;
 }
 
+/*
+ * I campi stanno nella stessa fila di «Applica»: si dividono lo spazio fino a 15rem l'uno e il
+ * pulsante li segue subito, anche quando vanno a capo (prima il pulsante finiva da solo sotto).
+ */
 .campi {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--spazio-3);
-  min-width: 0;
+  display: contents;
 }
 
 .campi > * {
-  flex: 1 1 10rem;
+  flex: 1 1 9rem;
   max-width: 15rem;
 }
 
@@ -106,6 +105,21 @@
 .applica > *,
 .soloRicerca {
   min-height: var(--tocco);
+}
+
+/*
+ * Con i campi accanto, la ricerca (che non ha l'etichetta sopra) si allinea alle caselle della
+ * prima riga: scende di quanto è alta un'etichetta. Così, se i campi vanno su due righe, non
+ * resta da sola in basso.
+ */
+@media (min-width: 900px) {
+  .modulo[data-campi] {
+    align-items: flex-start;
+  }
+
+  .modulo[data-campi] > .ricerca {
+    margin-top: calc(var(--t-piccolo) * 1.35 + 6px);
+  }
 }
 
 /* ---------- Filtri attivi e risultati ---------- */
@@ -248,11 +262,6 @@
 
   .pannello[data-aperto] {
     display: flex;
-  }
-
-  .campi {
-    flex-direction: column;
-    align-items: stretch;
   }
 
   .campi > * {

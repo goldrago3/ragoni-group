@@ -1,10 +1,10 @@
 // Gli schemi Zod delle azioni del modulo conti: il controllo vero dei dati, sul server.
-// I campi del modulo hanno i nomi del percorso dei dati («voci.opere.peggiore», «unitaFinali.2.prezzo»):
+// I campi del modulo hanno i nomi del percorso dei dati («voci.opere.target», «unitaFinali.2.prezzo»):
 // daPiatto li ricompone in oggetti ed elenchi, e l'errore di ogni campo torna col suo nome.
 import { z } from "zod";
-import { CANALI, REGIMI_ACQUISTO, VOCI_ALTRI_COSTI, VOCI_SOVRASCRIVIBILI } from "@/conti";
+import { CANALI, REGIMI_ACQUISTO, VOCI_ALTRI_COSTI } from "@/conti";
 import { campo } from "@/lib/moduli";
-import { MASSIMO_RIGHE, MODI_DENARO, MODI_IMPORTO, TIPI_ROI, VOCI_SEMPLICI, type DatiModulo } from "./modulo";
+import { MASSIMO_PUNTI, MASSIMO_RIGHE, TIPI_ROI, VOCI_SEMPLICI, type DatiModulo } from "./modulo";
 
 // ── Dai nomi con i punti agli oggetti ───────────────────────────────────────────────────────────
 
@@ -27,8 +27,8 @@ function comeElenchi(valore: unknown): unknown {
 }
 
 /**
- * I campi piatti del modulo ({ "voci.opere.tutti": "1.000" }) diventano oggetti annidati
- * ({ voci: { opere: { tutti: "1.000" } } }); gli indici numerici diventano elenchi. Nomi strani
+ * I campi piatti del modulo ({ "voci.opere.target": "1.000" }) diventano oggetti annidati
+ * ({ voci: { opere: { target: "1.000" } } }); gli indici numerici diventano elenchi. Nomi strani
  * (troppo profondi, vuoti, __proto__) si scartano: il modulo arriva dal browser.
  */
 export function daPiatto(campi: Record<string, unknown>): Record<string, unknown> {
@@ -65,62 +65,55 @@ const comeElenco = (valore: unknown) => (Array.isArray(valore) ? valore : []);
 const importo = () => campo.importo();
 const mq = () => campo.numero({ minimo: 0, massimo: 1_000_000 }, 2);
 const durata = () => campo.numero({ minimo: 1, massimo: 240 }, 2);
-/** Punti percentuali («3,5») o importi, secondo la scelta accanto: lo decide inputDaDati. */
-const importoOPunti = () => campo.numero({ minimo: 0, massimo: 1_000_000_000 }, 4);
+const punti = (massimo: number) => campo.percentuale({ massimo });
 
-/** Una scelta che, se manca, vale il predefinito (un campo non mostrato non è un errore). */
-function sceltaOppure<const T extends readonly [string, ...string[]]>(valori: T, predefinito: T[number]) {
-  return z.preprocess(
-    (valore) => (valore === undefined || valore === "" ? predefinito : valore),
-    z.enum(valori, { error: "Scegli uno dei valori dell'elenco." }),
-  );
+/** Una cella per scenario: TARGET e BEST. */
+function coppia(cella: () => z.ZodType<number | undefined, unknown>) {
+  return z.preprocess(comeOggetto, z.object({ target: cella(), migliore: cella() }));
 }
 
-const voce = z.preprocess(
-  comeOggetto,
-  z.object({ diverse: campo.casella(), tutti: importo(), peggiore: importo(), target: importo(), migliore: importo() }),
-);
-
-function gruppoVoci<const K extends readonly string[]>(chiavi: K) {
-  const forma = Object.fromEntries(chiavi.map((chiave) => [chiave, voce])) as { [P in K[number]]: typeof voce };
+/** Un oggetto con la stessa cella per ogni chiave dell'elenco. */
+function gruppo<const K extends readonly string[], T>(chiavi: K, cella: () => z.ZodType<T, unknown>) {
+  const forma = Object.fromEntries(chiavi.map((chiave) => [chiave, cella()])) as { [P in K[number]]: z.ZodType<T, unknown> };
   return z.preprocess(comeOggetto, z.object(forma));
 }
 
 const troppe = `Al massimo ${MASSIMO_RIGHE} righe.`;
 
-const cessione = z.preprocess(
+/** I parametri di questo calcolo: le percentuali si scrivono in punti («3,66») e diventano frazioni. */
+const parametri = z.preprocess(
   comeOggetto,
   z
     .object({
-      attiva: campo.casella(),
-      prezzoPreliminare: importo(),
-      caparra: importo(),
-      notaioRegistrazione: importo(),
-      utileMinimo: importo(),
-      agenziaTipo: sceltaOppure(MODI_IMPORTO, "importo"),
-      agenziaValore: importoOPunti(),
-      lavori: importo(),
-      valoreCessione: importo(),
-      provvigioneTipo: sceltaOppure(MODI_IMPORTO, "importo"),
-      provvigioneValore: importoOPunti(),
-      denaroTipo: sceltaOppure(MODI_DENARO, "nessuno"),
-      denaroTasso: campo.numero({ minimo: 0, massimo: 100 }, 4),
-      denaroMesi: campo.numero({ minimo: 0, massimo: 240 }, 2),
-      denaroEsposizione: importo(),
-      denaroImporto: importo(),
+      provvigioneAcquisto: punti(MASSIMO_PUNTI.provvigioneAcquisto),
+      provvigioneVendita: punti(MASSIMO_PUNTI.provvigioneVendita),
+      tassoDenaroAnnuo: punti(MASSIMO_PUNTI.tassoDenaroAnnuo),
+      accontoOperePercentuale: punti(MASSIMO_PUNTI.accontoOperePercentuale),
+      accontoOpereEuro: importo(),
+      roiOffertaMax: punti(MASSIMO_PUNTI.roiOffertaMax),
+      roiPrezzoLimite: punti(MASSIMO_PUNTI.roiPrezzoLimite),
+      impostaUtile: punti(MASSIMO_PUNTI.impostaUtile),
+      sogliaLavoriEuroMq: campo.numero({ minimo: 0, massimo: 1_000_000 }, 2),
     })
     .superRefine(
       (dati, contesto) => {
-        const percentuale = "Una percentuale va da 0 a 100.";
-        if (dati.agenziaTipo === "percentuale" && (dati.agenziaValore ?? 0) > 100) {
-          contesto.addIssue({ code: "custom", path: ["agenziaValore"], message: percentuale });
-        }
-        if (dati.provvigioneTipo === "percentuale" && (dati.provvigioneValore ?? 0) > 100) {
-          contesto.addIssue({ code: "custom", path: ["provvigioneValore"], message: percentuale });
+        const offerta: unknown = dati.roiOffertaMax;
+        const limite: unknown = dati.roiPrezzoLimite;
+        if (typeof offerta === "number" && typeof limite === "number" && limite > offerta) {
+          contesto.addIssue({
+            code: "custom",
+            path: ["roiPrezzoLimite"],
+            message: "La soglia del prezzo limite non può superare quella dell'offerta max.",
+          });
         }
       },
       { when: sempre },
     ),
+);
+
+const cessione = z.preprocess(
+  comeOggetto,
+  z.object({ prezzo: coppia(importo), caparra: importo(), notaioRegistrazione: importo(), utileMinimo: importo() }),
 );
 
 const calcolo = z.object({
@@ -131,7 +124,6 @@ const calcolo = z.object({
   link: campo.link(),
   regime: campo.scelta(REGIMI_ACQUISTO, { obbligatorio: "Scegli il regime d'acquisto." }),
   canale: campo.scelta(CANALI, { obbligatorio: "Scegli il canale." }),
-  vendutoDaPrivatoSenzaAgenzia: campo.casella(),
   renditaCatastale: importo(),
   superfici: z.preprocess(
     comeOggetto,
@@ -144,14 +136,19 @@ const calcolo = z.object({
   unitaFinali: z.preprocess(
     comeElenco,
     z
-      .array(z.preprocess(comeOggetto, z.object({ nome: campo.testo({ massimo: 80 }), mq: mq(), prezzo: importo() })))
+      .array(
+        z.preprocess(
+          comeOggetto,
+          z.object({ nome: campo.testo({ massimo: 80 }), mq: mq(), prezzo: importo(), prezzoMigliore: importo() }),
+        ),
+      )
       .max(MASSIMO_RIGHE, troppe),
   ),
-  prezzoAcquisto: importo(),
-  durataMesi: z.preprocess(comeOggetto, z.object({ peggiore: durata(), target: durata(), migliore: durata() })),
-  voci: gruppoVoci(VOCI_SEMPLICI),
-  altriCosti: gruppoVoci(VOCI_ALTRI_COSTI),
-  sovrascritture: gruppoVoci(VOCI_SOVRASCRIVIBILI),
+  prezzoAcquisto: coppia(importo),
+  durataMesi: coppia(durata),
+  voci: gruppo(VOCI_SEMPLICI, () => coppia(importo)),
+  altriCosti: gruppo(VOCI_ALTRI_COSTI, importo),
+  parametri,
   cessione,
 });
 
@@ -166,7 +163,7 @@ export const schemaIdCalcolo = z.object({ id: campo.id({ obbligatorio: "Calcolo 
 
 /**
  * «Salva sull'immobile» del max veloce: l'immobile e i dati dell'annuncio, che il server ricalcola.
- * L'uscita del peggiore viene dalla zona dei parametri oppure, con «aMano», dal valore scritto: dei
+ * L'uscita target viene dalla zona dei parametri oppure, con «aMano», dal valore scritto: dei
  * due vale solo quello scelto, così un valore rimasto nell'altro campo non cambia il conto.
  */
 export const schemaMaxVeloce = z
@@ -182,7 +179,7 @@ export const schemaMaxVeloce = z
   .superRefine(
     (dati, contesto) => {
       if (dati.aMano === true && dati.uscita === undefined) {
-        contesto.addIssue({ code: "custom", path: ["uscita"], message: "Scrivi l'uscita €/mq del peggiore, oppure togli la spunta e scegli la zona." });
+        contesto.addIssue({ code: "custom", path: ["uscita"], message: "Scrivi l'uscita target al mq, oppure togli la spunta e scegli la zona." });
       }
       if (dati.aMano !== true && dati.zona === undefined) {
         contesto.addIssue({ code: "custom", path: ["zona"], message: "Scegli la zona, oppure spunta «Scrivo io l'uscita €/mq»." });

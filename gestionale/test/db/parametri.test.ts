@@ -1,8 +1,9 @@
 // I parametri iniziali (migrazione 0011) coincidono con quelli del motore dei conti, e il
-// gestionale li ricostruisce uguali leggendoli dal database.
+// gestionale li ricostruisce uguali leggendoli dal database. Una sola differenza, voluta: il regime
+// «Impresa IVA 4%» è arrivato dopo la migrazione, e dove manca lo ricava il motore.
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PARAMETRI_ESEMPIO } from "@/conti";
+import { completaParametriImposte, PARAMETRI_ESEMPIO, type ParametriImposte } from "@/conti";
 import { come, creaDatabaseDiProva } from "./aiuto";
 
 let pg: PGlite;
@@ -45,9 +46,19 @@ describe("parametri iniziali", () => {
     };
     for (const [chiave, atteso] of Object.entries(attesi)) {
       const riga = await inVigore(chiave);
-      expect(riga.valore, chiave).toEqual(senzaData(atteso));
+      // Le imposte si confrontano completate dal motore, come le legge il gestionale (vedi sotto).
+      const valore = chiave === "imposte" ? completaParametriImposte(riga.valore as ParametriImposte) : riga.valore;
+      expect(valore, chiave).toEqual(senzaData(atteso));
       expect(riga.valido_dal, chiave).toBe(atteso.validiDal);
     }
+  });
+
+  it("alle imposte del database manca solo «Impresa IVA 4%», che il motore ricava da «Impresa IVA 10%»", async () => {
+    const riga = await inVigore("imposte");
+    const salvati = (riga.valore as ParametriImposte).regimi;
+    const { impresa_iva_4: agevolata, ...altri } = PARAMETRI_ESEMPIO.imposte.regimi;
+    expect(salvati).toEqual(altri);
+    expect(agevolata).toEqual({ ...salvati.impresa_iva, descrizione: "IVA 4% sul prezzo, più registro, ipotecaria e catastale fisse", iva: 0.04 });
   });
 
   it("solo le regole di legge non sono di esempio", async () => {

@@ -16,18 +16,22 @@ export function ElencoControlli({
   const ordinati = [...controlli].sort((a, b) => (a.livello === b.livello ? 0 : a.livello === "errore" ? -1 : 1));
   return (
     <ul className={stili.controlli}>
-      {ordinati.map((controllo, indice) => (
-        <li key={`${controllo.codice}-${controllo.scenario ?? "tutti"}-${indice}`} className={stili.controllo} data-livello={controllo.livello}>
-          <Segno tono={controllo.livello === "errore" ? "negativo" : "attenzione"} />
-          <span>
-            <span className="solo-lettori">{controllo.livello === "errore" ? "Errore: " : "Avviso: "}</span>
-            {controllo.messaggio}
-            {controllo.scenario ? (
-              <span className={stili.scenarioControllo}> · scenario {NOMI_SCENARI[controllo.scenario].toLowerCase()}</span>
-            ) : null}
-          </span>
-        </li>
-      ))}
+      {ordinati.map((controllo, indice) => {
+        // Il «peggiore» resta solo nei calcoli vecchi, a tre scenari.
+        const scenario = controllo.scenario ? (controllo.scenario === "peggiore" ? "peggiore" : NOMI_SCENARI[controllo.scenario].toLowerCase()) : null;
+        // Molti messaggi del motore nominano già lo scenario («dello scenario TARGET»): non si ripete.
+        const giaDetto = scenario !== null && controllo.messaggio.toLowerCase().includes(`scenario ${scenario}`);
+        return (
+          <li key={`${controllo.codice}-${controllo.scenario ?? "tutti"}-${indice}`} className={stili.controllo} data-livello={controllo.livello}>
+            <Segno tono={controllo.livello === "errore" ? "negativo" : "attenzione"} />
+            <span>
+              <span className="solo-lettori">{controllo.livello === "errore" ? "Errore: " : "Avviso: "}</span>
+              {controllo.messaggio}
+              {scenario !== null && !giaDetto ? <span className={stili.scenarioControllo}> (scenario {scenario})</span> : null}
+            </span>
+          </li>
+        );
+      })}
     </ul>
   );
 }
