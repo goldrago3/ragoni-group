@@ -400,7 +400,7 @@ Il codice c'è (D-064). I passi che restano a te sono al punto 26.
 
 ## 16. Dipendenze del sito con vulnerabilità note [in attesa di un aggiornamento]
 
-Fatto `npm audit fix` il 23/12/2026. Quelle che restano sono negli strumenti del build di Vercel, non
+Fatto `npm audit fix` il 23/12/2026. Quelle che restano sono negli strumenti del build (Vercel e Astro), non
 nel sito pubblicato, e si chiudono quando esce una versione nuova di `@astrojs/vercel`: allora
 `npm update @astrojs/vercel`. La CI le segnala senza bloccare; per il gestionale l'audit è bloccante.
 
