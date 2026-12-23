@@ -74,7 +74,9 @@ html {
   }
 }
 
-html[data-menu-aperto] {
+/* Sotto il menu del telefono e sotto le fotografie a tutto schermo la pagina non scorre. */
+html[data-menu-aperto],
+html:has(dialog[open]) {
   overflow: hidden;
 }
 
@@ -2396,6 +2398,164 @@ time + .etichetta-esempio {
   width: 100%;
   border-radius: var(--raggio);
   box-shadow: inset 0 0 0 1px var(--filo);
+}
+
+/* Ogni fotografia è un bottone che la apre a tutto schermo. */
+.prodotto__apri {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.prodotto__apri:focus-visible {
+  outline-offset: -4px;
+}
+
+.prodotto__apri img {
+  transition: scale 0.6s var(--molla);
+}
+
+@media (hover: hover) {
+  .prodotto__apri:hover img {
+    scale: 1.025;
+  }
+}
+
+/* Le fotografie a tutto schermo: fondo scuro, una alla volta, si scorrono di lato. */
+.visore {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--inchiostro);
+  color: var(--bianco);
+}
+
+.visore[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.visore::backdrop {
+  background: var(--inchiostro);
+}
+
+.visore :focus-visible {
+  outline-color: var(--bianco);
+}
+
+.visore__barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem var(--margine);
+}
+
+.visore__conto {
+  color: rgb(255 255 255 / 0.76);
+  font-variant-numeric: tabular-nums;
+}
+
+.visore__tasto {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  background: rgb(255 255 255 / 0.1);
+  color: var(--bianco);
+  transition:
+    background-color 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.visore__tasto:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+
+.visore__tasto svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.visore__striscia {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.visore__striscia::-webkit-scrollbar {
+  display: none;
+}
+
+.visore__striscia figure {
+  display: grid;
+  flex: 0 0 100%;
+  place-items: center;
+  padding: 0 var(--margine) var(--margine);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.visore__striscia img {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: calc(100dvh - 72px - var(--margine));
+  border-radius: var(--raggio);
+  object-fit: contain;
+}
+
+/* Le frecce servono con il mouse; con il dito le fotografie si trascinano. */
+.visore__freccia {
+  position: absolute;
+  top: 50%;
+  display: none;
+  translate: 0 -50%;
+}
+
+.visore__freccia--prima {
+  left: var(--margine);
+}
+
+.visore__freccia--prima svg {
+  rotate: 180deg;
+}
+
+.visore__freccia--dopo {
+  right: var(--margine);
+}
+
+.visore__freccia:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (min-width: 700px) {
+  .visore__freccia {
+    display: grid;
+  }
+
+  .visore__striscia figure {
+    padding-inline: calc(var(--margine) + 72px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .visore__striscia {
+    scroll-behavior: smooth;
+  }
 }
 
 /* Telefono: prezzo e bottone sempre a portata di pollice. */

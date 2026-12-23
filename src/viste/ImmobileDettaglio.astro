@@ -1,7 +1,7 @@
 ---
 // La pagina di una casa, fatta come quella di un prodotto: fotografie a sinistra e, sempre in vista
 // a destra, nome, prezzo, scelta della soluzione, dati e richiesta. Sul telefono le fotografie si
-// scorrono con il dito e prezzo e bottone restano in basso.
+// scorrono con il dito e prezzo e bottone restano in basso. Ogni fotografia si apre a tutto schermo.
 import { render } from "astro:content";
 import Chiusura from "../components/Chiusura.astro";
 import Icona from "../components/Icona.astro";
@@ -69,17 +69,19 @@ const telefono = CONTATTI.telefono.replace(/[^+\d]/g, "");
 
 <Base lingua={lingua} titolo={titolo} descrizione={sintesi} percorsi={percorsi} nonIndicizzare={daMostrareComeLocale(immobile)}>
   <article class="prodotto">
-    <div class="prodotto__foto" role="region" aria-label={s.foto} tabindex="0">
+    <div class="prodotto__foto" role="region" aria-label={s.foto}>
       {foto.map((voce, indice) => (
         <figure>
-          <ImmagineSito
-            src={voce.src}
-            alt={scegli(voce.alt, voce.alt_en)}
-            widths={[640, 960, 1280, 1536]}
-            sizes={indice === 0 ? "(min-width: 1000px) 62vw, 92vw" : "(min-width: 1000px) 31vw, 92vw"}
-            loading={indice === 0 ? "eager" : "lazy"}
-            fetchpriority={indice === 0 ? "high" : undefined}
-          />
+          <button type="button" class="prodotto__apri" data-apri-foto={indice} aria-label={componi(s.ingrandisci, { foto: scegli(voce.alt, voce.alt_en) })}>
+            <ImmagineSito
+              src={voce.src}
+              alt=""
+              widths={[640, 960, 1280, 1536]}
+              sizes={indice === 0 ? "(min-width: 1000px) 62vw, 92vw" : "(min-width: 1000px) 31vw, 92vw"}
+              loading={indice === 0 ? "eager" : "lazy"}
+              fetchpriority={indice === 0 ? "high" : undefined}
+            />
+          </button>
           {dati.render && <span class="etichetta-render">{s.render}</span>}
         </figure>
       ))}
@@ -140,6 +142,28 @@ const telefono = CONTATTI.telefono.replace(/[^+\d]/g, "");
     </div>
   </article>
 
+  {foto.length > 0 && (
+    <dialog class="visore" data-visore aria-label={s.fotoGrandi}>
+      <div class="visore__barra">
+        <p class="visore__conto" data-visore-conto>1 / {foto.length}</p>
+        <form method="dialog"><button class="visore__tasto" aria-label={s.chiudi}><Icona nome="chiudi" /></button></form>
+      </div>
+      <div class="visore__striscia" data-visore-striscia tabindex="0">
+        {foto.map((voce) => (
+          <figure>
+            <ImmagineSito src={voce.src} alt={scegli(voce.alt, voce.alt_en)} widths={[960, 1280, 1920]} sizes="100vw" loading="lazy" />
+          </figure>
+        ))}
+      </div>
+      {foto.length > 1 && (
+        <>
+          <button type="button" class="visore__tasto visore__freccia visore__freccia--prima" data-visore-va="-1" aria-label={s.precedente}><Icona nome="freccia" /></button>
+          <button type="button" class="visore__tasto visore__freccia visore__freccia--dopo" data-visore-va="1" aria-label={s.successiva}><Icona nome="freccia" /></button>
+        </>
+      )}
+    </dialog>
+  )}
+
   {aperto && (
     <>
       <Chiusura id="richiesta" titolo={s.informazioni} testo={s.informazioniTesto}>
@@ -155,4 +179,5 @@ const telefono = CONTATTI.telefono.replace(/[^+\d]/g, "");
 
 <script>
   import "../scripts/soluzioni";
+  import "../scripts/visore";
 </script>

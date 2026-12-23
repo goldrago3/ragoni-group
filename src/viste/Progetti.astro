@@ -1,5 +1,6 @@
 ---
-// Elenco dei progetti conclusi, con prima e dopo. Senza progetti: lo si dice.
+// Elenco dei progetti conclusi, con prima e dopo. Senza progetti: lo si dice, e la pagina resta
+// fuori dai motori di ricerca e dalla mappa del sito (astro.config.mjs).
 import Apertura from "../components/Apertura.astro";
 import PrimaDopo from "../components/PrimaDopo.astro";
 import Richiamata from "../components/Richiamata.astro";
@@ -18,7 +19,7 @@ const p = t.progetti;
 const progetti = await progettiVisibili();
 ---
 
-<Base lingua={lingua} titolo={p.titoloPagina} descrizione={p.descrizione} percorsi={PERCORSI.progetti}>
+<Base lingua={lingua} titolo={p.titoloPagina} descrizione={p.descrizione} percorsi={PERCORSI.progetti} nonIndicizzare={progetti.length === 0}>
   <Apertura titolo={p.titolo} intro={progetti.length > 0 ? p.intro : `${p.vuoto.titolo} ${p.vuoto.testo}`} />
 
   {progetti.length > 0 && (

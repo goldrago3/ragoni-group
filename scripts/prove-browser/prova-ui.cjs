@@ -8,6 +8,7 @@ const out = __dirname + '/schermate';
 fs.mkdirSync(out, { recursive: true });
 let falliti = 0;
 const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FALLITA  ') + nome + (ok ? '' : '  ' + d)); if (!ok) falliti++; };
+const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 (async () => {
   const b = await chromium.launch();
   // ---------- desktop ----------
@@ -112,6 +113,21 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   const riquadro = await p.locator('.prodotto__scheda').evaluate(async e => { window.scrollTo({ top: 700, behavior: 'instant' }); await new Promise(r => setTimeout(r, 200)); return e.getBoundingClientRect().top; });
   verifica('scheda: prezzo e dati restano in vista scorrendo', riquadro > 0 && riquadro < 120, String(riquadro));
 
+  // le fotografie si aprono a tutto schermo: frecce per passare dall'una all'altra, Esc per chiudere
+  await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await p.locator('[data-apri-foto]').nth(1).click(); await p.waitForTimeout(700);
+  const conto = () => p.locator('[data-visore-conto]').textContent();
+  verifica('scheda: la seconda fotografia si apre a tutto schermo', await p.locator('[data-visore]').evaluate(e => e.open) && (await conto()).startsWith('2 /'), await conto());
+  await p.keyboard.press('ArrowRight'); await p.waitForTimeout(900);
+  await p.locator('[data-visore-va="-1"]').click(); await p.waitForTimeout(900);
+  verifica('scheda: frecce della tastiera e a schermo cambiano fotografia', (await conto()).startsWith('2 /'), await conto());
+  await p.locator('[data-visore]').screenshot({ path: out + '/ui-fotografie.png' });
+  await p.evaluate(axe);
+  const visore = await p.evaluate(async () => (await axe.run(document.querySelector('[data-visore]'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'best-practice'] })).violations.map(v => v.id + ': ' + v.nodes[0].html.slice(0, 90)));
+  verifica('scheda: fotografie a tutto schermo accessibili (axe)', visore.length === 0, visore.join(' || '));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  verifica('scheda: Esc chiude e il fuoco torna alla fotografia', !(await p.locator('[data-visore]').evaluate(e => e.open)) && await p.evaluate(() => document.activeElement?.getAttribute('data-apri-foto')) === '1');
+
   // /founder: fuori dai motori di ricerca, senza menu
   await p.goto(B + '/founder', { waitUntil: 'networkidle' });
   verifica('/founder: noindex e senza menu', (await p.locator('meta[name=robots]').getAttribute('content')).includes('noindex') && await p.locator('.intestazione').count() === 0);
@@ -152,7 +168,6 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   await tel.close();
 
   // ---------- accessibilità (axe) ----------
-  const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
   for (const w of [1440, 390]) {
     const c = await b.newContext({ viewport: { width: w, height: 900 } }); const a = await c.newPage();
     for (const percorso of ['/', '/in-vendita', '/in-affitto', '/immobili/esempio-due-case-centro', '/servizi', '/servizi/aste-giudiziarie', '/servizi/investimenti', '/vendi-a-noi', '/chi-siamo', '/contatti', '/privacy', '/founder', '/en', '/en/services/investment-analysis', '/journal/come-funziona-un-asta-giudiziaria', '/progetti']) {

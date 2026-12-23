@@ -1,4 +1,5 @@
 // Configurazione di Astro. Le pagine sono statiche; solo /api/richiesta gira sul server.
+import { existsSync, readdirSync } from "node:fs";
 import { defineConfig } from "astro/config";
 import vercel from "@astrojs/vercel";
 import sitemap from "@astrojs/sitemap";
@@ -18,6 +19,16 @@ function hostFoto() {
   }
 }
 
+// Gli elenchi di articoli e progetti entrano nella mappa del sito solo se hanno almeno una pagina
+// sotto: vuoti, sono anche «noindex» (src/viste/Journal.astro e Progetti.astro). La mappa si scrive
+// a pagine già costruite, quindi basta guardare la cartella.
+const ELENCHI = ["/journal", "/progetti", "/en/journal", "/en/projects"];
+function elencoVuoto(percorso) {
+  if (!ELENCHI.includes(percorso)) return false;
+  const cartella = new URL(`./dist/client${percorso}/`, import.meta.url);
+  return !existsSync(cartella) || readdirSync(cartella).every((nome) => nome === "index.html");
+}
+
 export default defineConfig({
   site: SITO,
   output: "static",
@@ -35,8 +46,10 @@ export default defineConfig({
     sitemap({
       i18n: { defaultLocale: "it", locales: { it: "it-IT", en: "en-GB" } },
       // Fuori dalla mappa: pagine di conferma, pagine legali in bozza e l'accesso di servizio.
-      filter: (pagina) =>
-        !/\/(founder|grazie|thank-you|privacy|cookie|cookies)\/?$/.test(new URL(pagina).pathname),
+      filter: (pagina) => {
+        const percorso = new URL(pagina).pathname.replace(/\/$/, "");
+        return !/\/(founder|grazie|thank-you|privacy|cookie|cookies)$/.test(percorso) && !elencoVuoto(percorso);
+      },
     }),
   ],
   // Le foto degli immobili pubblicati dal gestionale stanno nel bucket pubblico «foto» di

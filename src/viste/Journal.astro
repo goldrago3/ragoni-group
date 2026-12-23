@@ -1,5 +1,6 @@
 ---
 // Elenco degli articoli della lingua corrente. Le bozze si vedono solo in locale.
+// Senza articoli la pagina resta fuori dai motori di ricerca e dalla mappa del sito (astro.config.mjs).
 import Apertura from "../components/Apertura.astro";
 import Base from "../layouts/Base.astro";
 import { testi } from "../lib/contenuti";
@@ -16,7 +17,7 @@ const j = t.journal;
 const articoli = await articoliVisibili(lingua);
 ---
 
-<Base lingua={lingua} titolo={j.titoloPagina} descrizione={j.descrizione} percorsi={PERCORSI.journal}>
+<Base lingua={lingua} titolo={j.titoloPagina} descrizione={j.descrizione} percorsi={PERCORSI.journal} nonIndicizzare={articoli.length === 0}>
   <Apertura titolo={j.titolo} intro={j.intro} />
 
   <section class="lettura lettura--elenco">
