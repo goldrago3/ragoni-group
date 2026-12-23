@@ -24,10 +24,13 @@
 }
 
 .consulente {
-  border-left: 3px solid var(--nero);
-  padding: var(--spazio-2) var(--spazio-4);
+  max-width: 76ch;
+  padding: var(--spazio-3) var(--spazio-4);
+  border-radius: var(--raggio-scheda);
+  background: var(--pietra);
+  color: var(--grigio);
   font-size: var(--t-piccolo);
-  max-width: 70ch;
+  line-height: 1.5;
 }
 
 /* ─── I miei cantieri (collaboratori): schede grandi, da toccare col pollice ─────────── */
@@ -44,9 +47,11 @@
 .schedaCantiere {
   display: grid;
   gap: var(--spazio-3);
-  border: var(--filo);
+  border: 1px solid var(--bordo);
   padding: var(--spazio-4);
   background: var(--bianco);
+  border-radius: var(--raggio-scheda);
+  box-shadow: var(--ombra-1);
 }
 
 .schedaTesta {
@@ -304,8 +309,9 @@
 
 .gantt {
   overflow-x: auto;
-  border: var(--filo);
+  border: 1px solid var(--bordo);
   padding: var(--spazio-3);
+  border-radius: var(--raggio-scheda);
 }
 
 .gantt svg {

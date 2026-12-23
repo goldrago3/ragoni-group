@@ -9,6 +9,9 @@
 }
 
 .elenco {
+  /* Riferimento per i testi dei lettori di schermo (posizionati) dentro le schede: senza, quando le
+     schede scorrono di lato uscivano dal binario e allargavano la pagina sul telefono. */
+  position: relative;
   display: flex;
   gap: 2px;
   max-width: 100%;

@@ -1,7 +1,8 @@
-// Il tabellone delle operazioni: una colonna per stato sullo schermo largo (scorre di lato), un
-// gruppo per stato sul telefono (i gruppi vuoti non si vedono). Ogni carta è un solo collegamento
-// alla scheda, alto almeno quanto un dito: codice, nome leggibile, il numero che conta in quella
-// fase e i segnali (condizioni sospensive, attività in ritardo).
+// Il tabellone delle operazioni: una colonna per stato, nell'ordine del percorso. Gli stati con
+// operazioni prendono lo spazio; quelli vuoti restano stretti, con il nome in verticale, così il
+// percorso si vede intero senza scorrere di lato. Sul telefono un gruppo per stato (i vuoti non
+// si vedono). Ogni carta è un solo collegamento alla scheda, alto almeno quanto un dito: codice,
+// nome leggibile, il numero che conta in quella fase e i segnali (condizioni sospensive, ritardi).
 import Link from "next/link";
 import type { CartaOperazione } from "@/server/moduli/operazioni";
 import { Data, EtichettaStato, Importo, conParametri, type Parametri } from "@/ui";
@@ -103,24 +104,7 @@ export function Tabellone({
 }) {
   const perStato = (stato: StatoOperazione) => carte.filter((c) => c.stato === stato);
   return (
-    <>
-      <nav aria-label="Operazioni per stato">
-        <ul className={stili.contatori}>
-          {PERCORSO.map((stato) => (
-            <li key={stato}>
-              <a href={`#stato-${stato}`} className={stili.contatore}>
-                {NOMI_STATI[stato]} <strong className="cifre">{conteggi[stato]}</strong>
-              </a>
-            </li>
-          ))}
-          <li>
-            <Link href={conParametri("/operazioni", parametri, { stato: "abbandonata", pagina: null })} className={stili.contatore}>
-              {NOMI_STATI.abbandonata} <strong className="cifre">{conteggi.abbandonata}</strong>
-            </Link>
-          </li>
-        </ul>
-      </nav>
-
+    <div className={stili.vistaTabellone}>
       <div className={stili.tabellone}>
         {PERCORSO.map((stato) => {
           const sue = perStato(stato);
@@ -128,9 +112,11 @@ export function Tabellone({
           return (
             <section key={stato} id={`stato-${stato}`} className={stili.colonna} aria-labelledby={titolo} data-vuota={sue.length === 0 ? "" : undefined}>
               <h2 id={titolo} className={stili.colonnaTesta}>
-                {NOMI_STATI[stato]}
+                <span className={stili.colonnaNome}>{NOMI_STATI[stato]}</span>
                 <span className={stili.conteggio}>
-                  {conteggi[stato]} {conteggi[stato] === 1 ? "operazione" : "operazioni"}
+                  <span className="solo-lettori">, </span>
+                  {conteggi[stato]}
+                  <span className="solo-lettori"> {conteggi[stato] === 1 ? "operazione" : "operazioni"}</span>
                 </span>
               </h2>
               {sue.length > 0 ? (
@@ -142,7 +128,7 @@ export function Tabellone({
                   ))}
                 </ul>
               ) : (
-                <p className={stili.colonnaVuota}>Nessuna operazione.</p>
+                <p className="solo-lettori">Nessuna operazione.</p>
               )}
               {stato === "chiusa" && conteggi.chiusa > sue.length ? (
                 <Link href={conParametri("/operazioni", parametri, { stato: "chiusa", pagina: null })} className={stili.altre}>
@@ -153,6 +139,14 @@ export function Tabellone({
           );
         })}
       </div>
-    </>
+      {conteggi.abbandonata > 0 ? (
+        <p className={stili.fuoriPercorso}>
+          Fuori dal percorso:{" "}
+          <Link href={conParametri("/operazioni", parametri, { stato: "abbandonata", pagina: null })}>
+            {conteggi.abbandonata === 1 ? "1 operazione abbandonata" : `${conteggi.abbandonata} operazioni abbandonate`}
+          </Link>
+        </p>
+      ) : null}
+    </div>
   );
 }

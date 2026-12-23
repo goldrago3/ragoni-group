@@ -165,12 +165,19 @@ export default async function PaginaFatture({ searchParams }: { searchParams: Pr
               </span>
             ) : null}
             {r.cantiere_id ? (
-              <span>
-                <Link href={`/cantieri/${r.cantiere_id}`} className={stili.forte}>
-                  {r.cantiere_codice}
-                </Link>{" "}
-                <span className={stili.sotto}>{r.cantiere_nome}</span>
-              </span>
+              // Il cantiere di un'operazione porta lo stesso codice e lo stesso nome: non si ripetono.
+              r.operazione_id && r.cantiere_codice === r.operazione_codice ? (
+                <Link href={`/cantieri/${r.cantiere_id}`} className={stili.sotto}>
+                  Cantiere<span className="solo-lettori"> {r.cantiere_codice}</span>
+                </Link>
+              ) : (
+                <span>
+                  <Link href={`/cantieri/${r.cantiere_id}`} className={stili.forte}>
+                    {r.cantiere_codice}
+                  </Link>{" "}
+                  <span className={stili.sotto}>{r.cantiere_nome}</span>
+                </span>
+              )
             ) : null}
           </span>
         ) : (

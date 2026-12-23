@@ -114,7 +114,8 @@
   gap: var(--spazio-2);
   margin: 0;
   padding: var(--spazio-3);
-  border: var(--filo);
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-scheda);
 }
 
 .scelto a {

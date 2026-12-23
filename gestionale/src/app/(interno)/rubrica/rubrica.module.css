@@ -21,23 +21,34 @@
   display: inline-flex;
   align-items: center;
   gap: var(--spazio-2);
-  min-height: var(--tocco);
-  padding: 0 var(--spazio-3);
-  border: var(--filo);
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--bordo);
   color: var(--nero);
   font-size: var(--t-piccolo);
   text-decoration: none;
   white-space: nowrap;
+  border-radius: var(--raggio-pillola);
+  background: var(--bianco);
 }
 
 .chip:hover {
-  border: var(--filo-nero);
+  border-color: var(--nero);
 }
 
 .chip[aria-current="page"] {
-  border: var(--filo-nero);
-  font-weight: 650;
+  border-color: var(--nero);
+  font-weight: 600;
+  background: var(--nero);
+  color: var(--bianco);
 }
+/* Col dito le pastiglie sono alte quanto un tocco. */
+@media (pointer: coarse) {
+  .chip {
+    min-height: var(--tocco);
+  }
+}
+
 
 .chipNumero {
   color: var(--grigio);

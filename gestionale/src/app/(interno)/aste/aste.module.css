@@ -47,8 +47,6 @@
 .ruolo {
   color: var(--grigio);
   font-size: var(--t-micro);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 .procedura {
@@ -274,8 +272,6 @@
 .segnaGiorno {
   font-size: var(--t-micro);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .giorno[data-oggi] .segnaGiorno {
@@ -328,8 +324,6 @@
 .voceTipo {
   font-size: var(--t-micro);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .voce[data-tipo="gara"] .voceTipo,

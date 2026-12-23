@@ -155,8 +155,15 @@
   text-wrap: balance;
 }
 
+/* Dentro un pannello il vuoto è una frase, non un titolo: il corpo del testo, un po' più marcato. */
+:global([data-pannello]) .vuotoTitolo,
 .vuoto[data-compatto] .vuotoTitolo {
-  font-size: var(--t-medio);
+  font-family: var(--testi);
+  font-size: var(--t-base);
+  font-stretch: normal;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.4;
 }
 
 .vuotoTesto {

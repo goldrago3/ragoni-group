@@ -54,6 +54,7 @@
   font-size: var(--t-piccolo);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+  border-radius: var(--raggio-scheda);
 }
 
 .blocco {
@@ -66,9 +67,10 @@
 
 .codiceRiga {
   padding: var(--spazio-3);
-  border: var(--filo-nero);
+  border: 1px solid var(--bordo-forte);
   background: var(--bianco);
   user-select: all;
+  border-radius: var(--raggio-controllo);
 }
 
 .copia {

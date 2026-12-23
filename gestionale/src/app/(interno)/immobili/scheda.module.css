@@ -184,9 +184,7 @@
 .titoletto {
   margin: var(--spazio-4) 0 var(--spazio-1);
   font-size: var(--t-piccolo);
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 620;
 }
 
 .titoletto:first-child {

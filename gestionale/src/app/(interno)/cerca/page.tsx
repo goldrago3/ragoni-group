@@ -7,8 +7,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { preparaRicerca } from "@/lib/ricerca";
 import { richiediUtente } from "@/server/contesto";
+import { NOMI_TIPI_DOCUMENTO } from "@/server/documenti";
 import { cercaOvunque, NOMI_TIPI_RISULTATO, type RisultatoRicerca, type TipoRisultato } from "@/server/ricerca";
 import { IntestazionePagina, Pila, Pulsante, Vuoto, parametro, type Parametri } from "@/ui";
+import { righeRisultato } from "./valori";
 import stili from "./cerca.module.css";
 
 export const metadata: Metadata = { title: "Cerca" };
@@ -88,13 +90,14 @@ export default async function PaginaCerca({ searchParams }: { searchParams: Prom
 }
 
 function Risultato({ voce }: { voce: RisultatoRicerca }) {
+  const { titolo, dettaglio } = righeRisultato(voce, NOMI_TIPI_DOCUMENTO);
   return (
     <li>
       <Link href={voce.indirizzo} className={stili.voce}>
         {voce.codice ? <span className={`${stili.codice} cifre`}>{voce.codice}</span> : null}
         <span className={stili.testi}>
-          <span className={stili.titolo}>{voce.titolo}</span>
-          {voce.dettaglio ? <span className={`${stili.dettaglio} grigio`}>{voce.dettaglio}</span> : null}
+          <span className={stili.titolo}>{titolo}</span>
+          {dettaglio ? <span className={`${stili.dettaglio} grigio`}>{dettaglio}</span> : null}
         </span>
       </Link>
     </li>

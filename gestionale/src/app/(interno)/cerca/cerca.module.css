@@ -9,30 +9,39 @@
   min-width: 0;
   min-height: var(--tocco);
   padding: 0 var(--spazio-4);
-  border: var(--filo-nero);
-  border-radius: 0;
+  border: 1px solid var(--bordo-campo);
+  border-radius: var(--raggio-controllo);
   background: var(--bianco);
   color: var(--nero);
   font: inherit;
-  font-size: 1.0625rem;
+  font-size: var(--t-medio);
 }
 
 .campo:focus-visible {
-  outline: 2px solid var(--nero);
-  outline-offset: 2px;
+  border-color: var(--nero);
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--nero),
+    var(--alone);
 }
 
+/* Ogni tipo di risultato è un pannello: il titolo in testa, le voci una sotto l'altra. */
 .gruppo {
   display: grid;
-  gap: var(--spazio-3);
+  overflow: clip;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-pannello);
+  background: var(--bianco);
+  box-shadow: var(--ombra-2);
 }
 
 .titoloGruppo {
-  font-family: var(--testi);
-  font-size: var(--t-micro, 0.75rem);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  padding: var(--spazio-4) var(--spazio-5) var(--spazio-3);
+  font-family: var(--titoli);
+  font-size: var(--t-medio);
+  font-stretch: var(--largo);
+  font-weight: var(--peso-titoli);
+  letter-spacing: -0.012em;
 }
 
 .elenco {
@@ -42,15 +51,26 @@
   border-top: var(--filo);
 }
 
+.elenco > li:last-child > .voce {
+  border-bottom: 0;
+}
+
 .voce {
   display: flex;
   align-items: baseline;
   gap: var(--spazio-4);
   min-height: var(--tocco);
-  padding: var(--spazio-3) var(--spazio-2);
+  padding: var(--spazio-3) var(--spazio-5);
   border-bottom: var(--filo);
   color: inherit;
   text-decoration: none;
+  transition: background-color var(--passo) var(--curva);
+}
+
+@media (hover: hover) {
+  .voce:hover {
+    background: var(--carta);
+  }
 }
 
 .voce:hover .titolo,

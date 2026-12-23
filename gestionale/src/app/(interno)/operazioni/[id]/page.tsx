@@ -103,12 +103,6 @@ export default async function PaginaOperazione({ params, searchParams }: { param
           </Avviso>
         ) : null}
 
-        {parametriConti.diEsempio.length > 0 ? (
-          <Avviso tipo="attenzione" variante="striscia" titolo="Parametri di esempio">
-            I parametri in vigore sono ancora di esempio ({parametriConti.diEsempio.join(", ")}): le stime fiscali sono indicative.
-          </Avviso>
-        ) : null}
-
         <GruppoKpi etichetta={`${scheda.codice} in numeri`} colonne={4}>
           {comprata ? (
             <Kpi etichetta="Prezzo d'acquisto" valore={<Importo valore={scheda.prezzoAcquisto} decimali={0} />} nota={scheda.dataAcquisto ? "al rogito" : "data del rogito mancante"} />
