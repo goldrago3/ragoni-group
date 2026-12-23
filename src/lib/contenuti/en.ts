@@ -136,7 +136,7 @@ export const en: Contenuti = {
   ristrutturazioni: {
     titoloPagina: "Renovation management",
     descrizione:
-      "You have bought a home in Cagliari or Sardinia and need to renovate it: we manage the works on your behalf, from quotes to handover. Clear price list.",
+      "You have bought a home in Cagliari or Sardinia and need to renovate it: we manage the works on your behalf, from quotes to handover.",
     titolo: "Renovations",
     intro:
       "You have bought a home and need to renovate it. We manage the works on your behalf, from quotes to handover: you decide, we coordinate.",

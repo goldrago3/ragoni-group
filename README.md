@@ -35,7 +35,7 @@ Le due cartelle sono fuori dal repository e si rifanno a ogni modifica: non sono
 | Moduli | `src/pages/api/richiesta.ts`, l'unica funzione sul server |
 | Archivio delle richieste | Supabase (Postgres). In locale, senza Supabase: file `.dati/*.jsonl` |
 | Contenuti | File Markdown in `src/content` (immobili, progetti, articoli) |
-| Caratteri | Cormorant Garamond per il marchio, Bodoni Moda per i titoli, Hanken Grotesk per i testi, serviti dal sito stesso |
+| Caratteri | Playfair per tutto: marchio, titoli e testi. Servito dal sito stesso, senza chiamate a Google |
 | Immagini | 12 immagini illustrative in `src/assets/immagini/`, elencate in `src/lib/immagini.ts`, ridimensionate al build |
 | Pubblicazione | Vercel, regione `fra1` (`vercel.json`) |
 
@@ -46,8 +46,9 @@ Le due cartelle sono fuori dal repository e si rifanno a ogni modifica: non sono
 - **Indicizzazione:** `INDICIZZABILE` in `src/lib/config.ts`. Finché è `false` tutte le pagine sono `noindex` e `robots.txt` è chiuso.
 - **Indirizzi delle pagine nelle due lingue:** `src/lib/percorsi.ts`.
 - **Colori, caratteri, griglia:** `src/styles/global.css`. In cima al file ci sono le variabili: nero, bianco, grigi, carattere e peso dei titoli, margini, spazio tra le sezioni.
-- **Provare un altro carattere per i titoli:** con `npm run dev` e nella copia senza server c'è «Aa» in basso a sinistra (solo su schermo largo): Bodoni, Cormorant, Instrument, Grotesk. Serve a scegliere, nel sito pubblicato non esiste. Per rendere definitiva un'alternativa si copiano i suoi quattro valori da `:root[data-carattere="…"]` dentro `:root`, in `global.css`; per Instrument va anche caricato sempre il carattere in `src/layouts/Base.astro`, dove oggi si carica solo con «Aa».
-- **Marchio:** oggi è il nome in Cormorant Garamond, scritto come testo. Le prove di monogramma sono in `marchio/`.
+- **Provare un altro abbinamento di caratteri:** con `npm run dev`, nella copia senza server e nelle anteprime su Vercel c'è «Aa» in basso a sinistra (solo su schermo largo): Playfair (tutto), Playfair + Grotesk (titoli in Playfair, testi in Hanken Grotesk), Bodoni + Grotesk, Cormorant + Grotesk. Serve a scegliere: nel sito pubblicato il comando non c'è e si carica solo Playfair. Per rendere definitiva un'alternativa si copiano le sue righe da `:root[data-carattere="…"]` dentro `:root` in `src/styles/global.css` e si importa il carattere in `src/layouts/Base.astro`.
+- **Marchio:** oggi è il nome in Playfair, scritto come testo (variabile `--marchio`). Le prove di monogramma, disegnate in Cormorant Garamond, sono in `marchio/`.
+- **Prezzi dei servizi:** la sezione «Prezzi» delle quattro pagine dei servizi è spenta. Si riaccende con `MOSTRA_PREZZI = true` in `src/lib/config.ts`; voci e importi sono in `src/lib/contenuti/it.ts` e `en.ts`.
 - **Immagini delle pagine:** `src/lib/immagini.ts` dice quale file sta dove (apertura della home, testate dei servizi, chiusura). Vedi «Cambiare un'immagine» qui sotto.
 - **Menu e piede:** `src/components/Intestazione.astro` e `Piede.astro`. «Progetti» e «Journal» compaiono da soli quando hanno almeno un contenuto pubblicato.
 - **Immagini della galleria in home:** basta copiarle in `src/assets/galleria/` (istruzioni nel `LEGGIMI.md` della cartella). Finché la cartella è vuota la galleria mostra quattro delle immagini del sito.
@@ -117,7 +118,15 @@ Chi visita il sito non può leggere né scrivere le richieste: lo controlla `npm
 
 ## Pubblicare su Vercel
 
-1. Metti il progetto in un repository GitHub e importalo su Vercel (il framework è già indicato in `vercel.json`).
+Il progetto Vercel è già collegato alla repository GitHub: ogni push fa un nuovo build.
+
+- `main` è il ramo che va online.
+- Le modifiche si fanno sul ramo `anteprima`: Vercel lo costruisce a ogni push su un indirizzo di anteprima, dove c'è anche «Aa». Quando l'anteprima va bene, `anteprima` si unisce a `main`.
+- Finché non c'è un dominio, tutti gli indirizzi `vercel.app` chiedono l'accesso a Vercel: il sito non è pubblico.
+
+Che cosa manca per andare online:
+
+1. Il progetto Supabase per i moduli (vedi sopra).
 2. Nelle variabili del progetto Vercel: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (oppure collega Supabase a Vercel, che crea `SUPABASE_SECRET_KEY`: il sito legge entrambi i nomi) e `RICHIESTE_SALE` con un testo casuale lungo.
 3. Collega il dominio `ragonigroup.com`. `www` reindirizza da solo alla radice.
 4. Quando i segnaposto sono stati sostituiti: `INDICIZZABILE = true` in `src/lib/config.ts`.

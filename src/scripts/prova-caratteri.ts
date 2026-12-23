@@ -17,8 +17,8 @@ if (barra) {
       if (scelta) document.documentElement.dataset.carattere = scelta;
       else delete document.documentElement.dataset.carattere;
       try {
-        if (scelta) localStorage.setItem("carattere", scelta);
-        else localStorage.removeItem("carattere");
+        if (scelta) localStorage.setItem("abbinamento", scelta);
+        else localStorage.removeItem("abbinamento");
       } catch {
         // Senza archivio del browser la scelta vale solo per questa pagina.
       }

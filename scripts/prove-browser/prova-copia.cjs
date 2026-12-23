@@ -17,8 +17,8 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   p.on('console', m => { if (m.type() === 'error') errori.push(m.text().slice(0, 120)); });
   await p.goto(base + '/index.html', { waitUntil: 'load' });
   await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(800);
-  verifica('titoli in Bodoni Moda caricato', await p.evaluate(() => document.fonts.check('500 40px "Bodoni Moda Variable"')));
-  verifica('testi in Hanken Grotesk caricato', await p.evaluate(() => document.fonts.check('400 16px "Hanken Grotesk Variable"')));
+  verifica('Playfair caricato per i titoli', await p.evaluate(() => document.fonts.check('400 40px "Playfair Variable"')) && (await p.locator('h1').evaluate(e => getComputedStyle(e).fontFamily)).includes('Playfair'));
+  verifica('Playfair anche nei testi', (await p.evaluate(() => getComputedStyle(document.body).fontFamily)).includes('Playfair'));
   verifica('fotografia di apertura caricata', await p.locator('.eroe__foto img').evaluate(i => i.complete && i.naturalWidth > 0));
   await p.locator('.nav summary').first().click();
   await p.locator('.pannello a').nth(1).click(); await p.waitForLoadState('load');
@@ -33,9 +33,9 @@ const verifica = (nome, ok, d = '') => { console.log((ok ? '  ok       ' : '  FA
   verifica('cambio lingua', p.url().endsWith('/en/renovations/index.html'), p.url());
   await p.locator('.marchio').first().click(); await p.waitForLoadState('load');
   verifica('il marchio riporta alla home inglese', p.url().endsWith('/en/index.html'), p.url());
-  await p.locator('.prova-caratteri summary').click(); await p.locator('.prova-caratteri button[data-carattere=instrument]').click();
+  await p.locator('.prova-caratteri summary').click(); await p.locator('.prova-caratteri button[data-carattere=bodoni]').click();
   await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(500);
-  verifica('prova caratteri funziona', await p.evaluate(() => document.fonts.check('400 40px "Instrument Serif"')) && (await p.locator('h1').evaluate(e => getComputedStyle(e).fontFamily)).includes('Instrument Serif'));
+  verifica('prova caratteri funziona', await p.evaluate(() => document.fonts.check('500 40px "Bodoni Moda Variable"')) && (await p.locator('h1').evaluate(e => getComputedStyle(e).fontFamily)).includes('Bodoni Moda'));
   verifica('nessuna risorsa mancante', fallite.length === 0, fallite.join(' | '));
   verifica('nessun errore in pagina', errori.length === 0, errori.join(' | '));
   // tutte le pagine: collegamenti interni che puntano a file esistenti

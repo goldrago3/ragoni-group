@@ -16,16 +16,19 @@
   --segnaposto-medio: #a6a6a6;
   --segnaposto-chiaro: #dedede;
 
-  /* Caratteri. Le tre righe sotto si cambiano con «Prova caratteri» in locale. */
-  --titoli: "Bodoni Moda Variable", "Bodoni 72", Didot, "Times New Roman", serif;
-  --peso-titoli: 500;
-  --stretta-titoli: -0.022em;
+  /* Caratteri. Tutto il sito è in Playfair: titoli, testi e marchio.
+     Playfair ha l'asse ottico (opsz): in grande è fine e contrastato, in piccolo si irrobustisce da solo. */
+  --titoli: "Playfair Variable", "Playfair Display", Didot, "Times New Roman", serif;
+  --peso-titoli: 400;
+  --stretta-titoli: -0.012em;
   --scala-titoli: 1;
-  --ottico-grande: 30;
-  --ottico-piccolo: 20;
-  --testi: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
-  /* Il marchio ha un carattere suo, che non cambia con «Prova caratteri». */
-  --marchio: "Cormorant Garamond Variable", "Cormorant Garamond", Garamond, "Times New Roman", serif;
+  --ottico-grande: 120;
+  --ottico-piccolo: 48;
+  --testi: "Playfair Variable", "Playfair Display", Georgia, "Times New Roman", serif;
+  --marchio: "Playfair Variable", "Playfair Display", Didot, "Times New Roman", serif;
+  --corpo-marchio: 1.25rem;
+  --spazi-marchio: 0.16em;
+  --corpo-marchio-piede: 134px;
 
   --margine: clamp(20px, 4.4vw, 64px);
   --colonna: 24px;
@@ -34,12 +37,21 @@
   --intestazione: 68px;
 }
 
-/* Alternative da provare in locale: si attivano con data-carattere su <html>. */
-:root[data-carattere="instrument"] {
-  --titoli: "Instrument Serif", "Times New Roman", serif;
-  --peso-titoli: 400;
-  --stretta-titoli: -0.02em;
-  --scala-titoli: 1.14;
+/* Abbinamenti da provare con «Aa» (solo in locale e nelle anteprime): data-carattere su <html>. */
+:root[data-carattere="playfair-grotesk"] {
+  --testi: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+}
+
+:root[data-carattere="bodoni"] {
+  --titoli: "Bodoni Moda Variable", "Bodoni 72", Didot, "Times New Roman", serif;
+  --peso-titoli: 500;
+  --stretta-titoli: -0.022em;
+  --ottico-grande: 30;
+  --ottico-piccolo: 20;
+  --testi: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  --marchio: "Bodoni Moda Variable", "Bodoni 72", Didot, serif;
+  --spazi-marchio: 0.1em;
+  --corpo-marchio-piede: 120px;
 }
 
 :root[data-carattere="cormorant"] {
@@ -47,13 +59,10 @@
   --peso-titoli: 600;
   --stretta-titoli: -0.014em;
   --scala-titoli: 1.1;
-}
-
-:root[data-carattere="grotesk"] {
-  --titoli: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
-  --peso-titoli: 600;
-  --stretta-titoli: -0.045em;
-  --scala-titoli: 0.9;
+  --testi: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  --marchio: "Cormorant Garamond Variable", "Cormorant Garamond", Garamond, "Times New Roman", serif;
+  --corpo-marchio: 1.4375rem;
+  --corpo-marchio-piede: 128px;
 }
 
 @media (min-width: 960px) {
@@ -79,6 +88,8 @@ body {
   background: var(--bianco);
   color: var(--nero);
   font-family: var(--testi);
+  /* Cifre allineate: quelle «vecchio stile» di Playfair disturbano in prezzi, superfici e numeri dei passaggi. */
+  font-variant-numeric: lining-nums;
   font-size: 1.0625rem;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -230,8 +241,8 @@ ol {
 .marchio {
   font-family: var(--marchio);
   font-weight: 500;
-  font-size: 1.4375rem;
-  letter-spacing: 0.16em;
+  font-size: var(--corpo-marchio);
+  letter-spacing: var(--spazi-marchio);
   line-height: 1;
   text-decoration: none;
   white-space: nowrap;
@@ -1198,8 +1209,7 @@ ol {
   position: absolute;
   left: 16px;
   bottom: 16px;
-  font-family: "Bodoni Moda Variable", "Bodoni 72", Didot, serif;
-  font-variation-settings: "opsz" 24;
+  font-family: var(--marchio);
   font-weight: 500;
   font-size: 0.9375rem;
   letter-spacing: 0.12em;
@@ -2162,7 +2172,7 @@ ol {
   height: 40px;
   list-style: none;
   cursor: pointer;
-  font-family: "Bodoni Moda Variable", serif;
+  font-family: var(--titoli);
   font-size: 1.0625rem;
 }
 
@@ -2260,7 +2270,7 @@ ol {
   fill: currentColor;
   font-family: var(--marchio);
   font-weight: 500;
-  font-size: 128px;
+  font-size: var(--corpo-marchio-piede);
   white-space: nowrap;
 }
 
