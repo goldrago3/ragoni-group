@@ -20,7 +20,7 @@ Written by an expert appointed by the court. It describes the property, building
 
 ## 3. The viewing
 
-You ask the court-appointed custodian to visit the property, to compare the appraisal with its real condition.
+You ask the court-appointed custodian for a viewing, and compare the appraisal with the property's real condition.
 
 ## 4. The maximum price
 

@@ -39,12 +39,12 @@ export const en: Contenuti = {
     titoloPagina: "Ragoni Group, renovated homes for sale in Cagliari",
     luogo: "Cagliari, Sardinia",
     titolo: ["We buy homes that need work.", "We sell them finished."],
-    testo: "One and two-bedroom flats we renovate ourselves, for sale and to rent.",
+    testo: "One- and two-bedroom flats we renovate ourselves, for sale and to rent.",
     vedi: "See the homes for sale",
     vendiCasa: "Sell us your home",
     nota: "The homes are ours: you talk to the people who ran the works.",
     frammenti: {
-      pianta: "One big home, two that are right",
+      pianta: "One big home, two the right size",
       piantaVai: "See the floor plan",
       lista: "Be the first to know about the next home",
       listaVai: "Join the list",
@@ -84,7 +84,7 @@ export const en: Contenuti = {
         {
           domanda: "Can you help me buy at auction?",
           risposta:
-            "Yes. We choose the lot with you, read the survey and the notice of sale, visit the property and set the figure not to exceed before bidding. You submit the bid, in your own name.",
+            "Yes. We choose the lot with you, read the court appraisal and the notice of sale, visit the property and work out your maximum bid before the auction starts. You submit the bid, in your own name.",
         },
         {
           domanda: "I live abroad: can I buy in Sardinia with you?",
@@ -96,7 +96,7 @@ export const en: Contenuti = {
   },
 
   pianta: {
-    titolo: "One home that is too big becomes two that are right.",
+    titolo: "One home that is too big becomes two the right size.",
     testo:
       "On Italian site drawings, yellow comes down and red goes up. That is how a flat that is hard to sell becomes a one-bedroom and a two-bedroom home.",
     scelta: "Stage of the works",
@@ -114,21 +114,21 @@ export const en: Contenuti = {
   },
 
   richiamata: {
-    titolo: "Leave your details and we call you back.",
+    titolo: "Leave your details and we will call you back.",
     testo: "To view a home, to buy at auction or to invest.",
   },
 
   servizi: {
     titoloPagina: "Court auctions, investment analysis and property investment",
     descrizione:
-      "Support at court auctions, investment analysis and help with buying property in Cagliari and Sardinia, for international clients too.",
+      "Support at court auctions, investment analysis and help with buying property in Sardinia, for international clients too.",
     titolo: "Services",
     intro: "We buy and renovate homes of our own. We use the same method for people who buy at auction and people who invest.",
     scopri: "How it works",
     voci: {
       aste: {
         nome: "Court auctions",
-        riga: "Auctions are our speciality: we choose the lot, read the survey and follow you through the bidding.",
+        riga: "Auctions are our speciality: we choose the lot, read the court appraisal and guide you through the bidding.",
       },
       analisi: {
         nome: "Investment analysis",
@@ -136,7 +136,7 @@ export const en: Contenuti = {
       },
       investimenti: {
         nome: "Investments",
-        riga: "We follow you from finding the property to selling or letting it.",
+        riga: "We work with you from finding the property to selling or letting it.",
       },
     },
   },
@@ -147,7 +147,7 @@ export const en: Contenuti = {
       "We work with international clients who invest in Sardinia. We speak English and Italian, and the property is always in your name.",
     obiettivi: [
       { nome: "To let", testo: "A home that earns an income, with numbers based on real rents in the area." },
-      { nome: "To live in", testo: "Your own home, with paperwork and systems checked before you sign." },
+      { nome: "To live in", testo: "Your own home, with the paperwork, wiring and plumbing checked before you sign." },
       { nome: "To resell", testo: "A home to renovate, with the exit price estimated before you buy." },
     ],
   },
@@ -162,16 +162,16 @@ export const en: Contenuti = {
   aste: {
     titoloPagina: "Support at court auctions",
     descrizione:
-      "Support for anyone buying a home at a court auction in Sardinia: choice of lot, survey, viewing, maximum price, online bid and everything after the award.",
+      "Support for anyone buying a home at a court auction in Sardinia: choice of lot, appraisal, viewing, maximum price, online bid and everything after the award.",
     titolo: "Court auctions",
-    intro: "Auctions are a good way to buy if you know what you are buying. We follow you from choosing the lot to the keys.",
+    intro: "Auctions are a good way to buy if you know what you are buying. We guide you from choosing the lot to getting the keys.",
     passi: [
       { nome: "Choosing the lot", testo: "Among current sales we look for the ones that fit your area, type of home and budget." },
-      { nome: "Survey and sale notice", testo: "We read them for you: occupancy, irregularities, restrictions, costs that pass to the buyer." },
-      { nome: "Viewing", testo: "We visit the property with the court custodian and compare the survey with its real condition." },
-      { nome: "Maximum price", testo: "We estimate works and final value, and set the figure not to exceed before bidding starts." },
+      { nome: "Appraisal and notice of sale", testo: "We read them for you: occupancy, planning irregularities, restrictions, costs that pass to the buyer." },
+      { nome: "Viewing", testo: "We visit the property with the court-appointed custodian and compare the appraisal with its real condition." },
+      { nome: "Maximum price", testo: "We estimate the works and the final value, and work out your maximum bid before the auction starts." },
       { nome: "Bidding", testo: "We prepare the online bid with you, in your name, and follow the auction." },
-      { nome: "After the award", testo: "Balance, transfer decree, vacant possession and, if you want, the works." },
+      { nome: "After the award", testo: "Paying the balance, the transfer decree, vacant possession and, if you want, the works." },
     ],
     facciamo: [
       "Technical and financial analysis of the lot",
@@ -189,14 +189,14 @@ export const en: Contenuti = {
   analisi: {
     titoloPagina: "Property investment analysis",
     descrizione:
-      "Found a property in Cagliari or Sardinia? We run the numbers before you sign: market, works, risks, timing and maximum purchase price.",
+      "Found a property in Cagliari or elsewhere in Sardinia? We run the numbers before you sign: market, works, risks, timing and maximum price.",
     titolo: "Investment analysis",
-    intro: "You have found a property and want to know if it holds up. We run the numbers before you sign, including the awkward ones.",
+    intro: "You have found a property and want to know whether it stacks up. We run the numbers before you sign, including the awkward ones.",
     passi: [
-      { nome: "The property", testo: "You send us the listing, the survey or the address. When possible, we go and see it." },
+      { nome: "The property", testo: "You send us the listing, the court appraisal or the address. When possible, we go and see it." },
       { nome: "The market", testo: "What similar homes in the same area really sell and rent for." },
       { nome: "The works", testo: "What it costs to put right, at local contractors’ prices." },
-      { nome: "The risks", testo: "Occupancy, irregularities, restrictions, condominium costs: whatever could break the numbers." },
+      { nome: "The risks", testo: "Occupancy, planning irregularities, restrictions, service charges: whatever could break the numbers." },
       { nome: "The final figure", testo: "Total cost, timing, exit price or rent, and the most it makes sense to pay." },
     ],
     facciamo: [
@@ -206,10 +206,10 @@ export const en: Contenuti = {
     ],
     nonFacciamo: [
       "The decision is yours",
-      "Planning checks are signed by a qualified technician",
+      "Planning checks are signed off by a licensed surveyor or architect",
       "Taxes and contracts stay with your accountant and notary",
     ],
-    nota: "An analysis reduces mistakes, it does not remove them. We do not promise returns.",
+    nota: "An analysis reduces mistakes; it does not remove them. We do not promise returns.",
   },
 
   investimenti: {
@@ -217,13 +217,13 @@ export const en: Contenuti = {
     descrizione:
       "We work alongside people investing in property in Sardinia, from abroad too: search, analysis, purchase, works, sale or rental. No promised returns.",
     titolo: "Investments",
-    intro: "You invest in a property in Sardinia and we follow the project, from the search to the sale or the rental.",
+    intro: "You invest in a property in Sardinia and we work alongside you on the project, from the search to the sale or the letting.",
     passi: [
       { nome: "Goal", testo: "Capital, timing and the risk you are willing to take. If it is not realistic, we say so." },
       { nome: "Search", testo: "We look at both the open market and court auctions." },
-      { nome: "Analysis", testo: "Purchase, works, taxes, timing and exit price, including the case where things go worse." },
-      { nome: "Purchase", testo: "We follow you through negotiation, checks and deed." },
-      { nome: "Works", testo: "We follow the site as we do for our own homes." },
+      { nome: "Analysis", testo: "Purchase, works, taxes, timing and exit price, including what happens if things go worse than planned." },
+      { nome: "Purchase", testo: "We stay with you through the negotiation, the checks and the deed." },
+      { nome: "Works", testo: "We coordinate the works as we do on our own homes." },
       { nome: "Exit", testo: "Sale or rental, according to the plan set at the start." },
     ],
     facciamo: [
@@ -236,13 +236,13 @@ export const en: Contenuti = {
       "Decisions stay with you, at every step",
       "The risk of the project is the investor’s",
     ],
-    nota: "We do not promise returns. Every property project carries risk: longer timing, higher costs, lower sale prices than expected.",
+    nota: "We do not promise returns. Every property project carries risk: it can take longer, cost more or sell for less than expected.",
   },
 
   immobili: {
     vendita: {
       titoloPagina: "Renovated homes for sale in Cagliari",
-      descrizione: "Homes renovated by Ragoni Group for sale in and around Cagliari: one and two-bedroom flats, with photos, floor plans and prices.",
+      descrizione: "Homes renovated by Ragoni Group for sale in and around Cagliari: one- and two-bedroom flats, with photos, floor plans and prices.",
       titolo: "For sale",
       intro: "Our renovated homes, in and around Cagliari.",
       vuoto: "We have no homes for sale today.",
@@ -260,7 +260,7 @@ export const en: Contenuti = {
       testo: "When we put a home on the market, we write to the list first.",
     },
     tipi: {
-      appartamento: "Apartment",
+      appartamento: "Flat",
       casa: "Detached house",
       villa: "Villa",
       locale_commerciale: "Commercial unit",
@@ -310,7 +310,7 @@ export const en: Contenuti = {
       chiedi: "Ask about this home",
       chiama: "Call",
       informazioni: "Want to see it?",
-      informazioniTesto: "Leave your details: we reply with the floor plan, the specifics and possible days for a viewing.",
+      informazioniTesto: "Leave your details: we will reply with the floor plan, the full details and possible days for a viewing.",
       messaggio: "I would like to know more about “{titolo}”.",
       messaggioSoluzione: "I would like to know more about “{titolo}”, option “{soluzione}”.",
       soloItaliano: "This description is available in Italian only.",
@@ -321,11 +321,11 @@ export const en: Contenuti = {
 
   progetti: {
     titoloPagina: "Projects",
-    descrizione: "Sites completed by Ragoni Group: before and after, square metres, timing and type of work.",
+    descrizione: "Renovations completed by Ragoni Group: before and after, floor area, time on site and type of work.",
     titolo: "Projects",
-    intro: "Completed sites: before and after, square metres, timing and type of work.",
+    intro: "Completed renovations: before and after, floor area, time on site and type of work.",
     vuoto: {
-      titolo: "The first projects will appear here once the sites are closed.",
+      titolo: "The first projects will appear here once the works are finished.",
       testo: "We publish finished work only, with before and after photographs.",
     },
     interventi: {
@@ -354,7 +354,7 @@ export const en: Contenuti = {
   vendi: {
     titoloPagina: "Sell your property to us",
     descrizione:
-      "Ragoni Group considers buying properties directly in Cagliari and Sardinia. Send us the address, condition and square metres.",
+      "Ragoni Group considers buying properties directly, in Cagliari and across Sardinia. Send us the address, condition and floor area.",
     titolo: "Sell to us",
     intro:
       "We buy properties to renovate or to divide into units, in Cagliari and across Sardinia. Send us the details: we consider buying directly and we reply, even when the answer is no.",
@@ -374,15 +374,15 @@ export const en: Contenuti = {
     titolo: "About",
     paragrafi: [
       "We buy homes that need work in and around Cagliari. We renovate them, divide them when it makes sense, and put them back on the market, for sale or to rent.",
-      "The homes on this site are our own: the people who answer your questions are the people who followed the works. We use the same method for clients who buy at auction and clients who invest in Sardinia.",
+      "The homes on this site are our own: the people who answer your questions are the people who ran the works. We use the same method for clients who buy at auction and clients who invest in Sardinia.",
     ],
     fondatore: "",
     metodo: {
       titolo: "How we work",
       punti: [
         { nome: "The numbers come first", testo: "Costs, timing and risks on the table before anything is signed." },
-        { nome: "Paperwork matters as much as walls", testo: "Documents, compliance and permits followed with the same care as the site." },
-        { nome: "We also say no", testo: "If a home or a project does not hold up, we say so." },
+        { nome: "Paperwork matters as much as walls", testo: "Documents, compliance and permits handled with the same care as the building work." },
+        { nome: "We also say no", testo: "If a home or a project does not stack up, we say so." },
       ],
     },
   },
@@ -400,10 +400,10 @@ export const en: Contenuti = {
 
   contatti: {
     titoloPagina: "Contact",
-    descrizione: "Contact Ragoni Group in Cagliari: write to us or leave your number and we call you back.",
+    descrizione: "Contact Ragoni Group in Cagliari: write to us or leave your number and we will call you back.",
     titolo: "Contact",
-    intro: "Write to us or leave your number: we call you back.",
-    recapiti: "Details",
+    intro: "Write to us or leave your number: we will call you back.",
+    recapiti: "Contact details",
     email: "Email",
     telefono: "Phone",
     sede: "Office",
@@ -430,15 +430,16 @@ export const en: Contenuti = {
     statoImmobile: "Condition of the property",
     statiImmobile: {
       da_ristrutturare: "To renovate",
-      abitabile: "Habitable",
+      abitabile: "Liveable as it is",
       ristrutturato: "Renovated",
       altro: "Other",
     },
     mq: "Square metres",
     listaInteresse: "Looking for",
-    listaInteressi: { entrambi: "Sale and rental", vendita: "Sale only", affitto: "Rental only" },
-    consensoLista: "I want to receive Ragoni Group properties by email when they come on the market.",
+    listaInteressi: { entrambi: "A home to buy or to rent", vendita: "A home to buy", affitto: "A home to rent" },
+    consensoLista: "I want to receive emails from Ragoni Group when its properties come on the market.",
     informativa: "We use these details only to reply to you.",
+    informativaLista: "We use your email only to write to you when a home comes on the market.",
     informativaLink: "Privacy notice",
     invia: {
       richiamata: "Call me back",
@@ -451,7 +452,7 @@ export const en: Contenuti = {
       richiamata: "Request received. We will call you back.",
       contatto: "Message received. We will reply.",
       vendita: "Details received. We will call you to arrange a viewing.",
-      lista: "You are on the list. We will write when a property arrives.",
+      lista: "You are on the list. We will write to you when a property comes on the market.",
     },
     errori: {
       generico: "We could not send your request. Please try again shortly.",
@@ -555,7 +556,7 @@ export const en: Contenuti = {
           titolo: "What this site uses",
           testo: [
             "The site uses no profiling cookies and no analytics tools, and it stores nothing in your browser. That is why there is no banner.",
-            "Typefaces are served by the site itself, with no calls to external services.",
+            "Fonts are served by the site itself, with no calls to external services.",
           ],
         },
         {

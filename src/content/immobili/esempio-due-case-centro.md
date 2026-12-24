@@ -1,6 +1,6 @@
 ---
 titolo: "Bilocale e trilocale nuovi in centro"
-titolo_en: "New one and two-bedroom flats in the centre"
+titolo_en: "New one- and two-bedroom flats in the centre"
 contratto: vendita
 citta: Cagliari
 zona: Centro
@@ -19,7 +19,7 @@ soluzioni:
     nota_en: "67 m², living room with kitchen, two bedrooms, bathroom"
     prezzo: 189000
 sintesi: "Due case ricavate da un unico appartamento, con ingressi separati e impianti nuovi."
-sintesi_en: "Two homes made from one large flat, with separate entrances and new systems."
+sintesi_en: "Two homes made from one large flat, with separate entrances and new wiring and plumbing."
 compreso:
   - "Impianto elettrico e idraulico nuovi"
   - "Bagno completo di sanitari e piatto doccia"
@@ -31,7 +31,7 @@ compreso_en:
   - "Internal doors and security front door"
   - "Ready for air conditioning"
 consegna: "A fine lavori"
-consegna_en: "When works are complete"
+consegna_en: "When the works are complete"
 testo_en: |
   This is an example listing: the home, the price and the photographs show how the page works.
 

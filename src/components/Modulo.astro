@@ -167,7 +167,7 @@ const cerco = Object.entries(m.listaInteressi);
 
   <p class="modulo__errore" data-errore hidden role="alert"></p>
   <p class="modulo__nota">
-    {m.informativa}{" "}<a class="link" href={percorso("privacy", lingua)}>{m.informativaLink}</a>
+    {tipo === "lista" ? m.informativaLista : m.informativa}{" "}<a class="link" href={percorso("privacy", lingua)}>{m.informativaLink}</a>
   </p>
 </form>
 <p class="modulo__esito" data-esito hidden tabindex="-1" role="status"></p>

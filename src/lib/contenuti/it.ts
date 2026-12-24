@@ -455,6 +455,7 @@ export const it = {
     listaInteressi: { entrambi: "Vendita e affitto", vendita: "Solo vendita", affitto: "Solo affitto" },
     consensoLista: "Voglio ricevere per email gli immobili di Ragoni Group quando arrivano sul mercato.",
     informativa: "Usiamo questi dati solo per risponderti.",
+    informativaLista: "Usiamo la tua email solo per scriverti quando arriva una casa.",
     informativaLink: "Informativa privacy",
     invia: {
       richiamata: "Richiamami",
