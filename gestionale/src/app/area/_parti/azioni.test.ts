@@ -42,7 +42,7 @@ const IVO: Utente = {
   aal: "aal2",
   mfaAttiva: false,
   sessioneId: "sessione-prova",
-  identita: { tipo: "utente", utenteId: "20000000-0000-4000-8000-000000000009", aal: "aal2", canale: "web" },
+  identita: { tipo: "utente", utenteId: "20000000-0000-4000-8000-000000000009", aal: "aal2", mfaAttiva: false, canale: "web" },
   eAdmin: false,
 };
 

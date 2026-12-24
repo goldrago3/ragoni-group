@@ -175,7 +175,7 @@ describe("autenticazione dei token", () => {
   it("riconosce un token valido: persona, permesso e canale mcp con la seconda verifica", async () => {
     const contesto = await contestoDi(token.lettura);
     expect(contesto).toMatchObject({ utenteId: UTENTI.socio, ruolo: "socio", permesso: "lettura", nomeToken: "Solo lettura" });
-    expect(contesto.identita).toEqual({ tipo: "utente", utenteId: UTENTI.socio, aal: "aal2", canale: "mcp" });
+    expect(contesto.identita).toEqual({ tipo: "utente", utenteId: UTENTI.socio, aal: "aal2", mfaAttiva: true, canale: "mcp" });
   });
 
   it("aggiorna l'ultimo uso al massimo una volta l'ora", async () => {

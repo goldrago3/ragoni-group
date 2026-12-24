@@ -65,9 +65,13 @@ async function codiceDemo(): Promise<string | undefined> {
 export async function passoMfa(prima: StatoAttivazione, dati: FormData): Promise<StatoAttivazione> {
   if (testo(dati, "passo", 20) === "inizia" || prima.fase !== "codice") {
     try {
-      const attivazione = await iniziaAttivazione();
-      if (!attivazione) redirect("/accesso?errore=sessione");
-      return { fase: "codice", attivazione, codiceDimostrativo: await codiceDemo() };
+      const inizio = await iniziaAttivazione();
+      if (!inizio.ok) {
+        // Con un'app già attiva decide la pagina: alla seconda verifica, o a casa se il codice c'è già.
+        const da = testo(dati, "da");
+        redirect(inizio.motivo === "attiva" ? `/accesso/mfa${da ? `?da=${encodeURIComponent(da)}` : ""}` : "/accesso?errore=sessione");
+      }
+      return { fase: "codice", attivazione: inizio.attivazione, codiceDimostrativo: await codiceDemo() };
     } catch (errore) {
       // redirect() funziona lanciando un errore: va lasciato passare.
       unstable_rethrow(errore);

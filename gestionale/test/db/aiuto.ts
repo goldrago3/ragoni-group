@@ -82,17 +82,26 @@ export interface OpzioniCome {
   aal?: "aal1" | "aal2";
   canale?: "web" | "mcp";
   /**
+   * Che cosa dice il server della seconda verifica della persona (migrazione 0048): «attiva» = ha
+   * un'app di autenticazione confermata, «assente» = non ce l'ha, «taciuta» = non lo dice (il
+   * claim manca, come con un server di prima della 0048). Di default come il server vero: con
+   * aal2 «attiva» (il codice è stato scritto), con aal1 «assente» (la persona non ha un'app).
+   */
+  secondaVerifica?: "attiva" | "assente" | "taciuta";
+  /**
    * true = la persona arriva con il token che Supabase Auth le ha dato, come lo riceverebbero la
-   * Data API o GraphQL da un browser: stessi claims (seconda verifica compresa), ma senza il
-   * «canale» che mette solo il server (migrazione 0031). Per anon e servizio non cambia nulla.
+   * Data API o GraphQL da un browser: stessi claims (livello aal compreso), ma senza «canale» e
+   * «seconda_verifica», che mette solo il server (migrazioni 0031 e 0048). Per anon e servizio non
+   * cambia nulla.
    */
   tokenSupabase?: boolean;
 }
 
 /**
  * I claims di un token emesso da Supabase Auth per una persona, con la forma di quelli veri.
- * Tra i dati che la persona può scrivere da sé (user_metadata, con supabase.auth.updateUser) c'è
- * un «canale» finto: non deve contare, conta solo quello al primo livello.
+ * Tra i dati che la persona può scrivere da sé (user_metadata, con supabase.auth.updateUser) ci
+ * sono un «canale» e una «seconda_verifica» finti: non devono contare, contano solo quelli al primo
+ * livello.
  */
 export function claimsTokenSupabase(utenteId: string, aal: "aal1" | "aal2" = "aal2"): Record<string, unknown> {
   const adesso = Math.floor(Date.now() / 1000);
@@ -108,7 +117,7 @@ export function claimsTokenSupabase(utenteId: string, aal: "aal1" | "aal2" = "aa
     email: "persona@esempio.test",
     phone: "",
     app_metadata: { provider: "email", providers: ["email"] },
-    user_metadata: { canale: "web" },
+    user_metadata: { canale: "web", seconda_verifica: "assente" },
     is_anonymous: false,
     iat: adesso,
     exp: adesso + 3600,
@@ -120,9 +129,16 @@ function identitaDi(chi: Chi, opzioni: OpzioniCome): { claims: Record<string, un
   if (chi === "anon") return { claims: { role: "anon" }, ruolo: "anon" };
   if (chi === "servizio") return { claims: { role: "service_role" }, ruolo: "service_role" };
   const aal = opzioni.aal ?? "aal2";
-  const claims = opzioni.tokenSupabase
-    ? claimsTokenSupabase(UTENTI[chi], aal)
-    : { sub: UTENTI[chi], role: "authenticated", aal, canale: opzioni.canale ?? "web" };
+  if (opzioni.tokenSupabase) return { claims: claimsTokenSupabase(UTENTI[chi], aal), ruolo: "authenticated" };
+  // Come claimsDi() in src/server/db/tipi.ts: «seconda_verifica» e «canale» li scrive solo il server.
+  const secondaVerifica = opzioni.secondaVerifica ?? (aal === "aal2" ? "attiva" : "assente");
+  const claims = {
+    sub: UTENTI[chi],
+    role: "authenticated",
+    aal,
+    ...(secondaVerifica === "taciuta" ? {} : { seconda_verifica: secondaVerifica }),
+    canale: opzioni.canale ?? "web",
+  };
   return { claims, ruolo: "authenticated" };
 }
 

@@ -3,7 +3,11 @@
 // { error }, non come eccezioni, proprio come una password sbagliata. L'adattatore li deve lanciare:
 // prova() in src/server/auth/accesso.ts toglie allora il tentativo prenotato (test/db/accesso.test.ts),
 // e un disservizio non blocca nessuno. Password e codici sbagliati restano un «no» senza eccezioni.
-import { AuthApiError, AuthRetryableFetchError, AuthUnknownError, type AuthError } from "@supabase/supabase-js";
+//
+// In fondo, la seconda verifica (SICUREZZA.md, lacuna C23): se la persona ha un'app di
+// autenticazione lo dice Supabase (il token firmato, oppure GET /user), mai i dati dell'utente che
+// il cookie porta accanto al token, che il browser può riscrivere.
+import { AuthApiError, AuthRetryableFetchError, AuthSessionMissingError, AuthUnknownError, type AuthError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { accessoSupabase, eGuasto, GuastoSupabase } from "./supabase";
 
@@ -13,10 +17,14 @@ const client = vi.hoisted(() => {
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "chiave-pubblica-finta";
   return {
     auth: {
+      getClaims: vi.fn(),
+      getUser: vi.fn(),
       signInWithPassword: vi.fn(),
       signOut: vi.fn(async () => ({ error: null })),
       mfa: {
-        getAuthenticatorAssuranceLevel: vi.fn(async () => ({ data: { nextLevel: "aal1" }, error: null })),
+        // Risponde come farebbe con un cookie a cui sono stati tolti i fattori: «nessuna app». Chi
+        // la chiamasse ancora crederebbe al browser; le prove in fondo controllano che non succeda.
+        getAuthenticatorAssuranceLevel: vi.fn(async () => ({ data: { currentLevel: "aal1", nextLevel: "aal1" }, error: null })),
         listFactors: vi.fn(),
         challengeAndVerify: vi.fn(),
       },
@@ -43,6 +51,7 @@ const PASSWORD_SBAGLIATA = () => new AuthApiError("Invalid login credentials", 4
 const CODICE_SBAGLIATO = () => new AuthApiError("Invalid TOTP code entered", 422, "mfa_verification_failed");
 const senzaUtente = (error: AuthError) => ({ data: { user: null, session: null }, error });
 const FATTORE = { id: "fattore-finto", status: "verified", factor_type: "totp" };
+const FATTORE_A_META = { id: "fattore-a-meta", status: "unverified", factor_type: "totp" };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -68,6 +77,16 @@ describe("password all'accesso", () => {
     expect(await accessoSupabase().accedi("persona@esempio.test", "sbagliata")).toEqual({ ok: false });
     client.auth.signInWithPassword.mockResolvedValue({ data: { user: { id: "utente-finto" }, session: {} }, error: null });
     expect(await accessoSupabase().accedi("persona@esempio.test", "giusta")).toEqual({ ok: true, utenteId: "utente-finto", serveMfa: false });
+  });
+
+  it("chi ha un'app confermata deve scrivere il codice: lo dicono i fattori della risposta di Supabase", async () => {
+    const risposta = (factors: unknown[]) => ({ data: { user: { id: "utente-finto", factors }, session: {} }, error: null });
+    client.auth.signInWithPassword.mockResolvedValue(risposta([FATTORE]));
+    expect(await accessoSupabase().accedi("persona@esempio.test", "giusta")).toEqual({ ok: true, utenteId: "utente-finto", serveMfa: true });
+    // Un'attivazione lasciata a metà non è un'app: il codice non si chiede.
+    client.auth.signInWithPassword.mockResolvedValue(risposta([FATTORE_A_META]));
+    expect(await accessoSupabase().accedi("persona@esempio.test", "giusta")).toEqual({ ok: true, utenteId: "utente-finto", serveMfa: false });
+    expect(client.auth.mfa.getAuthenticatorAssuranceLevel).not.toHaveBeenCalled();
   });
 });
 
@@ -102,5 +121,84 @@ describe("password attuale (cambio da Sicurezza)", () => {
     client.auth.signInWithPassword.mockResolvedValue({ data: { user: { id: "utente-finto" }, session: {} }, error: null });
     expect(await accessoSupabase().verificaPassword("persona@esempio.test", "giusta")).toBe(true);
     expect(client.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+  });
+});
+
+describe("la sessione: chi ha un'app di autenticazione lo dice Supabase, non il cookie", () => {
+  const ACCESSO_IL = 1_790_000_000;
+  /** I claims di un token valido, come li restituisce getClaims dopo aver controllato la firma. */
+  const claims = (aal: "aal1" | "aal2") => ({
+    data: {
+      claims: {
+        sub: "utente-finto",
+        email: "persona@esempio.test",
+        aal,
+        session_id: "sessione-finta",
+        amr: [{ method: "password", timestamp: ACCESSO_IL }, ...(aal === "aal2" ? [{ method: "totp", timestamp: ACCESSO_IL + 30 }] : [])],
+      },
+    },
+    error: null,
+  });
+  /** La risposta di GET /user: l'utente del token, con i suoi fattori. */
+  const utente = (factors: unknown[] | undefined, id = "utente-finto") => ({ data: { user: { id, ...(factors ? { factors } : {}) } }, error: null });
+  const SESSIONE = { utenteId: "utente-finto", email: "persona@esempio.test", sessioneId: "sessione-finta", accessoIl: ACCESSO_IL };
+
+  it("con aal2 l'app c'è: sta nel token firmato, e a Supabase non si chiede altro", async () => {
+    client.auth.getClaims.mockResolvedValue(claims("aal2"));
+    expect(await accessoSupabase().leggiSessione()).toEqual({ ...SESSIONE, aal: "aal2", mfaAttiva: true });
+    expect(client.auth.getUser).not.toHaveBeenCalled();
+  });
+
+  it("con aal1 si chiede a Supabase: app confermata sì; nessuna app o attivazione a metà no", async () => {
+    client.auth.getClaims.mockResolvedValue(claims("aal1"));
+    const casi: [unknown[] | undefined, boolean][] = [
+      [[FATTORE], true],
+      [[FATTORE_A_META, FATTORE], true],
+      [[FATTORE_A_META], false],
+      [[], false],
+      [undefined, false],
+    ];
+    for (const [fattori, attiva] of casi) {
+      client.auth.getUser.mockResolvedValue(utente(fattori));
+      expect(await accessoSupabase().leggiSessione(), JSON.stringify(fattori)).toEqual({ ...SESSIONE, aal: "aal1", mfaAttiva: attiva });
+    }
+    // Senza argomenti: l'utente del token della sessione, chiesto a Supabase (GET /user).
+    expect(client.auth.getUser).toHaveBeenCalledTimes(casi.length);
+    expect(client.auth.getUser).toHaveBeenLastCalledWith();
+  });
+
+  it("un cookie senza fattori non toglie la seconda verifica: i fattori del cookie non si leggono mai", async () => {
+    // Il cookie riscritto direbbe «nessuna app» (è la risposta finta di getAuthenticatorAssuranceLevel).
+    client.auth.getClaims.mockResolvedValue(claims("aal1"));
+    client.auth.getUser.mockResolvedValue(utente([FATTORE]));
+    expect((await accessoSupabase().leggiSessione())?.mfaAttiva).toBe(true);
+    expect(client.auth.mfa.getAuthenticatorAssuranceLevel).not.toHaveBeenCalled();
+  });
+
+  it.each(GUASTI)("%s mentre si chiede a Supabase: si lancia, senza risposta non si decide", async (_nome, errore) => {
+    client.auth.getClaims.mockResolvedValue(claims("aal1"));
+    client.auth.getUser.mockResolvedValue({ data: { user: null }, error: errore() });
+    await expect(accessoSupabase().leggiSessione()).rejects.toBeInstanceOf(GuastoSupabase);
+  });
+
+  it("Supabase non riconosce più la sessione, o risponde con un'altra persona: nessuna sessione", async () => {
+    client.auth.getClaims.mockResolvedValue(claims("aal1"));
+    // Chiusa da un altro dispositivo («Esci ovunque») o dall'amministratore: il token è ancora firmato bene.
+    client.auth.getUser.mockResolvedValue({ data: { user: null }, error: new AuthSessionMissingError() });
+    expect(await accessoSupabase().leggiSessione()).toBeNull();
+    client.auth.getUser.mockResolvedValue({ data: { user: null }, error: new AuthApiError("User from sub claim in JWT does not exist", 403, "user_not_found") });
+    expect(await accessoSupabase().leggiSessione()).toBeNull();
+    client.auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    expect(await accessoSupabase().leggiSessione()).toBeNull();
+    client.auth.getUser.mockResolvedValue(utente([], "un-altro-utente"));
+    expect(await accessoSupabase().leggiSessione()).toBeNull();
+  });
+
+  it("senza un token valido non c'è sessione, e a Supabase non si chiede chi è", async () => {
+    client.auth.getClaims.mockResolvedValue({ data: null, error: null });
+    expect(await accessoSupabase().leggiSessione()).toBeNull();
+    client.auth.getClaims.mockResolvedValue({ data: null, error: new AuthApiError("invalid JWT: signature is invalid", 403, "bad_jwt") });
+    expect(await accessoSupabase().leggiSessione()).toBeNull();
+    expect(client.auth.getUser).not.toHaveBeenCalled();
   });
 });

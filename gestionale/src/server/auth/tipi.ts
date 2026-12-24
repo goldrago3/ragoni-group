@@ -8,7 +8,10 @@ export interface SessioneAccesso {
   /** aal2 = seconda verifica fatta in questa sessione. */
   aal: "aal1" | "aal2";
   sessioneId: string;
-  /** L'utente ha una seconda verifica (app di autenticazione) attiva. */
+  /**
+   * L'utente ha una seconda verifica (app di autenticazione) attiva. Lo dice chi tiene l'accesso
+   * (Supabase Auth, o il database della dimostrazione), mai i dati che arrivano dal browser.
+   */
   mfaAttiva: boolean;
   /**
    * L'ora dell'accesso, in secondi dal 1970, presa dalla sessione (il browser non la può cambiare):

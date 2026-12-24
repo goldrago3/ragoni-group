@@ -46,6 +46,7 @@ export const utenteCorrente = cache(async (): Promise<Utente | null> => {
     tipo: "utente",
     utenteId: sessione.utenteId,
     aal: sessione.aal,
+    mfaAttiva: sessione.mfaAttiva,
     canale: "web",
     sessioneId: sessione.sessioneId,
   };

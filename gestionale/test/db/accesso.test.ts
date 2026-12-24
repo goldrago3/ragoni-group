@@ -3,6 +3,9 @@
 // fila su Postgres vero), e le regole delle password nuove con il nome scritto nel profilo o
 // nell'invito. Finti solo Supabase Auth e le intestazioni della richiesta: conti, lucchetti,
 // registro e policy sono quelli veri.
+//
+// In fondo: chi ha già un'app di autenticazione non ne aggiunge un'altra con la sola password
+// (SICUREZZA.md, lacuna C23), e uscire riesce anche quando Supabase non risponde.
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -11,7 +14,10 @@ import {
   cambiaPasswordDaDentro,
   chiediRecupero,
   confermaAttivazione,
+  esci,
+  esciOvunque,
   improntaDi,
+  iniziaAttivazione,
   MESSAGGI,
   scegliPassword,
   verificaSecondoPasso,
@@ -50,11 +56,13 @@ const accesso = vi.hoisted(() => {
     leggiSessione: vi.fn(async () => finto.sessione),
     accedi: vi.fn(),
     verificaMfa: vi.fn(async (codice: string) => (await rete(), codice === CODICE_GIUSTO)),
+    iniziaAttivazioneMfa: vi.fn(async () => (await rete(), { fattoreId: "fattore-nuovo", segreto: "SEGRETOFINTO", indirizzo: "otpauth://totp/Prova?secret=SEGRETOFINTO" })),
     confermaAttivazioneMfa: vi.fn(async (_fattore: string, codice: string) => (await rete(), codice === CODICE_GIUSTO)),
     verificaPassword: vi.fn(async (_email: string, password: string) => (await rete(), password === PASSWORD_GIUSTA)),
     cambiaPassword: vi.fn(async () => true),
     recuperaPassword: vi.fn(async () => (await rete(), {})),
     esci: vi.fn(async () => {}),
+    esciOvunque: vi.fn(async () => {}),
     esciAltrove: vi.fn(async () => {}),
   };
 });
@@ -216,6 +224,8 @@ describe("il lucchetto contro le richieste in parallelo", () => {
     const email = nuovaEmail();
     finto.sessione = { utenteId: UTENTI.socio, email, aal: "aal1", sessioneId: "sessione-prova", mfaAttiva: true };
     controllaLucchetto(await queryDelleTransazioni(() => verificaSecondoPasso("000000")), "mfa", email);
+    // L'attivazione è di chi un'app non ce l'ha ancora (con l'app attiva il codice non si prova: più sotto).
+    finto.sessione = { ...finto.sessione, mfaAttiva: false };
     controllaLucchetto(await queryDelleTransazioni(() => confermaAttivazione("fattore-prova", "000000")), "mfa", email);
   });
 
@@ -339,6 +349,100 @@ describe("regole della password nuova con i dati della persona", () => {
       negato("La password non può contenere il tuo nome o il tuo cognome."),
     );
     expect(accesso.cambiaPassword).not.toHaveBeenCalled();
+    expect(accesso.esci).not.toHaveBeenCalled();
+  });
+});
+
+// Con la sola password si è a metà dell'accesso. Se da lì si potesse attivare un'altra app di
+// autenticazione, chi ha rubato una password aggiungerebbe la sua e avrebbe anche il codice: la
+// seconda verifica non servirebbe più. La pagina manda già altrove chi ha l'app attiva; qui si
+// prova che i passi rifiutano anche a chi chiama l'azione senza passare dalla pagina.
+describe("chi ha già un'app di autenticazione non ne attiva un'altra", () => {
+  /** Quante righe del registro parlano di questa persona per questi eventi. */
+  async function eventiDi(utenteId: string, nomi: string[]): Promise<number> {
+    const { rows } = await pg.query<{ quanti: number }>(
+      "select count(*)::integer as quanti from public.registro where utente_id = $1 and evento = any($2::text[])",
+      [utenteId, nomi],
+    );
+    return rows[0]?.quanti ?? 0;
+  }
+
+  it("con la sola password l'attivazione non parte: a Supabase non si chiede nessun segreto", async () => {
+    finto.sessione = { utenteId: UTENTI.investitore, email: nuovaEmail(), aal: "aal1", sessioneId: "sessione-prova", mfaAttiva: true };
+    expect(await iniziaAttivazione()).toEqual({ ok: false, motivo: "attiva" });
+    // Nemmeno dopo il codice: l'app si cambia facendola azzerare dall'amministratore (D-025).
+    finto.sessione = { ...finto.sessione, aal: "aal2" };
+    expect(await iniziaAttivazione()).toEqual({ ok: false, motivo: "attiva" });
+    expect(accesso.iniziaAttivazioneMfa).not.toHaveBeenCalled();
+  });
+
+  it("senza sessione non parte; chi non ha ancora un'app riceve il segreto da mettere nel telefono", async () => {
+    expect(await iniziaAttivazione()).toEqual({ ok: false, motivo: "sessione" });
+    expect(accesso.iniziaAttivazioneMfa).not.toHaveBeenCalled();
+    finto.sessione = { utenteId: UTENTI.investitore2, email: nuovaEmail(), aal: "aal1", sessioneId: "sessione-prova", mfaAttiva: false };
+    expect(await iniziaAttivazione()).toEqual({
+      ok: true,
+      attivazione: { fattoreId: "fattore-nuovo", segreto: "SEGRETOFINTO", indirizzo: "otpauth://totp/Prova?secret=SEGRETOFINTO" },
+    });
+    expect(accesso.iniziaAttivazioneMfa).toHaveBeenCalledTimes(1);
+  });
+
+  it("la conferma non prova il codice e non scrive niente: manda alla pagina, che porta alla seconda verifica", async () => {
+    const email = nuovaEmail();
+    finto.sessione = { utenteId: UTENTI.investitore, email, aal: "aal1", sessioneId: "sessione-prova", mfaAttiva: true };
+    const prima = await eventiDi(UTENTI.investitore, ["mfa_attivata", "mfa_negata"]);
+    // Anche con il codice giusto di un'app appena aggiunta per altre vie: qui non si conferma niente.
+    expect(await confermaAttivazione("fattore-di-chi-ha-solo-la-password", CODICE_GIUSTO, "/area")).toEqual({
+      ok: true,
+      destinazione: "/accesso/mfa?da=%2Farea",
+    });
+    expect(await confermaAttivazione("fattore-di-chi-ha-solo-la-password", "000000")).toEqual({ ok: true, destinazione: "/accesso/mfa" });
+    expect(accesso.confermaAttivazioneMfa).not.toHaveBeenCalled();
+    expect(await eventiDi(UTENTI.investitore, ["mfa_attivata", "mfa_negata"])).toBe(prima);
+    // Nessun tentativo contato: il conto dei codici resta per la seconda verifica vera.
+    const { rows } = await pg.query<{ quanti: number }>(
+      "select count(*)::integer as quanti from public.tentativi_accesso where email_impronta = $1",
+      [improntaDi("email", email)],
+    );
+    expect(rows[0]?.quanti).toBe(0);
+  });
+});
+
+// Prima del codice la sessione si legge chiedendo a Supabase se la persona ha un'app (C23): se
+// Supabase non risponde, la lettura lancia. Uscire deve riuscire lo stesso (telefono perso,
+// computer condiviso): si esce senza l'evento nel registro, perché non si sa chi sta uscendo.
+describe("uscire riesce anche se Supabase non risponde", () => {
+  async function uscite(utenteId: string, evento: "uscita" | "uscita_ovunque"): Promise<number> {
+    const { rows } = await pg.query<{ quanti: number }>(
+      "select count(*)::integer as quanti from public.registro where utente_id = $1 and evento = $2",
+      [utenteId, evento],
+    );
+    return rows[0]?.quanti ?? 0;
+  }
+
+  it("quando Supabase risponde, l'uscita resta nel registro con la persona", async () => {
+    finto.sessione = { utenteId: UTENTI.cliente2, email: nuovaEmail(), aal: "aal1", sessioneId: "sessione-prova", mfaAttiva: false };
+    const prima = { una: await uscite(UTENTI.cliente2, "uscita"), ovunque: await uscite(UTENTI.cliente2, "uscita_ovunque") };
+    await esci();
+    await esciOvunque();
+    expect(await uscite(UTENTI.cliente2, "uscita")).toBe(prima.una + 1);
+    expect(await uscite(UTENTI.cliente2, "uscita_ovunque")).toBe(prima.ovunque + 1);
+    expect(accesso.esci).toHaveBeenCalledTimes(1);
+    expect(accesso.esciOvunque).toHaveBeenCalledTimes(1);
+  });
+
+  it("con un guasto di Supabase si esce lo stesso, da questo dispositivo e da tutti", async () => {
+    accesso.leggiSessione.mockRejectedValueOnce(new GuastoSupabase("lettura della seconda verifica", 503));
+    await expect(esci()).resolves.toBeUndefined();
+    expect(accesso.esci).toHaveBeenCalledTimes(1);
+    accesso.leggiSessione.mockRejectedValueOnce(new GuastoSupabase("lettura della seconda verifica", undefined));
+    await expect(esciOvunque()).resolves.toBeUndefined();
+    expect(accesso.esciOvunque).toHaveBeenCalledTimes(1);
+  });
+
+  it("un errore che non è un guasto di Supabase non si nasconde", async () => {
+    accesso.leggiSessione.mockRejectedValueOnce(new Error("errore inventato"));
+    await expect(esci()).rejects.toThrow("errore inventato");
     expect(accesso.esci).not.toHaveBeenCalled();
   });
 });

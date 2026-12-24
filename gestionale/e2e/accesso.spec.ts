@@ -80,6 +80,30 @@ test("«Esci da tutti i dispositivi» chiude la sessione", async ({ page }) => {
   await expect(page).toHaveURL(/\/accesso\?da=%2Fsicurezza$/);
 });
 
+// Ingrid è un'investitrice (per lei la seconda verifica è facoltativa) che l'ha attivata. Con la
+// sola password non vede niente della sua area e non può attivare un'altra app: prima il codice.
+test("investitrice con l'app di autenticazione: tra la password e il codice l'area non si apre", async ({ page }) => {
+  const ingrid = UTENTI_DEMO.investitrice;
+  await page.goto("/accesso");
+  await scriviCredenziali(page, ingrid.email, PASSWORD_DEMO);
+  await expect(page.getByRole("heading", { name: "Seconda verifica" })).toBeVisible();
+
+  await page.goto("/area");
+  await expect(page).toHaveURL(/\/accesso\/verifica\?da=%2Farea$/);
+  await page.goto("/area/documenti");
+  await expect(page).toHaveURL(/\/accesso\/verifica\?da=%2Farea%2Fdocumenti$/);
+  // Nemmeno la pagina dell'attivazione: un'app c'è già, e da qui non se ne aggiunge un'altra.
+  await page.goto("/accesso/mfa");
+  await expect(page).toHaveURL(/\/accesso\/verifica$/);
+  await expect(page.getByRole("heading", { name: "Seconda verifica" })).toBeVisible();
+
+  // Scritto il codice, la stessa sessione apre la sua area.
+  await page.getByLabel("Codice di 6 cifre").fill(await codiceNuovo(ingrid.totp!, "investitrice"));
+  await page.getByRole("button", { name: "Conferma" }).click();
+  await expect(page).toHaveURL(/\/area$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
 test("«Esci» dalla seconda verifica chiude la sessione", async ({ page }) => {
   await page.goto("/accesso");
   await scriviCredenziali(page, UTENTI_DEMO.amministratore.email, PASSWORD_DEMO);

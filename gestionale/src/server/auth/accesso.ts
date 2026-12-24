@@ -17,7 +17,8 @@ import { come, servizio, sql, type IdentitaUtente, type Transazione } from "../d
 import { casaDi, destinazioneSicura, eInterno, eRuolo, type Ruolo } from "../ruoli";
 import { servizioAccesso } from "./index";
 import { controllaPassword } from "./password";
-import type { AttivazioneMfa } from "./tipi";
+import { GuastoSupabase } from "./supabase";
+import type { AttivazioneMfa, ServizioAccesso, SessioneAccesso } from "./tipi";
 
 export const MESSAGGI = {
   credenziali: "Email o password non corretti.",
@@ -172,8 +173,12 @@ function traccia(emailImpronta: string) {
   return { email: emailImpronta.slice(0, 12) };
 }
 
+/**
+ * L'identità con cui i passi dell'accesso scrivono i loro eventi nel registro, che non guarda il
+ * ruolo. «Seconda verifica attiva» è la risposta prudente: con aal1 il database non apre altro.
+ */
 function identitaWeb(utenteId: string, aal: "aal1" | "aal2"): IdentitaUtente {
-  return { tipo: "utente", utenteId, aal, canale: "web" };
+  return { tipo: "utente", utenteId, aal, mfaAttiva: true, canale: "web" };
 }
 
 async function profilo(utenteId: string): Promise<{ nome: string; ruolo: Ruolo; attivo: boolean } | null> {
@@ -262,17 +267,29 @@ export async function verificaSecondoPasso(codice: string, da?: string | null): 
   return { ok: true, destinazione: destinazioneSicura(da, casaDi(persona.ruolo)) };
 }
 
-export async function iniziaAttivazione(): Promise<AttivazioneMfa | null> {
+export type EsitoInizio = { ok: true; attivazione: AttivazioneMfa } | { ok: false; motivo: "sessione" | "attiva" };
+
+/**
+ * Il primo passo dell'attivazione: il segreto nuovo da mettere nell'app. Chi ha già un'app attiva
+ * non ne aggiunge un'altra da qui, nemmeno chiamando l'azione senza passare dalla pagina: con la
+ * sola password si aggiungerebbe la propria e si avrebbe il codice. Se cambia telefono, la azzera
+ * l'amministratore (D-025).
+ */
+export async function iniziaAttivazione(): Promise<EsitoInizio> {
   const accesso = servizioAccesso();
   const sessione = await accesso.leggiSessione();
-  if (!sessione) return null;
-  return accesso.iniziaAttivazioneMfa();
+  if (!sessione) return { ok: false, motivo: "sessione" };
+  if (sessione.mfaAttiva) return { ok: false, motivo: "attiva" };
+  return { ok: true, attivazione: await accesso.iniziaAttivazioneMfa() };
 }
 
 export async function confermaAttivazione(fattoreId: string, codice: string, da?: string | null): Promise<Esito> {
   const accesso = servizioAccesso();
   const sessione = await accesso.leggiSessione();
   if (!sessione) return { ok: false, messaggio: MESSAGGI.sessione };
+  // Con un'app già attiva qui non c'è niente da confermare, e il codice non si prova nemmeno: la
+  // pagina dell'attivazione manda alla seconda verifica, o a casa se il codice è già stato scritto.
+  if (sessione.mfaAttiva) return { ok: true, destinazione: conDa("/accesso/mfa", da) };
   const persona = await profilo(sessione.utenteId);
   if (!persona?.attivo) return { ok: false, messaggio: MESSAGGI.sessione };
 
@@ -300,16 +317,30 @@ export async function confermaAttivazione(fattoreId: string, codice: string, da?
   return { ok: true, destinazione: destinazioneSicura(da, casaDi(persona.ruolo)) };
 }
 
+/**
+ * Chi sta uscendo, per scriverlo nel registro. Se Supabase non risponde non lo si sa (prima del
+ * codice la sessione si legge chiedendo a Supabase), e si esce lo stesso, senza l'evento: uscire
+ * deve sempre riuscire (telefono perso, computer condiviso).
+ */
+async function chiEsce(accesso: ServizioAccesso): Promise<SessioneAccesso | null> {
+  try {
+    return await accesso.leggiSessione();
+  } catch (errore) {
+    if (errore instanceof GuastoSupabase) return null;
+    throw errore;
+  }
+}
+
 export async function esci(): Promise<void> {
   const accesso = servizioAccesso();
-  const sessione = await accesso.leggiSessione();
+  const sessione = await chiEsce(accesso);
   if (sessione) await evento("uscita", null, identitaWeb(sessione.utenteId, sessione.aal));
   await accesso.esci();
 }
 
 export async function esciOvunque(): Promise<void> {
   const accesso = servizioAccesso();
-  const sessione = await accesso.leggiSessione();
+  const sessione = await chiEsce(accesso);
   if (sessione) await evento("uscita_ovunque", null, identitaWeb(sessione.utenteId, sessione.aal));
   await accesso.esciOvunque();
 }

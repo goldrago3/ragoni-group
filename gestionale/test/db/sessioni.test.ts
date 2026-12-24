@@ -3,11 +3,16 @@
 // una sessione ferma da un'ora o aperta da 12 non legge il profilo né altro. E chi chiede una pagina
 // del ruolo sbagliato resta nel registro (richiediUtente). Finti la sessione di Supabase, i cookie e
 // le intestazioni della richiesta; profili, policy e registro sono quelli veri del database di prova.
+//
+// In fondo, la seconda verifica (migrazione 0048; SICUREZZA.md, lacuna C23): la persona che il
+// server costruisce dalla sessione dice al database anche se ha un'app di autenticazione. Con la
+// sola password, chi ce l'ha non legge niente di suo finché non scrive il codice.
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { adesso, COOKIE_ATTIVITA, valoreCookieAttivita } from "@/server/auth/scadenza";
-import { percorsoPerRegistro, richiediAdmin, richiediInterno, utenteCorrente } from "@/server/contesto";
-import { UTENTI } from "./aiuto";
+import { comeUtente, percorsoPerRegistro, richiediAdmin, richiediInterno, richiediUtente, utenteCorrente } from "@/server/contesto";
+import { sql } from "@/server/db";
+import { POSIZIONI, UTENTI } from "./aiuto";
 import { chiudiModuli, preparaModuli } from "./moduli/aiuto-moduli";
 
 const { SEGRETO, finto } = vi.hoisted(() => {
@@ -162,5 +167,46 @@ describe("pagina del ruolo sbagliato", () => {
     const prima = (await permessiNegati()).length;
     expect((await richiediAdmin()).id).toBe(UTENTI.admin);
     expect(await permessiNegati()).toHaveLength(prima);
+  });
+});
+
+describe("con la sola password, chi ha un'app di autenticazione non legge niente di suo", () => {
+  /** La sessione di una persona di prova, entrata un minuto fa: prima o dopo il codice, con o senza app. */
+  function entrata(chi: "investitore" | "investitore2", aal: "aal1" | "aal2", mfaAttiva: boolean): void {
+    finto.sessione = { utenteId: UTENTI[chi], email: `${chi}@esempio.test`, aal, sessioneId: SESSIONE, mfaAttiva, accessoIl: adesso() - MINUTO };
+  }
+
+  async function letture(): Promise<{ posizioni: string[]; operazioni: number }> {
+    const utente = await utenteCorrente();
+    if (!utente) throw new Error("Manca la persona della sessione.");
+    const posizioni = await comeUtente(utente, (tx) => tx.righe<{ id: string }>(sql`select id from public.posizioni order by id`));
+    const operazioni = await comeUtente(utente, (tx) => tx.righe(sql`select * from public.area_mie_operazioni()`));
+    return { posizioni: posizioni.map((riga) => riga.id), operazioni: operazioni.length };
+  }
+
+  it("prima del codice: il profilo sì (serve a mandarlo a scriverlo), posizioni e operazioni no", async () => {
+    entrata("investitore", "aal1", true);
+    const utente = await utenteCorrente();
+    expect(utente).toMatchObject({ id: UTENTI.investitore, ruolo: "investitore", aal: "aal1", mfaAttiva: true });
+    expect(utente?.identita).toMatchObject({ aal: "aal1", mfaAttiva: true, canale: "web" });
+    expect(await letture()).toEqual({ posizioni: [], operazioni: 0 });
+    // Le pagine e le azioni non arrivano nemmeno a chiedere: prima il codice, poi si torna qui.
+    finto.percorso = "/area";
+    expect(await rimandoDi(richiediUtente())).toBe("/accesso/verifica?da=%2Farea");
+  });
+
+  it("dopo il codice legge le sue", async () => {
+    entrata("investitore", "aal2", true);
+    expect(await letture()).toEqual({ posizioni: [POSIZIONI.investitoreO1], operazioni: 1 });
+    expect((await richiediUtente()).id).toBe(UTENTI.investitore);
+  });
+
+  it("chi non ha un'app lavora con la sola password, come prima", async () => {
+    entrata("investitore2", "aal1", false);
+    expect((await utenteCorrente())?.identita).toMatchObject({ aal: "aal1", mfaAttiva: false });
+    const viste = await letture();
+    expect(viste.posizioni).toEqual([POSIZIONI.investitore2O2]);
+    expect(viste.operazioni).toBeGreaterThan(0);
+    expect((await richiediUtente()).id).toBe(UTENTI.investitore2);
   });
 });

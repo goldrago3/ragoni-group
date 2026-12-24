@@ -5,7 +5,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
-import { createClient, isAuthRetryableFetchError, type AuthError, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, isAuthRetryableFetchError, type AuthError, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { ambiente, richiesta } from "../ambiente";
 import { oraAccessoDaAmr } from "./scadenza";
 import type { AttivazioneMfa, ServizioAccesso, SessioneAccesso } from "./tipi";
@@ -70,6 +70,27 @@ function fermaSeGuasto(errore: AuthError | null, operazione: string): void {
   if (errore && eGuasto(errore)) throw new GuastoSupabase(operazione, errore.status);
 }
 
+/** C'è almeno un'app di autenticazione confermata tra i fattori di questo utente? */
+function conFattoreVerificato(utente: User | null | undefined): boolean {
+  return (utente?.factors ?? []).some((fattore) => fattore.status === "verified");
+}
+
+/**
+ * La persona ha un'app di autenticazione attiva? Lo dice Supabase Auth, a cui si chiede l'utente
+ * del token (GET /user), mai i dati dell'utente che il cookie porta accanto al token: quelli non
+ * sono firmati, e chi ha solo la password toglierebbe da lì i fattori per non farsi chiedere il
+ * codice (SICUREZZA.md, lacuna C23). Per questo qui non si usa getAuthenticatorAssuranceLevel(),
+ * che senza argomenti conta proprio i fattori del cookie.
+ * null = Supabase non riconosce più la sessione (chiusa da un altro dispositivo, utente tolto):
+ * per il gestionale non c'è nessuna sessione. Un guasto si lancia: senza risposta non si sa.
+ */
+async function secondaVerificaAttiva(supabase: SupabaseClient, utenteId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.auth.getUser();
+  fermaSeGuasto(error, "lettura della seconda verifica");
+  if (error || data.user?.id !== utenteId) return null;
+  return conFattoreVerificato(data.user);
+}
+
 let amministrazione: SupabaseClient | null = null;
 
 /** Il client con la chiave segreta: solo per inviti e cancellazioni, mai per leggere dati. */
@@ -92,13 +113,18 @@ export function accessoSupabase(): ServizioAccesso {
       const { data, error } = await supabase.auth.getClaims();
       if (error || !data?.claims?.sub) return null;
       const claims = data.claims as Record<string, unknown>;
-      const livello = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      const utenteId = String(claims.sub);
+      const aal = claims.aal === "aal2" ? "aal2" : "aal1";
+      // aal2 sta nel token firmato, e ci si arriva solo con il codice di un'app confermata: l'app
+      // c'è. Con aal1 il token non dice se la persona ne ha una: lo si chiede a Supabase.
+      const mfaAttiva = aal === "aal2" ? true : await secondaVerificaAttiva(supabase, utenteId);
+      if (mfaAttiva === null) return null;
       return {
-        utenteId: String(claims.sub),
+        utenteId,
         email: String(claims.email ?? ""),
-        aal: claims.aal === "aal2" ? "aal2" : "aal1",
+        aal,
         sessioneId: String(claims.session_id ?? ""),
-        mfaAttiva: livello.data?.nextLevel === "aal2",
+        mfaAttiva,
         // «amr» ha un'ora per ogni metodo usato nella sessione: la più vecchia è l'accesso.
         accessoIl: oraAccessoDaAmr(claims.amr),
       };
@@ -109,8 +135,8 @@ export function accessoSupabase(): ServizioAccesso {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       fermaSeGuasto(error, "accesso con la password");
       if (error || !data.user) return { ok: false };
-      const livello = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-      return { ok: true, utenteId: data.user.id, serveMfa: livello.data?.nextLevel === "aal2" };
+      // I fattori sono quelli della risposta di Supabase a questo accesso, non quelli di un cookie.
+      return { ok: true, utenteId: data.user.id, serveMfa: conFattoreVerificato(data.user) };
     },
 
     async verificaMfa(codice) {

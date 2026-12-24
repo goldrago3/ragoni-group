@@ -32,7 +32,7 @@ const SOCIO: Utente = {
   aal: "aal2",
   mfaAttiva: true,
   sessioneId: "sessione-socio",
-  identita: { tipo: "utente", utenteId: "20000000-0000-4000-8000-000000000002", aal: "aal2", canale: "web" },
+  identita: { tipo: "utente", utenteId: "20000000-0000-4000-8000-000000000002", aal: "aal2", mfaAttiva: true, canale: "web" },
   eAdmin: false,
 };
 
