@@ -66,8 +66,13 @@ applicano con lo stesso strumento del sito, prima su staging e poi su produzione
    chiamava `0038_gestionale_integrazione_rubrica_sopralluogo.sql`: anche quel nome non deve
    comparire. In tutti questi casi sistemo io, con una migrazione nuova. Dopo la
    `0036_gestionale_area.sql` non ci sono la `0037` e la `0038`: non sono servite (D-057), non
-   mancano. Lo stesso per i numeri da `0042` a `0046`: dopo la `0041` l'ultima è la
-   `0047_gestionale_ricerca_in_parole_iva_4.sql` (D-074).
+   mancano. Lo stesso per i numeri da `0042` a `0046`: dopo la `0041` vengono la
+   `0047_gestionale_ricerca_in_parole_iva_4.sql` (D-074) e la
+   `0048_gestionale_seconda_verifica.sql` (D-076), che è l'ultima.
+   La `0048` va applicata insieme alla versione del gestionale che la conosce. Al primo lancio
+   succede da sé, perché il gestionale online parte già da quella versione. Se un giorno la
+   applicassi a un database con un gestionale più vecchio ancora online, collaboratori, investitori
+   e clienti non vedrebbero niente finché non lo aggiorni: non si rompe nulla, ma restano fermi.
 4. `npm run db:migra`: le applica in ordine, ognuna in una transazione.
 5. Supabase → **Advisors → Security Advisor**: gli avvisi su Auth (password violate, scadenza dei
    codici) si risolvono al punto 4; gli altri scrivimeli («continua» con il testo dell'avviso).
@@ -79,6 +84,12 @@ applicano con lo stesso strumento del sito, prima su staging e poi su produzione
    tre utenti di prova di un cantiere (un'impresa, un tecnico, un cliente) e controlla la `0020`:
    l'impresa vede il computo senza prezzi e non vede il budget; il tecnico vede la squadra con
    telefono ed email; il cliente vede il cronoprogramma senza note.
+   Controlla anche la `0048`, con due investitori di prova. Il primo senza app di autenticazione:
+   entra con la sola password e vede la sua area. Il secondo attiva la seconda verifica dal suo
+   profilo, esce e rientra: tra la password e il codice la sua area non si apre, torna sempre alla
+   pagina del codice; dopo il codice la vede. Se il primo non vede niente, scrivimelo («continua»):
+   vuol dire che il database è avanti rispetto al gestionale. La prova con il cookie modificato è in
+   SICUREZZA.md, §7, punto 16.
    Prova anche la cancellazione dei dati di una persona di prova: in Rubrica aggiungile una voce di
    storico e un collegamento con una nota, poi Impostazioni → Privacy → la persona →
    «Cancella i dati». Nella sua scheda storico e nota non ci sono più, e in testa c'è
@@ -528,7 +539,8 @@ modifiche piccole.
 12. **Seconda verifica per collaboratori, investitori e clienti** (D-051, SICUREZZA.md, C5): oggi è
     facoltativa, e con la sola password vedono cantieri, documenti e posizioni d'investimento.
     Decidi tu: obbligatoria per tutti (al primo accesso la attivano, come amministratori e soci),
-    oppure facoltativa con il motivo scritto in SICUREZZA.md.
+    oppure facoltativa con il motivo scritto in SICUREZZA.md. Chi la attiva da sé non la salta più:
+    dal 24/12/2026 il codice gli serve sempre, e lo pretende anche il database (D-076).
 13. **Foto e bozze del sopralluogo, un telefono per persona** (D-054): se la sessione scade, le foto
     non ancora caricate e le bozze del taccuino restano sul telefono (le foto fino a 14 giorni, le
     bozze fino a 7); quando rientri e riapri il sopralluogo, le foto ripartono e le bozze ci sono.

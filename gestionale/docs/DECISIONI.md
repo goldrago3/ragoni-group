@@ -784,6 +784,7 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   0043 e lo 0045 non sono serviti, e nemmeno lo 0044 e lo 0046 delle integrazioni. La 0047 (D-074) è
   scritta dopo e prende il primo numero dopo quelli tenuti. Da lì in poi i numeri tenuti non si usano
   più: una migrazione nuova prende il numero dopo l'ultima scritta (la prossima è la 0048).
+- **Dopo:** la 0048 è la migrazione della seconda verifica (D-076); la prossima è la 0049.
 
 ## D-047 · Operazioni: scelte del modulo
 
@@ -1190,6 +1191,7 @@ Vitest (2028, più una saltata), `db:prova` e il build.
   tutti i dispositivi, cambio password e azzeramento della MFA non chiudono i token MCP), C30 (CSP
   senza `report-to`), C13 (nessun limite di frequenza su azioni, PDF, esportazioni e caricamenti) e
   C29 (log poveri: causa degli errori persa, firma di sessione non valida senza traccia).**
+- **Dopo:** C23 è chiusa dal 24/12/2026, con la migrazione 0048 (D-076).
   *Alternativa:* Farle in questo giro. *Motivo:* Il primo giro aveva un perimetro fissato (i compiti
   A e B e poi i rilievi del revisore), e queste lacune ne erano fuori. C25, che era nella stessa
   lista, è chiusa (D-049).
@@ -1529,6 +1531,8 @@ tutti, il numero della migrazione con il cambio di nome. Prima del commit sono p
   parte con la pulizia notturna dei file. Il secondo giro tocca `src/proxy.ts` e l'accesso, che le
   integrazioni dei moduli toccano ancora: dopo, non si scontrano. Un numero riservato a un modulo o
   a un'integrazione non va preso.
+- **Dopo:** il secondo giro è cominciato il 24/12/2026 dalla seconda verifica (C23, D-076). La sua
+  migrazione è la 0048: la 0047 l'aveva già presa D-074.
 
 Restano aperti, senza un giro fissato: due schede del browser sullo stesso sopralluogo hanno due
 motori e possono caricare due volte la stessa foto (servirebbe un lucchetto tra le schede, Web
@@ -2563,3 +2567,63 @@ Supera D-011 e D-013, aggiorna D-012.
   pagina di un annuncio o di un lotto su un portale: il collegamento è il segno più riconoscibile di
   una riga copiata da un foglio. Nomi, telefoni e importi non si riconoscono da una regola: restano
   all'attenzione di chi scrive (SVILUPPO.md, §12).
+
+## D-076 · La seconda verifica la dice Supabase e la fa valere il database (C23, migrazione 0048)
+
+- **Scelta:** se una persona ha un'app di autenticazione attiva lo dice un dato verificato, e vale in
+  tre posti.
+  1. Nel server. `leggiSessione` (`src/server/auth/supabase.ts`) non chiama più
+     `mfa.getAuthenticatorAssuranceLevel()` senza token: quella funzione conta i fattori scritti nei
+     dati dell'utente che il cookie porta accanto al token, e quei dati non sono firmati. Con `aal2`
+     nel token firmato l'app c'è, senza altre richieste. Con `aal1` si chiede l'utente a Supabase
+     Auth (`getUser()`, cioè `GET /user` con il token) e si guardano i fattori confermati della
+     risposta. Se Supabase non riconosce più la sessione, per il gestionale non c'è nessuna sessione;
+     se non risponde è un guasto (`GuastoSupabase`), non un «no». `accedi` legge i fattori dalla
+     risposta di Supabase a quell'accesso.
+  2. Nel database. `claimsDi` (`src/server/db/tipi.ts`) aggiunge ai claims `seconda_verifica`
+     (`attiva` o `assente`), che come `canale` scrive solo il server. Con la migrazione 0048
+     `ruolo_attivo()` dà il ruolo a collaboratori, investitori e clienti con `aal1` solo se il server
+     dice `assente`: con `attiva`, con un'altra parola o senza il claim, nessun ruolo. Per
+     amministratore e soci non cambia niente: senza `aal2` nessun ruolo, qualunque cosa dica il
+     claim.
+  3. Nei passi dell'attivazione. `iniziaAttivazione` e `confermaAttivazione`
+     (`src/server/auth/accesso.ts`) rifiutano chi ha già un'app, non solo la pagina `/accesso/mfa`:
+     con la sola password non si aggiunge una seconda app, nemmeno chiamando l'azione da fuori.
+  L'uscita (`esci`, `esciOvunque`) riesce anche se Supabase non risponde: l'evento non si scrive,
+  perché non si sa chi sta uscendo, ma la sessione si chiude.
+- **Alternative:**
+  - Una colonna `profili.seconda_verifica`, scritta all'attivazione e all'azzeramento. Sarebbe una
+    copia del dato di Supabase, e le copie si disallineano: quando un fattore si toglie dal pannello
+    di Supabase (il ripristino previsto per l'unico amministratore, DA_FARE 8, passo 4) la colonna
+    direbbe ancora «attiva» e la persona resterebbe fuori.
+  - `ruolo_attivo()` che legge `auth.mfa_factors`. È una tabella interna di Supabase Auth: i
+    permessi per leggerla da una funzione di `public` qui non si possono provare (PGlite non ha
+    Supabase Auth), e un errore lì fermerebbe ogni query di tutti al primo rilascio.
+  - `getUser()` a ogni richiesta anche con `aal2`. Chiuderebbe anche C8, ma aggiunge una chiamata a
+    Supabase a ogni pagina di chi lavora nel gestionale tutto il giorno, per una risposta che con
+    `aal2` è già nel token firmato.
+- **Motivo:** una decisione di sicurezza presa su dati che il browser può riscrivere non vale. Il
+  dato vero sta in Supabase Auth: lo si legge lì, quando serve, senza tenerne una copia. Il database
+  chiude per difetto: se il server non dice niente (una versione vecchia, un'identità costruita
+  male), chi ha solo la password non vede niente invece di vedere troppo.
+- **Costi:** per le sessioni `aal1` (chi non ha un'app, e chiunque tra la password e il codice) una
+  richiesta a Supabase in più a ogni lettura della sessione. Se Supabase Auth non risponde queste
+  persone vedono la pagina d'errore, mentre chi è già a `aal2` continua a lavorare. In cambio, per le
+  stesse sessioni un'uscita fatta da un altro dispositivo vale subito (C8, chiusa in parte).
+- **Ordine di rilascio:** la 0048 si applica insieme alla versione del gestionale che scrive il
+  claim. Con il server di prima e la funzione nuova, collaboratori, investitori e clienti non vedono
+  niente finché il server non è aggiornato (si chiude, non si apre). Con il server nuovo e la
+  funzione di prima tutto funziona come prima.
+- **Prove:** `src/server/auth/supabase.test.ts` (con `aal2` nessuna richiesta in più; con `aal1`
+  decide la risposta di Supabase; i fattori del cookie non si leggono mai; guasto, sessione non più
+  riconosciuta, utente diverso); `test/db/permessi.test.ts` (sette identità con la sola password
+  nella matrice, 22 in tutto; per ogni funzione di `FUNZIONI` niente con l'app attiva o senza il
+  claim, e la controprova per chi non ha un'app; senza la 0048 falliscono 44 prove);
+  `test/db/accesso.test.ts` (attivazione rifiutata a chi ha già un'app, uscita con Supabase fermo);
+  `test/db/sessioni.test.ts` e `test/db/moduli/area.test.ts` (l'investitore tra la password e il
+  codice non legge niente di suo); `e2e/accesso.spec.ts` (tra la password e il codice l'area non si
+  apre). Le persone di prova dei moduli (`utenteDiProva`) entrano ora come in produzione: con `aal2`
+  chi ha l'app, con la sola password chi non ce l'ha.
+- **Resta:** la seconda verifica obbligatoria per tutti (C5) è una scelta di Luca (DA_FARE 21). Il
+  controllo a mano con un cookie modificato, contro Supabase vero, è nel §7 di SICUREZZA.md (punto
+  16) e si fa su staging prima del lancio.

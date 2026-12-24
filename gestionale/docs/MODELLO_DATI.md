@@ -14,7 +14,8 @@ danno loro solo i campi che servono (§2.5); i dati personali che la `0024` nasc
 (§4.12), le colonne `profili.avvisi_email` e `diario.visibile_investitori`, la policy
 `documenti_investitore` più stretta e le funzioni dell'area (§2, §3, §4, §6); la vista
 `ricerca_globale` com'è dopo la `0041` e la `0047` (§5) e il regime «Impresa IVA 4%» che la `0047`
-aggiunge ai parametri delle imposte (§4.1, `parametri`).
+aggiunge ai parametri delle imposte (§4.1, `parametri`); il claim `seconda_verifica` che dalla `0048`
+decide, con `ruolo_attivo()`, che cosa vede chi è entrato con la sola password (§1, §2.1, §6).
 
 Come leggerlo a pezzi:
 
@@ -45,7 +46,8 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 - **Scritture solo dal server.** Il browser non parla mai con il database. Il server del
   gestionale esegue SQL (driver `pg`; PGlite in demo e nelle prove) dentro una transazione con
   `set local role authenticated` e i claims dell'utente in `request.jwt.claims`: `sub`, `role`,
-  `aal`, `canale` (`web` o `mcp`), `session_id` (`src/server/db/tipi.ts`, decisione D-003). Così
+  `aal`, `seconda_verifica` (`attiva` o `assente`, dalla 0048), `canale` (`web` o `mcp`),
+  `session_id` (`src/server/db/tipi.ts`, decisione D-003). Così
   `auth.uid()`, `auth.jwt()` e le policy valgono come per una chiamata a Supabase. Dalla 0031 il
   database lo pretende (D-049): il claim `canale` lo mette solo il server, un token emesso da
   Supabase Auth non ce l'ha, e senza quel claim nessuna tabella dà righe (policy `solo_dal_server`),
@@ -58,7 +60,11 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 - **Ruoli e seconda verifica.** Il ruolo sta in `profili.ruolo`: `amministratore`, `socio`,
   `collaboratore`, `investitore`, `cliente`. Amministratore e socio contano solo con la seconda
   verifica (MFA TOTP, claim `aal = 'aal2'`): senza, `ruolo_attivo()` dà null e le policy non
-  aprono nulla. Un profilo con `attivo = false` non apre nulla.
+  aprono nulla. Collaboratore, investitore e cliente possono entrare con la sola password, ma solo
+  se non hanno un'app di autenticazione: chi l'ha attivata conta solo con `aal2` (0048, D-076). Lo
+  dice il claim `seconda_verifica`, che come `canale` scrive solo il server, dopo averlo chiesto a
+  Supabase Auth: con `aal1` il ruolo c'è solo se il claim è `assente`; con `attiva`, con un'altra
+  parola o senza il claim `ruolo_attivo()` dà null. Un profilo con `attivo = false` non apre nulla.
 - **Registro attività.** Quasi ogni tabella ha il trigger `<tabella>_registro` →
   `registra_modifica()`: scrive in `registro` chi, quando, da quale canale, valore prima e
   dopo. Il registro è in sola aggiunta (trigger che bloccano update, delete e truncate, anche per
@@ -123,10 +129,12 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
   `<tabella>_registro` (con le colonne personali come argomenti); una riga nella matrice di
   `test/db/permessi.test.ts`.
 - **Una funzione nuova** eseguibile da `authenticated` ha la sua riga nel catalogo `FUNZIONI` di
-  `test/db/permessi.test.ts`, che controlla cosa dà con e senza il canale del server; se è
-  `security definer` decide chi chiama con `ruolo_attivo()`, `e_admin()` o le funzioni che ne
-  derivano (§2.1), così senza canale non apre nulla. Un evento nuovo del registro va nell'elenco
-  di `registra_evento` (§6.2) con una migrazione.
+  `test/db/permessi.test.ts`, che controlla cosa dà con e senza il canale del server, e con la sola
+  password a chi ha un'app di autenticazione; se è `security definer` decide chi chiama con
+  `ruolo_attivo()`, `e_admin()` o le funzioni che ne derivano (§2.1), così senza canale, o prima
+  del codice, non apre nulla. Le due sole che rispondono anche senza ruolo (`canale_valido()` e
+  `registra_evento`) stanno nell'elenco `ANCHE_SENZA_RUOLO` della stessa prova, con il motivo. Un
+  evento nuovo del registro va nell'elenco di `registra_evento` (§6.2) con una migrazione.
 
 ## 2. Ruoli e permessi
 
@@ -135,7 +143,7 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 | funzione | dà | regola |
 |---|---|---|
 | `canale_valido()` | boolean | il claim `canale`, al primo livello dei claims, è `web` o `mcp`. Lo mette solo il server del gestionale (`src/server/db/tipi.ts`): un token emesso da Supabase Auth non ce l'ha e la persona non può aggiungerlo (il token è firmato, e i dati che scrive da sé stanno in `user_metadata`). Lo usano la policy `solo_dal_server` di ogni tabella, le due funzioni qui sotto e `registra_evento` (0031) |
-| `ruolo_attivo()` | text o null | il `ruolo` del profilo di `auth.uid()` se `attivo`; null se manca il profilo, se è disattivato, per amministratore e socio senza `aal2`, e per tutti senza `canale_valido()` (0031) |
+| `ruolo_attivo()` | text o null | il `ruolo` del profilo di `auth.uid()` se `attivo`; null se manca il profilo, se è disattivato, per tutti senza `canale_valido()` (0031), per amministratore e socio senza `aal2`, e per collaboratore, investitore e cliente senza `aal2` quando il claim `seconda_verifica` non è `assente` (0048: chi ha un'app di autenticazione conta solo dopo il codice; se il server non dice niente, nessun ruolo) |
 | `e_admin()` | boolean | `canale_valido()` (0031), c'è una riga in `amministratori` per `auth.uid()`, il token ha `aal2`, e non c'è un profilo disattivato |
 | `e_interno()` | boolean | `ruolo_attivo()` è `amministratore` o `socio` |
 | `e_collaboratore()`, `e_investitore()`, `e_cliente()` | boolean | `ruolo_attivo()` è quel ruolo |
@@ -149,7 +157,8 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 Le policy chiamano quelle senza argomenti dentro un `select`, per esempio
 `(select public.e_interno())`, così Postgres le valuta una volta per query. Sono tutte `security definer` (leggono `profili` e `cantieri_assegnazioni` senza passare
 dalla RLS), tranne `canale_valido()`, che legge solo i claims. Tutte le altre si basano su
-`ruolo_attivo()` o `e_admin()`: senza il canale del server non aprono nulla.
+`ruolo_attivo()` o `e_admin()`: senza il canale del server non aprono nulla, e dalla 0048 nemmeno
+a chi ha un'app di autenticazione ed è entrato con la sola password.
 
 | ruolo | chi è | dove entra (`src/server/ruoli.ts`, `casaDi`) | cosa fa |
 |---|---|---|---|
@@ -2376,17 +2385,19 @@ Tutte in `public`, tutte con `set search_path = ''` (nel corpo i nomi sono sempr
 controlla da sé chi chiama. «Invoker» = gira con i permessi di chi chiama. «Esegue» = chi ha il
 permesso `execute`: «tutti» = `public` (quindi anche `anon`); `service_role` lo ha sempre per i
 privilegi predefiniti di Supabase (2.4). Dalla 0031 le funzioni definer che decidono con
-`ruolo_attivo()` o `e_admin()` non aprono nulla senza il claim `canale`; la prova «funzioni
+`ruolo_attivo()` o `e_admin()` non aprono nulla senza il claim `canale`, e dalla 0048 nemmeno a chi
+ha un'app di autenticazione ed è entrato con la sola password; la prova «funzioni
 eseguibili da authenticated» di `test/db/permessi.test.ts` (catalogo `FUNZIONI`) chiama ognuna con
-e senza canale (le pure e quelle dei trigger le controlla a parte: invoker e immutabili, o solo
-trigger), e fallisce se una funzione eseguibile da `authenticated` non ha la sua riga.
+e senza canale, e con la sola password a chi ha l'app attiva (le pure e quelle dei trigger le
+controlla a parte: invoker e immutabili, o solo trigger), e fallisce se una funzione eseguibile da
+`authenticated` non ha la sua riga.
 
 ### 6.1 Ruoli e visibilità
 
 | funzione | dà | tipo | esegue | cosa fa |
 |---|---|---|---|---|
 | `canale_valido()` | boolean | invoker, stable | authenticated, service_role | 2.1 (0031): legge solo il claim `canale` |
-| `ruolo_attivo()` | text | definer, stable | authenticated | 2.1 (0004; riscritta nella 0031 con il canale) |
+| `ruolo_attivo()` | text | definer, stable | authenticated | 2.1 (0004; riscritta nella 0031 con il canale e nella 0048 con la seconda verifica). Chi la ridefinisce parte dalla 0048 |
 | `e_admin()` | boolean | definer, stable | authenticated | 2.1 (0001; riscritta nella 0004 con `aal2` e profilo attivo, e nella 0031 con il canale) |
 | `e_interno()` | boolean | definer, stable | authenticated | 2.1 |
 | `e_collaboratore()` | boolean | definer, stable | authenticated | 2.1 |
@@ -2611,10 +2622,11 @@ Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il
 servite (D-056, D-057). Renovation ha usato la 0039, documenti e fatture la 0040, la loro
 integrazione la 0041 (D-046). Area del cliente, importazione e sito sono stati costruiti senza
 migrazioni: i numeri tenuti per loro e per le integrazioni (0042-0046) non sono serviti e non si
-usano più. L'ultima migrazione è la 0047 (D-074); una nuova prende il numero dopo l'ultima scritta,
-quindi la prossima è la 0048. 0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni
+usano più. L'ultima migrazione è la 0048 (D-076); una nuova prende il numero dopo l'ultima scritta,
+quindi la prossima è la 0049. 0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni
 di sicurezza (D-049): non è di un modulo, vale per tutto il database ed è descritta anche nelle
-sezioni 1, 2, 4.0, 4.12, 6 e 8.
+sezioni 1, 2, 4.0, 4.12, 6 e 8. Anche la 0048 è di sicurezza (D-076) e vale per tutto il database:
+è descritta nelle sezioni 1, 2.1 e 6.
 
 | file | cosa aggiunge |
 |---|---|
@@ -2633,3 +2645,4 @@ sezioni 1, 2, 4.0, 4.12, 6 e 8.
 | `0039_gestionale_renovation.sql`, `0040_gestionale_fatture.sql`, `0041_gestionale_integrazione_renovation_documenti.sql` | Ragoni Renovation, documenti e fatture, e la loro integrazione: descritte in DECISIONI.md (D-058, D-059, D-060) e in SICUREZZA.md |
 | `0042`-`0046` | non esistono: erano tenuti per area del cliente, importazione, sito e le loro integrazioni, che non hanno avuto bisogno di migrazioni. Non si usano più (D-074) |
 | `0047_gestionale_ricerca_in_parole_iva_4.sql` | nessuna tabella, funzione, policy o grant nuovi. Una versione nuova del gruppo di parametri `imposte` con il regime `impresa_iva_4` (descritta in 4.1, `parametri`); la vista `ricerca_globale` ridefinita dalla 0041 con il dettaglio in parole (descritta in 5). Chi ridefinisce la vista parte da questa versione (D-074) |
+| `0048_gestionale_seconda_verifica.sql` | nessuna tabella, policy o grant nuovi, nessun dato toccato. `ruolo_attivo()` ridefinita dalla 0031: collaboratori, investitori e clienti con la sola password hanno il ruolo solo se il claim `seconda_verifica`, che scrive il server, dice `assente`; con `attiva`, con un'altra parola o senza il claim, nessun ruolo. Per amministratore e soci non cambia niente. Si applica insieme alla versione del gestionale che scrive il claim (D-076) |

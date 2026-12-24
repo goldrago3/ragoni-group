@@ -82,6 +82,12 @@ Nelle policy, sempre `(select public.…())`: `e_admin()`, `e_interno()`, `e_col
 `set search_path = ''` e `revoke execute`; viste `with (security_invoker = true)` (modello: la
 0020). Errore per l'utente: `raise exception 'Testo chiaro.' using errcode = '22023';`.
 
+Una policy o una funzione nuova non decide con `auth.uid()` da solo (lo fa soltanto
+`profili_lettura`, per il proprio profilo): passa da queste funzioni, che si basano tutte su
+`ruolo_attivo()`. È lì che il database controlla il canale del server, il profilo attivo e la
+seconda verifica (0031, 0048): chi ha un'app di autenticazione ed è entrato con la sola password
+non ha nessun ruolo finché non scrive il codice.
+
 ## 3. Accesso e utente
 
 ```ts
@@ -102,9 +108,10 @@ cliente). `comeUtente` apre una transazione con l'identità dell'utente: le quer
 che le policy permettono; se il lavoro lancia un errore, tutto si annulla.
 
 `Utente`: `id`, `email`, `nome`, `ruolo`, `lingua` (`"it"`, `"en"`), `contattoId` (o `null`),
-`aal` (`"aal1"`, `"aal2"` = secondo fattore dato), `mfaAttiva`, `eAdmin` (amministratore col
-permesso admin), `sessioneId`, `identita`. Da `@/server/ruoli`: `RUOLI`, `NOMI_RUOLI`,
-`eInterno(ruolo)`, `eEsterno(ruolo)`, `casaDi(ruolo)`.
+`aal` (`"aal1"`, `"aal2"` = secondo fattore dato), `mfaAttiva` (ha un'app di autenticazione
+confermata: lo dice Supabase Auth, non il cookie), `eAdmin` (amministratore col permesso admin),
+`sessioneId`, `identita`. Da `@/server/ruoli`: `RUOLI`, `NOMI_RUOLI`, `eInterno(ruolo)`,
+`eEsterno(ruolo)`, `casaDi(ruolo)`.
 
 | ruolo | chi è | cosa vede |
 |---|---|---|
@@ -115,7 +122,11 @@ permesso admin), `sessioneId`, `identita`. Da `@/server/ruoli`: `RUOLI`, `NOMI_R
 | `cliente` | esterno, «Cliente Renovation» | area riservata: solo i suoi cantieri |
 
 Amministratore e socio contano solo in `aal2`: in `aal1` `public.ruolo_attivo()` è null e non
-leggono niente. Un profilo disattivato non conta mai.
+leggono niente. Collaboratori, investitori e clienti possono lavorare in `aal1`, ma solo se non
+hanno un'app di autenticazione: chi l'ha attivata conta solo in `aal2`, anche per il database
+(0048, D-076). L'identità (`utente.identita`) porta `aal` e `mfaAttiva`, e `comeUtente` li passa al
+database: chi costruisce un'identità a mano, fuori da `richiediUtente`, deve dire `mfaAttiva` da un
+dato verificato. Un profilo disattivato non conta mai.
 
 ## 4. Database
 
@@ -753,11 +764,14 @@ describe("scrittura della zona", () => {
 
 - `preparaModuli(): Promise<{ pg, database }>` crea il database e lo fa usare a `comeUtente`;
   `chiudiModuli()` lo chiude.
-- `utenteDiProva(chi, { aal?, canale? } = {}): Utente`: un utente vero del database di prova
-  (di norma `aal2`, canale `web`).
+- `utenteDiProva(chi, { aal?, canale? } = {}): Utente`: un utente vero del database di prova,
+  canale `web`. Entra come entrerebbe in produzione: in `aal2` chi ha un'app di autenticazione
+  (`admin`, `socio`, `investitore`, `disattivato`), con la sola password (`aal1`) gli altri.
 - `come<T>(pg, chi, testo, parametri = [], opzioni = {})` → `{ righe, toccate, errore, codice }`:
   SQL diretto come `chi` (anche `"anon"` o `"servizio"`), poi annulla tutto. `comeEConferma(…)`
-  conferma: serve a preparare i dati.
+  conferma: serve a preparare i dati. Le opzioni: `aal` (di norma `aal2`), `canale`,
+  `secondaVerifica` (`"attiva"`, `"assente"`, `"taciuta"`: che cosa dice il server dell'app della
+  persona; di norma `attiva` con `aal2` e `assente` con `aal1`), `tokenSupabase`.
 - `valoriAmmessi(pg, tabella, colonna): Promise<string[]>` (da `./aiuto-moduli`): i valori ammessi
   dal vincolo check della colonna, letti da `pg_constraint`, in ordine. Per la prova «i valori del
   codice sono quelli dei vincoli del database», senza copiarla:
@@ -776,7 +790,8 @@ I dati finti di `test/db/aiuto.ts` (usa le chiavi, mai uuid scritti a mano):
 
 Cosa provare, per ruolo: `socio` (o `admin`) in `aal2` legge e scrive ciò che il modulo
 promette; `socio` e `admin` con `{ aal: "aal1" }` non leggono niente (update `non_trovato`,
-insert `permesso`); un investitore non vede mai i dati dell'altro (`investitore` contro
+insert `permesso`), e nemmeno `investitore` con `{ aal: "aal1" }`, che ha l'app attiva e non ha
+ancora scritto il codice; un investitore non vede mai i dati dell'altro (`investitore` contro
 `investitore2`); i collaboratori vedono solo i cantieri assegnati (`tecnico` A, `tecnico_b` B,
 nessuno C) e un'impresa solo i suoi preventivi, SAL e pagamenti; i clienti solo i loro cantieri;
 `disattivato` ed `estraneo` niente.
