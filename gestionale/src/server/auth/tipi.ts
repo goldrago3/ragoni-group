@@ -40,7 +40,10 @@ export interface AttivazioneMfa {
 
 export interface ServizioAccesso {
   leggiSessione(): Promise<SessioneAccesso | null>;
-  /** Password giusta: sessione aperta (aal1). Sbagliata: false, senza dire perché. */
+  /**
+   * Password giusta: sessione nuova (aal1), e quella che il browser aveva prima, se ne aveva una,
+   * chiusa. Sbagliata: false, senza dire perché, e la sessione di prima resta com'è.
+   */
   accedi(email: string, password: string): Promise<{ ok: true; utenteId: string; serveMfa: boolean } | { ok: false }>;
   verificaMfa(codice: string): Promise<boolean>;
   iniziaAttivazioneMfa(): Promise<AttivazioneMfa>;

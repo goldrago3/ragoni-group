@@ -91,6 +91,39 @@ async function secondaVerificaAttiva(supabase: SupabaseClient, utenteId: string)
   return conFattoreVerificato(data.user);
 }
 
+/**
+ * Il token d'accesso della sessione che il browser ha adesso, se ne ha una. Si legge dal cookie con
+ * getSession(), ed è l'unico uso che se ne fa: non decide niente (i dati dell'utente che il cookie
+ * porta accanto al token non sono firmati, e qui non si toccano), dice solo a Supabase quale
+ * sessione chiudere, e Supabase il token lo ricontrolla da sé.
+ */
+async function tokenInUso(supabase: SupabaseClient): Promise<string | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    return typeof token === "string" && token ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Chiude su Supabase la sessione di quel token, e solo quella (POST /logout con scope «local»).
+ * Serve dopo un accesso riuscito, per la sessione che il browser aveva prima. Se non riesce
+ * l'accesso vale lo stesso: resta una riga nei log, e quella sessione nel gestionale scade da sola.
+ * 401, 403 e 404 vogliono dire che era già chiusa o scaduta: non sono errori.
+ */
+async function chiudiSessioneDi(supabase: SupabaseClient, token: string): Promise<void> {
+  try {
+    const { error } = await supabase.auth.admin.signOut(token, "local");
+    if (error && ![401, 403, 404].includes(error.status ?? 0)) {
+      console.error("[accesso] sessione precedente non chiusa:", error.status ?? error.name);
+    }
+  } catch (errore) {
+    console.error("[accesso] sessione precedente non chiusa:", errore instanceof Error ? errore.name : typeof errore);
+  }
+}
+
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
@@ -155,9 +188,15 @@ export function accessoSupabase(): ServizioAccesso {
 
     async accedi(email, password) {
       const supabase = await clientUtente();
+      // La sessione che il browser ha già: lasciata a metà dell'accesso, o aperta dal link di
+      // un'email. Il token si legge prima, perché l'accesso lo sostituisce nei cookie.
+      const prima = await tokenInUso(supabase);
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       fermaSeGuasto(error, "accesso con la password");
       if (error || !data.user) return { ok: false };
+      // Accesso riuscito: quella di prima si chiude (ASVS V7.2.4; SICUREZZA.md, lacuna C39). Con
+      // una password sbagliata resta com'è: chi sbaglia a metà di un recupero non lo perde.
+      if (prima && prima !== data.session?.access_token) await chiudiSessioneDi(supabase, prima);
       // I fattori sono quelli della risposta di Supabase a questo accesso, non quelli di un cookie.
       return { ok: true, utenteId: data.user.id, serveMfa: conFattoreVerificato(data.user) };
     },

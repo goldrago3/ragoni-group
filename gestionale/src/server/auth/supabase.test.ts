@@ -9,7 +9,8 @@
 // il cookie porta accanto al token, che il browser può riscrivere. Poi i link dell'email e il
 // cambio della password (lacuna C24): il link dice quale sessione ha aperto, e la password attuale,
 // quando c'è, arriva anche a Supabase. E com'è nata la sessione (lacuna C38): dalla password solo se
-// lo dice il metodo «password» nel claim «amr» del token firmato.
+// lo dice il metodo «password» nel claim «amr» del token firmato. Con la password all'accesso, la
+// sessione che il browser aveva prima si chiude dopo un accesso riuscito (lacuna C39).
 import { AuthApiError, AuthRetryableFetchError, AuthSessionMissingError, AuthUnknownError, type AuthError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { accessoSupabase, eGuasto, GuastoSupabase } from "./supabase";
@@ -22,6 +23,7 @@ const client = vi.hoisted(() => {
     auth: {
       getClaims: vi.fn(),
       getUser: vi.fn(),
+      getSession: vi.fn(),
       signInWithPassword: vi.fn(),
       signOut: vi.fn(async () => ({ error: null })),
       verifyOtp: vi.fn(),
@@ -33,6 +35,8 @@ const client = vi.hoisted(() => {
         listFactors: vi.fn(),
         challengeAndVerify: vi.fn(),
       },
+      // POST /logout con il token di una sessione: chiude quella, non quella del client.
+      admin: { signOut: vi.fn() },
     },
   };
 });
@@ -61,6 +65,9 @@ const FATTORE_A_META = { id: "fattore-a-meta", status: "unverified", factor_type
 beforeEach(() => {
   vi.clearAllMocks();
   client.auth.mfa.listFactors.mockResolvedValue({ data: { all: [FATTORE], totp: [FATTORE], phone: [] }, error: null });
+  // Di solito chi apre il modulo d'accesso non ha nessuna sessione nei cookie.
+  client.auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
+  client.auth.admin.signOut.mockResolvedValue({ data: null, error: null });
 });
 
 describe("che cosa è un guasto", () => {
@@ -92,6 +99,101 @@ describe("password all'accesso", () => {
     client.auth.signInWithPassword.mockResolvedValue(risposta([FATTORE_A_META]));
     expect(await accessoSupabase().accedi("persona@esempio.test", "giusta")).toEqual({ ok: true, utenteId: "utente-finto", serveMfa: false });
     expect(client.auth.mfa.getAuthenticatorAssuranceLevel).not.toHaveBeenCalled();
+  });
+
+  // SICUREZZA.md, lacuna C39 (ASVS V7.2.4). Chi rientra dal modulo d'accesso ha a volte ancora una
+  // sessione nei cookie: lasciata tra la password e il codice, o aperta dal link di un recupero non
+  // finito. L'accesso nuovo la sostituisce nel browser, ma per Supabase resterebbe aperta.
+  describe("la sessione che il browser aveva prima", () => {
+    const ENTRATO = { ok: true, utenteId: "utente-finto", serveMfa: false };
+    /** Quello che getSession legge dal cookie: i dati dell'utente accanto al token non sono firmati, e chi li tocca qui fallisce. */
+    const diPrima = (token: unknown) => ({
+      data: {
+        session: {
+          access_token: token,
+          get user(): never {
+            throw new Error("I dati dell'utente del cookie non si leggono.");
+          },
+        },
+      },
+      error: null,
+    });
+    const nuova = (token = "token-nuovo") => ({ data: { user: { id: "utente-finto" }, session: { access_token: token } }, error: null });
+
+    it("dopo un accesso riuscito si chiude, e solo quella: con il suo token e scope «local»", async () => {
+      client.auth.getSession.mockResolvedValue(diPrima("token-di-prima"));
+      client.auth.signInWithPassword.mockResolvedValue(nuova());
+      expect(await accessoSupabase().accedi("persona@esempio.test", "giusta")).toEqual(ENTRATO);
+      expect(client.auth.admin.signOut).toHaveBeenCalledTimes(1);
+      expect(client.auth.admin.signOut).toHaveBeenCalledWith("token-di-prima", "local");
+      // Il token si legge prima dell'accesso (che lo sostituisce nei cookie) e la chiusura viene dopo.
+      const ordine = (finta: { mock: { invocationCallOrder: number[] } }) => finta.mock.invocationCallOrder[0] ?? 0;
+      expect(ordine(client.auth.getSession)).toBeLessThan(ordine(client.auth.signInWithPassword));
+      expect(ordine(client.auth.signInWithPassword)).toBeLessThan(ordine(client.auth.admin.signOut));
+      // La sessione appena aperta resta: signOut del client, che chiude quella dei cookie, non si chiama.
+      expect(client.auth.signOut).not.toHaveBeenCalled();
+    });
+
+    it("con una password sbagliata resta com'è: chi sbaglia a metà di un recupero non lo perde", async () => {
+      client.auth.getSession.mockResolvedValue(diPrima("token-di-prima"));
+      client.auth.signInWithPassword.mockResolvedValue(senzaUtente(PASSWORD_SBAGLIATA()));
+      expect(await accessoSupabase().accedi("persona@esempio.test", "sbagliata")).toEqual({ ok: false });
+      expect(client.auth.admin.signOut).not.toHaveBeenCalled();
+      expect(client.auth.signOut).not.toHaveBeenCalled();
+    });
+
+    it.each(GUASTI)("%s all'accesso: resta com'è, e il guasto si lancia", async (_nome, errore) => {
+      client.auth.getSession.mockResolvedValue(diPrima("token-di-prima"));
+      client.auth.signInWithPassword.mockResolvedValue(senzaUtente(errore()));
+      await expect(accessoSupabase().accedi("persona@esempio.test", "qualunque")).rejects.toBeInstanceOf(GuastoSupabase);
+      expect(client.auth.admin.signOut).not.toHaveBeenCalled();
+    });
+
+    it("senza una sessione di prima, o con un cookie che non porta un token, non c'è niente da chiudere", async () => {
+      client.auth.signInWithPassword.mockResolvedValue(nuova());
+      const casi: [string, unknown][] = [
+        ["nessuna sessione", { data: { session: null }, error: null }],
+        ["sessione che Supabase non trova", { data: { session: null }, error: new AuthSessionMissingError() }],
+        ["token vuoto", diPrima("")],
+        ["token assente", diPrima(undefined)],
+        ["token che non è un testo", diPrima(12345)],
+        // Lo stesso token dell'accesso appena fatto non è «quella di prima».
+        ["il token nuovo", diPrima("token-nuovo")],
+      ];
+      for (const [nome, caso] of casi) {
+        client.auth.getSession.mockResolvedValue(caso);
+        expect(await accessoSupabase().accedi("persona@esempio.test", "giusta"), nome).toEqual(ENTRATO);
+      }
+      // Anche se leggere il cookie fallisce, si entra.
+      client.auth.getSession.mockRejectedValue(new Error("cookie illeggibile"));
+      expect(await accessoSupabase().accedi("persona@esempio.test", "giusta")).toEqual(ENTRATO);
+      expect(client.auth.admin.signOut).not.toHaveBeenCalled();
+    });
+
+    it("se la chiusura non riesce l'accesso vale lo stesso, e nei log resta solo lo stato", async () => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      client.auth.getSession.mockResolvedValue(diPrima("token-di-prima"));
+      client.auth.signInWithPassword.mockResolvedValue(nuova());
+
+      // Già chiusa o scaduta: per Supabase il token non vale più. Non è un errore, e non si scrive niente.
+      for (const stato of [401, 403, 404]) {
+        client.auth.admin.signOut.mockResolvedValue({ data: null, error: new AuthApiError("Sessione non trovata", stato, "session_not_found") });
+        expect(await accessoSupabase().accedi("persona@esempio.test", "giusta")).toEqual(ENTRATO);
+      }
+      expect(log).not.toHaveBeenCalled();
+
+      // Supabase non risponde, o la libreria lancia: si entra, e resta una riga senza token né email.
+      client.auth.admin.signOut.mockResolvedValue({ data: null, error: new AuthRetryableFetchError("Service Unavailable", 503) });
+      expect(await accessoSupabase().accedi("persona@esempio.test", "giusta")).toEqual(ENTRATO);
+      client.auth.admin.signOut.mockRejectedValue(new TypeError("fetch failed"));
+      expect(await accessoSupabase().accedi("persona@esempio.test", "giusta")).toEqual(ENTRATO);
+      expect(log).toHaveBeenCalledTimes(2);
+      const scritto = JSON.stringify(log.mock.calls);
+      expect(scritto).toContain("sessione precedente non chiusa");
+      expect(scritto).not.toContain("token-di-prima");
+      expect(scritto).not.toContain("persona@esempio.test");
+      log.mockRestore();
+    });
   });
 });
 

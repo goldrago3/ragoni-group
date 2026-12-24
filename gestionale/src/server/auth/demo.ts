@@ -73,6 +73,13 @@ async function sessioneValida(id: string): Promise<RigaSessione | null> {
   );
 }
 
+/** Chiude una sessione nel database: da quel momento il suo cookie non vale più, ovunque sia. */
+async function chiudiRiga(id: string): Promise<void> {
+  await come(identitaServizio, (tx) =>
+    tx.esegui(sql`update demo.sessioni set revocata_il = now() where id = ${id} and revocata_il is null`),
+  );
+}
+
 /**
  * Apre una sessione per la persona e ne dà l'id (a cui si lega il permesso della password dopo un
  * link). `conPassword` dice com'è nata: dal modulo d'accesso, o dal link di un'email.
@@ -144,6 +151,9 @@ export function accessoDemo(): ServizioAccesso {
       // La verifica gira anche se l'utente non esiste: stessi tempi, nessun indizio.
       const giusta = await verifica(password, riga?.password);
       if (!riga || !giusta) return { ok: false };
+      // Come con Supabase: dopo un accesso riuscito la sessione che il browser aveva prima si chiude.
+      const prima = await idSessione();
+      if (prima) await chiudiRiga(prima);
       await apriSessione(riga.id, true);
       return { ok: true, utenteId: riga.id, serveMfa: riga.totp_segreto !== null };
     },
@@ -210,11 +220,7 @@ export function accessoDemo(): ServizioAccesso {
 
     async esci() {
       const id = await idSessione();
-      if (id) {
-        await come(identitaServizio, (tx) =>
-          tx.esegui(sql`update demo.sessioni set revocata_il = now() where id = ${id} and revocata_il is null`),
-        );
-      }
+      if (id) await chiudiRiga(id);
       await cancellaCookie();
     },
 
