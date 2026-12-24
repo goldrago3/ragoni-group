@@ -19,7 +19,10 @@ Il 24 dicembre comincia il secondo giro di correzioni, dalla seconda verifica (`
 migrazione 0048, D-076): chiusa C23, chiusa in parte C8; V6.8.4 sale da Parziale a Fatto. Poi la
 password scelta senza quella attuale (`e3a5782`, senza migrazioni, D-077): chiusa C24, V6.2.3 sale
 da Parziale a Fatto; nuove C38 (le sessioni nate da un link dell'email) e K12 (un'impostazione di
-Supabase). Le altre lacune del secondo giro (C38, C28, C31, C29, C30, C13) sono ancora aperte.
+Supabase). Poi le sessioni nate da un link (`73de7de`, D-078) e la sessione di prima all'accesso
+(`cd93506`, D-079), senza migrazioni: chiuse C38 e C39, V6.4.3 sale da Parziale a Fatto; nuove C40
+(attivare l'app di autenticazione non chiede di nuovo la password) e K13 (un'altra impostazione di
+Supabase). Le altre lacune del secondo giro (C28, C31, C29, C30, C13, C40) sono ancora aperte.
 
 Come leggere questo documento:
 
@@ -45,15 +48,15 @@ Come leggere questo documento:
 - A ogni richiesta il server prende nel database il ruolo della persona: le policy RLS valgono sempre. Ogni tabella ha la RLS e la policy `solo_dal_server`; una prova automatica controlla tutte le tabelle per 22 identità (sette con la sola password, con e senza l'app di autenticazione) e per un token di Supabase senza canale.
 - Le pagine hanno una CSP con nonce, HSTS e `frame-ancestors 'none'`, che c'è anche sui file statici e sui rifiuti. I cookie di sessione sono HttpOnly, Secure e SameSite=Lax. Le modifiche che arrivano da un'altra origine sono rifiutate e lasciano una riga nei log.
 - Le sessioni scadono dopo 60 minuti senza attività e comunque 12 ore dopo l'accesso. A ogni uscita, anche con la sessione già scaduta, il browser riceve `Clear-Site-Data` e toglie cache, cookie e memoria del sito; alla scadenza solo cache e cookie, perché le foto e le bozze del sopralluogo fatte senza rete restano a chi rientra (D-050, D-054).
-- Accesso: blocco dopo 5 errori in 15 minuti per email, che le richieste in parallelo non scavalcano, e dopo 30 tentativi per IP, con messaggi uguali per ogni errore; se Supabase non risponde il tentativo non conta. Blocco e limiti valgono solo nel modulo del gestionale: chi chiama Supabase Auth direttamente con la chiave pubblicabile trova solo i limiti di Supabase (K10, K11). Senza la password attuale la password si sceglie solo nella sessione aperta da un link dell'email (invito o recupero), finché vale il permesso che il server scrive in quel momento, e poi si rientra con la password nuova (D-077). Una sessione aperta da un link di recupero vale però ancora come una nata dalla password (C38).
+- Accesso: blocco dopo 5 errori in 15 minuti per email, che le richieste in parallelo non scavalcano, e dopo 30 tentativi per IP, con messaggi uguali per ogni errore; se Supabase non risponde il tentativo non conta. Blocco e limiti valgono solo nel modulo del gestionale: chi chiama Supabase Auth direttamente con la chiave pubblicabile trova solo i limiti di Supabase (K10, K11). Senza la password attuale la password si sceglie solo nella sessione aperta da un link dell'email (invito o recupero), finché vale il permesso che il server scrive in quel momento, e poi si rientra con la password nuova (D-077). Nel gestionale si entra solo con una sessione nata dalla password: quella che il link di un'email apre serve a scegliere la password e a nient'altro, e chi rientra con la password chiude la sessione che il browser aveva prima (D-078, D-079).
 - Password nuove: da 12 caratteri a 72 byte, non tra le 10.000 più usate, senza il nome dell'azienda, il nome della persona o la sua email (D-049).
 - Codici fiscali, IBAN e dati dei documenti d'identità sono cifrati con AES-256-GCM; la chiave si cambia e i dati si ricifrano da Impostazioni → Chiavi di cifratura (§6).
 - Il registro attività è in sola aggiunta, anche per il proprietario delle tabelle, con una catena di impronte SHA-256; gli eventi li scrive solo il server, anche codici sbagliati, token MCP rifiutati e pagine del ruolo sbagliato. Il proprietario può però spegnere il trigger e ricalcolare la catena, che non ha chiave (C27).
 - I file stanno in un bucket privato, con link firmati da 1 a 10 minuti per aprirli ma di 2 ore per caricarli (C26), e tipo e dimensione controllati; i file mandati e mai confermati li toglie la pulizia notturna, dopo un giorno (0035). Le scansioni dei documenti d'identità le legge e le carica solo l'amministratore, e solo lui cancella documenti (0040). Claude entra con token personali (MCP) che hanno i permessi della persona.
 - L'area dell'investitore (0036, D-055, D-057) mostra a ogni investitore solo le sue operazioni, i suoi movimenti, i suoi avvisi e i documenti segnati per lui: il contratto di un altro investitore della stessa operazione risponde 404 come un documento che non esiste. Le sue funzioni del database non danno niente senza il canale del server. Del codice fiscale l'area sa solo se c'è; dell'IBAN, se c'è e le ultime tre cifre. La richiesta dei propri dati vale una al giorno per persona. Investitori e clienti cambiano la password ed escono da tutti i dispositivi dal loro profilo.
 - Ragoni Renovation e le fatture (0039, 0040, 0041; D-058–D-060): il cliente Renovation non legge la sua scheda di trattativa, e la nota interna delle fatture sta in una tabella che leggono solo gli interni. Il codice fiscale dei privati, per il file FatturaPA, lo legge solo l'amministratore. Il file si scarica controllato con lo schema ufficiale, come allegato e senza cache; l'invio allo SDI è ancora simulato. La ricerca globale trova anche offerte e incarichi, con i permessi di chi cerca. Esportazione e cancellazione dei dati di una persona coprono anche avvisi, note AI, offerte e incarichi.
-- ASVS: su 253 requisiti, **117 Fatto, 38 Parziale, 4 Da fare, 18 Configurazione, 76 Non applicabile** (dopo la chiusura di C24, il 24 dicembre; dopo quella di C23, lo stesso giorno, erano 116 Fatto e 39 Parziale; dopo area dell'investitore e cruscotto, e uguali dopo Renovation e documenti, fatture e scadenze, erano 115 Fatto e 40 Parziale; dopo l'integrazione di rubrica e sopralluogo 114 e 41, dopo il primo giro di correzioni 116 e 39, prima 98 e 51). Nessuna lacuna di gravità alta confermata.
-- Le lacune più importanti (gravità media), tutte aperte: MFA facoltativa per collaboratori, investitori e clienti (C5, da decidere: DA_FARE 21); password già violate non controllate finché Supabase non le controlla (K3); MFA sui pannelli di GitHub, Vercel e Supabase (K5); limiti di Supabase Auth per chi lo chiama direttamente (K10); password cambiabile senza quella attuale da chi chiama Supabase direttamente con il token di una sessione, finché l'impostazione non è accesa (K12). Le correzioni del primo giro e quelle del secondo sono nel §5.1.
+- ASVS: su 253 requisiti, **118 Fatto, 37 Parziale, 4 Da fare, 18 Configurazione, 76 Non applicabile** (dopo la chiusura di C38 e C39, il 24 dicembre; dopo quella di C24, lo stesso giorno, erano 117 Fatto e 38 Parziale; dopo quella di C23 116 Fatto e 39 Parziale; dopo area dell'investitore e cruscotto, e uguali dopo Renovation e documenti, fatture e scadenze, erano 115 Fatto e 40 Parziale; dopo l'integrazione di rubrica e sopralluogo 114 e 41, dopo il primo giro di correzioni 116 e 39, prima 98 e 51). Nessuna lacuna di gravità alta confermata.
+- Le lacune più importanti (gravità media), tutte aperte: MFA facoltativa per collaboratori, investitori e clienti (C5, da decidere: DA_FARE 21); password già violate non controllate finché Supabase non le controlla (K3); MFA sui pannelli di GitHub, Vercel e Supabase (K5); limiti di Supabase Auth per chi lo chiama direttamente (K10); password cambiabile senza quella attuale da chi chiama Supabase direttamente con il token di una sessione, finché l'impostazione non è accesa (K12; per le sessioni vecchie c'è anche K13, di gravità bassa). Le correzioni del primo giro e quelle del secondo sono nel §5.1.
 - Fuori perimetro: il sito pubblico (Astro, `src/` alla radice), salvo il database condiviso; la configurazione delle piattaforme (Supabase, Vercel, GitHub), che sta in DA_FARE_LUCA ed è qui solo citata.
 - Operazioni e cassa sono valutati per ciò che garantiscono le fondamenta. Rubrica e sopralluogo, chiusi dopo, anche per dati riservati, memoria del telefono, caricamenti e uscita (D-052–D-054). Area dell'investitore e cruscotto, chiusi l'11 dicembre, anche per isolamento tra investitori, risposte uguali per l'altrui e per l'inesistente, dati riservati del profilo, limite delle richieste dei dati e pagine d'errore (D-055–D-057). Ragoni Renovation e documenti, fatture e scadenze, chiusi l'11 dicembre, anche per scheda di trattativa e note interne fuori dalla vista del cliente, documenti d'identità solo per l'amministratore, file FatturaPA, ricerca globale e dati personali nell'esportazione e nella cancellazione (D-058–D-060). In costruzione, valutati solo per ciò che garantiscono le fondamenta: area del cliente, importazione, gestione del sito.
 
@@ -102,7 +105,7 @@ Brief: 21 Fatto, 7 Parziale, 1 Configurazione: gli stati non cambiano con il pri
 | V3 Sicurezza del frontend web | 14 | 1 | 1 | 1 | 2 | 19 |
 | V4 API e servizi web | 2 | 1 | 0 | 3 | 4 | 10 |
 | V5 Gestione dei file | 7 | 0 | 2 | 0 | 0 | 9 |
-| V6 Autenticazione | 18 | 8 | 0 | 2 | 7 | 35 |
+| V6 Autenticazione | 19 | 7 | 0 | 2 | 7 | 35 |
 | V7 Gestione delle sessioni | 8 | 5 | 1 | 1 | 3 | 18 |
 | V8 Autorizzazione | 6 | 0 | 0 | 0 | 1 | 7 |
 | V9 Token autonomi | 4 | 0 | 0 | 0 | 3 | 7 |
@@ -114,12 +117,13 @@ Brief: 21 Fatto, 7 Parziale, 1 Configurazione: gli stati non cambiano con il pri
 | V15 Codifica e architettura sicure | 7 | 4 | 0 | 1 | 1 | 13 |
 | V16 Registri ed errori | 11 | 4 | 0 | 1 | 0 | 16 |
 | V17 WebRTC | 0 | 0 | 0 | 0 | 7 | 7 |
-| **Totale** | **117** | **38** | **4** | **18** | **76** | **253** |
+| **Totale** | **118** | **37** | **4** | **18** | **76** | **253** |
 
-Dei 177 requisiti applicabili, 117 sono Fatto (circa il 66%; prima della chiusura di C24 erano 116,
-prima di quella di C23 115, dopo l'integrazione di rubrica e sopralluogo 114, dopo il primo giro di
-correzioni 116, dopo la revisione 98, prima 106). I «Non applicabile» sono quasi tutti in V10
-(niente OAuth), V17 (niente WebRTC) e V1 (iniezioni in tecnologie che il gestionale non usa).
+Dei 177 requisiti applicabili, 118 sono Fatto (circa il 67%; prima della chiusura di C38 erano 117,
+prima di quella di C24 116, prima di quella di C23 115, dopo l'integrazione di rubrica e sopralluogo
+114, dopo il primo giro di correzioni 116, dopo la revisione 98, prima 106). I «Non applicabile»
+sono quasi tutti in V10 (niente OAuth), V17 (niente WebRTC) e V1 (iniezioni in tecnologie che il
+gestionale non usa).
 
 Cambiati con il primo giro di correzioni (22 requisiti): a Fatto V3.4.6, V4.1.3, V6.1.2, V6.2.4,
 V6.2.8, V6.2.11, V7.1.1, V7.3.1, V7.3.2, V7.4.4, V11.5.1, V12.3.1, V12.3.2, V12.3.4, V14.3.1,
@@ -127,10 +131,13 @@ V15.1.2, V15.3.6, V16.3.1, V16.5.3; a Parziale V6.2.12 (era Configurazione) e V1
 uno scende, V6.2.9, da Fatto a Parziale (72 byte). Restano Parziale, anche se il giro li ha toccati,
 V6.3.1, V16.3.3 e V16.4.2: il motivo è nella loro riga.
 
-Cambiati con il secondo giro di correzioni, fin qui (C23, D-076; C24, D-077): a Fatto V6.8.4 e
-V6.2.3. Restano Parziale, con la riga aggiornata, V6.3.3 (la seconda verifica è ancora facoltativa
-per tre ruoli, C5), V6.3.4, V6.4.3 e V7.5.1 (una sessione aperta da un link di recupero vale ancora
-come una nata dalla password, C38), V7.4.3 (i token MCP, C28) e V7.4.1 (C8, chiusa in parte).
+Cambiati con il secondo giro di correzioni, fin qui (C23, D-076; C24, D-077; C38, D-078; C39,
+D-079): a Fatto V6.8.4, V6.2.3 e V6.4.3. Restano Parziale, con la riga aggiornata, V6.3.3 (la
+seconda verifica è ancora facoltativa per tre ruoli, C5), V6.3.4 (Supabase Auth chiamato
+direttamente: K10, K11, K12), V7.5.1 (la prima app di autenticazione si attiva senza riscrivere la
+password, C40; e K12), V16.3.2 (i rifiuti del database, C9), V7.4.3 (i token MCP, C28) e V7.4.1 (C8,
+chiusa in parte). V7.2.4 era già Fatto per i token nuovi: ora l'accesso chiude anche la sessione di
+prima (C39).
 
 Cambiati con l'integrazione di rubrica e sopralluogo (2 requisiti): V14.3.1 e V14.3.3 da Fatto a
 Parziale. Alla scadenza della sessione il browser tiene la memoria del sito, per non perdere le foto
@@ -287,7 +294,9 @@ Vie d'accesso (V6.1.3, V6.3.4). La revisione ha aggiunto la via 8, che mancava:
 
 1. Browser: email e password con Supabase Auth, poi codice TOTP (obbligatorio per amministratori e
    soci; gli altri ruoli scelgono se attivarlo, e a chi l'ha attivato serve sempre), poi cookie di
-   sessione HttpOnly (`src/server/auth/`).
+   sessione HttpOnly (`src/server/auth/`). È la sola via che apre una sessione di lavoro:
+   `utenteCorrente` accetta solo le sessioni nate dalla password (D-078), e un accesso riuscito
+   chiude la sessione che il browser aveva prima (D-079).
 2. Invito: link dell'email di Supabase con `token_hash`, pagina con pulsante in POST (D-024). Il
    pulsante apre la sessione e scrive il permesso di scegliere la password: un cookie HttpOnly
    firmato, legato a quella sessione, che vale un'ora (`apriDaLink` in `accesso.ts`,
@@ -297,9 +306,10 @@ Vie d'accesso (V6.1.3, V6.3.4). La revisione ha aggiunto la via 8, che mancava:
 3. Recupero password: link dell'email, pulsante in POST, permesso di un quarto d'ora legato alla
    sessione aperta dal link; solo per chi ha un profilo attivo. Se la MFA è attiva serve prima il
    codice (`scegliPassword`); «MFA attiva» lo dice Supabase Auth, non il cookie (D-076). Salvata la
-   password si esce da tutti i dispositivi e si rientra dalla via 1. Fino a quel momento, però, la
-   sessione aperta dal link vale come una nata dalla password: a chi non ha un'app di autenticazione
-   apre il gestionale senza password (C38).
+   password si esce da tutti i dispositivi e si rientra dalla via 1. La sessione aperta dal link,
+   qui come nell'invito, non è un accesso: `utenteCorrente` non le dà una persona, quindi né pagine
+   né dati, nemmeno dopo il codice. Serve a scegliere la password, a scrivere il codice prima di
+   sceglierla e a uscire (D-078).
 4. Token MCP personale (`Authorization: Bearer rg_…`) su `/api/mcp`, solo amministratori e soci.
 5. Cron di Vercel su `/api/conservazione` con `CRON_SECRET` (confronto a tempo costante,
    `src/server/cron.ts`): non è una persona, usa l'identità di servizio.
@@ -312,7 +322,8 @@ Vie d'accesso (V6.1.3, V6.3.4). La revisione ha aggiunto la via 8, che mancava:
    niente (prova «token di Supabase senza canale» in `permessi.test.ts`). Per Supabase Auth no: lì non
    valgono blocco, limiti per IP e controlli del server, solo i limiti di Supabase. Il gestionale non
    usa questa via; oggi la chiave pubblicabile sta solo sul server, ma Supabase non la considera
-   segreta (C2, K10, K11).
+   segreta (C2, K10, K11). Una sessione aperta lì senza password, per esempio con un link magico,
+   nel gestionale non entra: nel suo token manca il metodo `password` (D-078).
 
 Difese contro i tentativi (V6.1.1), in `src/server/auth/accesso.ts` (D-017, D-049): 5 errori in 15
 minuti per email, contati a parte per password e codice, poi blocco ed evento `blocco_accesso`. Il
@@ -350,10 +361,10 @@ e nessuna email resta bloccata. Chi chiama Supabase Auth direttamente (via 8) tr
 | V6.3.1 | Difese da credential stuffing e forza bruta | Parziale | Limiti per email e per IP nel gestionale, conto per email sotto lucchetto e guasti di Supabase che non contano (paragrafo sopra, prove in `test/db/accesso.test.ts`). Ma Supabase Auth, che controlla password e codici, si raggiunge anche direttamente con la chiave pubblicabile, e lì valgono solo i limiti di Supabase per IP (via 8, C2, K10, K11). |
 | V6.3.2 | Nessun account predefinito | Fatto | Il primo amministratore lo crea Luca (DA_FARE 8); gli utenti dimostrativi esistono solo in demo. |
 | V6.3.3 | MFA, o combinazione equivalente, per accedere | Parziale | Obbligatoria per amministratori e soci, anche nel database (`ruolo_attivo()`, `e_admin()` in 0004); facoltativa per collaboratori, investitori e clienti (C5). A chi di loro l'ha attivata il codice serve sempre, anche per il database: con la sola password `ruolo_attivo()` non dà il ruolo (0048, D-076; prove `test/db/permessi.test.ts`, `test/db/sessioni.test.ts`, `e2e/accesso.spec.ts`). |
-| V6.3.4 | Nessuna via d'accesso non documentata | Parziale | Paragrafo «Vie d'accesso», dove mancava la via 8 (Supabase chiamato direttamente), ora aggiunta; demo bloccata da `next.config.ts` e `modalitaDemo()`. Per i dati la via 8 è chiusa dalla 0031, ma i controlli non sono uguali su tutte le vie: Supabase Auth chiamato direttamente non ha blocco né limiti del gestionale (K10, K11) e, finché l'impostazione non è accesa, cambia la password senza quella attuale (K12); la sessione aperta da un link di recupero vale come una nata dalla password, senza password e senza passare dal blocco dei tentativi (C38). |
+| V6.3.4 | Nessuna via d'accesso non documentata | Parziale | Paragrafo «Vie d'accesso», dove mancava la via 8 (Supabase chiamato direttamente), ora aggiunta; demo bloccata da `next.config.ts` e `modalitaDemo()`. Per i dati la via 8 è chiusa dalla 0031, ma i controlli non sono uguali su tutte le vie: Supabase Auth chiamato direttamente non ha blocco né limiti del gestionale (K10, K11) e, finché l'impostazione non è accesa, cambia la password senza quella attuale (K12). Il link di un'email non è più una via per entrare: la sessione che apre serve solo a scegliere la password, e un link magico chiesto a Supabase direttamente nel gestionale non apre niente (C38 chiusa, D-078; prove `test/db/sessioni.test.ts`, `e2e/password.spec.ts`). |
 | V6.4.1 | Password iniziali e codici d'attivazione casuali e con scadenza | Fatto | Nessuna password iniziale: l'invito è un link di Supabase e la persona sceglie la password; l'invito del gestionale scade dopo 7 giorni (`inviti`, 0004). |
 | V6.4.2 | Niente suggerimenti di password né domande segrete | Fatto | Non esistono. |
-| V6.4.3 | Recupero password sicuro, che non salta la MFA | Parziale | Il link si apre con un pulsante (D-024) e dà, solo alla sessione che apre, il permesso di scegliere la password per un quarto d'ora (`apriDaLink`, `permesso-password.ts`). `scegliPassword` chiede il permesso e, se la MFA è attiva, il codice (`aal2`); poi chiude tutte le sessioni e si rientra con la password nuova (D-077). Recupero limitato per email e IP. «MFA attiva» è un dato verificato: lo dice Supabase Auth, non il cookie (D-076). L'invito non cambia più la password a chi ha già un profilo. Prove: `test/db/accesso.test.ts`, `e2e/password.spec.ts`. Con la MFA attiva anche Supabase rifiuta il cambio di password senza `aal2`: letto nel codice di Supabase Auth, da provare su staging (§7, punto 17). Resta che il link di recupero apre una sessione che, a chi non ha un'app, dà il gestionale anche senza scegliere una password nuova (C38). |
+| V6.4.3 | Recupero password sicuro, che non salta la MFA | Fatto | Il link si apre con un pulsante (D-024) e dà, solo alla sessione che apre, il permesso di scegliere la password per un quarto d'ora (`apriDaLink`, `permesso-password.ts`). `scegliPassword` chiede il permesso e, se la MFA è attiva, il codice (`aal2`); poi chiude tutte le sessioni e si rientra con la password nuova (D-077). La sessione del link non serve ad altro: nel gestionale non entra, nemmeno dopo il codice, e non attiva un'app di autenticazione (`conPassword`, `utenteCorrente`; D-078). Recupero limitato per email e IP. «MFA attiva» è un dato verificato: lo dice Supabase Auth, non il cookie (D-076). L'invito non cambia più la password a chi ha già un profilo. Prove: `test/db/accesso.test.ts`, `test/db/sessioni.test.ts`, `e2e/password.spec.ts` (anche il recupero di chi ha l'app). Con la MFA attiva anche Supabase rifiuta il cambio di password senza `aal2`: letto nel codice di Supabase Auth, da provare su staging (§7, punti 17 e 25). Un recupero lasciato a metà lascia su Supabase una sessione che il gestionale non accetta ma che lì vale finché non scade: la limitano K13 e K2. |
 | V6.4.4 | Fattore perso: identità verificata come all'iscrizione | Parziale | L'amministratore azzera la seconda verifica (D-025, `azzeraSecondaVerifica`, evento `mfa_azzerata`); manca la procedura scritta per riconoscere chi chiede (C21). |
 | V6.5.1 | TOTP e codici usabili una sola volta | Parziale | In produzione decide Supabase Auth: riuso entro i 30 secondi non verificato (dubbio). In demo il riuso è rifiutato (`ultimo_passo` in `src/server/auth/demo.ts`). |
 | V6.5.2 | Codici di recupero deboli conservati con hash | Non applicabile | Nessun codice di recupero (scelta D-025). |
@@ -387,8 +398,10 @@ telefono e dal computer insieme; la domanda se basti una sessione alla volta è 
 sessione finisce con «Esci» (quella), «Esci da tutti i dispositivi» (tutte), cambio della password da
 Sicurezza (le altre), password scelta dopo il link di recupero o d'invito (tutte, anche quella aperta
 dal link: D-077), azzeramento della MFA (tutte), disattivazione dell'utente (blocco alla richiesta
-successiva) e con la scadenza. Restano validi i token MCP, che si chiudono solo revocandoli o
-sospendendo la persona (C28).
+successiva) e con la scadenza. Un accesso riuscito chiude la sessione che quel browser aveva prima
+(D-079), e la sessione di un link rimasta senza permesso si chiude al primo passo dell'accesso che
+prova (D-078). Restano validi i token MCP, che si chiudono solo revocandoli o sospendendo la
+persona (C28).
 
 | ID | Requisito | Stato | Come e dove |
 |---|---|---|---|
@@ -398,7 +411,7 @@ sospendendo la persona (C28).
 | V7.2.1 | Token verificati da un servizio fidato | Fatto | Verifica solo sul server: `src/proxy.ts` e `leggiSessione` con `getClaims()`. |
 | V7.2.2 | Token dinamici, non chiavi statiche | Fatto | Token di Supabase per ogni sessione; token MCP personali, revocabili, con scadenza (`token_mcp`, 0004). |
 | V7.2.3 | Token di riferimento unici e casuali, almeno 128 bit | Configurazione | Piattaforma: i refresh token li genera Supabase (entropia da confermare). I token MCP hanno 32 byte casuali (`mcp/token.ts`). |
-| V7.2.4 | Token nuovo a ogni autenticazione | Fatto | Supabase emette token nuovi all'accesso e dopo il codice; `@supabase/ssr` sostituisce i cookie (`supabase.ts`). |
+| V7.2.4 | Token nuovo a ogni autenticazione, e quello di prima chiuso | Fatto | Supabase emette token nuovi all'accesso e dopo il codice; `@supabase/ssr` sostituisce i cookie (`supabase.ts`). Dopo un accesso riuscito la sessione che il browser aveva prima (lasciata tra la password e il codice, o aperta da un link) si chiude su Supabase, con il suo token (`accedi`, D-079). Prove: `src/server/auth/supabase.test.ts`, `e2e/accesso.spec.ts`; contro Supabase vero, §7, punto 25. |
 | V7.3.1 | Timeout d'inattività con nuova autenticazione | Fatto | Dopo 60 minuti senza attività la sessione si chiude e si rientra con password e, se attiva, codice (`valutaSessione` in `scadenza.ts`, usata dal proxy e da `utenteCorrente`). Prove: «dopo 60 minuti senza attività» in `src/proxy.test.ts` e `test/db/sessioni.test.ts`. In Supabase, secondo livello facoltativo (DA_FARE 4, passo 7). |
 | V7.3.2 | Durata massima assoluta della sessione | Fatto | 12 ore dall'accesso, anche con attività recente; l'ora dell'accesso viene da `amr`, firmato da Supabase (`oraAccessoDaAmr` in `scadenza.ts`); un token senza `amr` o senza `session_id` chiude la sessione. Prove: «12 ore» in `src/proxy.test.ts` e `test/db/sessioni.test.ts`. In Supabase, «Time-box» facoltativo (DA_FARE 4, passo 7). |
 | V7.4.1 | Dopo l'uscita la sessione non è più usabile | Parziale | L'uscita revoca il refresh token e cancella i cookie (`supabase.ts`). Per le sessioni con la sola password (`aal1`) il server chiede l'utente a Supabase a ogni lettura della sessione, e una sessione che Supabase non riconosce più non vale (D-076; prova `src/server/auth/supabase.test.ts`; contro Supabase vero, §7, punto 12). Con `aal2` il token d'accesso già emesso resta valido fino alla scadenza se le chiavi JWT sono asimmetriche (C8). |
@@ -406,7 +419,7 @@ sospendendo la persona (C28).
 | V7.4.3 | Dopo il cambio di un fattore, si possono chiudere le altre sessioni | Parziale | Il cambio della password da Sicurezza chiude le altre sessioni da solo (`esciAltrove` in `accesso.ts`); la password scelta dopo il recupero o l'invito le chiude tutte (`esciOvunque`, D-077; prove `test/db/accesso.test.ts`, `e2e/password.spec.ts`); l'azzeramento della MFA le chiude tutte (D-025). In tutti questi casi i token MCP restano validi (C28). |
 | V7.4.4 | Uscita facile e visibile su ogni pagina autenticata | Fatto | «Esci» nei gusci (`src/ui/guscio/Guscio.tsx`, `src/ui/navigazione.ts`, `src/ui/area/navigazione.ts`), in `/accesso/verifica` e in `/accesso/mfa`, dove mancava: sempre un modulo POST verso `/esci` (D-050). |
 | V7.4.5 | Gli amministratori chiudono le sessioni di un utente o di tutti | Parziale | Disattivare un utente lo blocca subito; azzerare la sua MFA chiude le sue sessioni. Manca un comando apposito, per uno o per tutti (C18). |
-| V7.5.1 | Nuova autenticazione completa prima di cambiare dati d'accesso | Parziale | Il cambio password dalla pagina Sicurezza chiede quella attuale; l'email non si cambia da soli; la MFA la azzera solo l'amministratore. Chi ha già un'app non ne aggiunge una seconda con la sola password: lo rifiutano `iniziaAttivazione` e `confermaAttivazione` (`src/server/auth/accesso.ts`), non solo la pagina, con `mfaAttiva` verificato (D-076; prova `test/db/accesso.test.ts`). Senza quella attuale la password si sceglie solo nella sessione aperta da un link dell'email, con il suo permesso (D-077). Ma la sessione aperta da un link di recupero vale come una nata dalla password: chi non ha un'app ne attiva una senza aver scritto la password (C38). E chi chiama Supabase direttamente cambia la password senza quella attuale finché l'impostazione non è accesa (K12). |
+| V7.5.1 | Nuova autenticazione completa prima di cambiare dati d'accesso | Parziale | Il cambio password dalla pagina Sicurezza chiede quella attuale; l'email non si cambia da soli; la MFA la azzera solo l'amministratore. Chi ha già un'app non ne aggiunge una seconda con la sola password: lo rifiutano `iniziaAttivazione` e `confermaAttivazione` (`src/server/auth/accesso.ts`), non solo la pagina, con `mfaAttiva` verificato (D-076; prova `test/db/accesso.test.ts`). Senza quella attuale la password si sceglie solo nella sessione aperta da un link dell'email, con il suo permesso (D-077), e quella sessione non attiva un'app né cambia la password da Sicurezza (D-078; prova `test/db/accesso.test.ts`). Ma chi è entrato con la password attiva la sua prima app senza riscriverla, anche ore dopo l'accesso (C40). E chi chiama Supabase direttamente cambia la password senza quella attuale finché l'impostazione non è accesa (K12). |
 | V7.5.2 | L'utente vede e chiude le sessioni attive | Parziale | «Esci da tutti i dispositivi» (pagina Sicurezza, POST `/esci` con `ovunque=1`; prove `src/app/esci/route.test.ts`, `e2e/accesso.spec.ts`); manca l'elenco delle sessioni; anche investitori e clienti, da «Profilo e sicurezza» (`ModuloUscita` verso POST `/esci` con `ovunque=1`, in un dialogo di conferma; D-055); «Esci da tutti i dispositivi» non chiude i token MCP (C28) e, se Supabase non risponde, lascia aperte le altre sessioni dicendo il contrario; con la sessione già scaduta pulisce solo questo dispositivo e dopo l'accesso riporta a Sicurezza, senza dire di ripeterlo (C31). |
 | V7.6.1 | Durata delle sessioni tra applicazione e provider come documentato | Non applicabile | Nessuna federazione. |
 | V7.6.2 | Nuove sessioni solo con consenso o azione esplicita | Non applicabile | Nessun SSO che apra sessioni da solo: ogni accesso parte dal modulo. |
@@ -625,7 +638,8 @@ Cosa si registra (V16.1.1):
   (token MCP rifiutati: gli sconosciuti al massimo 20 l'ora in tutto, gli altri uno ogni 10 minuti per
   token) e `permesso_negato` (pagina o azione del ruolo sbagliato, con il solo percorso, una volta ogni
   10 minuti per persona; dal 24/12 anche la password chiesta senza il permesso del link, con percorso
-  e motivo e un tetto suo, D-077) e, dalla 0036, `richiesta_dati` (la richiesta dei propri dati dall'area, una
+  e motivo e un tetto suo, D-077, e la sessione nata da un link che chiede una pagina o un passo di
+  chi è entrato con la password, con un altro tetto suo, D-078) e, dalla 0036, `richiesta_dati` (la richiesta dei propri dati dall'area, una
   al giorno per persona). Gli eventi li scrive solo il server o il ruolo di servizio. Colonne: `quando`,
   `utente_id`, `ruolo`, `canale` (web, mcp, sistema), `tabella`, `riga_id`, `azione`, `evento`, `prima`,
   `dopo`, `impronta`. Lo leggono solo amministratori e soci con MFA. Non si cancella mai (domanda aperta
@@ -647,8 +661,8 @@ Cosa si registra (V16.1.1):
 | V16.2.3 | Registri scritti solo dove documentato | Fatto | Registro nel database e log di Vercel, come sopra. |
 | V16.2.4 | Registri leggibili e correlabili | Fatto | Tabella SQL con colonne fisse e dettagli JSON; pagina del registro per amministratori e soci. |
 | V16.2.5 | Dati sensibili registrati secondo il loro livello | Fatto | Mascheramento «***» (`registra_modifica`, 0004 e 0024; D-045); `console.error` solo con codici (`errori.ts`). Prova in `regole.test.ts`. La nota interna delle fatture entra come «***» (0040); dalla 0041 anche il testo delle note AI e le note di offerte e incarichi (prove in `test/db/moduli/privacy.test.ts`). Le righe del registro scritte prima della 0041 restano come sono: nel gestionale vero non dovrebbero essercene, perché la 0039 e la 0041 si applicano insieme e le note AI arrivano con il server MCP, dopo il lancio. La nota delle stime entra ancora in chiaro (C36). Se il layout dell'area non riesce a contare gli avvisi, nel log va solo il nome dell'errore. |
-| V16.3.1 | Registrate le operazioni d'autenticazione riuscite e fallite | Fatto | Eventi d'accesso, uscita, MFA e blocco; ogni codice sbagliato (`mfa_negata`) e i token MCP rifiutati (`token_rifiutato`, con i due tetti); ogni tentativo anche in `tentativi_accesso`. Prove: `test/db/accesso.test.ts`, `mcp/strumenti.test.ts`. I guasti di Supabase non lasciano `accesso_negato` (D-049). Dal 24/12 anche la sessione aperta da un link d'invito o di recupero lascia `accesso`, con il metodo, e quella chiusa subito (recupero di chi è sospeso o non ha un profilo, invito di chi ne ha già uno) lascia `accesso_negato` (`apriDaLink`, D-077). Un link non valido o scaduto non lascia una riga (C13). |
-| V16.3.2 | Registrati i tentativi negati dalle autorizzazioni | Parziale | Le pagine e le azioni del ruolo sbagliato (`richiedi*`) scrivono `permesso_negato` (`src/server/contesto.ts`, prova `test/db/sessioni.test.ts`); lo scrive anche la password chiesta senza il permesso del link, con il motivo (`rifiutaPassword` in `src/server/auth/accesso.ts`, D-077; prova `test/db/accesso.test.ts`); i 403 del proxy una riga nei log. Ma un rifiuto del database (errore 42501 di grant o RLS) diventa il messaggio «Non hai il permesso» senza traccia: `traduciErrore` (`src/server/db/errori.ts`) scrive nei log solo gli errori non previsti (C9). Le righe che la RLS nasconde non sono rifiuti e non si registrano. |
+| V16.3.1 | Registrate le operazioni d'autenticazione riuscite e fallite | Fatto | Eventi d'accesso, uscita, MFA e blocco; ogni codice sbagliato (`mfa_negata`) e i token MCP rifiutati (`token_rifiutato`, con i due tetti); ogni tentativo anche in `tentativi_accesso`. Prove: `test/db/accesso.test.ts`, `mcp/strumenti.test.ts`. I guasti di Supabase non lasciano `accesso_negato` (D-049). Dal 24/12 anche la sessione aperta da un link d'invito o di recupero lascia `accesso`, con il metodo, e quella chiusa subito (recupero di chi è sospeso o non ha un profilo, invito di chi ne ha già uno) lascia `accesso_negato` (`apriDaLink`, D-077). Una sessione aperta da un link chiesto a Supabase direttamente non passa da `apriDaLink`: resta nel registro quando chiede una pagina, con `permesso_negato` (V16.3.2, D-078). Un link non valido o scaduto non lascia una riga (C13). |
+| V16.3.2 | Registrati i tentativi negati dalle autorizzazioni | Parziale | Le pagine e le azioni del ruolo sbagliato (`richiedi*`) scrivono `permesso_negato` (`src/server/contesto.ts`, prova `test/db/sessioni.test.ts`); lo scrive anche la password chiesta senza il permesso del link, con il motivo (`rifiutaPassword` in `src/server/auth/accesso.ts`, D-077; prova `test/db/accesso.test.ts`), e la sessione nata da un link che chiede una pagina o un passo di chi è entrato con la password, con il motivo «sessione nata da un link» e al massimo una riga ogni 10 minuti per persona (`segnaSessioneDaLink`, D-078; prove `test/db/sessioni.test.ts`, `test/db/accesso.test.ts`); i 403 del proxy una riga nei log. Ma un rifiuto del database (errore 42501 di grant o RLS) diventa il messaggio «Non hai il permesso» senza traccia: `traduciErrore` (`src/server/db/errori.ts`) scrive nei log solo gli errori non previsti (C9). Le righe che la RLS nasconde non sono rifiuti e non si registrano. |
 | V16.3.3 | Registrati gli eventi di sicurezza e i tentativi d'aggirarli | Parziale | Eventi documentati sì, e ora anche origine rifiutata (log), token rifiutati e permessi negati (registro). Firma di sessione non valida no (C29); le violazioni della CSP non arrivano da nessuna parte (C30). |
 | V16.3.4 | Registrati errori inattesi e guasti dei controlli | Parziale | `console.error` in `db/errori.ts`; gli errori del server finiscono nei log di Vercel. Ma `messaggioDa` (`src/server/moduli/azioni.ts`) registra solo il nome dell'errore, gli errori di Storage e di Auth diventano un `Error` generico senza la causa (salvo i guasti di Supabase Auth nell'accesso, che diventano `GuastoSupabase` con l'operazione e lo stato HTTP), e una sessione con firma non valida (`leggiSessione`) non lascia traccia (C29). |
 | V16.4.1 | Dati codificati nei registri (niente log injection) | Fatto | Valori in colonne e JSON, mai concatenati in righe di testo. |
@@ -692,6 +706,12 @@ D-076): C23 è chiusa ed è nella terza tabella del §5.1; C8 è chiusa in parte
 la sola password. Poi la password scelta senza quella attuale (`e3a5782`, D-077): C24 è chiusa.
 C38 e K12 sono nuove: le ho trovate chiudendo C24 e le ho confermate leggendo il codice di
 Supabase Auth (il progetto pubblico `supabase/auth`); non sono provate contro un progetto vero.
+Poi le sessioni nate da un link (`73de7de`, D-078): C38 è chiusa. Chiudendola ho trovato C39,
+piccola: all'accesso la sessione che il browser aveva prima restava aperta su Supabase. L'ho chiusa
+subito (`cd93506`, D-079). Sono nuove C40 (attivare la prima app di autenticazione non chiede di
+nuovo la password) e K13 (l'impostazione «Secure password change» di Supabase): anche queste lette
+nel codice di Supabase Auth e non provate contro un progetto vero. I controlli a mano sono nel §7,
+punto 25.
 
 ### 5.1 Nel codice, in ordine di rischio
 
@@ -701,7 +721,6 @@ Aperte, o chiuse solo in parte:
 |---|---|---|---|---|
 | C5 | media | MFA facoltativa per collaboratori, investitori e clienti: con la sola password vedono cantieri, documenti e posizioni d'investimento. | Scelta di Luca, chiesta in DA_FARE 21 (D-051): seconda verifica obbligatoria per tutti (`richiediUtente` in `src/server/contesto.ts` e `ruolo_attivo()` in una nuova migrazione), oppure motivazione e compensazioni scritte qui. A chi l'ha attivata il codice si chiede già sempre, con dati verificati e anche nel database (C23, chiusa: 0048, D-076). Se la scelta è «obbligatoria per tutti», in `ruolo_attivo()` si toglie il ramo di chi dice `assente`, in una migrazione nuova che parte dalla 0048. | V6.3.3 |
 | C2 | media | **Chiusa in parte.** Fatto (`58fa00e`, migrazione 0031): il database non risponde più a chi usa il proprio token di Supabase senza passare dal server, né con la Data API né con GraphQL: policy restrittiva `solo_dal_server` su ogni tabella, `ruolo_attivo()` ed `e_admin()` null e false senza il claim `canale` (prova «token di Supabase senza canale» in `permessi.test.ts`, D-049). Resta: con la stessa chiave pubblicabile si chiama Supabase Auth, e i tentativi di password e di codice fatti lì non passano dal blocco né dal limite per IP del gestionale (via 8 del V6). | Nel codice niente: è configurazione, K10 (limiti di Supabase Auth) e K11 (chiave pubblicabile solo sul server). | V6.3.1, V6.3.4 |
-| C38 | bassa | Una sessione aperta da un link dell'email vale come una nata dalla password. Il link di recupero apre una sessione `aal1`: a collaboratori, investitori e clienti senza app di autenticazione `utenteCorrente` (`src/server/contesto.ts`) e `ruolo_attivo()` danno subito il gestionale, senza password, senza passare dal blocco dei tentativi e senza scegliere una password nuova; da quella sessione si attiva anche un'app di autenticazione (`iniziaAttivazione`). Lo stesso con il link magico di Supabase, che chi chiama Supabase direttamente (via 8) si fa mandare e che Supabase conferma come un recupero. Serve la casella di posta della persona, con cui la password si può comunque cambiare: ma così l'ingresso non cambia niente e la persona non se ne accorge. Dalla correzione di C24 l'apertura resta nel registro (`accesso` con il metodo). Per amministratori e soci non c'è: senza il codice il database non dà loro niente. Trovata chiudendo C24. | Secondo giro, subito dopo C24. `SessioneAccesso` dice se la sessione è nata da un link, da un dato verificato (nel claim `amr` del token manca il metodo `password`); `utenteCorrente` e i passi di chi lavora (`iniziaAttivazione`, `confermaAttivazione`, `cambiaPasswordDaDentro`) la rifiutano: serve solo a scegliere la password (`scegliPassword`, `accettaInvito`), a scrivere il codice e a uscire. Prove in `test/db/sessioni.test.ts`, `test/db/accesso.test.ts` e nel browser; controllo a mano del §7, punto 25. | V6.3.4, V6.4.3, V7.5.1 |
 | C6 | bassa (era media) | **Chiusa in parte.** Fatto (`13cc060`): la rotazione si completa da Impostazioni → Chiavi di cifratura, solo per l'amministratore con MFA: righe per versione di chiave, «Ricifra con la chiave attiva» in una sola transazione, evento `chiavi_ricifrate` (prova `test/db/moduli/riservati.test.ts`; §6, D-050). Fatto (0040, D-059): i documenti d'identità li leggono e li caricano solo gli amministratori, come i dati cifrati (policy restrittiva `documenti_identita_solo_admin`; anche il codice non propone il tipo agli altri). Resta: le scansioni dei documenti d'identità caricate come file non sono cifrate dal gestionale, solo da Supabase sui suoi dischi (DA_FARE 6 ora lo dice); manca una cadenza decisa per la rotazione. | Per le scansioni: cifrarle prima del caricamento, oppure accettare la cifratura a riposo di Supabase scrivendo qui il motivo. La cadenza va decisa e scritta nel §6. | V11.1.1, V14.2.4 |
 | C8 | bassa | **Chiusa in parte.** Fatto (`5982646`, D-076): per le sessioni con la sola password (`aal1`: chi non ha un'app di autenticazione, e chiunque tra la password e il codice) il server chiede l'utente a Supabase a ogni lettura della sessione, e una sessione che Supabase non riconosce più non vale (prova `src/server/auth/supabase.test.ts`; contro Supabase vero, §7, punto 12). Resta: con `aal2` il token d'accesso già emesso vale fino alla scadenza (1 ora con le impostazioni predefinite) se il progetto usa chiavi JWT asimmetriche, perché `getClaims()` lo verifica senza chiedere a Supabase. Serve un cookie rubato prima dell'uscita. | Per le sessioni `aal2`: controllare che la sessione del token esista ancora (`getUser()` nelle operazioni sensibili, o una funzione `security definer` su `auth.sessions`), oppure accorciare la durata dei JWT (K2). | V7.4.1 |
 | C9 | bassa | **Chiusa in parte.** Fatto (`c9f2fb1`, `fa66879`, `1389e85`): nel registro `mfa_negata` per ogni codice sbagliato, `token_rifiutato` per i token MCP rifiutati (gli sconosciuti al massimo 20 l'ora in tutto, gli altri uno ogni 10 minuti per token) e `permesso_negato` per pagine e azioni del ruolo sbagliato (solo il percorso, una volta ogni 10 minuti per persona); i 403 del proxy lasciano una riga nei log (`c1e80d9`). Resta: un rifiuto del database (errore 42501 di grant o RLS) diventa «Non hai il permesso» senza traccia, perché `traduciErrore` (`src/server/db/errori.ts`) scrive nei log solo gli errori non previsti. | Una riga di log per i 42501 in `errori.ts` (codice, tabella o funzione se si sa, niente dati personali), oppure un evento con un tetto per persona come `permesso_negato`. | V16.3.2 |
@@ -725,6 +744,7 @@ Aperte, o chiuse solo in parte:
 | C35 | bassa | Le richieste dei propri dati dall'area (`richiesta_dati`) restano nel registro, ma niente segna quali sono state evase e quando: il termine di un mese (GDPR, art. 12) si controlla a mano, e Impostazioni › Privacy, «Ultime richieste», elenca solo esportazioni e cancellazioni. Il contatore che torna libero se l'evento non si scrive non ha una prova. | Un evento o uno stato «evasa» con la data, e le richieste dell'area nell'elenco di Privacy; una prova del contatore che torna libero (`richiediMieiDati` in `src/server/moduli/area.ts`). Fino ad allora il comando «Richieste dei propri dati» del registro e GUIDA. | V14.2.4 |
 | C36 | bassa | Le note delle stime delle posizioni (`stime_posizioni.nota`, 0019) non le toglie nessuna cancellazione dei dati: il trigger `proteggi_stima_posizione` non lascia modificare né cancellare una stima finché c'è la sua posizione, e la posizione resta per i conti. Nel registro la nota entra in chiaro (`registra_modifica()` senza colonne nascoste). È testo libero che l'investitore legge (C34): di solito parla dell'operazione, ma può parlare di lui. L'esportazione la dà (0041). | Con una migrazione nuova: nel ramo completo di `cancella_dati_contatto` portare a null le note delle stime della persona (il trigger lo deve permettere solo lì) e nascondere `nota` nel registro, con una prova in `test/db/moduli/privacy.test.ts`. Fino ad allora: nelle note delle stime si scrive dell'operazione, mai della persona. | V14.2.4 |
 | C37 | bassa | Dopo la cancellazione completa restano nella scheda partita IVA e codice destinatario, e nel registro restano leggibili: `cancella_dati_contatto` (0041) non li tocca, e la pagina li presenta come dati pubblici d'impresa (`bilancio.ts`). Per una persona fisica con partita IVA sono comunque dati suoi. | Confermare con l'avvocato (DA_FARE 12) che possono restare; altrimenti portarli a null nel ramo completo, con una migrazione nuova e la sua prova. | V14.2.4 |
+| C40 | bassa | Attivare la prima app di autenticazione non chiede di nuovo la password. Chi è entrato con la password apre `/accesso/mfa` dalla pagina Sicurezza o dal profilo dell'area in qualunque momento della sessione, anche ore dopo l'accesso: chi trova un computer aperto, o ha in mano una sessione non sua, ci mette la propria app, e da quel momento il codice lo ha solo lui. La password non la conosce, e la persona si fa azzerare la seconda verifica dall'amministratore: ma intanto resta fuori. Vale per collaboratori, investitori e clienti senza app; amministratori e soci la attivano al primo accesso, e chi ne ha già una non ne aggiunge un'altra (D-076). Dalla sessione di un link non si può più (D-078). Trovata chiudendo C38. | Secondo giro, dopo C13. `iniziaAttivazione` e `confermaAttivazione` (`src/server/auth/accesso.ts`) accettano solo una sessione in cui la password è stata scritta da poco: l'ora sta accanto al metodo `password` nel claim `amr` del token firmato. Altrimenti chiedono di rientrare e riportano a `/accesso/mfa`. Prove in `test/db/accesso.test.ts` e nel browser. | V7.5.1 |
 
 Chiuse nel primo giro di correzioni:
 
@@ -746,14 +766,16 @@ Chiuse nel secondo giro di correzioni:
 | N. | Gravità | Problema | Come è stata chiusa | Commit | ASVS |
 |---|---|---|---|---|---|
 | C23 | media | Se una persona aveva un'app di autenticazione il server lo leggeva dai fattori scritti nel cookie, che non sono firmati (`getAuthenticatorAssuranceLevel()` senza token). Chi aveva la password di un collaboratore, investitore o cliente con l'app attiva toglieva i fattori dal cookie ed entrava senza codice: `richiediUtente` non lo mandava a `/accesso/verifica` e il database non chiedeva `aal2` a questi ruoli. Lo stesso dato decideva se il recupero della password chiedeva il codice e se si poteva aggiungere un'altra app. | Nel server `leggiSessione` (`src/server/auth/supabase.ts`) prende il dato dal token firmato (`aal2`) o, con `aal1`, da Supabase Auth (`getUser()`): il cookie non si legge più. Nel database `ruolo_attivo()` dà il ruolo con la sola password solo se il claim `seconda_verifica`, che scrive il server, dice `assente` (0048): senza il claim, niente. `iniziaAttivazione` e `confermaAttivazione` rifiutano chi ha già un'app; l'uscita riesce anche con Supabase fermo. Prove: `supabase.test.ts`, `permessi.test.ts` (22 identità; senza la 0048 falliscono 44 prove), `accesso.test.ts`, `sessioni.test.ts`, `test/db/moduli/area.test.ts`, `e2e/accesso.spec.ts` (D-076). Resta il controllo a mano con il cookie modificato, contro Supabase vero (§7, punto 16). | `5982646` | V6.3.3, V6.4.3, V6.8.4, V7.5.1 |
-| C24 | media | La password si cambiava senza quella attuale da qualunque sessione. `scegliPassword` (`/accesso/nuova-password/scegli`) e `accettaInvito` (`/accesso/invito/password`) chiedevano solo che ci fosse una sessione, non che venisse dal link dell'email, e `accettaInvito` cambiava la password anche a chi aveva già un profilo, senza codice e senza chiudere le altre sessioni. Chi rubava una sessione, o trovava un computer aperto, cambiava la password e lasciava fuori la persona. | Il link dell'email apre la sessione e, solo per quella, il server scrive un permesso: un cookie HttpOnly firmato con `GESTIONALE_SEGRETO`, legato al tipo di link, alla persona e all'id della sessione, valido 15 minuti dopo il recupero e un'ora dopo l'invito, con la scadenza dentro la firma (`apriDaLink` in `src/server/auth/accesso.ts`, `src/server/auth/permesso-password.ts`). Lo chiedono le due azioni, non solo le pagine, e il rifiuto scrive `permesso_negato`. Chi ha già un profilo non cambia la password dall'invito; il recupero è per chi ha un profilo attivo. Salvata la password il permesso si toglie, si esce da tutti i dispositivi e si rientra con quella nuova. Il cambio da Sicurezza manda a Supabase anche la password attuale. Prove: `permesso-password.test.ts`, `test/db/accesso.test.ts`, `supabase.test.ts`, `src/proxy.test.ts`, `e2e/password.spec.ts` (D-077). Restano K12 (l'impostazione di Supabase, per chi lo chiama direttamente), C38 (le sessioni nate da un link) e il controllo a mano contro Supabase vero (§7, punto 17). | `e3a5782` | V6.2.3, V6.3.4, V6.4.3, V7.4.3, V7.5.1 |
+| C24 | media | La password si cambiava senza quella attuale da qualunque sessione. `scegliPassword` (`/accesso/nuova-password/scegli`) e `accettaInvito` (`/accesso/invito/password`) chiedevano solo che ci fosse una sessione, non che venisse dal link dell'email, e `accettaInvito` cambiava la password anche a chi aveva già un profilo, senza codice e senza chiudere le altre sessioni. Chi rubava una sessione, o trovava un computer aperto, cambiava la password e lasciava fuori la persona. | Il link dell'email apre la sessione e, solo per quella, il server scrive un permesso: un cookie HttpOnly firmato con `GESTIONALE_SEGRETO`, legato al tipo di link, alla persona e all'id della sessione, valido 15 minuti dopo il recupero e un'ora dopo l'invito, con la scadenza dentro la firma (`apriDaLink` in `src/server/auth/accesso.ts`, `src/server/auth/permesso-password.ts`). Lo chiedono le due azioni, non solo le pagine, e il rifiuto scrive `permesso_negato`. Chi ha già un profilo non cambia la password dall'invito; il recupero è per chi ha un profilo attivo. Salvata la password il permesso si toglie, si esce da tutti i dispositivi e si rientra con quella nuova. Il cambio da Sicurezza manda a Supabase anche la password attuale. Prove: `permesso-password.test.ts`, `test/db/accesso.test.ts`, `supabase.test.ts`, `src/proxy.test.ts`, `e2e/password.spec.ts` (D-077). Restano K12 (l'impostazione di Supabase, per chi lo chiama direttamente) e il controllo a mano contro Supabase vero (§7, punto 17); C38 (le sessioni nate da un link) è chiusa nella riga qui sotto. | `e3a5782` | V6.2.3, V6.3.4, V6.4.3, V7.4.3, V7.5.1 |
+| C38 | bassa | Una sessione aperta da un link dell'email valeva come una nata dalla password. Il link di recupero apre una sessione `aal1`: a collaboratori, investitori e clienti senza app di autenticazione dava subito il gestionale, senza password, senza passare dal blocco dei tentativi e senza scegliere una password nuova; da quella sessione si attivava anche un'app di autenticazione. Lo stesso con un link magico chiesto a Supabase direttamente (via 8 del V6). Serviva la casella di posta della persona. Per amministratori e soci non c'era: senza il codice il database non dà loro niente. | `SessioneAccesso.conPassword` dice se la sessione è nata dalla password, dal claim `amr` del token firmato (`conPasswordDaAmr` in `src/server/auth/scadenza.ts`; senza claim, o con un'altra forma, no). `utenteCorrente` (`src/server/contesto.ts`) dà una persona solo a quelle: pagine, azioni e identità per il database passano da lì, senza migrazioni. La sessione di un link sceglie la password con il suo permesso, scrive il codice prima di sceglierla (solo nel recupero, e dopo torna alla scelta) ed esce; non attiva un'app e non cambia la password da Sicurezza. Senza permesso si chiude al primo passo dell'accesso che prova; chi chiede una pagina va all'accesso, e nel registro resta `permesso_negato` con il motivo. Prove: `scadenza.test.ts`, `supabase.test.ts`, `test/db/sessioni.test.ts` (senza il controllo in `utenteCorrente` ne falliscono 5), `test/db/accesso.test.ts`, `e2e/password.spec.ts` (D-078). Restano K13, C40 e il controllo a mano contro Supabase vero (§7, punto 25). | `73de7de` | V6.3.4, V6.4.3, V7.5.1, V16.3.2 |
+| C39 | bassa | All'accesso la sessione che il browser aveva prima restava aperta su Supabase: i cookie passavano a quella nuova, ma chi aveva copiato quelli di prima continuava a usarli. Contava per le sessioni lasciate a metà, tra la password e il codice o dopo un link di recupero: nel gestionale non davano niente, su Supabase valevano ancora. Trovata chiudendo C38. | Dopo una password giusta `accedi` (`src/server/auth/supabase.ts`) chiude su Supabase la sessione di prima, con il suo token, e solo quella (`scope` `local`): gli altri dispositivi restano dentro. Con una password sbagliata o un guasto resta com'è, così chi sbaglia a metà di un recupero non lo perde. Se la chiusura non riesce l'accesso vale lo stesso, e nei log resta solo lo stato della risposta. In demo si chiude la riga della sessione di prima. Prove: `supabase.test.ts`, `e2e/accesso.spec.ts` (D-079). Non si chiude da qui la sessione lasciata in un browser che non torna: K13 e K2. Controllo a mano contro Supabase vero: §7, punto 25. | `cd93506` | V7.2.4 |
 
 ### 5.2 Configurazione di Luca
 
 | N. | Gravità | Cosa fare | DA_FARE_LUCA |
 |---|---|---|---|
 | K1 | bassa (era media) | Spegnere l'estensione `pg_graphql` (Database → Extensions): né il gestionale né il sito usano GraphQL. La Data API resta accesa, perché il sito la usa con la chiave segreta; dalla 0031 né la Data API né GraphQL danno dati a chi usa il proprio token, ma GraphQL mostrerebbe ancora tabelle e colonne. | punto 3, passo 6 |
-| K2 | bassa (era media) | Facoltativo, un secondo livello: Authentication → Sessions, time-box 12 ore e inactivity timeout 2 ore (piano Pro). La scadenza la fa già il gestionale (C4 chiusa). Quante sessioni per persona: da decidere. La durata dei JWT resta quella predefinita (1 ora): accorciarla riduce C8. | punto 4, passo 7; punto 21 (la durata dei JWT manca) |
+| K2 | bassa (era media) | Facoltativo, un secondo livello: Authentication → Sessions, time-box 12 ore e inactivity timeout 2 ore (piano Pro). La scadenza la fa già il gestionale (C4 chiusa), ma solo per le sessioni che il gestionale vede: con il time-box Supabase chiude da sé anche le altre, come quella di un recupero lasciato a metà in un browser che non torna (D-078, D-079). Quante sessioni per persona: da decidere. La durata dei JWT resta quella predefinita (1 ora): accorciarla riduce C8. | punto 4, passo 7; punto 21 (la durata dei JWT manca) |
 | K3 | media | Attivare «Prevent use of leaked passwords» in Supabase Auth (piano Pro): è l'unico controllo sulle password già uscite da violazioni, anche per chi cambia la password chiamando Supabase direttamente. Il gestionale controlla solo le 10.000 più comuni. | punto 4, passo 1 |
 | K4 | bassa (era media) | Impostare `DATABASE_CA_CERT` in Vercel, per Production e per Preview, e il certificato per le migrazioni (`SUPABASE_CA_CERT_FILE`). Senza, gestionale e migrazioni si fermano invece di collegarsi senza verifica: resta un passo necessario, non più un rischio. | punto 3, passi 1-2; punto 5, passo 3; punto 7, passo 3 |
 | K5 | media | MFA sugli account GitHub, Vercel e Supabase; elenco scritto di chi vede i segreti. | punto 6, «Chi entra nei pannelli» |
@@ -764,14 +786,15 @@ Chiuse nel secondo giro di correzioni:
 | K10 | media | Supabase → Authentication → Rate Limits: controllare i limiti per accessi e verifiche dei codici, che sono l'unica difesa per chi chiama Supabase Auth direttamente (via 8 del V6), e sceglierli bassi ma non tanto da fermare il gestionale, che arriva sempre dagli indirizzi di Vercel. Se scattano, il gestionale non conta il tentativo (C25 chiusa). | punto 4, passo 6 |
 | K11 | bassa | Trattare la chiave pubblicabile come riservata: solo nelle variabili del server, mai in codice del browser. Il punto 15 la porta nel build del sito: controllare che non finisca nelle pagine pubblicate. Se esce, crearne una nuova e revocare la vecchia. | manca (il punto 15 la usa) |
 | K12 | media | Supabase → Authentication → Sign In / Providers → Email: accendere «Require current password when updating» (c'è anche nel piano gratuito). Il gestionale chiede già la password attuale e la manda a Supabase (C24 chiusa, D-077); ma finché l'impostazione è spenta, chi ha in mano il token di una sessione e chiama Supabase Auth direttamente (via 8 del V6) cambia la password senza quella attuale. Invito e recupero non cambiano: Supabase non la chiede a chi non ha ancora una password né alla sessione aperta da un link (letto nel codice di Supabase Auth; da provare su staging, §7, punto 17). | punto 4, passo 1 |
+| K13 | bassa | Supabase → Authentication → Sign In / Providers → Email: accendere «Secure password change» (nella documentazione di Supabase: «Require reauthentication when changing password»). Con l'impostazione accesa, a una sessione nata più di 24 ore prima Supabase chiede un codice mandato per email prima di cambiare la password. Nel gestionale non cambia niente: una sessione dura al massimo 12 ore, e dopo un link la password si sceglie entro un'ora. Mette un limite a chi usa direttamente su Supabase (via 8 del V6) una sessione che il gestionale non accetta o non vede più, come quella di un recupero lasciato a metà: dopo 24 ore da lì la password non si cambia senza la casella di posta. Nelle prime 24 ore resta K12, che però alla sessione di un link la password attuale non la chiede: quel tempo lo accorciano solo il time-box e il timeout d'inattività di K2. Letto nel codice di Supabase Auth; da provare su staging (§7, punto 25). | punto 4, passo 1 |
 
 Già in DA_FARE_LUCA, prima del lancio: 1 (repository privato), 3 (certificato per le migrazioni,
 controllo che dalla 0031 in poi nessuna sia già applicata, in una stesura vecchia o con il nome di
 prima della 0035, migrazioni, Security Advisor, `pg_graphql` spento, prova della cancellazione dei
 dati di una persona, file dell'archivio visti dalla pulizia notturna), 4 (registrazione spenta,
 password minima 12 senza caratteri obbligatori, password violate, password attuale per cambiarla,
-durata dei link, modelli d'invito e recupero, TOTP, SMTP, limiti di frequenza, sessioni di Supabase
-facoltative), 5 (utente del
+conferma via email dalle sessioni più vecchie di 24 ore, durata dei link, modelli d'invito e
+recupero, TOTP, SMTP, limiti di frequenza, sessioni di Supabase facoltative), 5 (utente del
 database, indirizzo senza parametri TLS, certificato obbligatorio), 6 (segreti, copia e rotazione
 della chiave, MFA sui pannelli), 7 (progetto Vercel con le variabili anche per Preview, dominio,
 controllo delle intestazioni e del primo caricamento di una foto, niente demo, cron), 8 (primo
@@ -844,6 +867,16 @@ cancellazione).
   sessione appena aperta si legge dal token che Supabase dà in risposta a quella richiesta
   (`sessioneDelToken` in `src/server/auth/supabase.ts`): è l'unico posto dove un token di Supabase
   si legge senza verificarne la firma, perché non arriva dal browser.
+- Nel gestionale lavora solo una sessione nata dalla password: lo dice `SessioneAccesso.conPassword`,
+  dal claim `amr` del token firmato, e lo applica `utenteCorrente`, da cui passano pagine, azioni e
+  identità per il database (D-078). Un passo nuovo dell'accesso che legge la sessione da sé, con
+  `leggiSessione()`, decide per prima cosa che cosa fare di una sessione nata da un link: di norma
+  la rifiuta, con `segnaSessioneDaLink`, e la chiude se non le serve più. `conPasswordDaAmr` non si
+  allarga a un altro metodo (un accesso con un fornitore esterno, una passkey, un link magico
+  voluto) senza una decisione scritta: oggi un metodo che Supabase aggiunge resta fuori da solo.
+  `getSession()` si usa in un solo punto, `tokenInUso` in `src/server/auth/supabase.ts`, per dire a
+  Supabase quale sessione chiudere dopo un accesso riuscito (D-079): del cookie prende il token e
+  nient'altro.
 - Dati nella memoria del browser: il sopralluogo tiene sul telefono le foto non ancora confermate
   (14 giorni) e le bozze del taccuino (7 giorni), legate a chi le ha fatte. Le cancella «Esci»,
   anche a sessione scaduta; la scadenza no (V14.3.1, V14.3.3, D-054). Un modulo nuovo che usa la
@@ -1091,6 +1124,36 @@ poi all'accesso con email e password; senza il cookie del permesso la password n
 con la pagina già aperta; dopo il recupero l'altro dispositivo è fuori, la password di prima non
 vale più e quella nuova sì.
 
+Per le sessioni nate da un link (`73de7de`, D-078; le prove Vitest sono 2783 in 151 file, tutte
+verdi): `src/server/auth/scadenza.test.ts` e `src/server/auth/supabase.test.ts` (la sessione è nata
+dalla password solo se tra i metodi di `amr` c'è `password`, anche dopo il codice dell'app e in
+qualunque ordine; il link di un'email, un altro nome, un claim che manca o di un'altra forma, no);
+`test/db/sessioni.test.ts` (chi non ha un'app: con la password c'è, con il link no, nemmeno dopo il
+codice; una sessione che non dice com'è nata vale come una nata da un link; pagine e azioni mandano
+all'accesso, e il tentativo resta nel registro una volta ogni 10 minuti per persona; senza
+sessione, o con una scaduta, nessuna riga; togliendo il controllo da `utenteCorrente` falliscono 5
+prove); `test/db/accesso.test.ts` (la sessione di un link non attiva un'app, nemmeno a metà del
+recupero, e a Supabase non si chiede niente; non cambia la password da Sicurezza nemmeno con quella
+attuale giusta; il permesso è della sessione nata dal link, e una nata dalla password non lo ha
+nemmeno con lo stesso id; durante il recupero il codice si prova solo con il permesso, conta per il
+blocco e dopo si torna a scegliere la password; senza permesso, scaduto o dell'invito, il codice
+non si prova e la sessione si chiude; uscire si può, da questo dispositivo e da tutti). Nel browser
+`e2e/password.spec.ts`: dopo il link di recupero `/cantieri`, `/sicurezza` e `/accesso/mfa` portano
+all'accesso, e la scelta della password si apre; chi è entrato con la password attiva l'app; chi ha
+l'app, nel recupero, scrive prima il codice, sceglie la password e nel gestionale entra solo dopo,
+con la password nuova e il codice.
+
+Per la sessione di prima all'accesso (`cd93506`, D-079; le prove Vitest sono 2792 in 151 file, tutte
+verdi): `src/server/auth/supabase.test.ts` (dopo un accesso riuscito si chiude la sessione che il
+browser aveva, con il suo token e `scope` `local`, dopo l'accesso e non prima; con una password
+sbagliata o un guasto resta com'è; senza una sessione di prima, o con un cookie senza token, non si
+chiude niente; se la chiusura non riesce l'accesso vale lo stesso, e nei log non finiscono né il
+token né l'email; i dati dell'utente scritti nel cookie non si leggono). Nel browser
+`e2e/accesso.spec.ts`: un'investitrice si ferma tra la password e il codice; con i cookie copiati
+la pagina del codice si apre ancora dopo una password sbagliata, e non più dopo un accesso
+riuscito. Prove nel browser: tutte e 45, su computer e telefono, dopo C38; dopo C39 le 29 di
+accesso, password, uscita e area dell'investitore, su computer. Le altre le rifà il CI a ogni invio.
+
 Segreti nel repository (atteso: solo i segnaposto di `.env.example`, `docs/DA_FARE_LUCA.md` e di questo
 documento, più l'indirizzo finto `postgres://utente:segreto-finto@db.esempio.test…` delle prove
 `src/server/ambiente.test.ts` e `src/server/db/postgres.test.ts`, come nella ricerca del 10/12/2026
@@ -1221,7 +1284,26 @@ git grep -nE 'sb_secret_|eyJhbGciOi[A-Za-z0-9_-]{20,}|BEGIN [A-Z ]*PRIVATE KEY|A
     nel menu e mostra solo i documenti di quel cantiere; l'indirizzo di un documento di un altro
     cantiere risponde «Pagina non trovata», e il suo `/apri` 404. Con un socio, il tipo
     «Identità» non c'è tra quelli da caricare e un documento d'identità non compare.
-25. Sessione nata da un link (C38), una volta, su staging: chiedi il recupero per un collaboratore
-    di prova senza app di autenticazione, apri il link dall'email, premi «Continua» e, senza
-    scegliere la password, apri `/cantieri`. Oggi entra, e nel registro c'è `accesso` con metodo
-    `recupero`; dopo la correzione deve tornare alla scelta della password.
+25. Sessioni nate da un link e sessione di prima (C38 e C39, chiuse: D-078, D-079), una volta, su
+    staging, contro Supabase vero.
+    1. Recupero senza app di autenticazione: chiedi il recupero per un collaboratore di prova, apri
+       il link dall'email, premi «Continua» e, senza scegliere la password, apri `/cantieri`.
+       Atteso: la pagina dell'accesso, non il gestionale; nel registro `accesso` con metodo
+       `recupero` e `permesso_negato` con il motivo «sessione nata da un link». Tornando a
+       `/accesso/nuova-password/scegli` entro il quarto d'ora la password si sceglie ancora.
+    2. Recupero con l'app: dopo «Continua» arriva la pagina del codice; dopo il codice la scelta
+       della password, e `/cantieri` (o `/area`) porta ancora all'accesso. Salvata la password si
+       entra con quella nuova e con il codice.
+    3. Il claim `amr` nel token vero: decodifica il cookie `sb-…-auth-token` come al punto 16,
+       prendi `access_token` e leggine la parte centrale (è un JWT), dopo un accesso normale e dopo
+       un link di recupero. Attesi: nel primo il metodo `password`, anche dopo il codice dell'app e
+       dopo un'ora di lavoro, quando il token è stato rinnovato; nel secondo `otp`, senza
+       `password`. Se dopo un accesso normale `password` non c'è, nel gestionale non entra
+       nessuno: fermati e non andare in produzione.
+    4. Sessione di prima (C39): con un investitore di prova che ha l'app, accedi e fermati alla
+       pagina del codice; copia i cookie del gestionale (`sb-…` e `rg_attivita`) in un altro
+       browser e apri lì `/accesso/verifica`: si vede la pagina del codice. Nel primo torna a
+       `/accesso` e riscrivi email e password. Nel secondo ricarica: atteso il rimando a
+       `/accesso?errore=sessione`.
+    5. Dopo aver acceso «Secure password change» (K13, DA_FARE 4, passo 1): il cambio da
+       Sicurezza, un invito e un recupero funzionano come prima.

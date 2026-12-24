@@ -100,12 +100,13 @@ utenteCorrente(): Promise<Utente | null>       // senza rimandi: per generateMet
 comeUtente<T>(utente: Utente, lavoro: (tx: Transazione) => Promise<T>): Promise<T>
 ```
 
-`richiediUtente` controlla in ordine (ogni «→» è un `redirect`): nessuna sessione → `/accesso`
-(con `?da=` se lo passi); amministratore o socio senza MFA → `/accesso/mfa`; MFA attiva ma
-sessione `aal1` → `/accesso/verifica`; `admin: true` senza `eAdmin`, o ruolo fuori da `ruoli` →
-la sua pagina di casa (`casaDi`: `/` interni, `/cantieri` collaboratore, `/area` investitore e
-cliente). `comeUtente` apre una transazione con l'identità dell'utente: le query vedono solo ciò
-che le policy permettono; se il lavoro lancia un errore, tutto si annulla.
+`richiediUtente` controlla in ordine (ogni «→» è un `redirect`): nessuna sessione, o una nata dal
+link di un'email invece che dalla password → `/accesso` (con `?da=` se lo passi); amministratore o
+socio senza MFA → `/accesso/mfa`; MFA attiva ma sessione `aal1` → `/accesso/verifica`;
+`admin: true` senza `eAdmin`, o ruolo fuori da `ruoli` → la sua pagina di casa (`casaDi`: `/`
+interni, `/cantieri` collaboratore, `/area` investitore e cliente). `comeUtente` apre una
+transazione con l'identità dell'utente: le query vedono solo ciò che le policy permettono; se il
+lavoro lancia un errore, tutto si annulla.
 
 `Utente`: `id`, `email`, `nome`, `ruolo`, `lingua` (`"it"`, `"en"`), `contattoId` (o `null`),
 `aal` (`"aal1"`, `"aal2"` = secondo fattore dato), `mfaAttiva` (ha un'app di autenticazione
@@ -126,7 +127,9 @@ leggono niente. Collaboratori, investitori e clienti possono lavorare in `aal1`,
 hanno un'app di autenticazione: chi l'ha attivata conta solo in `aal2`, anche per il database
 (0048, D-076). L'identità (`utente.identita`) porta `aal` e `mfaAttiva`, e `comeUtente` li passa al
 database: chi costruisce un'identità a mano, fuori da `richiediUtente`, deve dire `mfaAttiva` da un
-dato verificato. Un profilo disattivato non conta mai.
+dato verificato. Un profilo disattivato non conta mai. E nemmeno la sessione che il link di un
+invito o di un recupero apre: per `utenteCorrente` non è una persona, e serve solo ai passi
+dell'accesso che fanno scegliere la password (D-078; SICUREZZA.md, §5.3).
 
 ## 4. Database
 

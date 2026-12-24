@@ -238,7 +238,7 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
   token; il codice impedisce che chi legge la casella di posta prenda l'account.
 - **Dopo:** dal 24/12/2026 il pulsante, oltre ad aprire la sessione, scrive il permesso di scegliere
   la password, che vale solo per quella sessione; scelta la password si rientra con quella nuova
-  (D-077).
+  (D-077). La sessione che il link apre serve solo a questo: nel gestionale non entra (D-078).
 
 ## D-025 · La seconda verifica persa si azzera dall'amministratore
 
@@ -1535,7 +1535,8 @@ tutti, il numero della migrazione con il cambio di nome. Prima del commit sono p
   integrazioni dei moduli toccano ancora: dopo, non si scontrano. Un numero riservato a un modulo o
   a un'integrazione non va preso.
 - **Dopo:** il secondo giro è cominciato il 24/12/2026 dalla seconda verifica (C23, D-076). La sua
-  migrazione è la 0048: la 0047 l'aveva già presa D-074. Poi C24 (D-077), senza migrazioni.
+  migrazione è la 0048: la 0047 l'aveva già presa D-074. Poi C24 (D-077), C38 (D-078) e C39
+  (D-079), senza migrazioni.
 
 Restano aperti, senza un giro fissato: due schede del browser sullo stesso sopralluogo hanno due
 motori e possono caricare due volte la stessa foto (servirebbe un lucchetto tra le schede, Web
@@ -2692,3 +2693,134 @@ Supera D-011 e D-013, aggiorna D-012.
   risponde proprio mentre si esce da tutti i dispositivi, la password è già cambiata e la sessione
   del link resta aperta su quel dispositivo (C31). Il controllo a mano contro Supabase vero è nel §7
   di SICUREZZA.md, punto 17.
+- **Dopo:** C38 è chiusa (`73de7de`, D-078): la sessione aperta da un link nel gestionale non
+  entra. All'accesso si chiude anche la sessione che il browser aveva prima (`cd93506`, D-079).
+
+## D-078 · Nel gestionale si entra solo con una sessione nata dalla password (C38)
+
+- **Scelta:** una sessione di lavoro nasce dalla password. Quella che il link di un'email apre
+  serve a scegliere la password, e a nient'altro.
+  1. Come nasce una sessione. `SessioneAccesso.conPassword` (`src/server/auth/tipi.ts`) lo dice da
+     un dato verificato: nel claim `amr` del token firmato c'è il metodo `password`
+     (`conPasswordDaAmr` in `src/server/auth/scadenza.ts`). Supabase Auth lo scrive quando la
+     sessione nasce e lo tiene dopo il codice dell'app e a ogni rinnovo del token; per il link di
+     un invito, di un recupero o di un link magico scrive `otp`. Senza claim, o con un'altra
+     forma, la sessione non è nata dalla password: nel dubbio si resta fuori. In demo lo dice la
+     colonna `con_password` della sessione.
+  2. Chi lavora. `utenteCorrente` (`src/server/contesto.ts`) dà una persona solo a una sessione
+     nata dalla password. Da lì passano le pagine, le azioni e l'identità con cui si legge il
+     database: la sessione di un link non vede niente, nemmeno dopo il codice. `richiediUtente`
+     la manda all'accesso come chi non è entrato e lascia `permesso_negato` nel registro, con il
+     motivo «sessione nata da un link», al massimo una riga ogni 10 minuti per persona.
+  3. I passi dell'accesso, che la sessione la leggono da sé. La sessione di un link sceglie la
+     password con il suo permesso (`scegliPassword`, `accettaInvito`: D-077). Durante il
+     recupero chi ha l'app scrive il codice finché vale il permesso, e dopo il codice torna alla
+     scelta della password, qualunque destinazione porti la richiesta (`verificaSecondoPasso`).
+     Esce, da quel dispositivo e da tutti. Non attiva un'app di autenticazione
+     (`iniziaAttivazione`, `confermaAttivazione`) e non cambia la password da Sicurezza
+     (`cambiaPasswordDaDentro`). Il permesso è solo della sessione nata dal link: una nata dalla
+     password non lo ha, nemmeno se il cookie del permesso porta il suo id.
+  4. Quando non serve più. Senza permesso, o con il permesso scaduto, la sessione di un link si
+     chiude al primo passo dell'accesso che prova (la scelta della password, il codice): cookie
+     tolti e sessione chiusa su Supabase. Una pagina non la chiude, perché da una pagina i cookie
+     non si scrivono: lì viene solo rifiutata, e finisce alla scadenza, al primo accesso con la
+     password da quel browser (D-079) o quando la password viene scelta.
+  5. Nessuna migrazione. Il database non cambia: la sessione di un link non arriva a chiedergli
+     niente, perché `utenteCorrente` non le dà un'identità.
+- **Alternative:**
+  - Decidere nel proxy. Il proxy rinnova le sessioni e guarda scadenze e origini; chi è una
+    persona lo decide `utenteCorrente`, che costruisce anche l'identità per il database. Nel
+    proxy servirebbe l'elenco delle pagine che la sessione di un link può aprire, da tenere uguale
+    a quello che le azioni decidono già, e `utenteCorrente` dovrebbe rifiutarla lo stesso: due
+    posti per una regola.
+  - Un claim scritto dal server e controllato dal database, come per la seconda verifica (0048).
+    Lì serviva perché il database doveva distinguere due sessioni che il server lasciava entrare
+    tutte e due. Qui la sessione di un link non riceve un'identità e al database non arriva:
+    sarebbe una migrazione in più per una regola che ha un solo punto di passaggio.
+  - Dalla pagina dell'accesso, rimandare la sessione di un link alla scelta della password. Chi
+    ha lasciato il recupero a metà lo ritroverebbe da solo. Ma la pagina dell'accesso deve
+    restare quella dove si entra con la password: chi a metà del recupero si ricorda la password,
+    o un'altra persona su quel computer, non arriverebbe più al modulo finché il permesso vale.
+  - Accettare link più codice dell'app come un accesso completo. Sono due prove, ma nessuna è la
+    password: il blocco dopo cinque errori protegge la password, e chi legge la casella di posta
+    e ha il telefono entrerebbe senza passarci mai. A chi lavora non si toglie niente: la
+    password la scrive comunque a ogni accesso.
+  - Chiudere la sessione di un link appena chiede una pagina del gestionale. Da una pagina i
+    cookie non si scrivono: servirebbe una rotta in più da cui far passare ogni rifiuto, e chi a
+    metà del recupero apre per sbaglio un'altra pagina lo perderebbe.
+  - Usare `amr` per dare il permesso di scegliere la password (scartata in D-077). Resta
+    scartata: il permesso è il cookie firmato, che vale pochi minuti. Qui `amr` serve al
+    contrario, a negare il lavoro, e per negare basta sapere che la password non c'è stata.
+- **Motivo:** il link di un'email prova che chi lo apre legge quella casella di posta, non che sa
+  la password. A collaboratori, investitori e clienti senza app bastava il link di recupero per
+  entrare, senza cambiare niente e senza che la persona se ne accorgesse; con un link magico
+  chiesto a Supabase direttamente non restava nemmeno una riga nel registro. E da quella sessione
+  si poteva mettere la propria app di autenticazione sull'accesso di un altro.
+- **Costi:** nessuno per chi usa il gestionale come previsto: dopo un invito o un recupero si
+  rientrava già con la password nuova (D-077). Chi lascia il recupero a metà e apre un'altra
+  pagina trova l'accesso; la scelta della password resta aperta finché vale il permesso. Il
+  gestionale dipende dal claim `amr` di Supabase: se un giorno un accesso normale non portasse
+  più il metodo `password` non entrerebbe nessuno, e si vedrebbe subito (SICUREZZA.md, §7, punto
+  25, passo 3).
+- **Prove:** «la sessione è nata dalla password? Lo dice «amr»» in
+  `src/server/auth/scadenza.test.ts`; «com'è nata la sessione lo dice «amr» nel token firmato» in
+  `src/server/auth/supabase.test.ts`; «una sessione nata da un link dell'email non entra nel
+  gestionale (C38)» in `test/db/sessioni.test.ts` (senza il controllo in `utenteCorrente`
+  falliscono 5 prove); «una sessione nata da un link serve solo a scegliere la password (C38)» in
+  `test/db/accesso.test.ts`; nel browser `e2e/password.spec.ts`, anche con il recupero di chi ha
+  l'app. Vitest: 2783 prove verdi in 151 file; nel browser 45, su computer e telefono.
+- **Resta:** un recupero lasciato a metà in un browser che non torna lascia su Supabase una
+  sessione che il gestionale non accetta ma che lì vale ancora: la limitano «Secure password
+  change» (K13, di Luca) e il time-box delle sessioni (K2, piano Pro). Attivare la prima app non
+  chiede di nuovo la password (C40, più avanti in questo giro). Il controllo a mano contro
+  Supabase vero è nel §7 di SICUREZZA.md, punto 25.
+
+## D-079 · All'accesso si chiude la sessione che il browser aveva prima (C39)
+
+- **Scelta:** dopo una password giusta `accedi` (`src/server/auth/supabase.ts`) chiude su Supabase
+  la sessione che il browser aveva fino a quel momento, e solo quella.
+  1. Quale. Prima di mandare la password il server legge dal cookie il token d'accesso della
+     sessione in uso (`tokenInUso`). Se l'accesso riesce, e il token nuovo è un altro, chiede a
+     Supabase di chiudere la sessione di quel token (`chiudiSessioneDi`: `POST /logout` con
+     `scope` `local`, la stessa chiamata di «Esci»). Gli altri dispositivi della persona restano
+     dentro.
+  2. Quando no. Con una password sbagliata, o se Supabase non risponde, la sessione di prima
+     resta com'è: chi sbaglia la password a metà di un recupero non perde il recupero.
+  3. Se non riesce. L'accesso vale lo stesso: una persona con la password giusta non resta
+     fuori perché Supabase ha rifiutato un'altra chiamata. Nei log resta lo stato della risposta,
+     senza token e senza email; 401, 403 e 404 vogliono dire che era già chiusa, e non lasciano
+     niente.
+  4. Il cookie. È l'unico punto dove il server usa `getSession()`, cioè legge la sessione dal
+     cookie senza verificarla: prende il token e nient'altro, non ci decide niente, e Supabase il
+     token lo ricontrolla da sé. I dati dell'utente che il cookie porta accanto non si leggono
+     (D-076).
+  5. In demo `accedi` chiude la riga della sessione di prima, così le prove nel browser vedono lo
+     stesso comportamento.
+- **Alternative:**
+  - Uscire prima di mandare la password. Più semplice, ma una password sbagliata chiuderebbe la
+    sessione di un recupero in corso, e la persona dovrebbe chiedere un altro link.
+  - Provare la password con un client senza cookie, uscire, e rifare l'accesso. Due accessi a
+    Supabase per ogni ingresso, cioè il doppio contro i suoi limiti di frequenza (K10), e due
+    sessioni aperte per chiuderne una.
+  - Dopo l'accesso, uscire dalle altre sessioni (`scope` `others`). Chiuderebbe a ogni accesso
+    anche il telefono e l'altro computer della persona: è la scelta giusta per un cambio di
+    password, non per un ingresso.
+  - Lasciare com'era e contare sulla scadenza. Nel gestionale quella sessione non dava già
+    niente (D-076, D-078); ma su Supabase restava aperta, e da una sessione nata da un link la
+    password si cambia senza quella attuale.
+- **Motivo:** ASVS V7.2.4 chiede che a ogni autenticazione nasca un token nuovo e quello di prima
+  finisca. I token nuovi c'erano; quello di prima restava valido per chi aveva copiato i cookie.
+  Contava poco per le sessioni complete, che «Esci» chiude, e di più per quelle lasciate a metà,
+  dove nessuno preme «Esci»: tra la password e il codice, o dopo un link di recupero.
+- **Costi:** una chiamata in più a Supabase, solo quando il browser aveva già una sessione: chi
+  entra da un browser pulito non la fa.
+- **Prove:** «la sessione che il browser aveva prima» in `src/server/auth/supabase.test.ts`
+  (chiusa dopo un accesso riuscito, con il suo token e `scope` `local`; lasciata dopo una
+  password sbagliata o un guasto; niente da chiudere senza sessione o senza token; l'accesso
+  vale anche se la chiusura fallisce; i dati dell'utente del cookie non si leggono);
+  `e2e/accesso.spec.ts` («rientrando con la password, la sessione che il browser aveva prima si
+  chiude»). Vitest: 2792 prove verdi in 151 file; nel browser le 29 di accesso, password, uscita
+  e area dell'investitore.
+- **Resta:** la chiusura è provata con un client finto e in demo, non contro Supabase vero
+  (SICUREZZA.md, §7, punto 25, passo 4). Un browser che non torna non chiude niente: per quelle
+  sessioni restano K13 e K2.

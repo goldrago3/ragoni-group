@@ -126,9 +126,14 @@ Nel pannello di Supabase del progetto (prima staging, poi produzione):
      con questa impostazione la pretende anche Supabase da chi lo chiama direttamente con una
      sessione presa a qualcuno (SICUREZZA.md, K12). Inviti e recupero continuano a funzionare: a chi
      arriva da un link dell'email Supabase non la chiede. Dopo averla accesa, su staging prova un
-     cambio da Sicurezza, un invito e un recupero (SICUREZZA.md, §7, punto 17). «Secure password
-     change» può restare com'è, acceso o spento: chiede una conferma via email solo alle sessioni
-     più vecchie di 24 ore, e nel gestionale una sessione dura al massimo 12 ore.
+     cambio da Sicurezza, un invito e un recupero (SICUREZZA.md, §7, punto 17).
+   - Email: «Secure password change» **acceso** (nella documentazione di Supabase si chiama
+     «Require reauthentication when changing password»). A una sessione nata più di 24 ore prima
+     Supabase chiede un codice mandato per email prima di cambiare la password. Lavorando nel
+     gestionale non te ne accorgi: lì una sessione dura al massimo 12 ore. Serve per le sessioni
+     che il gestionale non vede più, come un recupero lasciato a metà su un computer non tuo
+     (SICUREZZA.md, K13). Dopo averla accesa, su staging riprova un cambio da Sicurezza, un
+     invito e un recupero (SICUREZZA.md, §7, punto 25).
    - Email: «Email OTP Expiration» **3600** (secondi: un'ora; il massimo è 86400). È la durata dei
      link d'invito e di recupero; Supabase consiglia di non superare l'ora, e il Security Advisor
      segnala i valori più alti. L'invito del gestionale vale 7 giorni, il link solo un'ora: chi lo
@@ -587,7 +592,10 @@ modifiche piccole.
 17. **Dopo un link dell'email si rientra con la password** (D-077): chi sceglie la password da un
     invito o da un recupero poi scrive email e password nella pagina d'accesso, una volta in più.
     L'invito aperto vale un'ora, il recupero 15 minuti: oltre, serve un link nuovo (per l'invito,
-    «Revoca» e «Invita una persona» di nuovo). Se preferisci tempi diversi, dimmeli.
+    «Revoca» e «Invita una persona» di nuovo). Se preferisci tempi diversi, dimmeli. Finché la
+    password non è scelta il gestionale non si apre: chi a metà apre un'altra pagina trova
+    l'accesso. Per finire torna indietro alla pagina della password, finché il tempo non è
+    scaduto; dopo, serve un link nuovo (D-078).
 
 ## 22. Dopo la cancellazione dei dati di una persona [quando capita]
 
