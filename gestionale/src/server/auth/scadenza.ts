@@ -85,7 +85,8 @@ function uguali(a: string, b: string): boolean {
   return diversi === 0;
 }
 
-async function firmaValida(segreto: string, scopo: string, valore: string, ricevuta: string): Promise<boolean> {
+/** La firma ricevuta è quella di «scopo:valore»? Lo usa anche il permesso della password (permesso-password.ts). */
+export async function firmaValida(segreto: string, scopo: string, valore: string, ricevuta: string): Promise<boolean> {
   return FIRMA.test(ricevuta) && uguali(await firma(segreto, scopo, valore), ricevuta);
 }
 

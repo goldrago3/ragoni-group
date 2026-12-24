@@ -4,6 +4,11 @@
 // nell'invito. Finti solo Supabase Auth e le intestazioni della richiesta: conti, lucchetti,
 // registro e policy sono quelli veri.
 //
+// Poi: senza la password attuale la password si sceglie solo nella sessione aperta da un link
+// dell'email, finché vale il permesso scritto in quel momento (SICUREZZA.md, lacuna C24). Il
+// barattolo dei cookie è finto come le intestazioni: quello che il server scrive, la richiesta dopo
+// lo rilegge.
+//
 // In fondo: chi ha già un'app di autenticazione non ne aggiunge un'altra con la sola password
 // (SICUREZZA.md, lacuna C23), e uscire riesce anche quando Supabase non risponde.
 import type { PGlite } from "@electric-sql/pglite";
@@ -11,6 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import {
   accediConPassword,
   accettaInvito,
+  apriDaLink,
   cambiaPasswordDaDentro,
   chiediRecupero,
   confermaAttivazione,
@@ -19,17 +25,21 @@ import {
   improntaDi,
   iniziaAttivazione,
   MESSAGGI,
+  permessoDaLink,
   scegliPassword,
   verificaSecondoPasso,
 } from "@/server/auth/accesso";
+import { COOKIE_PERMESSO_PASSWORD, valorePermessoPassword, type TipoLink } from "@/server/auth/permesso-password";
+import { adesso } from "@/server/auth/scadenza";
 import { GuastoSupabase } from "@/server/auth/supabase";
+import type { SessioneAccesso } from "@/server/auth/tipi";
 import { compila, type Frammento } from "@/server/db/sql";
 import type { Database, Riga } from "@/server/db/tipi";
 import { UTENTI } from "./aiuto";
 import { chiudiModuli, preparaModuli } from "./moduli/aiuto-moduli";
 
 // Le costanti e lo stato della richiesta finta (indirizzo IP, sessione aperta dopo la password,
-// persona che entra con la password giusta) stanno in vi.hoisted: i finti qui sotto li usano.
+// persona che entra con la password giusta, cookie) stanno in vi.hoisted: i finti qui sotto li usano.
 const { PASSWORD_GIUSTA, CODICE_GIUSTO, finto } = vi.hoisted(() => ({
   PASSWORD_GIUSTA: "una frase giusta, lunga e inventata",
   CODICE_GIUSTO: "123456",
@@ -37,6 +47,9 @@ const { PASSWORD_GIUSTA, CODICE_GIUSTO, finto } = vi.hoisted(() => ({
     ip: "",
     utenteAccesso: "",
     sessione: null as null | { utenteId: string; email: string; aal: "aal1" | "aal2"; sessioneId: string; mfaAttiva: boolean },
+    /** I cookie che il browser rimanda, e ogni scrittura fatta dal server (anche quelle che tolgono). */
+    cookie: new Map<string, string>(),
+    scritture: [] as { nome: string; valore: string; opzioni: Record<string, unknown> }[],
   },
 }));
 
@@ -59,7 +72,8 @@ const accesso = vi.hoisted(() => {
     iniziaAttivazioneMfa: vi.fn(async () => (await rete(), { fattoreId: "fattore-nuovo", segreto: "SEGRETOFINTO", indirizzo: "otpauth://totp/Prova?secret=SEGRETOFINTO" })),
     confermaAttivazioneMfa: vi.fn(async (_fattore: string, codice: string) => (await rete(), codice === CODICE_GIUSTO)),
     verificaPassword: vi.fn(async (_email: string, password: string) => (await rete(), password === PASSWORD_GIUSTA)),
-    cambiaPassword: vi.fn(async () => true),
+    cambiaPassword: vi.fn(async (_nuova: string, _attuale?: string) => true),
+    confermaLink: vi.fn(async (_token: string, _tipo: string): Promise<{ utenteId: string; sessioneId: string } | null> => null),
     recuperaPassword: vi.fn(async () => (await rete(), {})),
     esci: vi.fn(async () => {}),
     esciOvunque: vi.fn(async () => {}),
@@ -67,7 +81,18 @@ const accesso = vi.hoisted(() => {
   };
 });
 
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-real-ip": finto.ip }) }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-real-ip": finto.ip }),
+  cookies: async () => ({
+    get: (nome: string) => (finto.cookie.has(nome) ? { name: nome, value: finto.cookie.get(nome) } : undefined),
+    set: (nome: string, valore: string, opzioni: Record<string, unknown> = {}) => {
+      finto.scritture.push({ nome, valore, opzioni });
+      // Come il browser: un cookie vuoto o con durata zero è tolto.
+      if (valore === "" || opzioni.maxAge === 0) finto.cookie.delete(nome);
+      else finto.cookie.set(nome, valore);
+    },
+  }),
+}));
 vi.mock("@/server/auth/index", () => ({ servizioAccesso: () => accesso }));
 
 let pg: PGlite;
@@ -128,8 +153,32 @@ async function queryDelleTransazioni(lavoro: () => Promise<unknown>): Promise<Qu
   return transazioni;
 }
 
+const SEGRETO = "segreto-delle-prove-del-blocco-dopo-i-tentativi";
+/** La sessione aperta da un link nelle prove, e un'altra sessione della stessa persona. */
+const SESSIONE_DEL_LINK = "5b0e8f3e-1111-4222-8333-444444444444";
+const ALTRA_SESSIONE = "5b0e8f3e-9999-4222-8333-444444444444";
+
+/**
+ * Mette tra i cookie il permesso che il server scrive aprendo un link (apriDaLink), per la persona
+ * e la sessione date; `tra` = fra quanti secondi scade.
+ */
+async function conPermesso(tipo: TipoLink, utenteId: string, sessioneId = SESSIONE_DEL_LINK, tra = 600): Promise<string> {
+  const valore = await valorePermessoPassword(SEGRETO, { tipo, utenteId, sessioneId }, adesso() + tra);
+  finto.cookie.set(COOKIE_PERMESSO_PASSWORD, valore);
+  return valore;
+}
+
+/** Gli eventi del registro di una persona con quel nome, dal più vecchio, con i loro dettagli. */
+async function eventiDellaPersona(utenteId: string, evento: string): Promise<(Record<string, unknown> | null)[]> {
+  const { rows } = await pg.query<{ dopo: Record<string, unknown> | null }>(
+    "select dopo from public.registro where utente_id = $1 and evento = $2 order by id",
+    [utenteId, evento],
+  );
+  return rows.map((riga) => riga.dopo);
+}
+
 beforeAll(async () => {
-  vi.stubEnv("GESTIONALE_SEGRETO", "segreto-delle-prove-del-blocco-dopo-i-tentativi");
+  vi.stubEnv("GESTIONALE_SEGRETO", SEGRETO);
   // Con la password giusta entra il geometra di prova (collaboratore: niente seconda verifica).
   finto.utenteAccesso = UTENTI.tecnico;
   ({ pg } = await preparaModuli());
@@ -143,6 +192,8 @@ beforeEach(() => {
   accesso.accedi.mockImplementation(accesso.implementazioni.accedi);
   finto.ip = nuovoIp();
   finto.sessione = null;
+  finto.cookie.clear();
+  finto.scritture.length = 0;
 });
 
 describe("blocco per email", () => {
@@ -317,7 +368,8 @@ describe("password attuale e link di recupero", () => {
 
 describe("regole della password nuova con i dati della persona", () => {
   it("nel cambio da Sicurezza e dopo il recupero: niente nome del profilo, niente password comuni", async () => {
-    finto.sessione = { utenteId: UTENTI.tecnico, email: nuovaEmail(), aal: "aal1", sessioneId: "sessione-prova", mfaAttiva: false };
+    finto.sessione = { utenteId: UTENTI.tecnico, email: nuovaEmail(), aal: "aal1", sessioneId: SESSIONE_DEL_LINK, mfaAttiva: false };
+    await conPermesso("recupero", UTENTI.tecnico);
     const nome = negato("La password non può contenere il tuo nome o il tuo cognome.");
     // Il profilo di prova si chiama «Geometra Finto».
     expect(await cambiaPasswordDaDentro(PASSWORD_GIUSTA, "il geometra va in montagna")).toEqual(nome);
@@ -333,7 +385,11 @@ describe("regole della password nuova con i dati della persona", () => {
       ok: true,
       destinazione: "/sicurezza?esito=password",
     });
-    expect(accesso.cambiaPassword).toHaveBeenCalledTimes(1);
+    // La password attuale va anche a Supabase, che la ricontrolla se il progetto lo chiede.
+    expect(accesso.cambiaPassword.mock.calls).toEqual([["una frase nuova e abbastanza lunga", PASSWORD_GIUSTA]]);
+    // Da Sicurezza si resta dentro: fuori solo gli altri dispositivi.
+    expect(accesso.esciAltrove).toHaveBeenCalledTimes(1);
+    expect(accesso.esciOvunque).not.toHaveBeenCalled();
   });
 
   it("accettando l'invito: niente nome scritto dall'amministratore nell'invito", async () => {
@@ -342,14 +398,293 @@ describe("regole della password nuova con i dati della persona", () => {
       utenteId: "00000000-0000-4000-8000-0000000000aa",
       email: "nuovo@esempio.test",
       aal: "aal1",
-      sessioneId: "sessione-invito",
+      sessioneId: SESSIONE_DEL_LINK,
       mfaAttiva: false,
     };
+    await conPermesso("invito", "00000000-0000-4000-8000-0000000000aa");
     expect(await accettaInvito("ospite invitata alla festa del mare")).toEqual(
       negato("La password non può contenere il tuo nome o il tuo cognome."),
     );
     expect(accesso.cambiaPassword).not.toHaveBeenCalled();
     expect(accesso.esci).not.toHaveBeenCalled();
+  });
+});
+
+// Senza la password attuale la password si sceglie in due soli posti: dopo il link di recupero e
+// accettando un invito. Prima bastava una sessione qualunque: chi ne aveva in mano una (rubata, o
+// trovata su un computer aperto) cambiava la password e lasciava fuori la persona. Adesso serve il
+// permesso che il server scrive aprendo il link, legato a quella sessione; le pagine mandano già
+// altrove chi non ce l'ha, e qui si prova che rifiutano i passi stessi, per chi chiama le azioni
+// senza passare dalle pagine.
+describe("la password senza quella attuale si sceglie solo dopo il link (C24)", () => {
+  const NUOVA = "una frase nuova e abbastanza lunga";
+  const sessioneDi = (utenteId: string, altro: Partial<NonNullable<typeof finto.sessione>> = {}) => ({
+    utenteId,
+    email: nuovaEmail(),
+    aal: "aal1" as const,
+    sessioneId: SESSIONE_DEL_LINK,
+    mfaAttiva: false,
+    ...altro,
+  });
+  const comeSessione = () => ({ ...finto.sessione, accessoIl: adesso() }) as SessioneAccesso;
+  const nessunaUscita = () => {
+    expect(accesso.esci).not.toHaveBeenCalled();
+    expect(accesso.esciOvunque).not.toHaveBeenCalled();
+    expect(accesso.esciAltrove).not.toHaveBeenCalled();
+  };
+
+  describe("il link apre la sessione e scrive il permesso", () => {
+    it("recupero: permesso di un quarto d'ora, legato alla sessione appena aperta; l'accesso resta nel registro", async () => {
+      accesso.confermaLink.mockResolvedValueOnce({ utenteId: UTENTI.direttore, sessioneId: SESSIONE_DEL_LINK });
+      const prima = (await eventiDellaPersona(UTENTI.direttore, "accesso")).length;
+      expect(await apriDaLink("codice-del-link", "recupero")).toBe(true);
+      expect(accesso.confermaLink.mock.calls).toEqual([["codice-del-link", "recupero"]]);
+
+      // Un cookie solo, che JavaScript non legge e che dura quanto il permesso.
+      expect(finto.scritture).toHaveLength(1);
+      expect(finto.scritture[0]).toMatchObject({
+        nome: COOKIE_PERMESSO_PASSWORD,
+        opzioni: { httpOnly: true, sameSite: "lax", path: "/", maxAge: 15 * 60 },
+      });
+      expect(finto.scritture[0]?.valore).toMatch(/^recupero\.\d+\.[A-Za-z0-9_-]{43}$/);
+
+      // Vale per quella sessione e per il recupero; non per l'invito né per un'altra sessione della stessa persona.
+      finto.sessione = sessioneDi(UTENTI.direttore);
+      expect(await permessoDaLink(comeSessione(), "recupero")).toBe(true);
+      expect(await permessoDaLink(comeSessione(), "invito")).toBe(false);
+      expect(await permessoDaLink({ ...comeSessione(), sessioneId: ALTRA_SESSIONE }, "recupero")).toBe(false);
+      expect(await permessoDaLink({ ...comeSessione(), utenteId: UTENTI.impresa }, "recupero")).toBe(false);
+
+      const eventi = await eventiDellaPersona(UTENTI.direttore, "accesso");
+      expect(eventi).toHaveLength(prima + 1);
+      expect(eventi.at(-1)).toEqual({ metodo: "recupero" });
+      nessunaUscita();
+    });
+
+    it("invito: permesso di un'ora per chi non ha ancora un profilo", async () => {
+      accesso.confermaLink.mockResolvedValueOnce({ utenteId: UTENTI.estraneo, sessioneId: SESSIONE_DEL_LINK });
+      expect(await apriDaLink("codice-dell-invito", "invito")).toBe(true);
+      expect(finto.scritture).toHaveLength(1);
+      expect(finto.scritture[0]).toMatchObject({ nome: COOKIE_PERMESSO_PASSWORD, opzioni: { httpOnly: true, maxAge: 60 * 60 } });
+      finto.sessione = sessioneDi(UTENTI.estraneo);
+      expect(await permessoDaLink(comeSessione(), "invito")).toBe(true);
+      expect(await permessoDaLink(comeSessione(), "recupero")).toBe(false);
+      expect((await eventiDellaPersona(UTENTI.estraneo, "accesso")).at(-1)).toEqual({ metodo: "invito" });
+    });
+
+    it("link non valido, vuoto o troppo lungo: nessun permesso", async () => {
+      expect(await apriDaLink("codice-scaduto", "recupero")).toBe(false);
+      expect(accesso.confermaLink).toHaveBeenCalledTimes(1);
+      // Vuoto o più lungo di un codice vero: a Supabase non si chiede nemmeno.
+      expect(await apriDaLink("", "invito")).toBe(false);
+      expect(await apriDaLink("x".repeat(2001), "recupero")).toBe(false);
+      expect(accesso.confermaLink).toHaveBeenCalledTimes(1);
+      expect(finto.scritture).toEqual([]);
+    });
+
+    it("il recupero è per chi ha un profilo attivo, l'invito per chi non ne ha: agli altri la sessione si chiude", async () => {
+      const casi: [TipoLink, string, string][] = [
+        ["recupero", UTENTI.disattivato, "profilo sospeso"],
+        ["recupero", UTENTI.estraneo, "nessun profilo"],
+        ["invito", UTENTI.investitore2, "profilo già esistente"],
+      ];
+      for (const [numero, [tipo, persona, caso]] of casi.entries()) {
+        accesso.confermaLink.mockResolvedValueOnce({ utenteId: persona, sessioneId: SESSIONE_DEL_LINK });
+        const prima = (await eventiDellaPersona(persona, "accesso_negato")).length;
+        expect(await apriDaLink("codice-del-link", tipo), caso).toBe(false);
+        expect(accesso.esci, caso).toHaveBeenCalledTimes(numero + 1);
+        const negati = await eventiDellaPersona(persona, "accesso_negato");
+        expect(negati, caso).toHaveLength(prima + 1);
+        expect(negati.at(-1), caso).toEqual({ metodo: tipo });
+      }
+      // La stessa risposta di un link scaduto, e nessun permesso scritto.
+      expect(finto.scritture).toEqual([]);
+    });
+  });
+
+  describe("senza il permesso del link", () => {
+    it("una sessione normale non sceglie la password, né dal recupero né dall'invito; il rifiuto resta nel registro una volta", async () => {
+      finto.sessione = sessioneDi(UTENTI.impresa);
+      const prima = (await eventiDellaPersona(UTENTI.impresa, "permesso_negato")).length;
+      expect(await scegliPassword(NUOVA)).toEqual(negato(MESSAGGI.link));
+      expect(await accettaInvito(NUOVA)).toEqual(negato(MESSAGGI.invito));
+      expect(await scegliPassword(NUOVA)).toEqual(negato(MESSAGGI.link));
+      expect(accesso.cambiaPassword).not.toHaveBeenCalled();
+      // La sessione resta com'era: è quella di una persona che lavora.
+      nessunaUscita();
+      // Una riga sola in dieci minuti, per il primo rifiuto: il registro non si cancella.
+      const eventi = await eventiDellaPersona(UTENTI.impresa, "permesso_negato");
+      expect(eventi).toHaveLength(prima + 1);
+      expect(eventi.at(-1)).toEqual({ percorso: "/accesso/nuova-password/scegli", motivo: "senza il permesso del link" });
+    });
+
+    it("un permesso di un'altra sessione, di un'altra persona, dell'altro tipo, scaduto o ritoccato non apre niente", async () => {
+      finto.sessione = sessioneDi(UTENTI.cliente);
+      const buono = await conPermesso("recupero", UTENTI.cliente);
+      const [, scadenza = "", firma = ""] = buono.split(".");
+      const finti: [string, string][] = [
+        ["di un'altra sessione della stessa persona", await conPermesso("recupero", UTENTI.cliente, ALTRA_SESSIONE)],
+        ["di un'altra persona", await conPermesso("recupero", UTENTI.cliente2)],
+        ["dell'invito", await conPermesso("invito", UTENTI.cliente)],
+        ["dell'invito, con la parola cambiata", (await conPermesso("invito", UTENTI.cliente)).replace(/^invito/, "recupero")],
+        ["scaduto da un secondo", await conPermesso("recupero", UTENTI.cliente, SESSIONE_DEL_LINK, -1)],
+        ["con la scadenza allungata a mano", `recupero.${Number(scadenza) + 3600}.${firma}`],
+        ["con la firma ritoccata", `recupero.${scadenza}.${firma.slice(0, -1)}${firma.endsWith("A") ? "B" : "A"}`],
+        ["senza firma", `recupero.${scadenza}.`],
+      ];
+      for (const [caso, valore] of finti) {
+        finto.cookie.set(COOKIE_PERMESSO_PASSWORD, valore);
+        expect(await scegliPassword(NUOVA), caso).toEqual(negato(MESSAGGI.link));
+      }
+      // Per l'invito vale lo stesso: il permesso del recupero, anche buono, non lo apre.
+      finto.cookie.set(COOKIE_PERMESSO_PASSWORD, buono);
+      expect(await accettaInvito(NUOVA)).toEqual(negato(MESSAGGI.invito));
+      expect(accesso.cambiaPassword).not.toHaveBeenCalled();
+      nessunaUscita();
+    });
+  });
+
+  describe("dopo il link di recupero", () => {
+    it("password cambiata, permesso consumato, fuori da tutti i dispositivi: poi si entra con quella nuova", async () => {
+      finto.sessione = sessioneDi(UTENTI.tecnico_b);
+      const permesso = await conPermesso("recupero", UTENTI.tecnico_b);
+      const prima = (await eventiDellaPersona(UTENTI.tecnico_b, "password_cambiata")).length;
+      // Chiusa la sessione, Supabase non la riconosce più.
+      accesso.esciOvunque.mockImplementationOnce(async () => void (finto.sessione = null));
+
+      expect(await scegliPassword(NUOVA)).toEqual({ ok: true, destinazione: "/accesso?esito=password-cambiata" });
+      // Solo la password nuova: quella attuale la persona non la sa, e Supabase qui non la chiede.
+      expect(accesso.cambiaPassword.mock.calls).toEqual([[NUOVA]]);
+      expect(accesso.esciOvunque).toHaveBeenCalledTimes(1);
+      expect(accesso.cambiaPassword.mock.invocationCallOrder[0]).toBeLessThan(accesso.esciOvunque.mock.invocationCallOrder[0] ?? 0);
+      expect(await eventiDellaPersona(UTENTI.tecnico_b, "password_cambiata")).toHaveLength(prima + 1);
+      // Il cookie è tolto, con le stesse opzioni con cui era stato scritto.
+      expect(finto.cookie.has(COOKIE_PERMESSO_PASSWORD)).toBe(false);
+      expect(finto.scritture).toEqual([
+        { nome: COOKIE_PERMESSO_PASSWORD, valore: "", opzioni: { httpOnly: true, secure: false, sameSite: "lax", path: "/", maxAge: 0 } },
+      ]);
+
+      // Chi avesse copiato il permesso prima non ha più la sessione a cui era legato.
+      finto.cookie.set(COOKIE_PERMESSO_PASSWORD, permesso);
+      expect(await scegliPassword("un'altra frase lunga e inventata")).toEqual(negato(MESSAGGI.sessione));
+      expect(accesso.cambiaPassword).toHaveBeenCalledTimes(1);
+    });
+
+    it("se la password non cambia il permesso resta, per riprovare", async () => {
+      finto.sessione = sessioneDi(UTENTI.direttore);
+      await conPermesso("recupero", UTENTI.direttore);
+      accesso.cambiaPassword.mockResolvedValueOnce(false);
+      expect(await scegliPassword(NUOVA)).toEqual(negato(MESSAGGI.password));
+      expect(finto.cookie.has(COOKIE_PERMESSO_PASSWORD)).toBe(true);
+      nessunaUscita();
+      expect(await scegliPassword(NUOVA)).toEqual({ ok: true, destinazione: "/accesso?esito=password-cambiata" });
+      expect(finto.cookie.has(COOKIE_PERMESSO_PASSWORD)).toBe(false);
+    });
+
+    it("chi ha l'app di autenticazione scrive prima il codice; il permesso vale ancora dopo, nella stessa sessione", async () => {
+      finto.sessione = sessioneDi(UTENTI.investitore, { mfaAttiva: true });
+      await conPermesso("recupero", UTENTI.investitore);
+      expect(await scegliPassword(NUOVA)).toEqual({
+        ok: true,
+        destinazione: "/accesso/verifica?da=%2Faccesso%2Fnuova-password%2Fscegli",
+      });
+      expect(accesso.cambiaPassword).not.toHaveBeenCalled();
+      expect(finto.cookie.has(COOKIE_PERMESSO_PASSWORD)).toBe(true);
+      nessunaUscita();
+      // Il codice porta la stessa sessione ad aal2: l'id non cambia, e il permesso è legato a quello.
+      finto.sessione = { ...finto.sessione, aal: "aal2" };
+      expect(await scegliPassword(NUOVA)).toEqual({ ok: true, destinazione: "/accesso?esito=password-cambiata" });
+      expect(accesso.cambiaPassword.mock.calls).toEqual([[NUOVA]]);
+    });
+
+    it("chi è sospeso o non ha un profilo non sceglie la password nemmeno con il permesso: la sessione si chiude", async () => {
+      for (const [numero, persona] of [UTENTI.disattivato, UTENTI.estraneo].entries()) {
+        finto.sessione = sessioneDi(persona);
+        await conPermesso("recupero", persona);
+        expect(await scegliPassword(NUOVA)).toEqual(negato(MESSAGGI.sessione));
+        expect(accesso.esci).toHaveBeenCalledTimes(numero + 1);
+        expect(finto.cookie.has(COOKIE_PERMESSO_PASSWORD)).toBe(false);
+      }
+      expect(accesso.cambiaPassword).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("accettando l'invito", () => {
+    const INVITATA = "00000000-0000-4000-8000-0000000000ab";
+    const stato = async (email: string) =>
+      (
+        await pg.query<{ accettato: boolean; utente_id: string | null }>(
+          "select accettato_il is not null as accettato, utente_id from public.inviti where email = $1 order by creato_il desc limit 1",
+          [email],
+        )
+      ).rows[0];
+
+    it("il profilo nasce dall'invito, il permesso si consuma, e si entra con email e password", async () => {
+      await pg.query("insert into auth.users (id, email) values ($1, 'invitata@esempio.test')", [INVITATA]);
+      await pg.query(
+        "insert into public.inviti (email, nome, ruolo, lingua, invitato_da) values ('invitata@esempio.test', 'Collaboratrice Inventata', 'collaboratore', 'it', $1)",
+        [UTENTI.admin],
+      );
+      finto.sessione = sessioneDi(INVITATA, { email: "invitata@esempio.test" });
+      await conPermesso("invito", INVITATA);
+
+      expect(await accettaInvito(NUOVA)).toEqual({ ok: true, destinazione: "/accesso?esito=invito-accettato" });
+      expect(accesso.cambiaPassword.mock.calls).toEqual([[NUOVA]]);
+      const { rows } = await pg.query("select nome, ruolo, attivo, invitato_da from public.profili where id = $1", [INVITATA]);
+      expect(rows).toEqual([{ nome: "Collaboratrice Inventata", ruolo: "collaboratore", attivo: true, invitato_da: UTENTI.admin }]);
+      expect(await stato("invitata@esempio.test")).toEqual({ accettato: true, utente_id: INVITATA });
+      expect(await eventiDellaPersona(INVITATA, "invito_accettato")).toHaveLength(1);
+      expect(await eventiDellaPersona(INVITATA, "password_cambiata")).toHaveLength(1);
+      // Fuori da tutte le sessioni, anche da quella del link: la prima vera nasce dalla password.
+      expect(accesso.esciOvunque).toHaveBeenCalledTimes(1);
+      expect(finto.cookie.has(COOKIE_PERMESSO_PASSWORD)).toBe(false);
+    });
+
+    it("chi ha già un profilo da qui non cambia la password, nemmeno con il permesso dell'invito", async () => {
+      // La persona di prima, con un permesso buono riscritto: il profilo ormai c'è.
+      finto.sessione = sessioneDi(INVITATA, { email: "invitata@esempio.test" });
+      await conPermesso("invito", INVITATA);
+      expect(await accettaInvito("un'altra frase lunga e inventata")).toEqual(negato(MESSAGGI.invito));
+      expect(accesso.cambiaPassword).not.toHaveBeenCalled();
+      expect(finto.cookie.has(COOKIE_PERMESSO_PASSWORD)).toBe(false);
+      nessunaUscita();
+      expect((await eventiDellaPersona(INVITATA, "permesso_negato")).at(-1)).toEqual({
+        percorso: "/accesso/invito/password",
+        motivo: "profilo già esistente",
+      });
+    });
+
+    it("nemmeno se per la sua email c'è un invito in attesa: l'invito resta dov'è", async () => {
+      // Il gestionale non manda inviti a chi ha già un profilo (invitaPersona): qui la riga è messa a mano.
+      await pg.query(
+        "insert into public.inviti (email, nome, ruolo, lingua, invitato_da) values ('cliente2@esempio.test', 'Cliente Due Esempio', 'amministratore', 'it', $1)",
+        [UTENTI.admin],
+      );
+      finto.sessione = sessioneDi(UTENTI.cliente2, { email: "cliente2@esempio.test" });
+      await conPermesso("invito", UTENTI.cliente2);
+      expect(await accettaInvito(NUOVA)).toEqual(negato(MESSAGGI.invito));
+      expect(accesso.cambiaPassword).not.toHaveBeenCalled();
+      expect(await stato("cliente2@esempio.test")).toEqual({ accettato: false, utente_id: null });
+      const { rows } = await pg.query("select ruolo from public.profili where id = $1", [UTENTI.cliente2]);
+      expect(rows).toEqual([{ ruolo: "cliente" }]);
+    });
+
+    it("senza un invito valido per la sua email la sessione si chiude; se la password non cambia si riprova", async () => {
+      finto.sessione = sessioneDi(UTENTI.estraneo, { email: "estraneo@esempio.test" });
+      await conPermesso("invito", UTENTI.estraneo);
+      expect(await accettaInvito(NUOVA)).toEqual(negato(MESSAGGI.invito));
+      expect(accesso.esci).toHaveBeenCalledTimes(1);
+      expect(accesso.cambiaPassword).not.toHaveBeenCalled();
+      expect(finto.cookie.has(COOKIE_PERMESSO_PASSWORD)).toBe(false);
+
+      // L'invito di prova (nuovo@esempio.test): Supabase rifiuta la password, il permesso resta.
+      finto.sessione = sessioneDi("00000000-0000-4000-8000-0000000000aa", { email: "nuovo@esempio.test" });
+      await conPermesso("invito", "00000000-0000-4000-8000-0000000000aa");
+      accesso.cambiaPassword.mockResolvedValueOnce(false);
+      expect(await accettaInvito(NUOVA)).toEqual(negato(MESSAGGI.password));
+      expect(finto.cookie.has(COOKIE_PERMESSO_PASSWORD)).toBe(true);
+      expect(await stato("nuovo@esempio.test")).toEqual({ accettato: false, utente_id: null });
+    });
   });
 });
 

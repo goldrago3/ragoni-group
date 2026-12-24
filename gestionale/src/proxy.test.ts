@@ -5,6 +5,7 @@
 // scaduta o chiusa, che toglie lo stesso anche la memoria del sito.
 import { NextRequest, type NextResponse } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { COOKIE_PERMESSO_PASSWORD } from "@/server/auth/permesso-password";
 import {
   adesso,
   COOKIE_ATTIVITA,
@@ -386,12 +387,12 @@ describe("scadenza delle sessioni, Supabase", () => {
   it("l'ora dell'accesso viene da amr: dopo 12 ore uscita locale da Supabase e cookie tolti", async () => {
     supabase.claims = claims(12 * 60 + 5);
     const attivita = await valoreCookieAttivita(SEGRETO, SESSIONE, adesso() - 10);
-    const risposta = await proxy(
-      richiesta("/immobili", { cookie: { "sb-prova-auth-token": "a", "sb-prova-auth-token.1": "b", [COOKIE_ATTIVITA]: attivita } }),
-    );
+    // Il permesso di scegliere la password vale solo per la sessione che si chiude: via anche lui.
+    const cookie = { "sb-prova-auth-token": "a", "sb-prova-auth-token.1": "b", [COOKIE_ATTIVITA]: attivita, [COOKIE_PERMESSO_PASSWORD]: "recupero.1.x" };
+    const risposta = await proxy(richiesta("/immobili", { cookie }));
     expect(supabase.uscite).toEqual(["local"]);
     expect(risposta.headers.get("location")).toBe(`${SITO}/accesso?motivo=scaduta&da=%2Fimmobili`);
-    for (const nome of ["sb-prova-auth-token", "sb-prova-auth-token.1", COOKIE_ATTIVITA]) expect(tolto(risposta, nome)).toBe(true);
+    for (const nome of Object.keys(cookie)) expect(tolto(risposta, nome)).toBe(true);
     expect(risposta.cookies.get("sb-prova-auth-token")).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/" });
   });
 

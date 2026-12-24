@@ -17,6 +17,7 @@ const ESITI: Record<string, { tipo: "successo" | "errore"; testo: string }> = {
   uscito: { tipo: "successo", testo: "Sei uscito dal gestionale." },
   "uscito-ovunque": { tipo: "successo", testo: "Sei uscito da tutti i dispositivi." },
   "password-cambiata": { tipo: "successo", testo: "Password cambiata. Entra con quella nuova." },
+  "invito-accettato": { tipo: "successo", testo: "Password salvata. Entra con la tua email e la password scelta." },
 };
 
 const ERRORI: Record<string, string> = {

@@ -8,6 +8,7 @@
 // pagine dei link delle email, che si aprono senza la sessione vecchia: PAGINE_DEI_LINK).
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { COOKIE_PERMESSO_PASSWORD } from "@/server/auth/permesso-password";
 import {
   adesso,
   controllaSessione,
@@ -268,7 +269,10 @@ async function leggiSessione(request: NextRequest, scritture: Scrittura[], cache
   return url && chiave ? sessioneSupabase(request, url, chiave, scritture, cache) : null;
 }
 
-/** Uscita locale (solo questa sessione) e via tutti i cookie della sessione, dalla risposta e dalla richiesta. */
+/**
+ * Uscita locale (solo questa sessione) e via tutti i cookie della sessione, dalla risposta e dalla
+ * richiesta: anche il permesso di scegliere la password, che vale solo per la sessione che si chiude.
+ */
 async function chiudiSessione(sessione: SessioneProxy, request: NextRequest, scritture: Scrittura[]): Promise<void> {
   try {
     await sessione.esci();
@@ -276,7 +280,7 @@ async function chiudiSessione(sessione: SessioneProxy, request: NextRequest, scr
     // Supabase non risponde: i cookie si tolgono lo stesso, e la sessione resta scaduta per le regole qui sopra.
   }
   for (const { name } of request.cookies.getAll()) {
-    if (name === COOKIE_ATTIVITA || name === COOKIE_DEMO || name.startsWith("sb-")) {
+    if (name === COOKIE_ATTIVITA || name === COOKIE_DEMO || name === COOKIE_PERMESSO_PASSWORD || name.startsWith("sb-")) {
       request.cookies.delete(name);
       scritture.push({ nome: name, valore: "", opzioni: { maxAge: 0 } });
     }

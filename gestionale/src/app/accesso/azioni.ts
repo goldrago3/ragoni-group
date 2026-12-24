@@ -101,7 +101,11 @@ export async function sceltaPasswordInvito(_prima: StatoModulo, dati: FormData):
   const password = testo(dati, "password", 200);
   if (password !== testo(dati, "conferma", 200)) return { messaggio: "Le due password non coincidono." };
   const esito = await accettaInvito(password);
-  if (!esito.ok) return { messaggio: esito.messaggio };
+  if (!esito.ok) {
+    // Invito non più valido, o sessione che non viene dal suo link: il modulo non serve più.
+    if (esito.messaggio === MESSAGGI.invito) redirect("/accesso/invito?errore=link");
+    return { messaggio: esito.messaggio };
+  }
   redirect(esito.destinazione);
 }
 
@@ -121,6 +125,12 @@ export async function sceltaPasswordNuova(_prima: StatoModulo, dati: FormData): 
   const password = testo(dati, "password", 200);
   if (password !== testo(dati, "conferma", 200)) return { messaggio: "Le due password non coincidono." };
   const esito = await scegliPassword(password);
-  if (!esito.ok) return { messaggio: esito.messaggio };
+  if (!esito.ok) {
+    // Senza il permesso del link (scaduto, o sessione nata altrove) si riparte da un link nuovo;
+    // senza sessione, dall'accesso.
+    if (esito.messaggio === MESSAGGI.link) redirect("/accesso/nuova-password?errore=link");
+    if (esito.messaggio === MESSAGGI.sessione) redirect("/accesso?errore=sessione");
+    return { messaggio: esito.messaggio };
+  }
   redirect(esito.destinazione);
 }

@@ -72,7 +72,8 @@ async function sessioneValida(id: string): Promise<RigaSessione | null> {
   );
 }
 
-async function apriSessione(utenteId: string): Promise<void> {
+/** Apre una sessione per la persona e ne dà l'id (a cui si lega il permesso della password dopo un link). */
+async function apriSessione(utenteId: string): Promise<string> {
   const id = randomUUID();
   // La stessa ora nella riga e nel cookie: la durata massima vale nel database e nel proxy.
   const accessoIl = adesso();
@@ -83,6 +84,7 @@ async function apriSessione(utenteId: string): Promise<void> {
     `),
   );
   await scriviCookie(id, accessoIl);
+  return id;
 }
 
 /**
@@ -283,9 +285,8 @@ export function accessoDemo(): ServizioAccesso {
 
     async confermaLink(token, tipo) {
       const utenteId = await leggiTokenLink(token, tipo);
-      if (!utenteId) return false;
-      await apriSessione(utenteId);
-      return true;
+      if (!utenteId) return null;
+      return { utenteId, sessioneId: await apriSessione(utenteId) };
     },
 
     async recuperaPassword(email) {

@@ -6,7 +6,9 @@
 //
 // In fondo, la seconda verifica (SICUREZZA.md, lacuna C23): se la persona ha un'app di
 // autenticazione lo dice Supabase (il token firmato, oppure GET /user), mai i dati dell'utente che
-// il cookie porta accanto al token, che il browser può riscrivere.
+// il cookie porta accanto al token, che il browser può riscrivere. Poi i link dell'email e il
+// cambio della password (lacuna C24): il link dice quale sessione ha aperto, e la password attuale,
+// quando c'è, arriva anche a Supabase.
 import { AuthApiError, AuthRetryableFetchError, AuthSessionMissingError, AuthUnknownError, type AuthError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { accessoSupabase, eGuasto, GuastoSupabase } from "./supabase";
@@ -21,6 +23,8 @@ const client = vi.hoisted(() => {
       getUser: vi.fn(),
       signInWithPassword: vi.fn(),
       signOut: vi.fn(async () => ({ error: null })),
+      verifyOtp: vi.fn(),
+      updateUser: vi.fn(),
       mfa: {
         // Risponde come farebbe con un cookie a cui sono stati tolti i fattori: «nessuna app». Chi
         // la chiamasse ancora crederebbe al browser; le prove in fondo controllano che non succeda.
@@ -200,5 +204,76 @@ describe("la sessione: chi ha un'app di autenticazione lo dice Supabase, non il 
     client.auth.getClaims.mockResolvedValue({ data: null, error: new AuthApiError("invalid JWT: signature is invalid", 403, "bad_jwt") });
     expect(await accessoSupabase().leggiSessione()).toBeNull();
     expect(client.auth.getUser).not.toHaveBeenCalled();
+  });
+});
+
+describe("i link dell'email (invito e recupero)", () => {
+  const PERSONA = "0a1b2c3d-1111-4222-8333-444444444444";
+  const SESSIONE_DEL_LINK = "5b0e8f3e-1111-4222-8333-444444444444";
+  /** Un token con la forma di quelli di Supabase: intestazione, corpo in base64url, firma (qui finta). */
+  const token = (corpo: Record<string, unknown>) => `intestazione.${Buffer.from(JSON.stringify(corpo)).toString("base64url")}.firma`;
+  const aperta = (accessToken: string) => ({ data: { user: { id: PERSONA }, session: { access_token: accessToken } }, error: null });
+
+  it("il link giusto apre una sessione e dice quale: la persona e l'id della sessione, dal token della risposta", async () => {
+    client.auth.verifyOtp.mockResolvedValue(aperta(token({ sub: PERSONA, session_id: SESSIONE_DEL_LINK, aal: "aal1" })));
+    expect(await accessoSupabase().confermaLink("codice-del-recupero", "recupero")).toEqual({ utenteId: PERSONA, sessioneId: SESSIONE_DEL_LINK });
+    expect(client.auth.verifyOtp).toHaveBeenLastCalledWith({ token_hash: "codice-del-recupero", type: "recovery" });
+    expect(await accessoSupabase().confermaLink("codice-dell-invito", "invito")).toEqual({ utenteId: PERSONA, sessioneId: SESSIONE_DEL_LINK });
+    expect(client.auth.verifyOtp).toHaveBeenLastCalledWith({ token_hash: "codice-dell-invito", type: "invite" });
+    // Nessun'altra chiamata dopo un link già consumato: il token è quello appena arrivato da Supabase.
+    expect(client.auth.getClaims).not.toHaveBeenCalled();
+    expect(client.auth.getUser).not.toHaveBeenCalled();
+    expect(client.auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it("link scaduto o già usato, o Supabase che non risponde: nessuna sessione", async () => {
+    const errori = [new AuthApiError("Email link is invalid or has expired", 403, "otp_expired"), new AuthRetryableFetchError("fetch failed", 0)];
+    for (const errore of errori) {
+      client.auth.verifyOtp.mockResolvedValue(senzaUtente(errore));
+      expect(await accessoSupabase().confermaLink("codice", "recupero")).toBeNull();
+    }
+    client.auth.verifyOtp.mockResolvedValue({ data: { user: { id: PERSONA }, session: null }, error: null });
+    expect(await accessoSupabase().confermaLink("codice", "invito")).toBeNull();
+    expect(client.auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it("una sessione che non dice il suo id, o di un'altra persona, non riceve il permesso: si chiude subito", async () => {
+    const strani = [
+      token({ sub: PERSONA }),
+      token({ sub: PERSONA, session_id: "non-un-id" }),
+      token({ sub: PERSONA, session_id: 42 }),
+      token({ sub: "0a1b2c3d-9999-4222-8333-444444444444", session_id: SESSIONE_DEL_LINK }),
+      `intestazione.${Buffer.from("null").toString("base64url")}.firma`,
+      "non-un-token",
+      "",
+    ];
+    for (const [numero, accessToken] of strani.entries()) {
+      client.auth.verifyOtp.mockResolvedValue(aperta(accessToken));
+      expect(await accessoSupabase().confermaLink("codice", "recupero"), accessToken).toBeNull();
+      expect(client.auth.signOut).toHaveBeenCalledTimes(numero + 1);
+    }
+    expect(client.auth.signOut).toHaveBeenLastCalledWith({ scope: "local" });
+  });
+});
+
+describe("cambio della password", () => {
+  it("la password attuale, quando c'è, va anche a Supabase; dopo un link si manda solo quella nuova", async () => {
+    client.auth.updateUser.mockResolvedValue({ data: { user: { id: "utente-finto" } }, error: null });
+    expect(await accessoSupabase().cambiaPassword("una password nuova")).toBe(true);
+    expect(client.auth.updateUser).toHaveBeenLastCalledWith({ password: "una password nuova" });
+    expect(await accessoSupabase().cambiaPassword("una password nuova", "quella attuale")).toBe(true);
+    expect(client.auth.updateUser).toHaveBeenLastCalledWith({ password: "una password nuova", current_password: "quella attuale" });
+  });
+
+  it("se Supabase la rifiuta (manca quella attuale, serve il codice, è uguale a prima) la password non è cambiata", async () => {
+    const rifiuti = [
+      new AuthApiError("Current password required when setting new password.", 400, "current_password_required"),
+      new AuthApiError("AAL2 session is required to update email or password when MFA is enabled.", 401, "insufficient_aal"),
+      new AuthApiError("New password should be different from the old password.", 422, "same_password"),
+    ];
+    for (const errore of rifiuti) {
+      client.auth.updateUser.mockResolvedValue({ data: { user: null }, error: errore });
+      expect(await accessoSupabase().cambiaPassword("una password nuova"), errore.code).toBe(false);
+    }
   });
 });

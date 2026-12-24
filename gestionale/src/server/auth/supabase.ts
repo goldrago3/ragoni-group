@@ -91,6 +91,27 @@ async function secondaVerificaAttiva(supabase: SupabaseClient, utenteId: string)
   return conFattoreVerificato(data.user);
 }
 
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * L'id della sessione (claim session_id) dal token che Supabase ha appena dato in risposta alla
+ * conferma di un link. Qui il token si legge senza verificarne la firma, ed è giusto solo qui: non
+ * arriva dal browser ma da Supabase, in risposta a questa richiesta, come i fattori di `accedi`.
+ * Una verifica (getClaims) vorrebbe un'altra chiamata, e se fallisse il link sarebbe già consumato
+ * senza che la persona abbia potuto scegliere la password. null se il token non è di questa
+ * persona o non porta un id di sessione.
+ */
+function sessioneDelToken(token: string, utenteId: string): string | null {
+  try {
+    const corpo: unknown = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"));
+    if (typeof corpo !== "object" || corpo === null) return null;
+    const { sub, session_id: sessione } = corpo as { sub?: unknown; session_id?: unknown };
+    return sub === utenteId && typeof sessione === "string" && ID.test(sessione) ? sessione : null;
+  } catch {
+    return null;
+  }
+}
+
 let amministrazione: SupabaseClient | null = null;
 
 /** Il client con la chiave segreta: solo per inviti e cancellazioni, mai per leggere dati. */
@@ -185,9 +206,11 @@ export function accessoSupabase(): ServizioAccesso {
       await supabase.auth.signOut({ scope: "others" });
     },
 
-    async cambiaPassword(nuova) {
+    async cambiaPassword(nuova, attuale) {
       const supabase = await clientUtente();
-      const { error } = await supabase.auth.updateUser({ password: nuova });
+      // Con la password attuale Supabase la ricontrolla da sé, se il progetto lo chiede; senza
+      // (dopo un link) la accetta solo dalla sessione aperta da un link o da chi non ne ha ancora una.
+      const { error } = await supabase.auth.updateUser(attuale ? { password: nuova, current_password: attuale } : { password: nuova });
       return !error;
     },
 
@@ -225,8 +248,15 @@ export function accessoSupabase(): ServizioAccesso {
 
     async confermaLink(token, tipo) {
       const supabase = await clientUtente();
-      const { error } = await supabase.auth.verifyOtp({ token_hash: token, type: tipo === "invito" ? "invite" : "recovery" });
-      return !error;
+      const { data, error } = await supabase.auth.verifyOtp({ token_hash: token, type: tipo === "invito" ? "invite" : "recovery" });
+      if (error || !data.user || !data.session) return null;
+      const sessioneId = sessioneDelToken(data.session.access_token, data.user.id);
+      if (!sessioneId) {
+        // Una sessione che non dice il suo id non può ricevere il permesso della password: si chiude.
+        await supabase.auth.signOut({ scope: "local" });
+        return null;
+      }
+      return { utenteId: data.user.id, sessioneId };
     },
 
     async recuperaPassword(email) {
