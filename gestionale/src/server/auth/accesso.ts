@@ -11,7 +11,10 @@
 // - le password nuove seguono le regole di password.ts;
 // - senza la password attuale la password si sceglie solo nella sessione aperta da un link
 //   dell'email (invito o recupero), finché vale il permesso scritto in quel momento
-//   (permesso-password.ts), e poi si rientra con la password nuova.
+//   (permesso-password.ts), e poi si rientra con la password nuova;
+// - nel gestionale si entra solo con la password: una sessione nata da un link dell'email serve a
+//   scegliere la password, a scrivere il codice prima di sceglierla e a uscire, non a lavorare né
+//   a cambiare la seconda verifica (SessioneAccesso.conPassword; utenteCorrente la rifiuta).
 import "server-only";
 import { createHmac } from "node:crypto";
 import { cookies, headers } from "next/headers";
@@ -40,6 +43,10 @@ export const MESSAGGI = {
   link: "Il link non è valido o è scaduto. Chiedine uno nuovo.",
   password: "Non è stato possibile cambiare la password. Riprova.",
 } as const;
+
+/** Le pagine dove si sceglie la password dopo un link: stanno nel registro quando un permesso manca. */
+const PAGINA_RECUPERO = "/accesso/nuova-password/scegli";
+const PAGINA_INVITO = "/accesso/invito/password";
 
 const FINESTRA_MINUTI = 15;
 const MASSIMO_FALLITI = 5;
@@ -246,6 +253,13 @@ export async function verificaSecondoPasso(codice: string, da?: string | null): 
   const accesso = servizioAccesso();
   const sessione = await accesso.leggiSessione();
   if (!sessione) return { ok: false, messaggio: MESSAGGI.sessione };
+  // La sessione aperta da un link scrive il codice solo durante il recupero, per poi scegliere la
+  // password, e finché vale il suo permesso: senza, non le serve più a niente e si chiude.
+  if (!sessione.conPassword && !(await permessoDaLink(sessione, "recupero"))) {
+    await segnaSessioneDaLink(sessione, "/accesso/verifica");
+    await chiudiDaLink(accesso);
+    return { ok: false, messaggio: MESSAGGI.link };
+  }
   const persona = await profilo(sessione.utenteId);
   if (!persona?.attivo) {
     await accesso.esci();
@@ -264,7 +278,7 @@ export async function verificaSecondoPasso(codice: string, da?: string | null): 
   const ok = /^\d{6}$/.test(pulito) && (await prova(prenotazione, () => accesso.verificaMfa(pulito)));
   if (!ok) {
     // Ogni codice sbagliato resta nel registro con la persona (ASVS V16.3.1): sono pochi, perché
-    // al quinto il gestionale blocca, e chi li prova ha già la password giusta.
+    // al quinto il gestionale blocca, e chi li prova ha già la password giusta o il link di recupero.
     await evento("mfa_negata", { ...traccia(emailImpronta), fase: "verifica" }, identitaWeb(sessione.utenteId, "aal1"));
     if (ultimoConcesso(prenotazione)) {
       await evento("blocco_accesso", { ...traccia(emailImpronta), fase: "mfa" });
@@ -275,7 +289,9 @@ export async function verificaSecondoPasso(codice: string, da?: string | null): 
   }
   await tentativoRiuscito(prenotazione);
   await evento("mfa_verificata", null, identitaWeb(sessione.utenteId, "aal2"));
-  return { ok: true, destinazione: destinazioneSicura(da, casaDi(persona.ruolo)) };
+  // Dopo il codice chi è entrato con la password va dove stava andando; la sessione del recupero
+  // torna a scegliere la password, qualunque cosa dica «da»: altrove non entrerebbe.
+  return { ok: true, destinazione: sessione.conPassword ? destinazioneSicura(da, casaDi(persona.ruolo)) : PAGINA_RECUPERO };
 }
 
 export type EsitoInizio = { ok: true; attivazione: AttivazioneMfa } | { ok: false; motivo: "sessione" | "attiva" };
@@ -284,12 +300,17 @@ export type EsitoInizio = { ok: true; attivazione: AttivazioneMfa } | { ok: fals
  * Il primo passo dell'attivazione: il segreto nuovo da mettere nell'app. Chi ha già un'app attiva
  * non ne aggiunge un'altra da qui, nemmeno chiamando l'azione senza passare dalla pagina: con la
  * sola password si aggiungerebbe la propria e si avrebbe il codice. Se cambia telefono, la azzera
- * l'amministratore (D-025).
+ * l'amministratore (D-025). E l'app la attiva chi è entrato con la password: dalla sessione di un
+ * link dell'email basterebbe la casella di posta della persona per metterci la propria.
  */
 export async function iniziaAttivazione(): Promise<EsitoInizio> {
   const accesso = servizioAccesso();
   const sessione = await accesso.leggiSessione();
   if (!sessione) return { ok: false, motivo: "sessione" };
+  if (!sessione.conPassword) {
+    await segnaSessioneDaLink(sessione, "/accesso/mfa");
+    return { ok: false, motivo: "sessione" };
+  }
   if (sessione.mfaAttiva) return { ok: false, motivo: "attiva" };
   return { ok: true, attivazione: await accesso.iniziaAttivazioneMfa() };
 }
@@ -298,6 +319,10 @@ export async function confermaAttivazione(fattoreId: string, codice: string, da?
   const accesso = servizioAccesso();
   const sessione = await accesso.leggiSessione();
   if (!sessione) return { ok: false, messaggio: MESSAGGI.sessione };
+  if (!sessione.conPassword) {
+    await segnaSessioneDaLink(sessione, "/accesso/mfa");
+    return { ok: false, messaggio: MESSAGGI.sessione };
+  }
   // Con un'app già attiva qui non c'è niente da confermare, e il codice non si prova nemmeno: la
   // pagina dell'attivazione manda alla seconda verifica, o a casa se il codice è già stato scritto.
   if (sessione.mfaAttiva) return { ok: true, destinazione: conDa("/accesso/mfa", da) };
@@ -370,12 +395,8 @@ export async function chiediRecupero(emailGrezza: string): Promise<{ messaggio: 
   return link ? { messaggio, linkDimostrativo: link } : { messaggio };
 }
 
-/** Le pagine dove si sceglie la password dopo un link: stanno nel registro quando un permesso manca. */
-const PAGINA_RECUPERO = "/accesso/nuova-password/scegli";
-const PAGINA_INVITO = "/accesso/invito/password";
-
-/** Eventi «permesso_negato» per una password chiesta senza link: al massimo uno ogni 10 minuti per persona. */
-const SENZA_LINK_OGNI_SECONDI = 600;
+/** Eventi «permesso_negato» dei passi dell'accesso: al massimo uno ogni 10 minuti per persona e per motivo. */
+const RIFIUTO_OGNI_SECONDI = 600;
 
 /**
  * Il link dell'email (invito o recupero) apre una sessione e, solo per quella, dà il permesso di
@@ -411,8 +432,21 @@ export async function apriDaLink(token: string, tipo: TipoLink): Promise<boolean
  * modulo che non servirebbe.
  */
 export async function permessoDaLink(sessione: SessioneAccesso, tipo: TipoLink): Promise<boolean> {
+  // Il permesso nasce con la sessione che il link apre: una sessione nata dalla password non ne ha.
+  if (sessione.conPassword) return false;
   const valore = (await cookies()).get(COOKIE_PERMESSO_PASSWORD)?.value;
   return permessoPasswordValido(segreto(), { tipo, utenteId: sessione.utenteId, sessioneId: sessione.sessioneId }, valore);
+}
+
+/**
+ * Chi sta recuperando la password: la sessione aperta dal link di recupero, finché vale il suo
+ * permesso. Serve alla pagina della seconda verifica, che durante il recupero chiede il codice a chi
+ * ha l'app prima di fargli scegliere la password: quella sessione nel gestionale non entra
+ * (utenteCorrente la rifiuta), ma il codice lo deve poter scrivere.
+ */
+export async function sessioneDiRecupero(): Promise<SessioneAccesso | null> {
+  const sessione = await servizioAccesso().leggiSessione();
+  return sessione && (await permessoDaLink(sessione, "recupero")) ? sessione : null;
 }
 
 /** Il permesso si usa una volta: scelta la password, il cookie si toglie. */
@@ -421,11 +455,51 @@ async function togliPermesso(): Promise<void> {
 }
 
 /**
+ * La sessione nata da un link che non ha più il suo permesso nel gestionale non serve a niente, e
+ * per Supabase resta una sessione da cui la password si cambia senza quella attuale: si chiude qui,
+ * dove i cookie si possono togliere.
+ */
+async function chiudiDaLink(accesso: ServizioAccesso): Promise<void> {
+  await togliPermesso();
+  await accesso.esci();
+}
+
+type MotivoRifiuto = "senza il permesso del link" | "profilo già esistente" | "sessione nata da un link";
+
+/**
+ * Una riga «permesso_negato» per un passo dell'accesso rifiutato (ASVS V16.3.2), con la pagina e il
+ * motivo: al massimo una ogni 10 minuti per persona e per chiave, perché il registro non si
+ * cancella. Se il registro non risponde il rifiuto vale lo stesso.
+ */
+async function segnaRifiuto(sessione: SessioneAccesso, chiave: string, percorso: string | null, motivo: MotivoRifiuto): Promise<void> {
+  try {
+    const entro = await come(identitaServizio, (tx) =>
+      tx.una<{ ok: boolean }>(
+        sql`select public.consuma_frequenza(${`registro:${chiave}:${sessione.utenteId}`}, 1, ${RIFIUTO_OGNI_SECONDI}) as ok`,
+      ),
+    );
+    if (entro?.ok) await evento("permesso_negato", { percorso, motivo }, identitaWeb(sessione.utenteId, sessione.aal));
+  } catch (errore) {
+    console.error("[accesso] rifiuto non scritto nel registro:", errore instanceof Error ? errore.name : typeof errore);
+  }
+}
+
+/**
+ * Una sessione nata da un link dell'email che chiede una pagina o un passo di chi è entrato con la
+ * password: resta nel registro. Di solito è una persona che ha lasciato a metà la scelta della
+ * password; può essere chi prova a entrare con un link al posto della password, anche con un link
+ * magico chiesto a Supabase direttamente, che dalla pagina del link non passa e altrimenti non
+ * lascerebbe traccia. La chiama anche richiediUtente (src/server/contesto.ts).
+ */
+export async function segnaSessioneDaLink(sessione: SessioneAccesso, percorso: string | null): Promise<void> {
+  await segnaRifiuto(sessione, "sessione_da_link", percorso, "sessione nata da un link");
+}
+
+/**
  * Una sessione che chiede di scegliere la password senza averne il permesso: non viene dal link
  * giusto, o il permesso è scaduto, o la persona ha già un profilo. Niente cambio, e una riga nel
- * registro (ASVS V16.3.2), al massimo una ogni 10 minuti per persona perché il registro non si
- * cancella. Di solito è una persona che ci ha messo troppo; può essere chi ha in mano una sessione
- * non sua. Se il registro non risponde il rifiuto vale lo stesso.
+ * registro. Di solito è una persona che ci ha messo troppo; può essere chi ha in mano una sessione
+ * non sua.
  */
 async function rifiutaPassword(
   sessione: SessioneAccesso,
@@ -433,18 +507,7 @@ async function rifiutaPassword(
   motivo: "senza il permesso del link" | "profilo già esistente",
   messaggio: string,
 ): Promise<Esito> {
-  try {
-    const entro = await come(identitaServizio, (tx) =>
-      tx.una<{ ok: boolean }>(
-        sql`select public.consuma_frequenza(${`registro:password_senza_link:${sessione.utenteId}`}, 1, ${SENZA_LINK_OGNI_SECONDI}) as ok`,
-      ),
-    );
-    if (entro?.ok) {
-      await evento("permesso_negato", { percorso: pagina, motivo }, identitaWeb(sessione.utenteId, sessione.aal));
-    }
-  } catch (errore) {
-    console.error("[accesso] rifiuto della password non scritto nel registro:", errore instanceof Error ? errore.name : typeof errore);
-  }
+  await segnaRifiuto(sessione, "password_senza_link", pagina, motivo);
   return { ok: false, messaggio };
 }
 
@@ -459,14 +522,15 @@ export async function scegliPassword(password: string): Promise<Esito> {
   const sessione = await accesso.leggiSessione();
   if (!sessione) return { ok: false, messaggio: MESSAGGI.sessione };
   if (!(await permessoDaLink(sessione, "recupero"))) {
+    // Chi è entrato con la password resta dentro; la sessione di un link senza più permesso si chiude.
+    if (!sessione.conPassword) await chiudiDaLink(accesso);
     return rifiutaPassword(sessione, PAGINA_RECUPERO, "senza il permesso del link", MESSAGGI.link);
   }
   // Senza un profilo attivo non c'è una password da recuperare: chi è sospeso, o non ha ancora
   // accettato l'invito, da qui non la sceglie.
   const persona = await profilo(sessione.utenteId);
   if (!persona?.attivo) {
-    await togliPermesso();
-    await accesso.esci();
+    await chiudiDaLink(accesso);
     return { ok: false, messaggio: MESSAGGI.sessione };
   }
   // La password non può contenere il nome della persona.
@@ -493,7 +557,13 @@ export async function scegliPassword(password: string): Promise<Esito> {
 export async function cambiaPasswordDaDentro(attuale: string, nuova: string): Promise<Esito> {
   const accesso = servizioAccesso();
   const sessione = await accesso.leggiSessione();
-  if (!sessione || (sessione.mfaAttiva && sessione.aal !== "aal2")) return { ok: false, messaggio: MESSAGGI.sessione };
+  if (!sessione) return { ok: false, messaggio: MESSAGGI.sessione };
+  // «Da dentro» è di chi è entrato con la password: la sessione di un link la sceglie con il suo permesso.
+  if (!sessione.conPassword) {
+    await segnaSessioneDaLink(sessione, "/sicurezza");
+    return { ok: false, messaggio: MESSAGGI.sessione };
+  }
+  if (sessione.mfaAttiva && sessione.aal !== "aal2") return { ok: false, messaggio: MESSAGGI.sessione };
   const emailImpronta = improntaDi("email", sessione.email);
   const ipImpronta = improntaDi("ip", await ipRichiesta());
   const prenotazione = (await entroLimiteIp(ipImpronta)) ? await prenotaTentativo(emailImpronta, ipImpronta, "password") : null;
@@ -546,6 +616,7 @@ export async function accettaInvito(password: string): Promise<Esito> {
   const sessione = await accesso.leggiSessione();
   if (!sessione) return { ok: false, messaggio: MESSAGGI.invito };
   if (!(await permessoDaLink(sessione, "invito"))) {
+    if (!sessione.conPassword) await chiudiDaLink(accesso);
     return rifiutaPassword(sessione, PAGINA_INVITO, "senza il permesso del link", MESSAGGI.invito);
   }
 
@@ -560,12 +631,11 @@ export async function accettaInvito(password: string): Promise<Esito> {
   // Chi ha già un profilo da qui non cambia la password, nemmeno con un invito in attesa: la cambia
   // da Sicurezza, con quella attuale, o con il link di recupero, che chiede il codice a chi ha l'app.
   if (await profilo(sessione.utenteId)) {
-    await togliPermesso();
+    await chiudiDaLink(accesso);
     return rifiutaPassword(sessione, PAGINA_INVITO, "profilo già esistente", MESSAGGI.invito);
   }
   if (!invito) {
-    await togliPermesso();
-    await accesso.esci();
+    await chiudiDaLink(accesso);
     return { ok: false, messaggio: MESSAGGI.invito };
   }
   // Il nome è quello scritto dall'amministratore nell'invito.

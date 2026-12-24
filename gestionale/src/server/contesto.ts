@@ -7,6 +7,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { segreto } from "./ambiente";
 import { servizioAccesso, type SessioneAccesso } from "./auth";
+import { segnaSessioneDaLink } from "./auth/accesso";
 import { controllaSessione, COOKIE_ATTIVITA } from "./auth/scadenza";
 import { come, servizio, sql, type IdentitaUtente, type Transazione } from "./db";
 import { casaDi, eInterno, eRuolo, type Ruolo } from "./ruoli";
@@ -38,10 +39,20 @@ async function scaduta(sessione: SessioneAccesso): Promise<boolean> {
   return esito.scaduta;
 }
 
-/** L'utente della richiesta, letto una volta sola per richiesta. null = nessuna sessione valida. */
+/** La sessione della richiesta com'è, letta una volta sola per richiesta. */
+const sessioneCorrente = cache((): Promise<SessioneAccesso | null> => servizioAccesso().leggiSessione());
+
+/**
+ * L'utente della richiesta, letto una volta sola per richiesta. null = nessuna sessione valida per
+ * lavorare: nessuna, scaduta, o nata da un link dell'email invece che dalla password. Nel
+ * gestionale si entra con la password (e il codice, per chi ha l'app): la sessione che il link di
+ * un invito o di un recupero apre serve a scegliere la password, e un link magico chiesto a Supabase
+ * direttamente non apre niente (SICUREZZA.md, lacuna C38). Passa tutto da qui: pagine, azioni e
+ * l'identità con cui si legge il database.
+ */
 export const utenteCorrente = cache(async (): Promise<Utente | null> => {
-  const sessione = await servizioAccesso().leggiSessione();
-  if (!sessione || (await scaduta(sessione))) return null;
+  const sessione = await sessioneCorrente();
+  if (!sessione || !sessione.conPassword || (await scaduta(sessione))) return null;
   const identita: IdentitaUtente = {
     tipo: "utente",
     utenteId: sessione.utenteId,
@@ -90,14 +101,20 @@ export interface Requisiti {
 }
 
 /**
- * Per pagine e azioni: chi non è entrato va all'accesso; amministratore e soci senza seconda
- * verifica vanno ad attivarla o a farla; chi non ha il ruolo giusto torna alla sua pagina.
+ * Per pagine e azioni: chi non è entrato (o ha solo la sessione di un link dell'email) va
+ * all'accesso; amministratore e soci senza seconda verifica vanno ad attivarla o a farla; chi non
+ * ha il ruolo giusto torna alla sua pagina.
  */
 export async function richiediUtente(requisiti: Requisiti = {}, da?: string): Promise<Utente> {
   const utente = await utenteCorrente();
   const indietro = da ?? (await percorsoRichiesta());
   const ritorno = indietro ? `?da=${encodeURIComponent(indietro)}` : "";
-  if (!utente) redirect(`/accesso${ritorno}`);
+  if (!utente) {
+    // Chi arriva con la sessione di un link dell'email resta nel registro, poi va all'accesso come gli altri.
+    const sessione = await sessioneCorrente();
+    if (sessione && !sessione.conPassword) await segnaSessioneDaLink(sessione, percorsoPerRegistro(indietro));
+    redirect(`/accesso${ritorno}`);
+  }
   if (eInterno(utente.ruolo) && !utente.mfaAttiva) redirect(`/accesso/mfa${ritorno}`);
   if (utente.mfaAttiva && utente.aal !== "aal2") redirect(`/accesso/verifica${ritorno}`);
   if ((requisiti.admin && !utente.eAdmin) || (requisiti.ruoli && !requisiti.ruoli.includes(utente.ruolo))) {

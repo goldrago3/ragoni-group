@@ -18,6 +18,14 @@ export interface SessioneAccesso {
    * serve alla scadenza delle sessioni (src/server/auth/scadenza.ts). null se la sessione non la dice.
    */
   accessoIl: number | null;
+  /**
+   * La sessione è nata scrivendo la password, dal modulo d'accesso. false = nata in un altro modo:
+   * dal link di un'email (invito, recupero, link magico) o da un accesso che il gestionale non offre.
+   * Lo dice chi tiene l'accesso (il token firmato di Supabase, o il database della dimostrazione),
+   * mai il browser. Nel gestionale si entra solo con la password: una sessione nata da un link serve
+   * a scegliere la password, a scrivere il codice prima di sceglierla e a uscire (SICUREZZA.md, C38).
+   */
+  conPassword: boolean;
 }
 
 export interface AttivazioneMfa {

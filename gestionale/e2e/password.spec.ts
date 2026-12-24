@@ -4,14 +4,21 @@
 // l'azione rifiuta anche a chi ha la pagina già aperta; salvata la password si esce da tutti i
 // dispositivi e si rientra con quella nuova.
 //
+// E la sessione che il link apre (lacuna C38) serve a scegliere la password, non a lavorare: nel
+// gestionale si entra con la password. Chi ha l'app di autenticazione scrive il codice prima di
+// scegliere la password nuova, e di nuovo quando rientra.
+//
 // La persona è inventata e nasce qui, da un invito: le persone della dimostrazione tengono la loro
 // password, che serve agli altri file di prove.
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { COOKIE_PERMESSO_PASSWORD } from "../src/server/auth/permesso-password";
-import { entra, ipDiProva, messaggio, scriviCredenziali } from "./aiuto";
+import { COOKIE_DEMO } from "../src/server/auth/scadenza";
+import { codiceNuovo, entra, ipDiProva, messaggio, scriviCredenziali } from "./aiuto";
 
 test.use(ipDiProva(43));
-// Le prove qui sotto sono una storia sola: l'invito, il primo accesso, poi due recuperi.
+// Le prove qui sotto sono una storia sola: l'invito, il primo accesso, due recuperi, l'app di
+// autenticazione e un terzo recupero. Tre recuperi in un quarto d'ora sono il massimo per un'email:
+// un quarto, in questo file, vuole un'altra persona.
 test.describe.configure({ mode: "serial" });
 
 const LINK_SCADUTO = "Il link non è valido o è scaduto. Chiedine uno nuovo.";
@@ -22,6 +29,12 @@ const EMAIL = `nora.c24.${Date.now()}@esempio.test`;
 const NOME = "Nora Invitata Finta";
 const PRIMA_PASSWORD = "tre gatti sul tetto di casa";
 const SECONDA_PASSWORD = "quattro barche nel porto vecchio";
+const TERZA_PASSWORD = "sei fari accesi lungo la costa";
+
+/** La chiave dell'app di autenticazione che la persona attiva più sotto: da lì si calcolano i codici. */
+let chiaveApp = "";
+/** Un codice vale una volta sola: se serve, aspetta quello dopo. */
+const codiceApp = () => codiceNuovo(chiaveApp, EMAIL);
 
 /** Un browser pulito, come quello di chi apre il link dall'email: nessuna sessione, nessun cookie. */
 async function browserPulito(browser: Browser): Promise<Page> {
@@ -29,7 +42,17 @@ async function browserPulito(browser: Browser): Promise<Page> {
   return contesto.newPage();
 }
 
-const permesso = async (page: Page) => (await page.context().cookies()).find((cookie) => cookie.name === COOKIE_PERMESSO_PASSWORD);
+const cookieDi = async (page: Page, nome: string) => (await page.context().cookies()).find((cookie) => cookie.name === nome);
+const permesso = (page: Page) => cookieDi(page, COOKIE_PERMESSO_PASSWORD);
+/** Il cookie della sessione, nella dimostrazione. */
+const sessione = (page: Page) => cookieDi(page, COOKIE_DEMO);
+
+/** La sessione di un link dell'email non apre le pagine di lavoro: si finisce all'accesso, come senza sessione. */
+async function nonEntra(page: Page, pagina: string): Promise<void> {
+  await page.goto(pagina);
+  await expect(page).toHaveURL(new RegExp(`/accesso\\?da=${encodeURIComponent(pagina)}$`));
+  await expect(page.getByRole("heading", { name: "Accedi" })).toBeVisible();
+}
 
 async function scriviPasswordNuova(page: Page, password: string): Promise<void> {
   await page.getByLabel("Password nuova").fill(password);
@@ -37,14 +60,19 @@ async function scriviPasswordNuova(page: Page, password: string): Promise<void> 
   await page.getByRole("button", { name: "Salva la password" }).click();
 }
 
-/** Chiede il link di recupero e lo apre fino alla pagina della scelta (in dimostrazione il link è sulla pagina). */
-async function apriRecupero(page: Page): Promise<void> {
+/** Chiede il link di recupero e lo apre con il suo pulsante (in dimostrazione il link è sulla pagina). */
+async function apriLinkDiRecupero(page: Page): Promise<void> {
   await page.goto("/accesso/recupero");
   await page.getByLabel("Email").fill(EMAIL);
   await page.getByRole("button", { name: "Mandami il link" }).click();
   await page.getByRole("link", { name: "Apri il link per la password nuova" }).click();
   await expect(page).toHaveURL(/\/accesso\/nuova-password\?token_hash=/);
   await page.getByRole("button", { name: "Continua" }).click();
+}
+
+/** Il recupero di chi non ha l'app di autenticazione: dal link alla pagina della scelta. */
+async function apriRecupero(page: Page): Promise<void> {
+  await apriLinkDiRecupero(page);
   await expect(page).toHaveURL(/\/accesso\/nuova-password\/scegli$/);
   await expect(page.getByRole("heading", { name: "Scegli la password nuova" })).toBeVisible();
 }
@@ -104,16 +132,32 @@ test("invito: il link apre la scelta della password, poi si entra con email e pa
   await sua.context().close();
 });
 
-test("recupero: senza il permesso del link la password non cambia, nemmeno con la pagina già aperta", async ({ browser }) => {
+test("recupero: la sessione del link serve solo a scegliere la password, e senza il suo permesso nemmeno a quello", async ({ browser }) => {
   const sua = await browserPulito(browser);
   await apriRecupero(sua);
   expect(await permesso(sua)).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/" });
+  expect(await sessione(sua)).toBeDefined();
 
-  // Il permesso sparisce (scaduto, o tolto a mano): resta la sessione, come quella di chi è entrato altrove.
+  await test.step("non apre il gestionale: lì si entra con la password", async () => {
+    await nonEntra(sua, "/cantieri");
+    await nonEntra(sua, "/sicurezza");
+    // Nemmeno la pagina dove si attiva un'app di autenticazione: basterebbe la casella di posta per metterci la propria.
+    await sua.goto("/accesso/mfa");
+    await expect(sua).toHaveURL(/\/accesso\?errore=sessione$/);
+    // Senza app non c'è un codice da scrivere: la seconda verifica rimanda alla scelta, che funziona ancora.
+    await sua.goto("/accesso/verifica");
+    await expect(sua).toHaveURL(/\/accesso\/nuova-password\/scegli$/);
+    await expect(sua.getByLabel("Password nuova")).toBeVisible();
+    expect(await sessione(sua)).toBeDefined();
+  });
+
+  // Il permesso sparisce (scaduto, o tolto a mano): la sessione del link da sola non serve più a niente.
   await sua.context().clearCookies({ name: COOKIE_PERMESSO_PASSWORD });
   await scriviPasswordNuova(sua, "cinque lune sopra il mare calmo");
   await expect(sua).toHaveURL(/\/accesso\/nuova-password\?errore=link$/);
   await expect(messaggio(sua)).toContainText(LINK_SCADUTO);
+  // Al rifiuto si chiude: nel browser non resta nemmeno il suo cookie.
+  expect(await sessione(sua)).toBeUndefined();
   // Nemmeno riaprendo la pagina: senza permesso non c'è il modulo.
   await sua.goto("/accesso/nuova-password/scegli");
   await expect(sua).toHaveURL(/\/accesso\/nuova-password\?errore=link$/);
@@ -154,6 +198,57 @@ test("recupero: salvata la password si esce da tutti i dispositivi e si rientra 
   await scriviCredenziali(sua, EMAIL, PRIMA_PASSWORD);
   await expect(messaggio(sua)).toContainText("Email o password non corretti.");
   await scriviCredenziali(sua, EMAIL, SECONDA_PASSWORD);
+  await expect(sua).toHaveURL(/\/cantieri$/);
+  await sua.context().close();
+});
+
+test("chi è entrato con la password attiva l'app di autenticazione", async ({ browser }) => {
+  const sua = await browserPulito(browser);
+  await sua.goto("/accesso");
+  await scriviCredenziali(sua, EMAIL, SECONDA_PASSWORD);
+  await expect(sua).toHaveURL(/\/cantieri$/);
+
+  await sua.goto("/accesso/mfa");
+  await sua.getByRole("button", { name: "Inizia" }).click();
+  chiaveApp = (await sua.locator("p", { hasText: /^[A-Z2-7]{4}( [A-Z2-7]{1,4})+$/ }).first().innerText()).replace(/\s+/g, "");
+  expect(chiaveApp.length).toBeGreaterThanOrEqual(16);
+  await sua.getByLabel("Codice di 6 cifre").fill(await codiceApp());
+  await sua.getByRole("button", { name: "Attiva" }).click();
+  await expect(sua).toHaveURL(/\/cantieri$/);
+  await sua.context().close();
+});
+
+test("recupero con l'app di autenticazione: prima il codice, poi la password nuova, e nel gestionale si entra solo dopo", async ({ browser }) => {
+  const sua = await browserPulito(browser);
+  await apriLinkDiRecupero(sua);
+  // Il link dell'email da solo non basta a scegliere la password: prima il codice dell'app.
+  await expect(sua).toHaveURL(/\/accesso\/verifica\?da=%2Faccesso%2Fnuova-password%2Fscegli$/);
+  await expect(sua.getByRole("heading", { name: "Seconda verifica" })).toBeVisible();
+  await nonEntra(sua, "/cantieri");
+  await sua.goto("/accesso/nuova-password/scegli");
+  await expect(sua).toHaveURL(/\/accesso\/verifica\?da=%2Faccesso%2Fnuova-password%2Fscegli$/);
+
+  await sua.getByLabel("Codice di 6 cifre").fill(await codiceApp());
+  await sua.getByRole("button", { name: "Conferma" }).click();
+  await expect(sua).toHaveURL(/\/accesso\/nuova-password\/scegli$/);
+  await expect(sua.getByRole("heading", { name: "Scegli la password nuova" })).toBeVisible();
+
+  // Con il codice scritto resta la sessione di un link: nel gestionale non entra, e il codice non lo richiede due volte.
+  await nonEntra(sua, "/cantieri");
+  await sua.goto("/accesso/verifica");
+  await expect(sua).toHaveURL(/\/accesso\/nuova-password\/scegli$/);
+
+  await scriviPasswordNuova(sua, TERZA_PASSWORD);
+  await expect(sua).toHaveURL(/\/accesso\?esito=password-cambiata$/);
+  expect(await permesso(sua)).toBeUndefined();
+  await nonEntra(sua, "/cantieri");
+
+  // Si rientra con la password nuova e, come sempre, con il codice.
+  await sua.goto("/accesso");
+  await scriviCredenziali(sua, EMAIL, TERZA_PASSWORD);
+  await expect(sua.getByRole("heading", { name: "Seconda verifica" })).toBeVisible();
+  await sua.getByLabel("Codice di 6 cifre").fill(await codiceApp());
+  await sua.getByRole("button", { name: "Conferma" }).click();
   await expect(sua).toHaveURL(/\/cantieri$/);
   await sua.context().close();
 });

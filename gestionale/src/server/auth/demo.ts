@@ -58,12 +58,13 @@ interface RigaSessione {
   email: string;
   aal: "aal1" | "aal2";
   mfa_attiva: boolean;
+  con_password: boolean;
 }
 
 async function sessioneValida(id: string): Promise<RigaSessione | null> {
   return come(identitaServizio, (tx) =>
     tx.una<RigaSessione>(sql`
-      select s.utente_id, u.email, s.aal, (c.totp_segreto is not null) as mfa_attiva
+      select s.utente_id, u.email, s.aal, (c.totp_segreto is not null) as mfa_attiva, s.con_password
       from demo.sessioni s
       join auth.users u on u.id = s.utente_id
       left join demo.credenziali c on c.utente_id = s.utente_id
@@ -72,15 +73,18 @@ async function sessioneValida(id: string): Promise<RigaSessione | null> {
   );
 }
 
-/** Apre una sessione per la persona e ne dà l'id (a cui si lega il permesso della password dopo un link). */
-async function apriSessione(utenteId: string): Promise<string> {
+/**
+ * Apre una sessione per la persona e ne dà l'id (a cui si lega il permesso della password dopo un
+ * link). `conPassword` dice com'è nata: dal modulo d'accesso, o dal link di un'email.
+ */
+async function apriSessione(utenteId: string, conPassword: boolean): Promise<string> {
   const id = randomUUID();
   // La stessa ora nella riga e nel cookie: la durata massima vale nel database e nel proxy.
   const accessoIl = adesso();
   await come(identitaServizio, (tx) =>
     tx.esegui(sql`
-      insert into demo.sessioni (id, utente_id, creata_il, scade_il)
-      values (${id}, ${utenteId}, to_timestamp(${accessoIl}), to_timestamp(${accessoIl + DURATA_MASSIMA_SECONDI}))
+      insert into demo.sessioni (id, utente_id, con_password, creata_il, scade_il)
+      values (${id}, ${utenteId}, ${conPassword}, to_timestamp(${accessoIl}), to_timestamp(${accessoIl + DURATA_MASSIMA_SECONDI}))
     `),
   );
   await scriviCookie(id, accessoIl);
@@ -125,6 +129,7 @@ export function accessoDemo(): ServizioAccesso {
         sessioneId: cookie.id,
         mfaAttiva: riga.mfa_attiva,
         accessoIl: cookie.accessoIl,
+        conPassword: riga.con_password,
       };
     },
 
@@ -139,7 +144,7 @@ export function accessoDemo(): ServizioAccesso {
       // La verifica gira anche se l'utente non esiste: stessi tempi, nessun indizio.
       const giusta = await verifica(password, riga?.password);
       if (!riga || !giusta) return { ok: false };
-      await apriSessione(riga.id);
+      await apriSessione(riga.id, true);
       return { ok: true, utenteId: riga.id, serveMfa: riga.totp_segreto !== null };
     },
 
@@ -238,12 +243,21 @@ export function accessoDemo(): ServizioAccesso {
       );
     },
 
-    async cambiaPassword(nuova) {
+    async cambiaPassword(nuova, attuale) {
       const id = await idSessione();
       const sessione = id ? await sessioneValida(id) : null;
       if (!sessione) return false;
       // Come Supabase: con la seconda verifica attiva, la password si cambia solo in aal2.
       if (sessione.mfa_attiva && sessione.aal !== "aal2") return false;
+      // Come Supabase con «Require current password when updating» acceso: chi è entrato con la
+      // password la cambia solo scrivendo quella attuale; la sessione nata da un link no (per
+      // Supabase è un recupero, e l'invitato non ha ancora una password).
+      if (sessione.con_password) {
+        const riga = await come(identitaServizio, (tx) =>
+          tx.una<{ password: string | null }>(sql`select password from demo.credenziali where utente_id = ${sessione.utente_id}`),
+        );
+        if (!attuale || !(await verifica(attuale, riga?.password))) return false;
+      }
       const nuovaImpronta = await impronta(nuova);
       await come(identitaServizio, (tx) =>
         tx.esegui(sql`update demo.credenziali set password = ${nuovaImpronta} where utente_id = ${sessione.utente_id}`),
@@ -286,7 +300,7 @@ export function accessoDemo(): ServizioAccesso {
     async confermaLink(token, tipo) {
       const utenteId = await leggiTokenLink(token, tipo);
       if (!utenteId) return null;
-      return { utenteId, sessioneId: await apriSessione(utenteId) };
+      return { utenteId, sessioneId: await apriSessione(utenteId, false) };
     },
 
     async recuperaPassword(email) {

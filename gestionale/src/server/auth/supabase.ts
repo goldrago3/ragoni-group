@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, isAuthRetryableFetchError, type AuthError, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { ambiente, richiesta } from "../ambiente";
-import { oraAccessoDaAmr } from "./scadenza";
+import { conPasswordDaAmr, oraAccessoDaAmr } from "./scadenza";
 import type { AttivazioneMfa, ServizioAccesso, SessioneAccesso } from "./tipi";
 
 /**
@@ -148,6 +148,8 @@ export function accessoSupabase(): ServizioAccesso {
         mfaAttiva,
         // «amr» ha un'ora per ogni metodo usato nella sessione: la più vecchia è l'accesso.
         accessoIl: oraAccessoDaAmr(claims.amr),
+        // E dice com'è nata: con «password» dal modulo d'accesso, senza da un link dell'email.
+        conPassword: conPasswordDaAmr(claims.amr),
       };
     },
 

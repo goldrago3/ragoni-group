@@ -48,6 +48,8 @@ export async function verifica(_prima: StatoModulo, dati: FormData): Promise<Sta
     if (esito.messaggio === MESSAGGI.sessione || esito.messaggio === MESSAGGI.troppi) {
       redirect(`/accesso?errore=${esito.messaggio === MESSAGGI.troppi ? "troppi" : "sessione"}`);
     }
+    // Il recupero della password con il permesso scaduto: si riparte da un link nuovo.
+    if (esito.messaggio === MESSAGGI.link) redirect("/accesso/nuova-password?errore=link");
     return { messaggio: esito.messaggio };
   }
   redirect(esito.destinazione);

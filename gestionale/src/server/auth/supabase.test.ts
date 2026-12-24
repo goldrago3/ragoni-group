@@ -8,7 +8,8 @@
 // autenticazione lo dice Supabase (il token firmato, oppure GET /user), mai i dati dell'utente che
 // il cookie porta accanto al token, che il browser può riscrivere. Poi i link dell'email e il
 // cambio della password (lacuna C24): il link dice quale sessione ha aperto, e la password attuale,
-// quando c'è, arriva anche a Supabase.
+// quando c'è, arriva anche a Supabase. E com'è nata la sessione (lacuna C38): dalla password solo se
+// lo dice il metodo «password» nel claim «amr» del token firmato.
 import { AuthApiError, AuthRetryableFetchError, AuthSessionMissingError, AuthUnknownError, type AuthError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { accessoSupabase, eGuasto, GuastoSupabase } from "./supabase";
@@ -130,22 +131,33 @@ describe("password attuale (cambio da Sicurezza)", () => {
 
 describe("la sessione: chi ha un'app di autenticazione lo dice Supabase, non il cookie", () => {
   const ACCESSO_IL = 1_790_000_000;
-  /** I claims di un token valido, come li restituisce getClaims dopo aver controllato la firma. */
-  const claims = (aal: "aal1" | "aal2") => ({
+  /**
+   * I claims di un token valido, come li restituisce getClaims dopo aver controllato la firma.
+   * `nascita` è il metodo con cui la sessione è nata: «password» dal modulo d'accesso, «otp» dal
+   * link di un'email (invito, recupero, link magico).
+   */
+  const claims = (aal: "aal1" | "aal2", nascita = "password") => ({
     data: {
       claims: {
         sub: "utente-finto",
         email: "persona@esempio.test",
         aal,
         session_id: "sessione-finta",
-        amr: [{ method: "password", timestamp: ACCESSO_IL }, ...(aal === "aal2" ? [{ method: "totp", timestamp: ACCESSO_IL + 30 }] : [])],
+        amr: [{ method: nascita, timestamp: ACCESSO_IL }, ...(aal === "aal2" ? [{ method: "totp", timestamp: ACCESSO_IL + 30 }] : [])],
       },
     },
     error: null,
   });
+  /** Gli stessi claims con un «amr» qualunque, anche assente o di un'altra forma. */
+  const claimsConAmr = (amr: unknown) => {
+    const tutti: Record<string, unknown> = { ...claims("aal1").data.claims };
+    if (amr === undefined) delete tutti.amr;
+    else tutti.amr = amr;
+    return { data: { claims: tutti }, error: null };
+  };
   /** La risposta di GET /user: l'utente del token, con i suoi fattori. */
   const utente = (factors: unknown[] | undefined, id = "utente-finto") => ({ data: { user: { id, ...(factors ? { factors } : {}) } }, error: null });
-  const SESSIONE = { utenteId: "utente-finto", email: "persona@esempio.test", sessioneId: "sessione-finta", accessoIl: ACCESSO_IL };
+  const SESSIONE = { utenteId: "utente-finto", email: "persona@esempio.test", sessioneId: "sessione-finta", accessoIl: ACCESSO_IL, conPassword: true };
 
   it("con aal2 l'app c'è: sta nel token firmato, e a Supabase non si chiede altro", async () => {
     client.auth.getClaims.mockResolvedValue(claims("aal2"));
@@ -204,6 +216,46 @@ describe("la sessione: chi ha un'app di autenticazione lo dice Supabase, non il 
     client.auth.getClaims.mockResolvedValue({ data: null, error: new AuthApiError("invalid JWT: signature is invalid", 403, "bad_jwt") });
     expect(await accessoSupabase().leggiSessione()).toBeNull();
     expect(client.auth.getUser).not.toHaveBeenCalled();
+  });
+
+  // SICUREZZA.md, lacuna C38. Per Supabase la sessione che il link di un'email apre vale come le
+  // altre; il gestionale la distingue da come è nata, che sta nel token firmato e non nel cookie.
+  describe("com'è nata la sessione lo dice «amr» nel token firmato", () => {
+    it("dal link di un'email (invito, recupero, link magico): non dalla password, nemmeno dopo il codice", async () => {
+      client.auth.getUser.mockResolvedValue(utente([FATTORE]));
+      client.auth.getClaims.mockResolvedValue(claims("aal1", "otp"));
+      expect(await accessoSupabase().leggiSessione()).toEqual({ ...SESSIONE, aal: "aal1", mfaAttiva: true, conPassword: false });
+      // Il codice dell'app alza la sessione ad aal2 e aggiunge «totp»: la nascita resta il link.
+      client.auth.getClaims.mockResolvedValue(claims("aal2", "otp"));
+      expect(await accessoSupabase().leggiSessione()).toEqual({ ...SESSIONE, aal: "aal2", mfaAttiva: true, conPassword: false });
+    });
+
+    it("vale solo il metodo «password»: gli altri nomi, un claim che manca o di un'altra forma, no", async () => {
+      client.auth.getUser.mockResolvedValue(utente([]));
+      const T = ACCESSO_IL;
+      const casi: [string, unknown, boolean][] = [
+        ["password", [{ method: "password", timestamp: T }], true],
+        ["password e poi il codice", [{ method: "totp", timestamp: T + 30 }, { method: "password", timestamp: T }], true],
+        ["link di un'email", [{ method: "otp", timestamp: T }], false],
+        ["link di recupero, nei nomi di una volta", [{ method: "recovery", timestamp: T }], false],
+        ["invito", [{ method: "invite", timestamp: T }], false],
+        ["link magico", [{ method: "magiclink", timestamp: T }], false],
+        ["accesso con un altro servizio", [{ method: "oauth", timestamp: T }], false],
+        ["accesso anonimo", [{ method: "anonymous", timestamp: T }], false],
+        ["solo il codice", [{ method: "totp", timestamp: T }], false],
+        ["maiuscole", [{ method: "Password", timestamp: T }], false],
+        ["nomi senza oggetto", ["password"], false],
+        ["un oggetto e non un elenco", { method: "password", timestamp: T }, false],
+        ["una parola", "password", false],
+        ["elenco vuoto", [], false],
+        ["null", null, false],
+        ["claim assente", undefined, false],
+      ];
+      for (const [nome, amr, attesa] of casi) {
+        client.auth.getClaims.mockResolvedValue(claimsConAmr(amr));
+        expect((await accessoSupabase().leggiSessione())?.conPassword, nome).toBe(attesa);
+      }
+    });
   });
 });
 
