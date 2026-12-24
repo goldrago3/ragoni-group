@@ -111,7 +111,7 @@ Quattro moduli, un solo indirizzo: `POST /api/richiesta`.
 
 ## Supabase
 
-Le migrazioni sono in `supabase/migrations`, numerate, con le stesse convenzioni dell'app Assimate: nomi in italiano, RLS su ogni tabella, permessi tolti a tutti e ridati uno per uno, scritture solo dal server con la chiave segreta.
+Le migrazioni sono in `supabase/migrations`, numerate, con queste convenzioni: nomi in italiano, RLS su ogni tabella, permessi tolti a tutti e ridati uno per uno, scritture solo dal server con la chiave segreta.
 
 | File | Che cosa crea |
 |---|---|
