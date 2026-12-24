@@ -26,7 +26,7 @@ function utente(ruolo: Utente["ruolo"]): Utente {
     aal: "aal2",
     mfaAttiva: true,
     sessioneId: "sessione-prova",
-    identita: { tipo: "utente", utenteId: id, aal: "aal2", canale: "web" },
+    identita: { tipo: "utente", utenteId: id, aal: "aal2", mfaAttiva: true, canale: "web" },
     eAdmin: false,
   };
 }

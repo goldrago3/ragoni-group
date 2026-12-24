@@ -12,7 +12,10 @@ danno loro solo i campi che servono (§2.5); i dati personali che la `0024` nasc
 (policy `solo_dal_server` su ogni tabella, `canale_valido()`, `ruolo_attivo()`, `e_admin()`,
 `registra_evento`: §1, §2.1, §4.0, §6); l'area dell'investitore della `0036`: la tabella `avvisi`
 (§4.12), le colonne `profili.avvisi_email` e `diario.visibile_investitori`, la policy
-`documenti_investitore` più stretta e le funzioni dell'area (§2, §3, §4, §6).
+`documenti_investitore` più stretta e le funzioni dell'area (§2, §3, §4, §6); la vista
+`ricerca_globale` com'è dopo la `0041` e la `0047` (§5) e il regime «Impresa IVA 4%» che la `0047`
+aggiunge ai parametri delle imposte (§4.1, `parametri`); il claim `seconda_verifica` che dalla `0048`
+decide, con `ruolo_attivo()`, che cosa vede chi è entrato con la sola password (§1, §2.1, §6).
 
 Come leggerlo a pezzi:
 
@@ -43,7 +46,8 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 - **Scritture solo dal server.** Il browser non parla mai con il database. Il server del
   gestionale esegue SQL (driver `pg`; PGlite in demo e nelle prove) dentro una transazione con
   `set local role authenticated` e i claims dell'utente in `request.jwt.claims`: `sub`, `role`,
-  `aal`, `canale` (`web` o `mcp`), `session_id` (`src/server/db/tipi.ts`, decisione D-003). Così
+  `aal`, `seconda_verifica` (`attiva` o `assente`, dalla 0048), `canale` (`web` o `mcp`),
+  `session_id` (`src/server/db/tipi.ts`, decisione D-003). Così
   `auth.uid()`, `auth.jwt()` e le policy valgono come per una chiamata a Supabase. Dalla 0031 il
   database lo pretende (D-049): il claim `canale` lo mette solo il server, un token emesso da
   Supabase Auth non ce l'ha, e senza quel claim nessuna tabella dà righe (policy `solo_dal_server`),
@@ -56,7 +60,11 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 - **Ruoli e seconda verifica.** Il ruolo sta in `profili.ruolo`: `amministratore`, `socio`,
   `collaboratore`, `investitore`, `cliente`. Amministratore e socio contano solo con la seconda
   verifica (MFA TOTP, claim `aal = 'aal2'`): senza, `ruolo_attivo()` dà null e le policy non
-  aprono nulla. Un profilo con `attivo = false` non apre nulla.
+  aprono nulla. Collaboratore, investitore e cliente possono entrare con la sola password, ma solo
+  se non hanno un'app di autenticazione: chi l'ha attivata conta solo con `aal2` (0048, D-076). Lo
+  dice il claim `seconda_verifica`, che come `canale` scrive solo il server, dopo averlo chiesto a
+  Supabase Auth: con `aal1` il ruolo c'è solo se il claim è `assente`; con `attiva`, con un'altra
+  parola o senza il claim `ruolo_attivo()` dà null. Un profilo con `attivo = false` non apre nulla.
 - **Registro attività.** Quasi ogni tabella ha il trigger `<tabella>_registro` →
   `registra_modifica()`: scrive in `registro` chi, quando, da quale canale, valore prima e
   dopo. Il registro è in sola aggiunta (trigger che bloccano update, delete e truncate, anche per
@@ -121,10 +129,12 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
   `<tabella>_registro` (con le colonne personali come argomenti); una riga nella matrice di
   `test/db/permessi.test.ts`.
 - **Una funzione nuova** eseguibile da `authenticated` ha la sua riga nel catalogo `FUNZIONI` di
-  `test/db/permessi.test.ts`, che controlla cosa dà con e senza il canale del server; se è
-  `security definer` decide chi chiama con `ruolo_attivo()`, `e_admin()` o le funzioni che ne
-  derivano (§2.1), così senza canale non apre nulla. Un evento nuovo del registro va nell'elenco
-  di `registra_evento` (§6.2) con una migrazione.
+  `test/db/permessi.test.ts`, che controlla cosa dà con e senza il canale del server, e con la sola
+  password a chi ha un'app di autenticazione; se è `security definer` decide chi chiama con
+  `ruolo_attivo()`, `e_admin()` o le funzioni che ne derivano (§2.1), così senza canale, o prima
+  del codice, non apre nulla. Le due sole che rispondono anche senza ruolo (`canale_valido()` e
+  `registra_evento`) stanno nell'elenco `ANCHE_SENZA_RUOLO` della stessa prova, con il motivo. Un
+  evento nuovo del registro va nell'elenco di `registra_evento` (§6.2) con una migrazione.
 
 ## 2. Ruoli e permessi
 
@@ -133,7 +143,7 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 | funzione | dà | regola |
 |---|---|---|
 | `canale_valido()` | boolean | il claim `canale`, al primo livello dei claims, è `web` o `mcp`. Lo mette solo il server del gestionale (`src/server/db/tipi.ts`): un token emesso da Supabase Auth non ce l'ha e la persona non può aggiungerlo (il token è firmato, e i dati che scrive da sé stanno in `user_metadata`). Lo usano la policy `solo_dal_server` di ogni tabella, le due funzioni qui sotto e `registra_evento` (0031) |
-| `ruolo_attivo()` | text o null | il `ruolo` del profilo di `auth.uid()` se `attivo`; null se manca il profilo, se è disattivato, per amministratore e socio senza `aal2`, e per tutti senza `canale_valido()` (0031) |
+| `ruolo_attivo()` | text o null | il `ruolo` del profilo di `auth.uid()` se `attivo`; null se manca il profilo, se è disattivato, per tutti senza `canale_valido()` (0031), per amministratore e socio senza `aal2`, e per collaboratore, investitore e cliente senza `aal2` quando il claim `seconda_verifica` non è `assente` (0048: chi ha un'app di autenticazione conta solo dopo il codice; se il server non dice niente, nessun ruolo) |
 | `e_admin()` | boolean | `canale_valido()` (0031), c'è una riga in `amministratori` per `auth.uid()`, il token ha `aal2`, e non c'è un profilo disattivato |
 | `e_interno()` | boolean | `ruolo_attivo()` è `amministratore` o `socio` |
 | `e_collaboratore()`, `e_investitore()`, `e_cliente()` | boolean | `ruolo_attivo()` è quel ruolo |
@@ -147,7 +157,8 @@ Sezioni: 1 In breve · 2 Ruoli e permessi · 3 Mappa per modulo · 4 Tabelle (4.
 Le policy chiamano quelle senza argomenti dentro un `select`, per esempio
 `(select public.e_interno())`, così Postgres le valuta una volta per query. Sono tutte `security definer` (leggono `profili` e `cantieri_assegnazioni` senza passare
 dalla RLS), tranne `canale_valido()`, che legge solo i claims. Tutte le altre si basano su
-`ruolo_attivo()` o `e_admin()`: senza il canale del server non aprono nulla.
+`ruolo_attivo()` o `e_admin()`: senza il canale del server non aprono nulla, e dalla 0048 nemmeno
+a chi ha un'app di autenticazione ed è entrato con la sola password.
 
 | ruolo | chi è | dove entra (`src/server/ruoli.ts`, `casaDi`) | cosa fa |
 |---|---|---|---|
@@ -533,12 +544,18 @@ nella migrazione e coincidono con `gestionale/src/conti/parametri-esempio.ts`, l
 |---|---|---|
 | `calcolo` | true | `provvigioneAcquisto`, `provvigioneVendita`, `tassoDenaroAnnuo`, `accontoOpere` {`tipo`, `valore`}, `roiOffertaMax`, `roiPrezzoLimite`, `impostaUtile`, `sogliaLavoriEuroMq`, `obiettivoRoi`, `obiettivoRoeAnnuo` |
 | `vendite` | true | `coefficientePeggiore`, `arrotondamentoPeggiore`, `coefficienteListino`, `arrotondamentoListino` |
-| `imposte` | false (di legge) | `regimi` con `privato_seconda_casa`, `privato_prima_casa`, `impresa_iva`, `societa`; ognuno: `descrizione`, `base` (`valore_catastale` o `prezzo`), `aliquota`, `coefficienteCatastale`, `minimo`, `fisse` [{`nome`, `importo`}], `iva` |
+| `imposte` | false (di legge) | `regimi` con `privato_seconda_casa`, `privato_prima_casa`, `impresa_iva`, `societa` e, dalla 0047, `impresa_iva_4`; ognuno: `descrizione`, `base` (`valore_catastale` o `prezzo`), `aliquota`, `coefficienteCatastale`, `minimo`, `fisse` [{`nome`, `importo`}], `iva` |
 | `max_veloce` | true | `roiMax`, `roiLimite`, `imprevisti`, `forfait`, `provvigioneVendita`, `imposte`, `provvigioneAcquisto`, `lavoriEuroMq` {`minimo`, `massimo`}, `uscitePerZona` {`Centro`, `Semicentro`, `Periferia`, `Hinterland`} |
 | `renovation` | true | `iva`, `advisoryPreliminare`, `pacchettoPreventiviComputo`, `projectManagement` {`scaglioni` [{`fino`, `aliquota`}], `minimo`}, `tranche` [frazioni], `programmaInvestitori`, `partner` {`percentuale`, `mesi`} |
 | `aste` | false (di legge) | `offertaMinima`, `ribasso` (artt. 571 e 591 c.p.c.) |
 | `conservazione` | true | `richiesteMesi`, `iscrittiDisiscrittiMesi`, `tentativiGiorni`, `fattureAnni`, `documentiOperazioneAnni` |
 | `societa` | true | `group` e `renovation`, ognuna: `denominazione`, `partitaIva`, `regimeFiscale`, `sede` {`indirizzo`, `numeroCivico`, `cap`, `comune`, `provincia`, `nazione`}, `rea` {`ufficio`, `numero`, `capitaleSociale`, `socioUnico`, `inLiquidazione`}, `contatti` {`email`}, `pagamento` {`iban`, `istitutoFinanziario`}, `prefissoNumero` |
+
+La 0047 aggiunge una seconda versione di `imposte`, con la stessa data di validità: quella in vigore
+più il regime `impresa_iva_4` («Impresa IVA 4%»), cioè la regola di `impresa_iva` con `iva` 0.04 e la
+sua descrizione. Non scrive se il regime c'è già, se manca `impresa_iva` o se non c'è una versione in
+vigore (D-074). Nelle versioni dove manca lo ricava il motore dei conti (`regolaDelRegime`, in
+`gestionale/src/conti/parametri.ts`), con la stessa regola.
 
 ### `token_mcp`
 
@@ -994,13 +1011,13 @@ numeri. Una versione salvata non si modifica: se ne salva un'altra. Migrazione 0
 | `tipo` | text | sì | `veloce`, `preventivo`, `definitivo` |
 | `versione` | smallint | sì | > 0 |
 | `titolo` | text | | ≤ 120 |
-| `dati` | jsonb | sì | oggetto, ≤ 200000 byte: i dati inseriti |
+| `dati` | jsonb | sì | oggetto, ≤ 200000 byte: i dati inseriti. Per il Calcolo ROI è l'input del motore (`InputCalcoloRoi`, con i parametri cambiati per quel calcolo in `parametri`) più, se c'è, `cessione` (le celle della cessione del preliminare, D-069) |
 | `parametri` | jsonb | sì | oggetto: i parametri usati |
 | `parametri_esempio` | boolean | sì, pred. false | true = calcolato con parametri di esempio (la pagina lo dice) |
-| `risultato` | jsonb | sì | oggetto |
+| `risultato` | jsonb | sì | oggetto: il risultato del motore; per il Calcolo ROI anche `cessione` (null se non c'è). I calcoli vecchi hanno tre scenari, quelli nuovi `target` e `migliore` |
 | `offerta_max` | numeric(14,2) | | numeri chiave per elenchi e cruscotto |
 | `prezzo_limite` | numeric(14,2) | | |
-| `roi_peggiore` | numeric(9,6) | | frazione |
+| `roi_peggiore` | numeric(9,6) | | frazione. Non si scrive più: il Calcolo ROI ha due scenari, TARGET e BEST (D-066). Resta per i calcoli vecchi |
 | `roi_target` | numeric(9,6) | | frazione |
 | `roe_target` | numeric(9,6) | | frazione |
 | `esito` | text | | `in_target`, `borderline`, `sotto_target` |
@@ -2285,35 +2302,44 @@ con quella scheda in rubrica.
 
 Due viste, tutte e due della migrazione 0010, create `with (security_invoker = true)`: girano con
 i permessi di chi chiede, quindi ognuno vede solo le righe delle tabelle (di origine e unite) che
-le policy gli mostrano. Grant: `revoke all … from anon, authenticated`, poi `select` ad
+le policy gli mostrano. `ricerca_globale` è stata ridefinita dalla 0041 e dalla 0047, con le stesse
+colonne: qui sotto è descritta com'è dopo la 0047. Grant: `revoke all … from anon, authenticated`, poi `select` ad
 authenticated; `anon` niente. La prova dei permessi controlla che ogni vista di `public` sia
 `security_invoker`.
 
 ### `ricerca_globale`
 
-La ricerca globale: una riga per ogni bene, operazione, cantiere, persona, documento e fattura.
-La usa `src/server/ricerca.ts`: ogni parola normalizzata diventa una condizione
-`testo_ricerca like …` (tutte in «e»); se l'utente scrive un codice, cerca anche
-`codice = X or codice like 'X/%'` (i cantieri `/2`).
+La ricerca globale: una riga per ogni bene, operazione, cantiere, persona, documento, fattura e,
+dalla 0041, offerta e incarico di Renovation. La usa `src/server/ricerca.ts`: ogni parola
+normalizzata diventa una condizione `testo_ricerca like …` (tutte in «e»); se l'utente scrive un
+codice, cerca anche `codice = X or codice like 'X/%'` (i cantieri `/2`).
 
 | colonna | tipo | note |
 |---|---|---|
-| `tipo` | text | `bene`, `operazione`, `cantiere`, `contatto`, `documento`, `fattura` |
+| `tipo` | text | `bene`, `operazione`, `cantiere`, `contatto`, `documento`, `fattura`, `offerta`, `incarico` |
 | `id` | uuid | l'id nella tabella di origine |
 | `codice` | text | vedi sotto |
 | `titolo` | text | vedi sotto |
 | `dettaglio` | text | vedi sotto |
-| `testo_ricerca` | text | la colonna `testo_ricerca` della tabella di origine |
+| `testo_ricerca` | text | la colonna `testo_ricerca` della tabella di origine; per offerte e incarichi lo costruisce la vista con `normalizza()` |
 | `aggiornato_il` | timestamptz | |
 
 | `tipo` | da | `codice` | `titolo` | `dettaglio` |
 |---|---|---|---|---|
-| `bene` | `beni` | codice | nome | canale |
-| `operazione` | `operazioni` | codice | nome | stato |
-| `cantiere` | `cantieri` | codice | nome | stato |
-| `contatto` | `contatti`, solo se `anonimizzato_il` è null | null | nome | categorie separate da virgola |
-| `documento` | `documenti` | null | titolo | tipo |
-| `fattura` | `fatture` | numero | «Fattura <numero> del <GG/MM/AAAA>» | direzione |
+| `bene` | `beni` | codice | nome | il canale in parole («Mercato libero») |
+| `operazione` | `operazioni` | codice | nome | lo stato in parole («In lavori») |
+| `cantiere` | `cantieri` | codice | nome | lo stato in parole («In corso») |
+| `contatto` | `contatti`, solo se `anonimizzato_il` è null | null | nome | le categorie con il loro nome, nell'ordine della rubrica, separate da virgola («Agente immobiliare, Impresa»); null se non ne ha |
+| `documento` | `documenti` | null | titolo | il tipo in parole («Avviso di vendita») |
+| `fattura` | `fatture`, con la controparte da `contatti` | numero | «Fattura <numero> · <controparte>» (senza controparte solo «Fattura <numero>») | «Emessa il <GG/MM/AAAA>» o «Ricevuta il <GG/MM/AAAA>» |
+| `offerta` | `offerte_renovation`, con il cliente | numero | «Offerta <numero> · <cliente>» | lo stato in parole e la data, separati da « · » |
+| `incarico` | `incarichi`, con cliente, offerta e cantiere | null | «Incarico di <servizio> · <cliente>» | lo stato in parole e, se ci sono, «firmato il <GG/MM/AAAA>» e il codice del cantiere, separati da « · » |
+
+Le parole del dettaglio (0047, D-074) sono le stesse che il gestionale usa nelle sue pagine
+(`NOMI_CANALI`, `NOMI_STATI_OPERAZIONE`, `NOMI_STATI_CANTIERE`, `NOMI_CATEGORIE`,
+`NOMI_TIPI_DOCUMENTO`): la vista le ripete, e `test/db/ricerca.test.ts` le confronta valore per
+valore. Chi aggiunge un valore a uno di quegli elenchi ridefinisce la vista in una migrazione nuova,
+partendo dalla 0047; un valore che la vista non conosce esce com'è salvato.
 
 ### `scadenzario`
 
@@ -2359,17 +2385,19 @@ Tutte in `public`, tutte con `set search_path = ''` (nel corpo i nomi sono sempr
 controlla da sé chi chiama. «Invoker» = gira con i permessi di chi chiama. «Esegue» = chi ha il
 permesso `execute`: «tutti» = `public` (quindi anche `anon`); `service_role` lo ha sempre per i
 privilegi predefiniti di Supabase (2.4). Dalla 0031 le funzioni definer che decidono con
-`ruolo_attivo()` o `e_admin()` non aprono nulla senza il claim `canale`; la prova «funzioni
+`ruolo_attivo()` o `e_admin()` non aprono nulla senza il claim `canale`, e dalla 0048 nemmeno a chi
+ha un'app di autenticazione ed è entrato con la sola password; la prova «funzioni
 eseguibili da authenticated» di `test/db/permessi.test.ts` (catalogo `FUNZIONI`) chiama ognuna con
-e senza canale (le pure e quelle dei trigger le controlla a parte: invoker e immutabili, o solo
-trigger), e fallisce se una funzione eseguibile da `authenticated` non ha la sua riga.
+e senza canale, e con la sola password a chi ha l'app attiva (le pure e quelle dei trigger le
+controlla a parte: invoker e immutabili, o solo trigger), e fallisce se una funzione eseguibile da
+`authenticated` non ha la sua riga.
 
 ### 6.1 Ruoli e visibilità
 
 | funzione | dà | tipo | esegue | cosa fa |
 |---|---|---|---|---|
 | `canale_valido()` | boolean | invoker, stable | authenticated, service_role | 2.1 (0031): legge solo il claim `canale` |
-| `ruolo_attivo()` | text | definer, stable | authenticated | 2.1 (0004; riscritta nella 0031 con il canale) |
+| `ruolo_attivo()` | text | definer, stable | authenticated | 2.1 (0004; riscritta nella 0031 con il canale e nella 0048 con la seconda verifica). Chi la ridefinisce parte dalla 0048 |
 | `e_admin()` | boolean | definer, stable | authenticated | 2.1 (0001; riscritta nella 0004 con `aal2` e profilo attivo, e nella 0031 con il canale) |
 | `e_interno()` | boolean | definer, stable | authenticated | 2.1 |
 | `e_collaboratore()` | boolean | definer, stable | authenticated | 2.1 |
@@ -2591,11 +2619,14 @@ Cambieranno: non sono descritte colonna per colonna. Prima di usarle, leggere il
 2026-12-11: rubrica (0033) e sopralluogo (0034) sono chiusi, con le correzioni d'integrazione nella
 0035; l'area dell'investitore (0036) è chiusa e integrata, ed è descritta anche nelle sezioni 2, 3,
 4 e 6. La 0037 (cruscotto) e la 0038 (integrazione di area e cruscotto) non esistono: non sono
-servite (D-056, D-057). I numeri che seguono non cambiano (D-046): Renovation 0039, documenti e
-fatture 0040, area del cliente 0042, importazione 0043, sito 0045; 0041, 0044 e 0046 restano per le
-integrazioni. 0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni
+servite (D-056, D-057). Renovation ha usato la 0039, documenti e fatture la 0040, la loro
+integrazione la 0041 (D-046). Area del cliente, importazione e sito sono stati costruiti senza
+migrazioni: i numeri tenuti per loro e per le integrazioni (0042-0046) non sono serviti e non si
+usano più. L'ultima migrazione è la 0048 (D-076); una nuova prende il numero dopo l'ultima scritta,
+quindi la prossima è la 0049. 0013-0015, 0017, 0018, 0021-0023 e 0025-0029 non si usano. La 0031 è delle correzioni
 di sicurezza (D-049): non è di un modulo, vale per tutto il database ed è descritta anche nelle
-sezioni 1, 2, 4.0, 4.12, 6 e 8.
+sezioni 1, 2, 4.0, 4.12, 6 e 8. Anche la 0048 è di sicurezza (D-076) e vale per tutto il database:
+è descritta nelle sezioni 1, 2.1 e 6.
 
 | file | cosa aggiunge |
 |---|---|
@@ -2611,3 +2642,7 @@ sezioni 1, 2, 4.0, 4.12, 6 e 8.
 | `0035_gestionale_integrazione_rubrica_sopralluogo.sql` | nessuna tabella: le funzioni `riservati_presenti(uuid)` (per i soci, quali dati riservati di una persona ci sono, mai il dato) e `file_mai_confermati(integer)` (i file dell'archivio mai confermati, per la pulizia notturna; solo ruolo di servizio), descritte in 6.3 e 6.4. Numero riservato alle correzioni d'integrazione di rubrica e sopralluogo (D-046, D-054) |
 | `0036_gestionale_area.sql` | l'area dell'investitore. Tabella `avvisi` (descritta in 4.12) con i trigger `flussi_avvisi`, `unita_avvisi`, `attivita_avvisi` e le funzioni `avviso_da_flusso`, `avviso_da_unita`, `avviso_da_attivita`, `avvisa_lavori`, `avanzamento_lavori`; colonna `profili.avvisi_email` con `imposta_miei_avvisi_email`; colonna `diario.visibile_investitori`, che le policy di scrittura dei collaboratori vogliono false; `registra_evento` con l'evento `richiesta_dati` (22 eventi: chi la ridefinisce parte da questa versione); `documenti_investitore` più stretta (il documento di un'operazione legato a una persona lo vede solo lei; i documenti personali senza operazione il titolare; mai quelli d'identità); `area_operazioni` e `area_mio_profilo` per le pagine dell'area. Descritta nelle sezioni 2, 3, 4 e 6 |
 | `0037`, `0038` | non esistono. Il cruscotto legge le tabelle che ci sono già (D-056) e l'integrazione di area e cruscotto non ha cambiato il database (D-057): i due numeri restano vuoti |
+| `0039_gestionale_renovation.sql`, `0040_gestionale_fatture.sql`, `0041_gestionale_integrazione_renovation_documenti.sql` | Ragoni Renovation, documenti e fatture, e la loro integrazione: descritte in DECISIONI.md (D-058, D-059, D-060) e in SICUREZZA.md |
+| `0042`-`0046` | non esistono: erano tenuti per area del cliente, importazione, sito e le loro integrazioni, che non hanno avuto bisogno di migrazioni. Non si usano più (D-074) |
+| `0047_gestionale_ricerca_in_parole_iva_4.sql` | nessuna tabella, funzione, policy o grant nuovi. Una versione nuova del gruppo di parametri `imposte` con il regime `impresa_iva_4` (descritta in 4.1, `parametri`); la vista `ricerca_globale` ridefinita dalla 0041 con il dettaglio in parole (descritta in 5). Chi ridefinisce la vista parte da questa versione (D-074) |
+| `0048_gestionale_seconda_verifica.sql` | nessuna tabella, policy o grant nuovi, nessun dato toccato. `ruolo_attivo()` ridefinita dalla 0031: collaboratori, investitori e clienti con la sola password hanno il ruolo solo se il claim `seconda_verifica`, che scrive il server, dice `assente`; con `attiva`, con un'altra parola o senza il claim, nessun ruolo. Per amministratore e soci non cambia niente. Si applica insieme alla versione del gestionale che scrive il claim (D-076) |

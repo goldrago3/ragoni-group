@@ -130,7 +130,7 @@ export function Tabella<T>({
 }: TabellaProps<T>) {
   const idDidascalia = useId();
   if (righe.length === 0) {
-    return <div className={classi(stili.senzaRighe, className)}>{vuoto ?? <Vuoto titolo="Nessun risultato" compatto livello={3} />}</div>;
+    return <div className={classi(stili.senzaRighe, className)} data-pannello="">{vuoto ?? <Vuoto titolo="Nessun risultato" compatto livello={3} />}</div>;
   }
 
   const principale = colonne.find((colonna) => colonna.principale) ?? colonne[0];
@@ -139,7 +139,7 @@ export function Tabella<T>({
   const scorre = suTelefono === "scorri" || larga;
 
   return (
-    <div className={classi(stili.blocco, className)}>
+    <div className={classi(stili.blocco, className)} data-pannello="">
       <div
         className={stili.contenitore}
         data-telefono={suTelefono}

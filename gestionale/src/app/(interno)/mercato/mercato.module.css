@@ -96,26 +96,35 @@
   margin-inline: 2px 1px;
 }
 
-/* ---------- Chiamate: una scheda per contatto ---------- */
+/* ---------- Chiamate: un pannello per contatto ---------- */
 
 .gruppi {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--spazio-6);
+  align-items: start;
+  gap: var(--spazio-5);
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1100px) {
   .gruppi {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Un contatto solo non resta a metà pagina. */
+  .gruppi:has(> .gruppo:only-child) {
+    grid-template-columns: minmax(0, 52rem);
   }
 }
 
 .gruppo {
+  --rientro: 24px;
   display: flex;
   flex-direction: column;
-  gap: var(--spazio-3);
-  padding-top: var(--spazio-4);
-  border-top: var(--filo-nero);
+  min-width: 0;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-pannello);
+  background: var(--bianco);
+  box-shadow: var(--ombra-2);
 }
 
 .testaGruppo {
@@ -123,24 +132,42 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--spazio-3);
+  gap: var(--spazio-3) var(--spazio-4);
+  padding: 20px var(--rientro) var(--spazio-4);
+  border-bottom: var(--filo);
 }
 
 .chi {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .chiNome {
   font-family: var(--titoli);
-  font-size: 1.25rem;
+  font-size: var(--t-sezione);
+  font-stretch: var(--largo);
   font-weight: var(--peso-titoli);
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+}
+
+.chiNome a {
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .chiNome a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 }
 
 .immobiliGruppo {
   display: flex;
   flex-direction: column;
+  padding: 0 var(--rientro) var(--spazio-1);
 }
 
 .immobiliGruppo > li {
@@ -148,7 +175,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--spazio-3);
-  padding: var(--spazio-3) 0;
+  padding: var(--spazio-4) 0;
   border-bottom: var(--filo);
 }
 
@@ -158,16 +185,23 @@
 
 .recapiti {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--spazio-2);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spazio-2) var(--spazio-4);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 /* Sul telefono il pulsante «Chiama» prende tutta la riga: si centra con il pollice. */
 @media (max-width: 699px) {
+  .gruppo {
+    --rientro: 16px;
+  }
+
   .recapiti {
+    flex-direction: column;
+    align-items: flex-start;
     width: 100%;
   }
 
@@ -180,7 +214,7 @@
 .voceChiamata {
   display: flex;
   flex-direction: column;
-  gap: var(--spazio-1);
+  gap: 6px;
   min-width: 0;
 }
 
@@ -194,6 +228,10 @@
 }
 
 .mossa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--spazio-3);
   margin: 0;
   color: var(--grigio);
   font-size: var(--t-piccolo);

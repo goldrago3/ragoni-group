@@ -3,7 +3,17 @@
 // calcolo (è quella che conta per l'immobile); con un immobile scelto, tutte le sue versioni.
 import type { Metadata } from "next";
 import { richiediInterno } from "@/server/contesto";
-import { beniConCalcoli, elencoCalcoli, eUuid, ORDINI_CALCOLI, TIPI_CALCOLO, type OrdineCalcoli, type RigaCalcolo } from "@/server/moduli/conti";
+import {
+  beniConCalcoli,
+  elencoCalcoli,
+  eUuid,
+  ORDINI_CALCOLI,
+  parametriConti,
+  TIPI_CALCOLO,
+  type OrdineCalcoli,
+  type ParametriModulo,
+  type RigaCalcolo,
+} from "@/server/moduli/conti";
 import {
   conParametri,
   Data,
@@ -46,56 +56,64 @@ const VERSIONI = ["ultime", "tutte"] as const;
 /** I parametri dei filtri: «Azzera filtri» li toglie tutti (ordine e pagina a parte). */
 const FILTRI = ["q", "tipo", PARAMETRO_ESITO_FILTRO, "bene", "versioni"];
 
-const COLONNE: Colonna<RigaCalcolo>[] = [
-  {
-    chiave: "calcolo",
-    titolo: "Calcolo",
-    principale: true,
-    cella: (r) => (
-      <span className={stili.nomeCalcolo}>
-        {nomeCalcolo(r.tipo, r.versione)}
-        {r.titolo ? <span className={stili.titoloCalcolo}>{r.titolo}</span> : null}
-        {!r.ultima || r.parametriEsempio ? (
-          <span className={stili.segnali}>
-            {!r.ultima ? <EtichettaStato tono="spento">Versione superata</EtichettaStato> : null}
-            {r.parametriEsempio ? <EtichettaStato tono="attenzione">Parametri di esempio</EtichettaStato> : null}
-          </span>
-        ) : null}
-      </span>
-    ),
-  },
-  {
-    chiave: "immobile",
-    titolo: "Immobile",
-    ordinabile: true,
-    larghezza: "larga",
-    // La riga porta alla scheda del calcolo, che ha il link all'immobile: qui il codice non è un
-    // secondo link (docs/SVILUPPO.md, «Nomi e codici»).
-    cella: (r) => <NomeImmobile beneId={r.beneId} codice={r.codice} nome={r.nome} collegamento={false} />,
-  },
-  { chiave: "esito", titolo: "Esito", telefono: "testa", cella: (r) => <EsitoCalcolo riga={r} /> },
-  { chiave: "offerta", titolo: "Offerta max", tipo: "numero", ordinabile: true, cella: (r) => <Importo valore={r.offertaMax} decimali={0} /> },
-  { chiave: "limite", titolo: "Prezzo limite", tipo: "numero", telefono: "nascondi", cella: (r) => <Importo valore={r.prezzoLimite} decimali={0} /> },
-  { chiave: "roi", titolo: "ROI peggiore", tipo: "numero", ordinabile: true, cella: (r) => <Percentuale frazione={r.roiPeggiore} decimali={1} /> },
-  { chiave: "roiTarget", titolo: "ROI target", tipo: "numero", telefono: "nascondi", cella: (r) => <Percentuale frazione={r.roiTarget} decimali={1} /> },
-  {
-    chiave: "data",
-    titolo: "Salvato",
-    ordinabile: true,
-    cella: (r) => (
-      <>
-        <Data valore={r.creatoIl} formato="breve" />
-        {r.autore ? <span className={stili.autore}>{r.autore}</span> : null}
-      </>
-    ),
-  },
-];
+/**
+ * Le colonne dell'elenco. Finché i parametri in vigore sono di esempio lo dice già l'avviso in
+ * testa a ogni pagina, e ripeterlo su ogni riga è solo rumore: il segnale «Parametri di esempio»
+ * compare sulla riga quando i parametri veri ci sono e quel calcolo è rimasto fatto con gli esempi.
+ */
+function colonne(esempioInVigore: ParametriModulo["esempio"]): Colonna<RigaCalcolo>[] {
+  const fattoConEsempi = (r: RigaCalcolo) => r.parametriEsempio && !(r.tipo === "veloce" ? esempioInVigore.maxVeloce : esempioInVigore.calcoloRoi);
+  return [
+    {
+      chiave: "calcolo",
+      titolo: "Calcolo",
+      principale: true,
+      cella: (r) => (
+        <span className={stili.nomeCalcolo}>
+          {nomeCalcolo(r.tipo, r.versione)}
+          {r.titolo ? <span className={stili.titoloCalcolo}>{r.titolo}</span> : null}
+          {!r.ultima || fattoConEsempi(r) ? (
+            <span className={stili.segnali}>
+              {!r.ultima ? <EtichettaStato tono="spento">Versione superata</EtichettaStato> : null}
+              {fattoConEsempi(r) ? <EtichettaStato tono="attenzione">Parametri di esempio</EtichettaStato> : null}
+            </span>
+          ) : null}
+        </span>
+      ),
+    },
+    {
+      chiave: "immobile",
+      titolo: "Immobile",
+      ordinabile: true,
+      larghezza: "larga",
+      // La riga porta alla scheda del calcolo, che ha il link all'immobile: qui il codice non è un
+      // secondo link (docs/SVILUPPO.md, «Nomi e codici»).
+      cella: (r) => <NomeImmobile beneId={r.beneId} codice={r.codice} nome={r.nome} collegamento={false} />,
+    },
+    { chiave: "esito", titolo: "Esito", telefono: "testa", cella: (r) => <EsitoCalcolo riga={r} /> },
+    { chiave: "offerta", titolo: "Offerta max", tipo: "numero", ordinabile: true, cella: (r) => <Importo valore={r.offertaMax} decimali={0} /> },
+    { chiave: "limite", titolo: "Prezzo limite", tipo: "numero", telefono: "nascondi", cella: (r) => <Importo valore={r.prezzoLimite} decimali={0} /> },
+    { chiave: "roi", titolo: "ROI target", tipo: "numero", ordinabile: true, cella: (r) => <Percentuale frazione={r.roiTarget} decimali={1} /> },
+    { chiave: "roe", titolo: "ROE annuo", tipo: "numero", telefono: "nascondi", cella: (r) => <Percentuale frazione={r.roeTarget} decimali={1} /> },
+    {
+      chiave: "data",
+      titolo: "Salvato",
+      ordinabile: true,
+      cella: (r) => (
+        <>
+          <Data valore={r.creatoIl} formato="breve" />
+          {r.autore ? <span className={stili.autore}>{r.autore}</span> : null}
+        </>
+      ),
+    },
+  ];
+}
 
 const OPZIONI_ORDINE = [
   { chiave: "data", verso: "desc", etichetta: "Salvati di recente" },
   { chiave: "data", verso: "asc", etichetta: "Salvati da più tempo" },
-  { chiave: "roi", verso: "desc", etichetta: "ROI peggiore più alto" },
-  { chiave: "roi", verso: "asc", etichetta: "ROI peggiore più basso" },
+  { chiave: "roi", verso: "desc", etichetta: "ROI target più alto" },
+  { chiave: "roi", verso: "asc", etichetta: "ROI target più basso" },
   { chiave: "offerta", verso: "desc", etichetta: "Offerta max più alta" },
   { chiave: "immobile", verso: "asc", etichetta: "Immobile, per codice" },
 ] as const;
@@ -115,7 +133,7 @@ export default async function PaginaCalcoli({ searchParams }: { searchParams: Pr
   const ordina: OrdineCalcoli = ORDINI_CALCOLI.find((o) => o === ordinamento.chiave) ?? "data";
   const pagina = paginaDa(parametri);
 
-  const [elenco, beni] = await Promise.all([
+  const [elenco, beni, esempioInVigore] = await Promise.all([
     elencoCalcoli(utente, {
       tipo,
       esito,
@@ -128,6 +146,11 @@ export default async function PaginaCalcoli({ searchParams }: { searchParams: Pr
       perPagina: PER_PAGINA,
     }),
     beniConCalcoli(utente),
+    // Se i parametri in vigore non si leggono, il segnale resta su ogni riga fatta con gli esempi.
+    parametriConti(utente).then(
+      (p) => p.esempio,
+      () => ({ calcoloRoi: false, maxVeloce: false }),
+    ),
   ]);
 
   const bene = beneId ? (beni.find((b) => b.id === beneId) ?? null) : null;
@@ -229,7 +252,7 @@ export default async function PaginaCalcoli({ searchParams }: { searchParams: Pr
             <Tabella
               larga
               didascalia={`Calcoli salvati: ${elenco.totale} ${cosa}, pagina ${pagina}`}
-              colonne={COLONNE}
+              colonne={colonne(esempioInVigore)}
               righe={elenco.righe}
               chiave={(r) => r.id}
               ordinamento={ordinamento}
@@ -272,8 +295,8 @@ export default async function PaginaCalcoli({ searchParams }: { searchParams: Pr
               }
               nota={
                 <p className={stili.nota}>
-                  Offerta max e prezzo limite: {TESTO_STIMA.toLowerCase()}. L&apos;esito lo decide il ROI dello scenario peggiore; il max veloce
-                  non ha esito.
+                  Offerta max e prezzo limite: {TESTO_STIMA.toLowerCase()}. L&apos;esito lo decide il ROI del target; il max veloce non ha
+                  esito.
                 </p>
               }
             />

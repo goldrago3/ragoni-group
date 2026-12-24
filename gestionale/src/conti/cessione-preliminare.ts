@@ -1,249 +1,265 @@
-// Cessione del preliminare (facoltativa).
-// Firmiamo un preliminare a prezzo P versando la caparra; poi cediamo il contratto a chi subentra.
-// V è il prezzo finale che il cessionario accetta di pagare in totale: al venditore va il residuo
-// (P - caparra), a noi il resto. Modello da confermare: vedi LEGGIMI.md.
-import { TASSO_ANNUO_MASSIMO, avviso, eOggetto, elenco, errore } from "./controlli";
-import { roiDa } from "./formule";
-import { numeroValido, statoNumero } from "./numeri";
-import { cercaUltimoSopraSoglia } from "./risolutore";
-import type { Controllo, ImportoOPercentuale } from "./tipi";
-
-/** Costo del denaro: tasso annuo × esposizione × mesi / 12, oppure un importo. */
-export type CostoDenaroCessione =
-  | {
-      tipo: "tasso";
-      tassoAnnuo: number;
-      mesi: number;
-      /** Capitale esposto. Vuoto = versato al preliminare + lavori. */
-      esposizione?: number | null;
-    }
-  | { tipo: "importo"; valore: number };
+// Cessione del preliminare: riproduce il secondo foglio dei file («CESSIONE DEL PRELIMINARE»).
+// Firmiamo un preliminare versando la caparra e poi cediamo il contratto ai compratori finali.
+// Il conto economico si rifà al prezzo scritto nel preliminare (può essere diverso da quello
+// dell'acquisto); sopra ci stanno il blocco della cessione (righe 23-31 del foglio) e il blocco
+// «Se la cessione salta e compriamo noi» (righe 34-37). Formule riga per riga in LEGGIMI.md.
+import { avviso, elenco, errore, testoEuro } from "./controlli";
+import { calcolaRoi, type InputCalcoloRoi, type RisultatoCalcoloRoi, type RisultatoScenario } from "./calcolo-roi";
+import { dividi, numeroValido, statoNumero } from "./numeri";
+import type { ParametriCalcoloRoi, ParametriUsati } from "./parametri";
+import { eValorePerScenarioRoi, perOgniScenarioRoi } from "./scenari";
+import {
+  ETICHETTE_SCENARI_ROI,
+  SCENARI_ROI,
+  type Controllo,
+  type PerScenarioRoi,
+  type ScenarioRoi,
+  type ValoreScenariRoi,
+} from "./tipi";
 
 export interface InputCessionePreliminare {
-  /** P: prezzo del preliminare. */
-  prezzoPreliminare: number | null;
+  /**
+   * Prezzo d'acquisto scritto nel preliminare, per scenario. Dove manca vale quello del calcolo
+   * d'acquisto (è il predefinito: di solito sono uguali).
+   */
+  prezzoAcquisto?: ValoreScenariRoi<number | null> | null;
+  /** Caparra ai venditori (torna alla cessione). Vuota o zero: la cessione non si calcola. */
   caparra: number | null;
+  /** Notaio e registrazione del preliminare. */
   notaioRegistrazione?: number | null;
-  /** L'utile minimo che vogliamo: serve al prezzo massimo del preliminare. */
+  /** Utile minimo voluto: serve al prezzo max del preliminare. */
   utileMinimo?: number | null;
-  /** Agenzia al preliminare: importo, o percentuale sul prezzo del preliminare. */
-  agenziaPreliminare?: ImportoOPercentuale | null;
-  lavori?: number | null;
-  /** V: quanto vale il contratto per chi subentra (il prezzo finale che paga in totale). */
-  valoreCessione: number | null;
-  /** Provvigione sulla cessione: importo, o percentuale sul valore di cessione. */
-  provvigioneCessione?: ImportoOPercentuale | null;
-  costoDenaro?: CostoDenaroCessione | null;
 }
 
-export type CodiceControlloCessione = "dati_mancanti" | "dati_non_validi" | "voci_non_compilate" | "caparra_oltre_prezzo" | "utile_minimo_non_raggiungibile";
+export type CodiceControlloCessione =
+  | "dati_non_validi"
+  | "caparra_oltre_prezzo"
+  | "utile_minimo_non_raggiungibile"
+  | "utile_sotto_minimo";
 
-export interface ContoCessione {
-  caparra: number;
-  notaioRegistrazione: number;
-  agenziaPreliminare: number;
-  /** Caparra + notaio e registrazione + agenzia al preliminare. */
-  versatoAlPreliminare: number;
-  /** V - (P - caparra). */
-  incassoAllaCessione: number;
-  lavori: number;
-  provvigione: number;
-  /** Capitale su cui si calcola il costo del denaro (null se il costo è un importo). */
-  esposizione: number | null;
-  costoDenaro: number;
-  /** Incasso - versato - lavori - provvigione - costo del denaro. */
-  utile: number;
-  /** Utile / (versato + lavori + provvigione + costo del denaro). */
+/** «Se la cessione salta e compriamo noi» (righe 34-37 del foglio). */
+export interface SeLaCessioneSalta {
+  /** Utile se compriamo, tolto il notaio del preliminare. */
+  utile: number | null;
+  /** Cassa in più da trovare per il rogito. */
+  cassaInPiu: number | null;
+  /** Cassa totale se compriamo. */
+  cassaTotale: number | null;
+  /** ROI se compriamo. */
   roi: number | null;
 }
 
-export interface RisultatoCessionePreliminare {
-  /** Null se mancano prezzo del preliminare, caparra o valore di cessione, o se un dato non è valido. */
-  conto: ContoCessione | null;
-  /** Il prezzo del preliminare più alto che dà ancora l'utile minimo. */
+/** Il blocco della cessione per uno scenario (righe 23-31 del foglio). Null dove il foglio è vuoto. */
+export interface ScenarioCessione {
+  scenario: ScenarioRoi;
+  /** Prezzo d'acquisto nel preliminare (ai venditori). */
+  prezzoAcquisto: number | null;
+  /** Prezzo di vendita ai compratori finali. */
+  prezzoVendita: number | null;
+  /** Prezzo della cessione (vendita − acquisto). */
+  prezzoCessione: number | null;
+  /** Lavori e cantiere: opere, imprevisti, tecnico e altri costi. */
+  lavoriCantiere: number | null;
+  /** Agenzie, notaio e costo del denaro. */
+  agenzieNotaioDenaro: number | null;
+  /** UTILE DELLA CESSIONE. */
+  utile: number | null;
+  /** Cassa alla firma (caparra + agenzia + notaio). */
+  cassaAllaFirma: number | null;
+  /** Cassa totale con i lavori. */
+  cassaTotale: number | null;
+  /** Prezzo max del preliminare (con l'utile minimo). */
   prezzoMaxPreliminare: number | null;
+  seSalta: SeLaCessioneSalta;
+}
+
+export interface RisultatoCessionePreliminare {
+  /** Falso senza caparra (vuota o zero): come nel foglio, il blocco resta vuoto. */
+  attiva: boolean;
+  caparra: number | null;
+  notaioRegistrazione: number | null;
+  utileMinimo: number | null;
+  /** Il conto economico rifatto al prezzo del preliminare: è quello che vale «se compriamo noi». */
+  conto: RisultatoCalcoloRoi;
+  scenari: PerScenarioRoi<ScenarioCessione>;
   controlli: Controllo<CodiceControlloCessione>[];
 }
 
-/** Com'è scritto un numero: vuoto, valido (finito e non negativo) o non valido (testo, NaN, negativo). */
-function statoImporto(valore: unknown): "vuoto" | "valido" | "non_valido" {
-  if (statoNumero(valore) === "mancante") return "vuoto";
-  const numero = numeroValido(valore);
-  return numero !== null && numero >= 0 ? "valido" : "non_valido";
+const VUOTO: Omit<ScenarioCessione, "scenario"> = {
+  prezzoAcquisto: null,
+  prezzoVendita: null,
+  prezzoCessione: null,
+  lavoriCantiere: null,
+  agenzieNotaioDenaro: null,
+  utile: null,
+  cassaAllaFirma: null,
+  cassaTotale: null,
+  prezzoMaxPreliminare: null,
+  seSalta: { utile: null, cassaInPiu: null, cassaTotale: null, roi: null },
+};
+
+/** Il prezzo del preliminare per scenario: quello scritto per la cessione, altrimenti quello dell'acquisto. */
+function prezziDelPreliminare(
+  acquisto: ValoreScenariRoi<number | null>,
+  cessione: ValoreScenariRoi<number | null> | null | undefined,
+): PerScenarioRoi<number | null> {
+  const leggi = (valore: unknown, scenario: ScenarioRoi): unknown => (eValorePerScenarioRoi(valore) ? valore[scenario] : valore);
+  return perOgniScenarioRoi((scenario) => {
+    const scritto: unknown = leggi(cessione, scenario);
+    // Un valore scritto male non ripiega sull'acquisto: resta com'è e il conto lo segnala.
+    const valore = statoNumero(scritto) === "mancante" ? leggi(acquisto, scenario) : scritto;
+    return valore as number | null;
+  });
 }
 
-/** Agenzia o provvigione scritte bene: percentuale tra 0 e 1, oppure importo non negativo. */
-function voceValida(voce: unknown): boolean {
-  if (!eOggetto(voce)) return false;
-  const valore = numeroValido(voce.valore);
-  if (valore === null || valore < 0) return false;
-  if (voce.tipo === "percentuale") return valore <= 1;
-  return voce.tipo === "importo";
-}
+/** Il blocco della cessione di uno scenario, dalle righe del conto economico. */
+function bloccoScenario(
+  conto: RisultatoScenario,
+  usati: ParametriUsati,
+  altriCosti: number,
+  dati: { caparra: number; notaio: number; utileMinimo: number },
+): ScenarioCessione {
+  const { caparra, notaio, utileMinimo } = dati;
+  const prezzo = conto.voci.prezzoAcquisto;
+  const vendita = conto.vendita;
+  const acconto = conto.accontoApplicato ?? 0;
+  const provvigioneVendita = conto.voci.provvigioneVendita ?? 0;
+  // tasso × mesi / 12: una durata vuota conta zero, come N() nel foglio.
+  const mesi = conto.durataMesi !== null && conto.durataMesi > 0 ? conto.durataMesi : 0;
+  const denaro = (usati.tassoDenaroAnnuo * mesi) / 12;
+  // Riga 26: opere, imprevisti, tecnico e altri costi.
+  const lavoriCantiere = conto.cantiere + altriCosti;
+  // Quello su cui gira il costo del denaro, senza l'agenzia: caparra, notaio, cantiere anticipato, altri costi.
+  const esposto = caparra + notaio + conto.cantiere * acconto + altriCosti;
 
-/** I controlli del costo del denaro: tasso tra 0% e 100% l'anno, mesi ed esposizione non negativi. */
-function controlliCostoDenaro(denaro: unknown): Controllo<CodiceControlloCessione>[] {
-  const malScritto = errore<CodiceControlloCessione>(
-    "dati_non_validi",
-    "Il costo del denaro non è scritto bene: va un tasso (con i mesi) oppure un importo.",
-  );
-  if (!eOggetto(denaro)) return [malScritto];
-  if (denaro.tipo === "importo") {
-    const stato = statoImporto(denaro.valore);
-    if (stato === "vuoto") return [errore("dati_mancanti", "Manca l'importo del costo del denaro.")];
-    return stato === "valido" ? [] : [errore("dati_non_validi", "Il costo del denaro deve essere un importo non negativo.")];
-  }
-  if (denaro.tipo !== "tasso") return [malScritto];
-  const controlli: Controllo<CodiceControlloCessione>[] = [];
-  const tasso = numeroValido(denaro.tassoAnnuo);
-  if (statoNumero(denaro.tassoAnnuo) === "mancante") {
-    controlli.push(errore("dati_mancanti", "Manca il tasso del costo del denaro."));
-  } else if (tasso === null || tasso < 0 || tasso > TASSO_ANNUO_MASSIMO) {
-    controlli.push(
-      errore("dati_non_validi", "Il tasso del costo del denaro deve essere tra 0% e 100% l'anno, scritto come frazione (0.05 = 5%)."),
-    );
-  }
-  const mesi = statoImporto(denaro.mesi);
-  if (mesi === "vuoto") controlli.push(errore("dati_mancanti", "Mancano i mesi del costo del denaro."));
-  else if (mesi === "non_valido") {
-    controlli.push(errore("dati_non_validi", "I mesi del costo del denaro devono essere un numero non negativo."));
-  }
-  if (statoImporto(denaro.esposizione) === "non_valido") {
-    controlli.push(
-      errore("dati_non_validi", "L'esposizione del costo del denaro deve essere un importo non negativo (vuota = versato più lavori)."),
-    );
-  }
-  return controlli;
-}
+  const agenzia = prezzo === null ? null : prezzo * usati.provvigioneAcquisto;
+  // Riga 25: vuota se manca (o è zero) il prezzo o la vendita.
+  const prezzoCessione = prezzo === null || prezzo === 0 || vendita === null || vendita === 0 ? null : vendita - prezzo;
+  // Riga 27: agenzia d'acquisto + agenzia di vendita + notaio del preliminare + costo del denaro.
+  const agenzieNotaioDenaro =
+    agenzia === null
+      ? null
+      : agenzia +
+        provvigioneVendita +
+        notaio +
+        ((caparra + agenzia + notaio + conto.cantiere * acconto + altriCosti) * usati.tassoDenaroAnnuo * mesi) / 12;
+  const utile = prezzoCessione === null || agenzieNotaioDenaro === null ? null : prezzoCessione - lavoriCantiere - agenzieNotaioDenaro;
+  const cassaAllaFirma = agenzia === null ? null : caparra + agenzia + notaio;
+  const cassaTotale = cassaAllaFirma === null ? null : cassaAllaFirma + lavoriCantiere;
+  // Riga 31: il prezzo del preliminare a cui l'utile della cessione vale l'utile minimo (forma chiusa).
+  const prezzoMaxPreliminare =
+    vendita === null || vendita === 0 || utileMinimo === 0
+      ? null
+      : (vendita - notaio - lavoriCantiere - provvigioneVendita - denaro * esposto - utileMinimo) /
+        (1 + usati.provvigioneAcquisto * (1 + denaro));
 
-function importoOPercentuale(voce: ImportoOPercentuale | null | undefined, base: number): number {
-  if (voce === null || voce === undefined) return 0;
-  const valore = numeroValido(voce.valore) ?? 0;
-  return voce.tipo === "percentuale" ? base * valore : valore;
-}
-
-/** Il conto della cessione a un dato prezzo del preliminare. */
-function contoAlPrezzo(input: InputCessionePreliminare, prezzo: number, caparra: number, valore: number): ContoCessione {
-  const notaioRegistrazione = numeroValido(input.notaioRegistrazione) ?? 0;
-  const agenziaPreliminare = importoOPercentuale(input.agenziaPreliminare, prezzo);
-  const versatoAlPreliminare = caparra + notaioRegistrazione + agenziaPreliminare;
-  // Il cessionario paga al venditore il residuo (P - caparra) e a noi il resto di V.
-  const incassoAllaCessione = valore - (prezzo - caparra);
-  const lavori = numeroValido(input.lavori) ?? 0;
-  const provvigione = importoOPercentuale(input.provvigioneCessione, valore);
-
-  let esposizione: number | null = null;
-  let costoDenaro = 0;
-  const denaro = input.costoDenaro;
-  if (denaro?.tipo === "tasso") {
-    esposizione = numeroValido(denaro.esposizione) ?? versatoAlPreliminare + lavori;
-    costoDenaro = ((numeroValido(denaro.tassoAnnuo) ?? 0) * esposizione * (numeroValido(denaro.mesi) ?? 0)) / 12;
-  } else if (denaro?.tipo === "importo") {
-    costoDenaro = numeroValido(denaro.valore) ?? 0;
-  }
-
-  const utile = incassoAllaCessione - versatoAlPreliminare - lavori - provvigione - costoDenaro;
+  // Righe 34-37: se la cessione salta compriamo noi, e il notaio del preliminare è una spesa in più.
+  const utileSeSalta = conto.utile === null ? null : conto.utile - notaio;
+  const cassaTotaleSeSalta = conto.cashOut === null ? null : conto.cashOut + notaio;
   return {
-    caparra,
-    notaioRegistrazione,
-    agenziaPreliminare,
-    versatoAlPreliminare,
-    incassoAllaCessione,
-    lavori,
-    provvigione,
-    esposizione,
-    costoDenaro,
+    scenario: conto.scenario,
+    prezzoAcquisto: prezzo,
+    prezzoVendita: vendita,
+    prezzoCessione,
+    lavoriCantiere,
+    agenzieNotaioDenaro,
     utile,
-    roi: roiDa(utile, versatoAlPreliminare + lavori + provvigione + costoDenaro),
+    cassaAllaFirma,
+    cassaTotale,
+    prezzoMaxPreliminare,
+    seSalta: {
+      utile: utileSeSalta,
+      cassaInPiu: cassaTotaleSeSalta === null || cassaTotale === null ? null : cassaTotaleSeSalta - cassaTotale,
+      cassaTotale: cassaTotaleSeSalta,
+      roi:
+        utileSeSalta === null || conto.speseTotali === null || conto.speseTotali === 0
+          ? null
+          : dividi(utileSeSalta, conto.speseTotali + notaio),
+    },
   };
 }
 
-export function calcolaCessionePreliminare(input: InputCessionePreliminare): RisultatoCessionePreliminare {
+/**
+ * La cessione del preliminare di un calcolo. `input` è lo stesso del Calcolo ROI d'acquisto: qui il
+ * conto si rifà al prezzo del preliminare. Senza caparra (vuota o zero) il blocco resta vuoto, come
+ * nel foglio. Non lancia eccezioni: i dati sbagliati diventano controlli.
+ */
+export function calcolaCessionePreliminare(
+  input: InputCalcoloRoi,
+  cessione: InputCessionePreliminare,
+  parametri: ParametriCalcoloRoi,
+): RisultatoCessionePreliminare {
   const controlli: Controllo<CodiceControlloCessione>[] = [];
-  const prezzo = numeroValido(input.prezzoPreliminare);
-  const caparra = numeroValido(input.caparra);
-  const valore = numeroValido(input.valoreCessione);
-  const utileMinimo = numeroValido(input.utileMinimo);
+  const conto = calcolaRoi({ ...input, prezzoAcquisto: prezziDelPreliminare(input.prezzoAcquisto, cessione.prezzoAcquisto) }, parametri);
 
-  // Si distingue il dato che manca da quello scritto male (testo, NaN, infinito) o negativo.
-  const mancanti: string[] = [];
-  const nonNumeri: string[] = [];
-  const negativi: string[] = [];
-  const obbligatori: [unknown, string][] = [
-    [input.prezzoPreliminare, "prezzo del preliminare"],
-    [input.caparra, "caparra"],
-    [input.valoreCessione, "valore di cessione"],
-  ];
-  for (const [dato, nome] of obbligatori) {
-    const stato = statoNumero(dato);
-    if (stato === "mancante") mancanti.push(nome);
-    else if (stato === "non_valido") nonNumeri.push(nome);
-    else if ((numeroValido(dato) ?? 0) < 0) negativi.push(nome);
-  }
-  // Le voci facoltative possono restare vuote (contano zero), ma se scritte devono essere buone.
-  const facoltativi: [unknown, string][] = [
-    [input.notaioRegistrazione, "notaio e registrazione"],
-    [input.lavori, "lavori"],
-    [input.utileMinimo, "utile minimo"],
-  ];
-  for (const [dato, nome] of facoltativi) {
-    if (statoNumero(dato) === "non_valido") nonNumeri.push(nome);
-    else if (statoImporto(dato) === "non_valido") negativi.push(nome);
-  }
-  if (mancanti.length > 0) controlli.push(errore("dati_mancanti", `Mancano: ${elenco(mancanti)}.`));
-  if (nonNumeri.length > 0) controlli.push(errore("dati_non_validi", `Non sono numeri validi: ${elenco(nonNumeri)}.`));
-  if (negativi.length > 0) controlli.push(errore("dati_non_validi", `Non possono essere negativi: ${elenco(negativi)}.`));
-
-  const vociNonValide: string[] = [];
-  if (input.agenziaPreliminare !== null && input.agenziaPreliminare !== undefined && !voceValida(input.agenziaPreliminare)) {
-    vociNonValide.push("agenzia al preliminare");
-  }
-  if (input.provvigioneCessione !== null && input.provvigioneCessione !== undefined && !voceValida(input.provvigioneCessione)) {
-    vociNonValide.push("provvigione sulla cessione");
-  }
-  if (vociNonValide.length > 0) {
+  // Caparra, notaio e utile minimo: vuoti contano zero; scritti male (testo, negativi) sono errori.
+  const nonValidi: string[] = [];
+  const leggi = (valore: unknown, nome: string): number | null => {
+    const numero = numeroValido(valore);
+    if (statoNumero(valore) === "non_valido" || (numero !== null && numero < 0)) {
+      nonValidi.push(nome);
+      return null;
+    }
+    return numero;
+  };
+  const caparra = leggi(cessione.caparra, "caparra");
+  const notaioRegistrazione = leggi(cessione.notaioRegistrazione, "notaio e registrazione del preliminare");
+  const utileMinimo = leggi(cessione.utileMinimo, "utile minimo");
+  if (nonValidi.length > 0) {
     controlli.push(
-      errore(
-        "dati_non_validi",
-        `Non valide: ${elenco(vociNonValide)}. Una percentuale va tra 0% e 100% (frazione: 0.03 = 3%), un importo non può essere negativo.`,
+      errore("dati_non_validi", `Nella cessione non sono numeri validi (vanno scritti non negativi): ${elenco(nonValidi)}.`),
+    );
+  }
+
+  const attiva = nonValidi.length === 0 && caparra !== null && caparra > 0;
+  const usati = conto.parametri;
+  if (!attiva || usati === null || caparra === null) {
+    return {
+      attiva: false,
+      caparra,
+      notaioRegistrazione,
+      utileMinimo,
+      conto,
+      scenari: perOgniScenarioRoi((scenario) => ({ ...VUOTO, scenario })),
+      controlli,
+    };
+  }
+
+  const dati = { caparra, notaio: notaioRegistrazione ?? 0, utileMinimo: utileMinimo ?? 0 };
+  const scenari = perOgniScenarioRoi((scenario) => bloccoScenario(conto.scenari[scenario], usati, conto.altriCosti.totale, dati));
+
+  const caparraOltre = SCENARI_ROI.filter((scenario) => {
+    const prezzo = scenari[scenario].prezzoAcquisto;
+    return prezzo !== null && caparra > prezzo;
+  });
+  if (caparraOltre.length > 0) {
+    controlli.push(
+      avviso(
+        "caparra_oltre_prezzo",
+        `La caparra supera il prezzo d'acquisto del preliminare: scenario ${elenco(caparraOltre.map((s) => ETICHETTE_SCENARI_ROI[s]))}.`,
+      ),
+    );
+  }
+  // I due avvisi sull'utile minimo guardano il TARGET, come l'offerta max.
+  const target = scenari.target;
+  if (target.prezzoMaxPreliminare !== null && target.prezzoMaxPreliminare < 0) {
+    controlli.push(
+      avviso(
+        "utile_minimo_non_raggiungibile",
+        "Nemmeno con un preliminare a prezzo zero lo scenario TARGET arriva all'utile minimo.",
+        "target",
+      ),
+    );
+  } else if (target.utile !== null && dati.utileMinimo > 0 && target.utile < dati.utileMinimo - 0.005) {
+    controlli.push(
+      avviso(
+        "utile_sotto_minimo",
+        `L'utile della cessione nello scenario TARGET (${testoEuro(target.utile, 0)}) è sotto l'utile minimo voluto ` +
+          `(${testoEuro(dati.utileMinimo, 0)}): il prezzo del preliminare supera il prezzo max.`,
+        "target",
       ),
     );
   }
 
-  const denaro = input.costoDenaro;
-  if (denaro !== null && denaro !== undefined) controlli.push(...controlliCostoDenaro(denaro));
-
-  const vuote: string[] = [];
-  if (statoNumero(input.notaioRegistrazione) === "mancante") vuote.push("notaio e registrazione");
-  if (input.agenziaPreliminare === null || input.agenziaPreliminare === undefined) vuote.push("agenzia al preliminare");
-  if (statoNumero(input.lavori) === "mancante") vuote.push("lavori");
-  if (input.provvigioneCessione === null || input.provvigioneCessione === undefined) vuote.push("provvigione sulla cessione");
-  if (denaro === null || denaro === undefined) vuote.push("costo del denaro");
-  if (vuote.length > 0) {
-    controlli.push(
-      avviso("voci_non_compilate", `Voci non compilate: ${elenco(vuote)}. Contano zero: se la spesa non c'è, scrivi 0.`),
-    );
-  }
-
-  if (prezzo !== null && caparra !== null && caparra > prezzo) {
-    controlli.push(avviso("caparra_oltre_prezzo", "La caparra supera il prezzo del preliminare."));
-  }
-
-  const calcolabile = controlli.every((controllo) => controllo.livello !== "errore");
-  if (!calcolabile || prezzo === null || caparra === null || valore === null) {
-    return { conto: null, prezzoMaxPreliminare: null, controlli };
-  }
-
-  const conto = contoAlPrezzo(input, prezzo, caparra, valore);
-  // Prezzo massimo del preliminare: l'utile scende al crescere di P, si cerca dove vale l'utile minimo.
-  const prezzoMaxPreliminare =
-    utileMinimo === null
-      ? null
-      : cercaUltimoSopraSoglia((prova) => contoAlPrezzo(input, prova, caparra, valore).utile, utileMinimo);
-  if (utileMinimo !== null && prezzoMaxPreliminare === null) {
-    controlli.push(
-      avviso("utile_minimo_non_raggiungibile", "Nemmeno con un preliminare a prezzo zero si arriva all'utile minimo."),
-    );
-  }
-  return { conto, prezzoMaxPreliminare, controlli };
+  return { attiva: true, caparra, notaioRegistrazione, utileMinimo, conto, scenari, controlli };
 }

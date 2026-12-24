@@ -52,7 +52,7 @@ function investitore(chi: "investitore" | "investitrice"): Utente {
     aal: "aal2",
     mfaAttiva: Boolean(p.totp),
     sessioneId: `sessione-${chi}`,
-    identita: { tipo: "utente", utenteId: p.id, aal: "aal2", canale: "web" },
+    identita: { tipo: "utente", utenteId: p.id, aal: "aal2", mfaAttiva: Boolean(p.totp), canale: "web" },
     eAdmin: false,
   };
 }

@@ -1,9 +1,16 @@
 /*
- * Base del gestionale: variabili, azzeramento, caratteri, fuoco visibile e poche classi di servizio.
- * È l'identità del sito (src/styles/global.css nella cartella principale): bianco e nero,
- * niente ombre, niente angoli arrotondati, niente sfumature; titoli in Bodoni Moda, testi in
- * Hanken Grotesk, marchio in Cormorant Garamond. Il gestionale è più fitto del sito: scala dei
- * testi più piccola, filetti chiari tra le righe e neri solo dove c'è struttura.
+ * Base del gestionale: variabili, azzeramento, carattere, fuoco visibile e poche classi di servizio.
+ *
+ * L'aspetto (dicembre 2026): la struttura è quella di un software di lavoro moderno (barra laterale
+ * con le icone, intestazione fissa con la ricerca, pannelli bianchi con angoli morbidi e un'ombra
+ * leggera, numeri grandi), la pelle è quella di Ragoni Group, la stessa del sito pubblico: il
+ * rosso cementina, la pietra, l'inchiostro e un carattere solo, Mona Sans, largo nei titoli.
+ *
+ *  - Il rosso cementina sta in un posto solo: la barra laterale (e la tessera del marchio). Nel
+ *    contenuto non colora niente: lì i colori sono solo quelli degli esiti (verde, ambra, rosso).
+ *  - Il giallo vuol dire «qui scrivi tu», come le celle gialle dei fogli di calcolo: si usa solo
+ *    nei moduli dei conti.
+ *  - Un pulsante principale per schermata, color inchiostro.
  *
  * Gli stili dei componenti stanno accanto ai componenti, nei file .module.css di src/ui.
  * Azzeramento ed elementi sono nello strato «base»: le regole fuori strato (moduli CSS dei
@@ -12,32 +19,97 @@
 
 @layer base;
 
+/*
+ * Le cifre. In Mona Sans le cifre tabellari (tutte larghe uguali) hanno lo zero barrato, che in un
+ * elenco di importi stanca; quelle normali hanno larghezze diverse e nelle colonne non si allineano.
+ * Per questo nei testi le dieci cifre, e solo quelle, arrivano da Hanken Grotesk, che le ha tutte
+ * larghe uguali e con lo zero pulito: lo fa unicode-range, senza toccare l'HTML. I titoli e i numeri
+ * grandi (--titoli) restano tutti in Mona Sans, con le sue cifre larghe: lì non si chiede mai
+ * tabular-nums, altrimenti tornerebbe lo zero barrato.
+ */
+@font-face {
+  font-family: "Cifre Ragoni";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../../node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range: U+30-39;
+}
+
 :root {
-  /* Colori del sito. */
-  --nero: #000000;
-  --bianco: #ffffff;
-  --grigio: #5c5c5c; /* testo secondario: 6,7:1 sul bianco, 6,0:1 sulla carta */
-  --grigio-chiaro: #d6d6d6; /* solo filetti e bordi, mai testo */
-  --carta: #f3f3f1; /* unico fondo diverso dal bianco: righe evidenziate, passaggio del mouse */
+  /* ---------- Colori ---------- */
+
+  /* La marca. */
+  --cementina: #4b1019; /* il colore della casa, come sul sito: barra laterale e tessera del marchio */
+  --cementina-fonda: #390b12; /* la stessa, più scura: fondo dei pulsanti dentro la barra */
+
+  /* Inchiostro, superfici, grigi. */
+  --nero: #191514; /* l'inchiostro: testi e pulsante principale */
+  --nero-sopra: #342d2b; /* il pulsante principale sotto il mouse */
+  --bianco: #ffffff; /* i pannelli */
+  --grigio: #5e5c5a; /* testo secondario: 6,6:1 sul bianco, 6,0:1 sul fondo */
+  --grigio-chiaro: #dddad5; /* solo filetti e bordi, mai testo */
+  --carta: #f6f5f2; /* dentro i pannelli: righe evidenziate, passaggio del mouse, intestazioni */
+  --pietra: #ecebe8; /* la pietra del sito: fondo di etichette spente, tracce, segnaposto */
+  --sfondo: #f3f2ef; /* il fondo dell'applicazione, dietro i pannelli */
 
   /*
-   * Palette semantica. Solo testo, filetti e piccoli segni: mai grandi campiture.
-   * Ogni colore regge il testo piccolo (almeno 4,5:1) sia sul bianco sia sulla carta,
-   * e accanto al colore c'è sempre un segno di forma diversa e una parola.
+   * Palette degli esiti. Ogni colore regge il testo piccolo (almeno 4,5:1) sul bianco, sul fondo e
+   * sulla sua tinta tenue; accanto al colore c'è sempre un segno di forma diversa e una parola.
    */
-  --verde: #1e6b3c; /* in target, reggono: 6,5:1 */
-  --ambra: #9a5b00; /* borderline, da attenzionare: 5,4:1 */
-  --rosso: #b42318; /* sotto target, errore, scaduto: 6,6:1 */
-  --spento: #5c5c5c; /* non disponibile */
+  --verde: #1b6a3a; /* passa, regge, incassato */
+  --verde-tenue: #e3f1e7;
+  --ambra: #8f5400; /* borderline, da guardare */
+  --ambra-tenue: #fbefd6;
+  --rosso: #b42318; /* sotto target, errore, scaduto */
+  --rosso-tenue: #fbe8e5;
+  --spento: #5e5c5a; /* non disponibile */
+  --spento-tenue: #ecebe8;
 
-  /* Caratteri, con gli stessi nomi del sito. */
-  --titoli: "Bodoni Moda Variable", "Bodoni 72", Didot, "Times New Roman", serif;
-  --peso-titoli: 500;
-  --stretta-titoli: -0.022em;
-  --ottico-grande: 30;
+  /* «Qui scrivi tu»: le celle gialle dei fogli di calcolo. Solo nei moduli dei conti. */
+  --giallo: #f0b400;
+  --giallo-tenue: #fff5d1;
+
+  /* ---------- Superfici ---------- */
+  --bordo: rgb(25 21 20 / 0.1); /* bordo dei pannelli e delle schede */
+  --bordo-forte: rgb(25 21 20 / 0.24); /* bordo dei pulsanti secondari e dei filetti che chiudono un conto */
+  --bordo-campo: #8c8886; /* contorno di campi, caselle e interruttori: 3,5:1 sul bianco (WCAG 1.4.11) */
+  --sopra: rgb(25 21 20 / 0.06); /* passaggio del mouse sui comandi senza fondo */
+  --velo: rgb(25 21 20 / 0.5); /* dietro i dialoghi e il menu del telefono */
+  --alone: 0 0 0 4px rgb(25 21 20 / 0.14); /* intorno a un campo che ha il fuoco */
+  --ombra-1: 0 1px 2px rgb(25 21 20 / 0.06); /* controlli */
+  --ombra-2: 0 1px 2px rgb(25 21 20 / 0.04), 0 14px 30px -16px rgb(25 21 20 / 0.16); /* pannelli */
+  --ombra-3: 0 10px 24px -8px rgb(25 21 20 / 0.18), 0 28px 64px -24px rgb(25 21 20 / 0.28); /* menu, dialoghi */
+  --raggio-pannello: 18px;
+  --raggio-scheda: 12px;
+  --raggio-controllo: 10px;
+  --raggio-pillola: 999px;
+  --rientro: 24px; /* margine interno dei pannelli: 16 px sul telefono (lo cambiano i pannelli) */
+
+  /* La barra laterale: l'unico posto dove vive il rosso cementina. */
+  --barra: var(--cementina);
+  --barra-testo: #ffffff;
+  --barra-testo-tenue: rgb(255 255 255 / 0.74);
+  --barra-sopra: rgb(255 255 255 / 0.08); /* passaggio del mouse */
+  --barra-attiva: rgb(255 255 255 / 0.15); /* la voce della pagina aperta */
+  --barra-filo: rgb(255 255 255 / 0.16);
+  --barra-larga: 264px;
+  --barra-stretta: 72px;
+  --testata: 64px; /* altezza dell'intestazione fissa */
+
+  /* ---------- Carattere ---------- */
+  /* Uno solo, Mona Sans variabile (peso 200-900, larghezza 75-125%). I vecchi nomi restano validi. */
+  --mona: "Mona Sans Variable", "Helvetica Neue", Arial, sans-serif;
+  --testi: "Cifre Ragoni", var(--mona); /* testi, tabelle, campi: cifre tutte larghe uguali */
+  --titoli: var(--mona); /* titoli e numeri grandi: le cifre di Mona Sans */
+  --marchio: var(--mona);
+  --peso-titoli: 640;
+  --stretta-titoli: -0.02em;
+  --largo: 112%; /* larghezza dei titoli e dei numeri grandi (font-stretch) */
+  --largo-marchio: 125%; /* larghezza del nome «ragoni group» */
+  --ottico-grande: 30; /* non usati da Mona Sans: restano per i fogli non ancora ripassati */
   --ottico-piccolo: 20;
-  --testi: "Hanken Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
-  --marchio: "Cormorant Garamond Variable", "Cormorant Garamond", Garamond, "Times New Roman", serif;
 
   /* Scala dei testi. Gli input restano a 16 px: sotto, Safari su iPhone ingrandisce la pagina. */
   --t-micro: 0.75rem; /* 12 */
@@ -46,8 +118,11 @@
   --t-base: 0.9375rem; /* 15 */
   --t-campo: 1rem; /* 16 */
   --t-medio: 1.0625rem; /* 17 */
+  --t-sezione: 1.1875rem; /* 19: titolo di un pannello */
+  --t-pagina: clamp(1.625rem, 1.3rem + 1.1vw, 2.125rem); /* 26-34: titolo della pagina */
+  --t-numero: clamp(1.75rem, 1.45rem + 1vw, 2.25rem); /* 28-36: il numero di un indicatore */
 
-  /* Spazi: una scala sola per tutto. */
+  /* ---------- Spazi ---------- */
   --spazio-1: 4px;
   --spazio-2: 8px;
   --spazio-3: 12px;
@@ -61,13 +136,17 @@
   --colonna: 24px;
   --tocco: 44px;
   --filo: 1px solid var(--grigio-chiaro);
-  --filo-nero: 1px solid var(--nero);
+  --filo-nero: 1px solid var(--bordo-forte); /* un tempo nero pieno: oggi la struttura la danno i pannelli */
+
+  /* Movimento: solo in risposta a un gesto, breve. */
+  --passo: 160ms;
+  --curva: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   /* Quanto occupano le barre fisse in alto e in basso: le imposta il guscio. */
   --sopra-fisso: 0px;
   --sotto-fisso: 0px;
 
-  /* Colore dell'anello del fuoco: sui fondi neri diventa bianco. */
+  /* Colore dell'anello del fuoco: sui fondi scuri (barra laterale) diventa bianco. */
   --anello: var(--nero);
 
   color-scheme: light;
@@ -90,13 +169,13 @@
   body {
     margin: 0;
     min-height: 100dvh;
-    background: var(--bianco);
+    background: var(--sfondo);
     color: var(--nero);
     font-family: var(--testi);
     font-size: var(--t-base);
     line-height: 1.5;
-    /* Le cifre di Hanken Grotesk sono già tutte larghe uguali; così vale anche per Bodoni. */
-    font-variant-numeric: tabular-nums lining-nums;
+    /* Niente tabular-nums: nei testi le cifre sono già tutte larghe uguali (vedi «Cifre Ragoni»). */
+    font-variant-numeric: lining-nums;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -226,8 +305,10 @@
   top: -80px;
   z-index: 100;
   padding: 12px 16px;
+  border-radius: var(--raggio-controllo);
   background: var(--nero);
   color: var(--bianco);
+  font-weight: 600;
   text-decoration: none;
   --anello: var(--bianco);
 }
@@ -236,11 +317,14 @@
   top: calc(env(safe-area-inset-top, 0px) + 8px);
 }
 
+/* Il nome «ragoni group»: minuscolo, largo, come sul sito. */
 .marchio {
   font-family: var(--marchio);
-  font-weight: 500;
-  letter-spacing: 0.16em;
+  font-weight: 640;
+  font-stretch: var(--largo-marchio);
+  letter-spacing: -0.01em;
   line-height: 1;
+  text-transform: lowercase;
   white-space: nowrap;
   text-decoration: none;
 }
@@ -251,28 +335,25 @@
 .titolo-3 {
   font-family: var(--titoli);
   font-weight: var(--peso-titoli);
+  font-stretch: var(--largo);
   letter-spacing: var(--stretta-titoli);
   text-wrap: balance;
 }
 
 .titolo-1 {
-  font-size: clamp(1.875rem, 1.2rem + 2vw, 2.625rem);
-  line-height: 1.04;
-  font-variation-settings: "opsz" 36;
+  font-size: var(--t-pagina);
+  line-height: 1.08;
 }
 
 .titolo-2 {
-  font-size: clamp(1.375rem, 1.1rem + 0.8vw, 1.625rem);
-  line-height: 1.12;
-  letter-spacing: -0.012em;
-  font-variation-settings: "opsz" var(--ottico-piccolo);
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  line-height: 1.15;
 }
 
 .titolo-3 {
-  font-size: 1.1875rem;
+  font-size: var(--t-sezione);
   line-height: 1.2;
-  letter-spacing: -0.006em;
-  font-variation-settings: "opsz" 16;
+  letter-spacing: -0.012em;
 }
 
 .grigio {
@@ -284,7 +365,8 @@
 }
 
 .cifre {
-  font-variant-numeric: tabular-nums lining-nums;
+  font-family: var(--testi);
+  font-variant-numeric: lining-nums;
   white-space: nowrap;
 }
 

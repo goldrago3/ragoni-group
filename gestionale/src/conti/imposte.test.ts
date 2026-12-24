@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcolaImposteAcquisto } from "./imposte";
+import { calcolaImposteAcquisto, imposteSulPrezzo } from "./imposte";
 import type { ParametriImposte } from "./parametri";
 import { PARAMETRI_ESEMPIO } from "./parametri-esempio";
 import { ETICHETTA_STIMA_FISCALE } from "./tipi";
@@ -45,6 +45,15 @@ describe("imposte d'acquisto", () => {
     }
   });
 
+  it("alla stima sul prezzo il minimo non si applica, come nel foglio", () => {
+    // 5.000 × 9% = 450: il foglio scrive 450 + 100, non 1.000 + 100.
+    const piccolo = calcolaImposteAcquisto({ regime: "privato_seconda_casa", prezzo: 5000, renditaCatastale: null }, IMPOSTE);
+    expect(piccolo.totale).toBeCloseTo(550, 9);
+    expect(piccolo.minimoApplicato).toBe(false);
+    const primaCasa = calcolaImposteAcquisto({ regime: "privato_prima_casa", prezzo: 30000, renditaCatastale: null }, IMPOSTE);
+    expect(primaCasa.totale).toBeCloseTo(30000 * 0.02 + 100, 9);
+  });
+
   it("rendita negativa o non numerica: non è «mancante», le imposte non si calcolano", () => {
     for (const rendita of [-10, Number.NaN, "mille" as unknown as number]) {
       const risultato = calcolaImposteAcquisto({ regime: "privato_seconda_casa", prezzo: 200000, renditaCatastale: rendita }, IMPOSTE);
@@ -75,6 +84,17 @@ describe("imposte d'acquisto", () => {
     expect(risultato.totale).toBeCloseTo(20600, 9);
   });
 
+  it("da impresa con IVA 4%: IVA 4% sul prezzo più tre fisse da 200", () => {
+    const risultato = calcolaImposteAcquisto({ regime: "impresa_iva_4", prezzo: 200000, renditaCatastale: null }, IMPOSTE);
+    expect(risultato.iva).toBeCloseTo(8000, 9);
+    expect(risultato.totale).toBeCloseTo(8600, 9);
+    expect(risultato.avvisi).toEqual([]);
+    // Con parametri salvati prima che il regime esistesse vale la regola dell'IVA 10% con l'IVA al 4%.
+    const { impresa_iva_4: _nuovo, ...vecchi } = IMPOSTE.regimi;
+    const salvati = { validiDal: IMPOSTE.validiDal, regimi: vecchi } as ParametriImposte;
+    expect(calcolaImposteAcquisto({ regime: "impresa_iva_4", prezzo: 200000, renditaCatastale: null }, salvati).totale).toBeCloseTo(8600, 9);
+  });
+
   it("società: 9% sul prezzo anche con la rendita, minimo 1.000", () => {
     const risultato = calcolaImposteAcquisto({ regime: "societa", prezzo: 200000, renditaCatastale: 1000 }, IMPOSTE);
     expect(risultato.tipoBase).toBe("prezzo");
@@ -96,8 +116,12 @@ describe("imposte d'acquisto", () => {
     expect(risultato.totale).toBeCloseTo(10080, 9);
   });
 
-  it("prezzo zero: è un prezzo (vale il minimo); prezzo mancante o non valido: imposte non calcolate (null, non zero)", () => {
-    expect(calcolaImposteAcquisto({ regime: "societa", prezzo: 0, renditaCatastale: null }, IMPOSTE).totale).toBe(1100);
+  it("prezzo zero: imposte zero, come nel foglio; prezzo mancante o non valido: imposte non calcolate (null, non zero)", () => {
+    for (const regime of ["societa", "privato_seconda_casa", "impresa_iva"] as const) {
+      const gratis = calcolaImposteAcquisto({ regime, prezzo: 0, renditaCatastale: 900 }, IMPOSTE);
+      expect(gratis.totale).toBe(0);
+      expect(gratis.fisse).toEqual([]);
+    }
     const mancante = calcolaImposteAcquisto({ regime: "societa", prezzo: null, renditaCatastale: null }, IMPOSTE);
     expect(mancante.totale).toBeNull();
     expect(mancante.avvisi).toEqual(["Manca il prezzo: imposte non calcolate."]);
@@ -132,6 +156,35 @@ describe("imposte d'acquisto", () => {
       { validiDal: "2026-01-01", regimi: {} } as unknown as ParametriImposte,
     );
     expect(vuoto.avvisi[0]).toBe("Mancano le imposte del regime «Acquisto come società».");
+  });
+
+  it("la retta delle imposte sul prezzo (per l'offerta max in forma chiusa) dà le stesse imposte", () => {
+    const casi: [Parameters<typeof imposteSulPrezzo>[0], number | null][] = [
+      ["privato_seconda_casa", 1000],
+      ["privato_seconda_casa", 50],
+      ["privato_seconda_casa", null],
+      ["privato_prima_casa", 700],
+      ["privato_prima_casa", null],
+      ["impresa_iva", null],
+      ["impresa_iva_4", 400],
+      ["societa", null],
+    ];
+    for (const [regime, rendita] of casi) {
+      const retta = imposteSulPrezzo(regime, rendita, IMPOSTE);
+      expect(retta, regime).not.toBeNull();
+      if (retta === null) continue;
+      // 150.000 sta sopra ogni minimo: lì la retta e il calcolo devono coincidere.
+      const calcolate = calcolaImposteAcquisto({ regime, prezzo: 150000, renditaCatastale: rendita }, IMPOSTE).totale;
+      expect(150000 * retta.aliquota + retta.fisse).toBeCloseTo(calcolate ?? Number.NaN, 9);
+    }
+    // Con la rendita il registro è fisso: la retta non cresce col prezzo.
+    expect(imposteSulPrezzo("privato_seconda_casa", 1000, IMPOSTE)).toEqual({ aliquota: 0, fisse: 11340 + 100, minimoSulPrezzo: null });
+    expect(imposteSulPrezzo("privato_seconda_casa", null, IMPOSTE)).toEqual({ aliquota: 0.09, fisse: 100, minimoSulPrezzo: null });
+    // Registro sul prezzo con un minimo: sotto 1.000 / 9% la retta cambia.
+    expect(imposteSulPrezzo("societa", null, IMPOSTE)?.minimoSulPrezzo).toEqual({ minimo: 1000, aliquotaRegistro: 0.09 });
+    // Rendita non valida o regola mancante: niente retta.
+    expect(imposteSulPrezzo("privato_seconda_casa", -5, IMPOSTE)).toBeNull();
+    expect(imposteSulPrezzo("castello" as never, null, IMPOSTE)).toBeNull();
   });
 
   it("un regime sconosciuto (anche col nome di una proprietà di ogni oggetto) non pesca dal prototipo", () => {

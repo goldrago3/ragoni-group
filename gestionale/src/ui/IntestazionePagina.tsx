@@ -1,6 +1,6 @@
-// La testa di ogni pagina: percorso, titolo in Bodoni, riga sotto, stato e comandi.
-// L'azione principale («Nuovo immobile», «Salva») sul telefono si stacca e resta in basso,
-// sopra la barra rapida, dove arriva il pollice.
+// La testa di ogni pagina: percorso, titolo largo, riga grigia sotto, stato e comandi a destra
+// (un solo pulsante principale, color inchiostro). L'azione principale («Nuovo immobile», «Salva»)
+// sul telefono si stacca e resta in basso, sopra la barra, dove arriva il pollice.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { classi } from "./classi";
@@ -24,14 +24,14 @@ export interface IntestazionePaginaProps {
   azioni?: ReactNode;
   /** Il comando principale. Sul telefono diventa la fascia fissa in basso. */
   azionePrincipale?: ReactNode;
-  /** Sotto la testa, prima del filetto: di solito le Schede. */
+  /** Sotto la testa: di solito le Schede. */
   children?: ReactNode;
   className?: string;
 }
 
 export function IntestazionePagina({ titolo, briciole, sopratitolo, sottotitolo, azioni, azionePrincipale, children, className }: IntestazionePaginaProps) {
   return (
-    <header className={classi(stili.intestazione, children ? stili.conSchede : undefined, className)}>
+    <header className={classi(stili.intestazione, className)}>
       {briciole && briciole.length > 0 ? (
         <nav aria-label="Percorso" className={stili.percorso}>
           <ol>
@@ -77,7 +77,7 @@ export interface BarraAzioniProps {
 }
 
 /**
- * I comandi in fondo a un modulo lungo: restano attaccati al bordo basso mentre si scorre.
+ * I comandi in fondo a un modulo lungo: un pannello che resta sul bordo basso mentre si scorre.
  * Il principale va per ultimo (a destra sul computer, in fondo sul telefono).
  */
 export function BarraAzioni({ children, nota, className }: BarraAzioniProps) {

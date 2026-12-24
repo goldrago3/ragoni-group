@@ -1,10 +1,10 @@
-/* Scadenzario: elenco per settimane, scheda e modulo. Telefono prima: una colonna, tutto si tocca
+/* Scadenzario: agenda per settimane, scheda e modulo. Telefono prima: una colonna, tutto si tocca
    col pollice (--tocco); le variabili sono quelle di src/ui/base.css. */
 
 .pagina {
   display: flex;
   flex-direction: column;
-  gap: var(--spazio-6);
+  gap: var(--spazio-5);
 }
 
 .nota {
@@ -18,127 +18,174 @@
   font-size: var(--t-piccolo);
 }
 
-/* Filtri a un tocco: che cosa mostrare e fin dove guardare. */
+/* Filtri a un tocco: a sinistra che cosa mostrare, a destra fin dove guardare. */
 .filtri {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spazio-3);
-}
-
-.schede {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--spazio-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  justify-content: space-between;
+  gap: var(--spazio-3) var(--spazio-5);
 }
 
-.schedeTitolo {
-  margin-right: var(--spazio-1);
-  color: var(--grigio);
-  font-size: var(--t-piccolo);
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tocco);
-  padding: 0 var(--spazio-3);
-  border: var(--filo);
-  color: var(--nero);
-  font-size: var(--t-piccolo);
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.chip:hover {
-  border: var(--filo-nero);
-}
-
-.chip[aria-current="page"] {
-  border: var(--filo-nero);
-  font-weight: 650;
-}
-
-/* Le scadute: il filo rosso a sinistra le separa dal resto dell'agenda. */
-.scadute {
-  padding-left: var(--spazio-4);
-  border-left: 3px solid var(--rosso);
-}
-
-.libera {
-  margin: 0;
-  padding: var(--spazio-3) 0;
-  border-top: var(--filo);
-  color: var(--grigio);
-  font-size: var(--t-piccolo);
-}
-
-.giorni {
+.orizzonte {
   display: flex;
-  flex-direction: column;
-  gap: var(--spazio-4);
+  align-items: center;
+  gap: var(--spazio-3);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.orizzonteTitolo {
+  flex: none;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+/* Sul telefono il binario delle schede si stringe e scorre di lato, senza allargare la pagina. */
+.schedeOrizzonte {
+  min-width: 0;
+}
+
+/* Le scadute: una riga rossa a sinistra le separa dal resto dell'agenda. */
+.scadute {
+  position: relative;
+  overflow: hidden;
+}
+
+.scadute::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--rosso);
+  content: "";
+}
+
+/* Una settimana libera: una riga sola, senza pannello. */
+.libera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--spazio-3);
+  padding: 0 var(--spazio-5);
+}
+
+.liberaTitolo {
+  margin: 0;
+  font-family: var(--titoli);
+  font-size: var(--t-tabella);
+  font-weight: 600;
+}
+
+.liberaTesto {
+  margin: 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+/* ── L'agenda: a sinistra il giorno, accanto le sue voci ─────────────────────────────────────── */
+
+/* Il contenitore dice quanto è largo il pannello: da lì si decide se il giorno sta a sinistra. */
+.giorni {
   margin: 0;
   padding: 0;
   list-style: none;
+  container-type: inline-size;
 }
 
 .giorno {
-  margin: 0 0 var(--spazio-1);
-  font-size: var(--t-piccolo);
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--bordo);
 }
 
-.giorno[data-oggi] {
-  color: var(--nero);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+.quando {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--spazio-2);
+  margin: 0;
+  padding: var(--spazio-3) 0 0;
+  font-family: var(--testi);
+  font-size: var(--t-tabella);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Oggi si riconosce al volo: il nome sta in una pastiglia color inchiostro. */
+.quando[data-oggi] .quandoNome {
+  padding: 1px 9px;
+  border-radius: var(--raggio-pillola);
+  background: var(--nero);
+  color: var(--bianco);
+}
+
+.quandoData {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
 }
 
 .voci {
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: var(--filo);
 }
 
 .voce {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--spazio-1) var(--spazio-4);
-  padding: var(--spazio-3) 0;
-  border-bottom: var(--filo);
+  gap: 6px var(--spazio-4);
+  align-items: center;
+  padding: 10px 0;
 }
 
-.voceTesta {
+.voce + .voce {
+  border-top: 1px solid var(--bordo);
+}
+
+.voceTipo {
   display: flex;
   flex-wrap: wrap;
+  grid-column: 1 / -1;
   align-items: center;
   gap: var(--spazio-2);
-  grid-column: 1 / -1;
+}
+
+.ora {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 560;
+  white-space: nowrap;
 }
 
 .voceCorpo {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   min-width: 0;
 }
 
 .voceTitolo {
   margin: 0;
   font-weight: 600;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
 .voceTitolo a {
-  display: inline-block;
-  padding: var(--spazio-1) 0;
   color: var(--nero);
+  text-decoration: none;
+}
+
+.voceTitolo a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Sotto il titolo, in piccolo: di chi o dove, e il codice con il nome. */
+.sottoVoce {
+  margin: 2px 0 0;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .legame {
@@ -147,41 +194,115 @@
 }
 
 .codice {
-  font-weight: 650;
-  letter-spacing: 0.01em;
+  color: var(--nero);
+  font-weight: 600;
   white-space: nowrap;
+}
+
+.sottoVoce .codice {
+  text-decoration: none;
+}
+
+.sottoVoce a.codice:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .voceFine {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--spazio-2);
-  text-align: right;
+  align-items: center;
+  gap: var(--spazio-3);
 }
 
 .importo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
   white-space: nowrap;
 }
 
-.ora {
-  font-size: var(--t-piccolo);
-  font-weight: 600;
+.importoNota {
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 400;
 }
 
-/* Fatte e annullate di recente: chiuse, si aprono a richiesta. */
+/* Sul telefono il titolo si tocca col pollice. */
+@media (pointer: coarse) {
+  .voceTitolo a {
+    display: inline-block;
+    padding: 4px 0;
+  }
+}
+
+/* Dove c'è posto: il giorno a sinistra, e ogni voce su una riga (tipo e ora, che cosa, importo). */
+@container (min-width: 800px) {
+  .giorno {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    column-gap: var(--spazio-4);
+  }
+
+  .quando {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    padding: 13px 0;
+  }
+
+  .voce {
+    grid-template-columns: 12.75rem minmax(0, 1fr) auto;
+    align-items: start;
+    min-height: 48px;
+    padding: 12px 0;
+  }
+
+  .voceTipo {
+    grid-column: auto;
+  }
+
+  .voceFine {
+    align-self: center;
+  }
+}
+
+/* ── Fatte e annullate di recente: chiuse, si aprono a richiesta ─────────────────────────────── */
+
 .chiuse {
-  border-top: var(--filo);
-  padding-top: var(--spazio-3);
+  padding: 0 var(--spazio-5);
 }
 
-.chiuse summary {
+.chiuseTitolo {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-3);
   min-height: var(--tocco);
-  cursor: pointer;
+  font-size: var(--t-tabella);
   font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.chiuseTitolo::-webkit-details-marker {
+  display: none;
+}
+
+.chiuseTitolo::after {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-right: 1.5px solid var(--grigio);
+  border-bottom: 1.5px solid var(--grigio);
+  transform: translateY(-2px) rotate(45deg);
+  content: "";
+}
+
+.chiuse[open] > .chiuseTitolo::after {
+  transform: translateY(2px) rotate(225deg);
 }
 
 .elencoChiuse {
@@ -198,10 +319,11 @@
   align-items: center;
   gap: var(--spazio-1) var(--spazio-3);
   min-height: var(--tocco);
-  border-bottom: var(--filo);
+  border-top: 1px solid var(--bordo);
 }
 
-/* Scheda e modulo. */
+/* ── Scheda e modulo ─────────────────────────────────────────────────────────────────────────── */
+
 .modulo {
   display: flex;
   flex-direction: column;
@@ -230,19 +352,8 @@
 }
 
 @media (max-width: 700px) {
-  .scadute {
-    padding-left: var(--spazio-3);
-  }
-
-  .voce {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .voceFine {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    text-align: left;
+  .libera,
+  .chiuse {
+    padding: 0 var(--spazio-4);
   }
 }

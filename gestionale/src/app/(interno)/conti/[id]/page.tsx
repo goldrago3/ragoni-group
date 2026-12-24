@@ -4,12 +4,10 @@
 // Definitivo, tutte le versioni dell'immobile, eliminazione di questa versione (con conferma).
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { SCENARI } from "@/conti";
 import { richiediInterno, utenteCorrente } from "@/server/contesto";
 import { calcoloDaId, versioniDelBene, type RigaCalcolo } from "@/server/moduli/conti";
 import {
   Avviso,
-  conParametri,
   Data,
   Dialogo,
   Importo,
@@ -18,18 +16,15 @@ import {
   Percentuale,
   Pila,
   Pulsante,
-  Schede,
   Sezione,
   Tabella,
   VoceAzione,
-  parametroTra,
   type Colonna,
   type Parametri,
 } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import { NomeImmobile } from "../../_parti/NomeImmobile";
 import { eliminaCalcoloAzione, salvaDefinitivoAzione } from "../azioni";
-import { NOMI_SCENARI } from "../modulo";
 import { differenzeRoi, differenzeVeloce, elencoParole, rileggiRoi, rileggiVeloce } from "../risultato";
 import { nomeCalcolo, REGOLA_MAX_IMMOBILE } from "../tipi";
 import { EsitoCalcolo } from "../_parti/EsitoCalcolo";
@@ -58,7 +53,7 @@ const COLONNE_VERSIONI: Colonna<RigaCalcolo>[] = [
   },
   { chiave: "esito", titolo: "Esito", telefono: "testa", cella: (r) => <EsitoCalcolo riga={r} /> },
   { chiave: "offerta", titolo: "Offerta max", tipo: "numero", cella: (r) => <Importo valore={r.offertaMax} decimali={0} /> },
-  { chiave: "roi", titolo: "ROI peggiore", tipo: "numero", telefono: "nascondi", cella: (r) => <Percentuale frazione={r.roiPeggiore} decimali={2} /> },
+  { chiave: "roi", titolo: "ROI target", tipo: "numero", telefono: "nascondi", cella: (r) => <Percentuale frazione={r.roiTarget} decimali={2} /> },
   { chiave: "data", titolo: "Salvato", cella: (r) => <Data valore={r.creatoIl} formato="breve" /> },
 ];
 
@@ -73,14 +68,6 @@ export default async function PaginaCalcolo({ params, searchParams }: { params: 
   const nome = nomeCalcolo(calcolo.tipo, calcolo.versione);
   const ultima = calcolo.ultima ? null : (versioni.find((v) => v.tipo === calcolo.tipo && v.ultima) ?? null);
   const veloce = calcolo.tipo === "veloce";
-
-  // Sul telefono si vede uno scenario alla volta: la scelta sta nell'indirizzo (?scenario=).
-  const scelto = parametroTra(parametri, "scenario", SCENARI, "peggiore");
-  const schede = SCENARI.map((scenario) => ({
-    etichetta: NOMI_SCENARI[scenario],
-    href: conParametri(percorso, parametri, { scenario: scenario === "peggiore" ? null : scenario, esito: null }),
-  }));
-  const attiva = schede[SCENARI.indexOf(scelto)]?.href ?? percorso;
 
   const riletto = veloce ? null : rileggiRoi(calcolo.dati, calcolo.parametri);
   const rilettoVeloce = veloce ? rileggiVeloce(calcolo.dati, calcolo.parametri) : null;
@@ -178,18 +165,7 @@ export default async function PaginaCalcolo({ params, searchParams }: { params: 
           </Avviso>
         ) : null}
 
-        {riletto ? (
-          <RisultatoRoi
-            calcolo={calcolo}
-            riletto={riletto}
-            scelto={scelto}
-            selettore={
-              <div className={stili.soloTelefono}>
-                <Schede etichetta="Scenario da vedere" attiva={attiva} schede={schede} />
-              </div>
-            }
-          />
-        ) : null}
+        {riletto ? <RisultatoRoi calcolo={calcolo} riletto={riletto} /> : null}
         {rilettoVeloce ? <RisultatoVeloce calcolo={calcolo} riletto={rilettoVeloce} /> : null}
 
         <Sezione titolo="Versioni di questo immobile" descrizione="Ogni salvataggio è una versione: le vecchie restano, per confronto.">

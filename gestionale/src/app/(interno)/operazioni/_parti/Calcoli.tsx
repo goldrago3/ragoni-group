@@ -1,19 +1,10 @@
-// Il Calcolo ROI collegato all'operazione: l'ultimo preventivo e l'ultimo definitivo del bene, con
-// ROI e ROE per scenario, offerta max, prezzo limite ed esito. Si apre e si rifà in /conti.
+// Il Calcolo ROI collegato all'operazione: l'ultimo preventivo e l'ultimo definitivo del bene, uno
+// per riga: esito, offerta max, prezzo limite, ROI e utile. Si apre e si rifà in /conti.
 import type { CalcoloCollegato } from "@/server/moduli/operazioni";
-import { Dato, ElencoDati, EtichettaStato, Importo, Percentuale, Pulsante, Riquadro, Sezione, Tabella, Vuoto, type Colonna } from "@/ui";
+import { EtichettaStato, Importo, Percentuale, Pulsante, Sezione, Tabella, Vuoto, type Colonna } from "@/ui";
 import { NOMI_ESITI, nomeCalcolo, TONI_ESITI } from "../../conti/tipi";
-import { NOMI_SCENARI, SCENARI, scenariDaRisultato, type NumeriScenario } from "../valori";
+import { scenariDaRisultato } from "../valori";
 import stili from "../operazioni.module.css";
-
-type RigaScenario = NumeriScenario & { scenario: string };
-
-const COLONNE: readonly Colonna<RigaScenario>[] = [
-  { chiave: "scenario", titolo: "Scenario", principale: true, cella: (r) => r.scenario },
-  { chiave: "roi", titolo: "ROI", tipo: "numero", cella: (r) => <Percentuale frazione={r.roi} decimali={1} /> },
-  { chiave: "roe", titolo: "ROE annuo", tipo: "numero", cella: (r) => <Percentuale frazione={r.roeAnnuo} decimali={1} /> },
-  { chiave: "utile", titolo: "Utile", tipo: "numero", cella: (r) => <Importo valore={r.utile} decimali={0} /> },
-];
 
 function esito(valore: string | null) {
   if (valore === "in_target" || valore === "borderline" || valore === "sotto_target") {
@@ -22,40 +13,31 @@ function esito(valore: string | null) {
   return <EtichettaStato tono="spento">{NOMI_ESITI.incompleto}</EtichettaStato>;
 }
 
-function UnCalcolo({ c }: { c: CalcoloCollegato }) {
-  const scenari = scenariDaRisultato(c.risultato);
-  const righe: RigaScenario[] = scenari
-    ? SCENARI.map((s) => ({ scenario: NOMI_SCENARI[s], ...scenari[s] }))
-    : [
-        { scenario: NOMI_SCENARI.peggiore, roi: c.roiPeggiore, roeAnnuo: null, utile: null, vendita: null, speseTotali: null },
-        { scenario: NOMI_SCENARI.target, roi: c.roiTarget, roeAnnuo: c.roeTarget, utile: null, vendita: null, speseTotali: null },
-      ];
-  return (
-    <Riquadro
-      titolo={nomeCalcolo(c.tipo, c.versione)}
-      livello={3}
-      azioni={
-        <Pulsante href={`/conti/${c.id}`} variante="filo">
-          Apri il calcolo
-        </Pulsante>
-      }
-    >
-      <ElencoDati colonne={2}>
-        <Dato termine="Offerta max" numero>
-          <Importo valore={c.offertaMax} decimali={0} />
-        </Dato>
-        <Dato termine="Prezzo limite" numero>
-          <Importo valore={c.prezzoLimite} decimali={0} />
-        </Dato>
-        <Dato termine="Esito" nota={c.parametriEsempio ? "Calcolato con parametri di esempio." : undefined}>
-          {esito(c.esito)}
-        </Dato>
-        {c.titolo ? <Dato termine="Titolo">{c.titolo}</Dato> : null}
-      </ElencoDati>
-      <Tabella didascalia={`Scenari di ${nomeCalcolo(c.tipo, c.versione)}`} colonne={COLONNE} righe={righe} chiave={(r) => r.scenario} densa />
-    </Riquadro>
-  );
-}
+/** Un calcolo con i numeri dei due scenari già letti dal conto salvato (null se il conto non c'è). */
+type RigaCalcolo = CalcoloCollegato & { scenari: ReturnType<typeof scenariDaRisultato> };
+
+// Una riga per calcolo, così preventivo e definitivo si confrontano a colpo d'occhio: i numeri del
+// target, quelli che decidono. La riga porta al calcolo, dove c'è tutto il conto (anche il best).
+// Senza il conto salvato restano i numeri del target scritti accanto al calcolo.
+const COLONNE: readonly Colonna<RigaCalcolo>[] = [
+  {
+    chiave: "calcolo",
+    titolo: "Calcolo",
+    principale: true,
+    cella: (c) => (
+      <span className={stili.nomeCella}>
+        <span>{nomeCalcolo(c.tipo, c.versione)}</span>
+        {c.titolo ? <span className={stili.dettagli}>{c.titolo}</span> : null}
+        {c.parametriEsempio ? <span className={stili.dettagli}>Parametri di esempio</span> : null}
+      </span>
+    ),
+  },
+  { chiave: "esito", titolo: "Esito", telefono: "testa", cella: (c) => esito(c.esito) },
+  { chiave: "offerta", titolo: "Offerta max", tipo: "numero", cella: (c) => <Importo valore={c.offertaMax} decimali={0} /> },
+  { chiave: "limite", titolo: "Prezzo limite", tipo: "numero", cella: (c) => <Importo valore={c.prezzoLimite} decimali={0} /> },
+  { chiave: "roi", titolo: "ROI target", tipo: "numero", cella: (c) => <Percentuale frazione={c.scenari?.target?.roi ?? c.roiTarget} decimali={1} /> },
+  { chiave: "utile", titolo: "Utile target", tipo: "numero", cella: (c) => <Importo valore={c.scenari?.target?.utile ?? null} decimali={0} /> },
+];
 
 export function CalcoloCollegatoSezione({
   beneId,
@@ -77,11 +59,14 @@ export function CalcoloCollegatoSezione({
           Il calcolo dice offerta max, prezzo limite ed esito: serve prima di fare l&apos;offerta.
         </Vuoto>
       ) : (
-        <div className={stili.calcoli}>
-          {presenti.map((c) => (
-            <UnCalcolo key={c.id} c={c} />
-          ))}
-        </div>
+        <Tabella
+          didascalia="L'ultimo preventivo e l'ultimo definitivo dell'immobile"
+          colonne={COLONNE}
+          righe={presenti.map((c) => ({ ...c, scenari: scenariDaRisultato(c.risultato) }))}
+          chiave={(c) => c.id}
+          collegamento={(c) => `/conti/${c.id}`}
+          densa
+        />
       )}
     </Sezione>
   );

@@ -1,20 +1,20 @@
 /*
- * Campi come sul sito: una linea nera sotto, niente scatole. Al fuoco la linea raddoppia e il
- * fondo diventa carta; con un errore la linea è rossa e sotto c'è il messaggio col triangolo.
- * La linea doppia prende il pixel di margine sotto: il campo non si muove.
+ * Campi: bianchi, con il contorno e gli angoli morbidi, alti 44 px. Al fuoco il contorno diventa
+ * inchiostro e intorno compare un alone; con un errore il contorno è rosso e sotto c'è il
+ * messaggio col triangolo. Il contorno è grigio pieno (--bordo-campo): deve stare sopra 3:1.
  */
 
 .campo {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
 }
 
 .etichetta {
   padding: 0;
-  font-size: var(--t-tabella);
-  font-weight: 500;
+  font-size: var(--t-piccolo);
+  font-weight: 560;
   line-height: 1.35;
 }
 
@@ -29,30 +29,43 @@
   align-items: center;
   gap: 8px;
   min-height: var(--tocco);
-  padding-bottom: 1px;
-  border-bottom: var(--filo-nero);
+  padding: 0 12px;
+  border: 1px solid var(--bordo-campo);
+  border-radius: var(--raggio-controllo);
   background: var(--bianco);
-  transition: background-color 0.12s ease;
+  transition:
+    border-color var(--passo) var(--curva),
+    box-shadow var(--passo) var(--curva);
 }
 
-.controllo:focus-within,
-.campo[data-errore] .controllo {
-  padding-bottom: 0;
-  border-bottom-width: 2px;
+@media (hover: hover) {
+  .controllo:hover {
+    border-color: var(--grigio);
+  }
 }
 
 .controllo:focus-within {
-  background: var(--carta);
+  border-color: var(--nero);
+  box-shadow:
+    0 0 0 1px var(--nero),
+    var(--alone);
 }
 
 .campo[data-errore] .controllo,
 .campo[data-errore] .area {
-  border-bottom-color: var(--rosso);
+  border-color: var(--rosso);
+}
+
+.campo[data-errore] .controllo:focus-within,
+.campo[data-errore] .area:focus-visible {
+  box-shadow:
+    0 0 0 1px var(--rosso),
+    0 0 0 4px rgb(180 35 24 / 0.16);
 }
 
 .controllo[data-disabilitato] {
-  border-bottom-style: dashed;
-  border-bottom-color: var(--grigio);
+  border-color: var(--bordo);
+  background: var(--pietra);
   color: var(--grigio);
 }
 
@@ -60,8 +73,8 @@
   flex: 1;
   width: 100%;
   min-width: 0;
-  height: var(--tocco);
-  padding: 0 2px;
+  height: 42px;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -71,7 +84,7 @@
   appearance: none;
 }
 
-/* Il fuoco lo disegna il contenitore (linea doppia e fondo carta). */
+/* Il fuoco lo disegna il contenitore (contorno inchiostro e alone). */
 .input:focus-visible {
   outline: none;
 }
@@ -84,8 +97,7 @@
 
 .input[type="date"],
 .input[type="datetime-local"] {
-  min-height: var(--tocco);
-  font-variant-numeric: tabular-nums lining-nums;
+  min-height: 42px;
 }
 
 .input[type="date"]::-webkit-date-and-time-value,
@@ -95,7 +107,6 @@
 
 .controllo[data-numerico] .input {
   text-align: right;
-  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .affisso {
@@ -105,19 +116,16 @@
   white-space: nowrap;
 }
 
-.affisso:last-child {
-  padding-right: 2px;
-}
-
 .select {
-  padding-right: 28px;
+  padding-right: 24px;
   cursor: pointer;
   text-overflow: ellipsis;
 }
 
 .freccia {
   position: absolute;
-  right: 4px;
+  right: 12px;
+  color: var(--grigio);
   pointer-events: none;
 }
 
@@ -125,26 +133,25 @@
   display: block;
   width: 100%;
   min-height: 7.5rem;
-  padding: 10px 12px 11px;
-  border: var(--filo);
-  border-bottom: var(--filo-nero);
-  border-radius: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--bordo-campo);
+  border-radius: var(--raggio-controllo);
   background: var(--bianco);
   color: inherit;
   font-size: var(--t-campo);
   line-height: 1.5;
   resize: vertical;
-}
-
-.area:focus-visible,
-.campo[data-errore] .area {
-  padding-bottom: 10px;
-  border-bottom-width: 2px;
+  transition:
+    border-color var(--passo) var(--curva),
+    box-shadow var(--passo) var(--curva);
 }
 
 .area:focus-visible {
+  border-color: var(--nero);
   outline: none;
-  background: var(--carta);
+  box-shadow:
+    0 0 0 1px var(--nero),
+    var(--alone);
 }
 
 .aiuto {
@@ -164,10 +171,6 @@
   font-size: var(--t-piccolo);
   font-weight: 600;
   line-height: 1.4;
-}
-
-.errore + .aiuto {
-  margin-top: -2px;
 }
 
 /* ---------- Spunte, interruttori, scelte ---------- */
@@ -212,14 +215,14 @@
   outline-offset: 1px;
 }
 
-/* Interruttore: binario quadrato, cursore che scorre, «Sì» o «No» scritto accanto. */
+/* Interruttore: un binario tondo, il cursore che scorre, «Sì» o «No» scritto accanto. */
 .interruttore {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--spazio-4);
   min-width: 0;
-  padding: 10px 0;
+  padding: 12px 0;
   border-bottom: var(--filo);
 }
 
@@ -229,15 +232,15 @@
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  min-height: 24px;
+  min-height: 26px;
 }
 
 .interruttoreInput {
   position: absolute;
   z-index: 1;
-  inset: -10px -4px;
+  inset: -9px -4px;
   width: calc(100% + 8px);
-  height: calc(100% + 20px);
+  height: calc(100% + 18px);
   margin: 0;
   opacity: 0;
   cursor: pointer;
@@ -246,31 +249,36 @@
 .binario {
   position: relative;
   display: block;
-  width: 40px;
-  height: 24px;
-  border: var(--filo-nero);
-  background: var(--bianco);
-  transition: background-color 0.15s ease;
+  width: 44px;
+  height: 26px;
+  border: 1px solid var(--bordo-campo);
+  border-radius: var(--raggio-pillola);
+  background: var(--pietra);
+  transition:
+    background-color var(--passo) var(--curva),
+    border-color var(--passo) var(--curva);
 }
 
 .binario::after {
   content: "";
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  background: var(--nero);
-  transition: transform 0.15s ease;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bianco);
+  box-shadow: 0 1px 3px rgb(25 21 20 / 0.32);
+  transition: transform var(--passo) var(--curva);
 }
 
 .interruttoreInput:checked + .binario {
+  border-color: var(--nero);
   background: var(--nero);
 }
 
 .interruttoreInput:checked + .binario::after {
-  background: var(--bianco);
-  transform: translateX(16px);
+  transform: translateX(18px);
 }
 
 .interruttoreInput:focus-visible + .binario {
@@ -279,7 +287,6 @@
 }
 
 .interruttoreInput:disabled + .binario {
-  border-color: var(--grigio);
   opacity: 0.5;
 }
 
@@ -337,12 +344,33 @@
 
 /* ---------- Gruppi e griglia ---------- */
 
+/* Un gruppo di campi è un pannello; dentro un altro pannello resta solo il titolo con un filetto. */
 .gruppo {
+  --rientro: 24px;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding-top: var(--spazio-4);
-  border-top: var(--filo-nero);
+  padding: 20px var(--rientro) 24px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-pannello);
+  background: var(--bianco);
+  box-shadow: var(--ombra-2);
+}
+
+:global([data-pannello]) .gruppo {
+  padding: var(--spazio-5) 0 0;
+  border: 0;
+  border-top: var(--filo);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+@media (max-width: 699.98px) {
+  .gruppo {
+    --rientro: 16px;
+    padding-block: 16px 20px;
+  }
 }
 
 /* La legenda dei fieldset è difficile da impaginare: si fa blocco normale. */
@@ -351,11 +379,15 @@
   width: 100%;
   padding: 0;
   font-family: var(--titoli);
-  font-size: 1.3125rem;
+  font-size: var(--t-sezione);
+  font-stretch: var(--largo);
   font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" var(--ottico-piccolo);
   letter-spacing: -0.012em;
   line-height: 1.2;
+}
+
+:global([data-pannello]) .legenda {
+  font-size: var(--t-medio);
 }
 
 .legenda + * {
@@ -377,7 +409,7 @@
 .griglia {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--spazio-5) var(--colonna);
+  gap: 20px var(--colonna);
   align-items: start;
 }
 

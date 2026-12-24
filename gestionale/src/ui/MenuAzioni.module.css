@@ -1,3 +1,4 @@
+/* Menu di comandi: un pulsante bianco che apre una tendina con gli angoli morbidi e l'ombra profonda. */
 .menu {
   position: relative;
   display: inline-block;
@@ -7,15 +8,20 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 42px;
-  padding: 0 14px;
-  border: 1px solid var(--nero);
+  min-height: 40px;
+  padding: 0 12px 0 16px;
+  border: 1px solid var(--bordo-forte);
+  border-radius: var(--raggio-controllo);
   background: var(--bianco);
+  box-shadow: var(--ombra-1);
   font-size: var(--t-base);
-  font-weight: 550;
+  font-weight: 600;
   list-style: none;
   cursor: pointer;
   user-select: none;
+  transition:
+    background-color var(--passo) var(--curva),
+    border-color var(--passo) var(--curva);
 }
 
 .comando::-webkit-details-marker {
@@ -29,34 +35,44 @@
   padding: 0;
   border-color: transparent;
   background: transparent;
+  box-shadow: none;
+  color: var(--grigio);
 }
 
 @media (hover: hover) {
   .comando:hover {
+    border-color: var(--grigio);
     background: var(--carta);
   }
 
   .comando[data-solo-icona]:hover {
-    border-color: var(--grigio-chiaro);
-    background: var(--bianco);
+    border-color: transparent;
+    background: var(--sopra);
+    color: var(--nero);
   }
 }
 
 .menu[open] > .comando {
-  background: var(--nero);
-  color: var(--bianco);
-  --anello: var(--nero);
+  border-color: var(--grigio);
+  background: var(--carta);
+}
+
+.menu[open] > .comando[data-solo-icona] {
+  border-color: transparent;
+  background: var(--sopra);
+  color: var(--nero);
 }
 
 .freccia {
-  transition: transform 0.15s ease;
+  color: var(--grigio);
+  transition: transform var(--passo) var(--curva);
 }
 
 .menu[open] .freccia {
   transform: rotate(180deg);
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 699.98px) {
   .comando,
   .comando[data-solo-icona] {
     min-width: var(--tocco);
@@ -67,13 +83,26 @@
 .tendina {
   position: absolute;
   z-index: 40;
-  top: calc(100% + 4px);
+  top: calc(100% + 6px);
   right: 0;
   min-width: 224px;
   max-width: min(320px, 100vw - 32px);
-  padding: 4px 0;
-  border: var(--filo-nero);
+  padding: 6px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-scheda);
   background: var(--bianco);
+  box-shadow: var(--ombra-3);
+}
+
+.menu[open] > .tendina {
+  animation: scende 0.14s var(--curva);
+}
+
+@keyframes scende {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
 .menu[data-allinea="sinistra"] .tendina {
@@ -86,13 +115,14 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 40px;
-  padding: 6px 16px;
+  min-height: 38px;
+  padding: 6px 10px;
   border: 0;
+  border-radius: 8px;
   background: transparent;
   color: var(--nero);
   font-size: var(--t-tabella);
-  font-weight: 500;
+  font-weight: 520;
   text-align: left;
   text-decoration: none;
   cursor: pointer;
@@ -110,6 +140,10 @@
   color: var(--rosso);
 }
 
+.voce[data-pericolo]:hover {
+  background: var(--rosso-tenue);
+}
+
 @media (pointer: coarse) {
   .voce {
     min-height: var(--tocco);
@@ -119,6 +153,6 @@
 
 .separatore {
   height: 1px;
-  margin: 4px 0;
+  margin: 6px 4px;
   background: var(--grigio-chiaro);
 }

@@ -58,13 +58,16 @@ const PERSONE: Record<keyof typeof UTENTI, { nome: string; ruolo: string; contat
 };
 
 /**
- * L'Utente che il gestionale costruirebbe per una persona di prova (come utenteCorrente()).
- * Di default con la seconda verifica fatta (aal2); { aal: "aal1" } per provare il prima.
+ * L'Utente che il gestionale costruirebbe per una persona di prova (come utenteCorrente()), ad
+ * accesso finito, com'è davvero: chi ha un'app di autenticazione (`mfa` qui sopra) con il codice
+ * già scritto (aal2), chi non ce l'ha con la sola password (aal1). Così le prove dei moduli
+ * passano dalla stessa regola del database che vale in produzione (migrazione 0048).
+ * { aal: "aal1" } su chi ha l'app prova il momento tra la password e il codice: nessun ruolo.
  */
 export function utenteDiProva(chi: keyof typeof UTENTI, opzioni: { aal?: "aal1" | "aal2"; canale?: "web" | "mcp" } = {}): Utente {
   const persona = PERSONE[chi];
   if (!eRuolo(persona.ruolo)) throw new Error(`Ruolo non valido per ${chi}`);
-  const aal = opzioni.aal ?? "aal2";
+  const aal = opzioni.aal ?? (persona.mfa ? "aal2" : "aal1");
   return {
     id: UTENTI[chi],
     email: `${chi}@esempio.test`,
@@ -75,7 +78,7 @@ export function utenteDiProva(chi: keyof typeof UTENTI, opzioni: { aal?: "aal1" 
     aal,
     mfaAttiva: persona.mfa,
     sessioneId: `sessione-${chi}`,
-    identita: { tipo: "utente", utenteId: UTENTI[chi], aal, canale: opzioni.canale ?? "web" },
+    identita: { tipo: "utente", utenteId: UTENTI[chi], aal, mfaAttiva: persona.mfa, canale: opzioni.canale ?? "web" },
     eAdmin: chi === "admin",
   };
 }

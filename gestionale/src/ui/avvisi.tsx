@@ -1,7 +1,8 @@
 // Avvisi e stati vuoti.
 // - Avviso: informazione, conferma, attenzione, errore. Il tipo si legge dal segno, dalla parola
-//   nascosta per i lettori di schermo e dal colore del filetto: mai dal solo colore.
-//   La variante «striscia» è la fascia nera in testa alle pagine («Parametri di esempio»).
+//   nascosta per i lettori di schermo e dalla tinta del riquadro: mai dal solo colore.
+//   La variante «striscia» è l'avviso compatto, su una riga, che resta finché la condizione vale
+//   («Parametri di esempio»): sta in testa al contenuto, non è più una fascia a tutta larghezza.
 // - Vuoto: che cosa manca e che cosa fare. Mai una pagina bianca.
 import type { ReactNode } from "react";
 import { classi } from "./classi";
@@ -32,7 +33,7 @@ export interface AvvisoProps {
   children?: ReactNode;
   /** Comandi: «Riprova», «Vai ai parametri». */
   azioni?: ReactNode;
-  /** riquadro (di norma) nel contenuto; striscia = fascia nera a tutta larghezza in testa alla pagina. */
+  /** riquadro (di norma) nel contenuto; striscia = avviso compatto su una riga, in testa alla pagina. */
   variante?: "riquadro" | "striscia";
   /**
    * status = annunciato con calma (conferme); alert = annunciato subito (errori dopo un invio).

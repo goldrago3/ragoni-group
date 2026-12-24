@@ -8,33 +8,49 @@ import type { Controllo, DataIso, ImportoOPercentuale } from "./tipi";
 
 // ── Regimi d'acquisto ───────────────────────────────────────────────────────────────────────────
 
-export const REGIMI_ACQUISTO = ["privato_seconda_casa", "privato_prima_casa", "impresa_iva", "societa"] as const;
+// I primi quattro sono i regimi del foglio, con gli stessi nomi; «società» è in più (registro sul
+// prezzo, senza prezzo-valore). `impresa_iva` è l'IVA al 10%: il nome resta quello dei dati salvati.
+export const REGIMI_ACQUISTO = [
+  "privato_seconda_casa",
+  "privato_prima_casa",
+  "impresa_iva",
+  "impresa_iva_4",
+  "societa",
+] as const;
 export type RegimeAcquisto = (typeof REGIMI_ACQUISTO)[number];
 
 export const NOMI_REGIMI: Record<RegimeAcquisto, string> = {
-  privato_seconda_casa: "Da privato, seconda casa",
-  privato_prima_casa: "Da privato, prima casa",
-  impresa_iva: "Da impresa con IVA",
+  privato_seconda_casa: "Privato 2ª casa",
+  privato_prima_casa: "Privato 1ª casa",
+  impresa_iva: "Impresa IVA 10%",
+  impresa_iva_4: "Impresa IVA 4%",
   societa: "Acquisto come società",
 };
 
 // ── Calcolo ROI ─────────────────────────────────────────────────────────────────────────────────
 
-/** Quanto dei lavori (opere + imprevisti) paghiamo prima di vendere: una percentuale o un importo fisso. */
+/**
+ * Quanto del cantiere (opere + imprevisti + tecnico e pratiche) paghiamo prima di vendere: una
+ * percentuale o un importo fisso. Gli altri costi pesano sempre al 100%.
+ */
 export type AccontoOpere = ImportoOPercentuale;
 
+/**
+ * I parametri del Calcolo ROI: sono i PREDEFINITI. Ogni calcolo parte da qui e può cambiarli per sé
+ * (vedi ParametriDelCalcolo): «ogni caso è a sé».
+ */
 export interface ParametriCalcolo {
   validiDal: DataIso;
-  /** Provvigione d'acquisto, IVA inclusa, sul prezzo. Vale 0 alle aste e se vende un privato senza agenzia. */
+  /** Provvigione d'acquisto, IVA inclusa, sul prezzo. Alle aste e da privato senza agenzia si mette 0. */
   provvigioneAcquisto: number;
   /** Provvigione di vendita, IVA inclusa, sul ricavo di ogni scenario. */
   provvigioneVendita: number;
   /** Costo annuo del denaro. Con 0 gli oneri finanziari valgono 0. */
   tassoDenaroAnnuo: number;
   accontoOpere: AccontoOpere;
-  /** ROI dello scenario peggiore che fissa l'offerta massima. */
+  /** ROI dello scenario TARGET che fissa l'offerta massima (soglia PASSA). */
   roiOffertaMax: number;
-  /** ROI dello scenario peggiore che fissa il prezzo limite (sotto l'offerta massima). */
+  /** ROI dello scenario TARGET che fissa il prezzo limite (soglia BORDERLINE, sotto l'offerta massima). */
   roiPrezzoLimite: number;
   /** Imposta sull'utile, per l'utile netto e il ROE netto. */
   impostaUtile: number;
@@ -45,14 +61,50 @@ export interface ParametriCalcolo {
 }
 
 /**
- * Prezzi delle unità finali nei tre scenari. Peggiore: prezzo × coefficiente, per difetto al multiplo.
- * Migliore (listino): prezzo × coefficiente, per eccesso al multiplo. Target: il prezzo atteso.
+ * I parametri che un calcolo può cambiare per sé: sono le celle PARAMETRI del foglio (C30:C37 e
+ * C15). Quello che manca (null) si prende dai predefiniti di Impostazioni in vigore.
+ */
+export interface ParametriDelCalcolo {
+  provvigioneAcquisto?: number | null;
+  provvigioneVendita?: number | null;
+  tassoDenaroAnnuo?: number | null;
+  /** «% acconto opere»: la quota di opere, imprevisti e tecnico da anticipare (1 = tutti). */
+  accontoOperePercentuale?: number | null;
+  /** «Acconto opere in €»: se è maggiore di zero vince sulla percentuale. */
+  accontoOpereEuro?: number | null;
+  roiOffertaMax?: number | null;
+  roiPrezzoLimite?: number | null;
+  impostaUtile?: number | null;
+  sogliaLavoriEuroMq?: number | null;
+}
+
+/** I parametri con cui un calcolo è stato fatto davvero: i predefiniti più quelli scritti nel calcolo. */
+export interface ParametriUsati {
+  provvigioneAcquisto: number;
+  provvigioneVendita: number;
+  tassoDenaroAnnuo: number;
+  accontoOperePercentuale: number;
+  /** Null (o zero) = vale la percentuale. */
+  accontoOpereEuro: number | null;
+  roiOffertaMax: number;
+  roiPrezzoLimite: number;
+  impostaUtile: number;
+  sogliaLavoriEuroMq: number;
+}
+
+/**
+ * Prezzi delle unità finali. Il Calcolo ROI usa solo il BEST: prezzo target × coefficienteListino,
+ * per eccesso al multiplo arrotondamentoListino (nel foglio: +2% ai 5.000). I nomi sono quelli dei
+ * dati salvati: «listino» è il BEST. Il peggiore (prezzo × coefficiente, per difetto) non serve al
+ * Calcolo ROI: resta nei parametri già salvati.
  */
 export interface ParametriVendite {
   validiDal: DataIso;
   coefficientePeggiore: number;
   arrotondamentoPeggiore: number;
+  /** Il fattore del BEST (1,02 = +2%). */
   coefficienteListino: number;
+  /** A quale multiplo si arrotonda il BEST, per eccesso (5000 = ai 5.000 €). */
   arrotondamentoListino: number;
 }
 
@@ -108,7 +160,7 @@ export interface ParametriMaxVeloce {
   provvigioneAcquisto: number;
   /** Costo dei lavori di riferimento, € per mq: si calcola per entrambi gli estremi. */
   lavoriEuroMq: { minimo: number; massimo: number };
-  /** Uscita di riferimento per zona, € per mq, nello scenario peggiore. */
+  /** Uscita di riferimento per zona, € per mq, nello scenario TARGET. */
   uscitePerZona: Record<string, number>;
 }
 
@@ -289,6 +341,42 @@ export function controllaRegolaImposte(regola: unknown, nomeRegime: string): Con
   return problemi;
 }
 
+/** L'IVA del regime «Impresa IVA 4%» quando i parametri salvati non lo hanno ancora. */
+const IVA_AGEVOLATA = 0.04;
+
+/**
+ * La regola d'imposta di un regime, letta dai parametri senza fidarsi della forma (arrivano da JSON).
+ * Il regime «Impresa IVA 4%» è arrivato dopo: se nei parametri salvati manca, vale la regola di
+ * «Impresa IVA 10%» con l'IVA al 4% (stesse imposte fisse). Undefined se la regola non c'è.
+ * Nel database la stessa regola la scrive la migrazione 0047, con la stessa descrizione: chi cambia
+ * l'una cambia l'altra (lo controlla `test/db/parametri.test.ts`).
+ */
+export function regolaDelRegime(imposte: unknown, regime: RegimeAcquisto): unknown {
+  const regimi: unknown = eOggetto(imposte) ? imposte.regimi : undefined;
+  if (!eOggetto(regimi)) return undefined;
+  // Solo le chiavi proprie: un regime come «toString» non deve pescare dal prototipo.
+  const propria = (chiave: string): unknown => (Object.hasOwn(regimi, chiave) ? regimi[chiave] : undefined);
+  const regola = propria(regime);
+  if (regola !== undefined && regola !== null) return regola;
+  if (regime === "impresa_iva_4") {
+    const ordinaria = propria("impresa_iva");
+    if (eOggetto(ordinaria)) {
+      return { ...ordinaria, descrizione: "IVA 4% sul prezzo, più registro, ipotecaria e catastale fisse", iva: IVA_AGEVOLATA };
+    }
+  }
+  return regola;
+}
+
+/** Le imposte con tutti i regimi: aggiunge «Impresa IVA 4%» se i parametri salvati non lo hanno. */
+export function completaParametriImposte(imposte: ParametriImposte): ParametriImposte {
+  const regimi = { ...imposte.regimi };
+  for (const regime of REGIMI_ACQUISTO) {
+    const regola = regolaDelRegime(imposte, regime);
+    if (regola !== undefined && regola !== null) regimi[regime] = regola as RegolaImposteAcquisto;
+  }
+  return { ...imposte, regimi };
+}
+
 function controllaGruppoImposte(imposte: unknown, problemi: ControlloParametri[]): void {
   if (!eOggetto(imposte)) {
     problemi.push(problema("Mancano i parametri delle imposte d'acquisto."));
@@ -300,7 +388,90 @@ function controllaGruppoImposte(imposte: unknown, problemi: ControlloParametri[]
     problemi.push(problema("Mancano le imposte dei regimi d'acquisto."));
     return;
   }
-  for (const regime of REGIMI_ACQUISTO) problemi.push(...controllaRegolaImposte(regimi[regime], NOMI_REGIMI[regime]));
+  for (const regime of REGIMI_ACQUISTO) {
+    problemi.push(...controllaRegolaImposte(regolaDelRegime(imposte, regime), NOMI_REGIMI[regime]));
+  }
+}
+
+/**
+ * I parametri di un calcolo: i predefiniti (già controllati) con sopra quelli scritti nel calcolo.
+ * Un valore mancante (null, vuoto) lascia il predefinito; un valore scritto male (testo, fuori
+ * dall'intervallo) dà un problema e lascia anch'esso il predefinito. `senzaAgenzia` vale per le aste:
+ * se il calcolo non dice la provvigione d'acquisto, lì il predefinito è zero.
+ */
+export function parametriDelCalcolo(
+  predefiniti: ParametriCalcolo,
+  scritti: unknown,
+  opzioni: { senzaAgenzia?: boolean } = {},
+): { usati: ParametriUsati; problemi: string[] } {
+  const problemi: string[] = [];
+  const dati: Record<string, unknown> = eOggetto(scritti) ? scritti : {};
+  if (scritti !== undefined && scritti !== null && !eOggetto(scritti)) {
+    problemi.push("I parametri di questo calcolo non sono scritti bene: valgono i predefiniti.");
+  }
+  const letto = (chiave: keyof ParametriDelCalcolo, nome: string, predefinito: number, valido: (n: number) => boolean, regola: string): number => {
+    const valore = dati[chiave];
+    if (valore === undefined || valore === null || valore === "") return predefinito;
+    if (!numeroFinito(valore) || !valido(valore)) {
+      problemi.push(`${nome} di questo calcolo non è valida: ${regola}. Vale il predefinito.`);
+      return predefinito;
+    }
+    return valore;
+  };
+  const frazione = (n: number): boolean => n >= 0 && n <= 1;
+  const rendimento = (n: number): boolean => n > -1 && n <= ROI_MASSIMO;
+  const nonNegativo = (n: number): boolean => n >= 0;
+  const TRA_0_E_100 = "deve essere una percentuale tra 0% e 100%";
+  const RENDIMENTO = "deve essere un rendimento tra -100% e 1.000%";
+
+  const acconto = predefiniti.accontoOpere;
+  const usati: ParametriUsati = {
+    provvigioneAcquisto: letto(
+      "provvigioneAcquisto",
+      "La provvigione d'acquisto",
+      opzioni.senzaAgenzia === true ? 0 : predefiniti.provvigioneAcquisto,
+      frazione,
+      TRA_0_E_100,
+    ),
+    provvigioneVendita: letto("provvigioneVendita", "La provvigione di vendita", predefiniti.provvigioneVendita, frazione, TRA_0_E_100),
+    tassoDenaroAnnuo: letto("tassoDenaroAnnuo", "Il tasso del denaro", predefiniti.tassoDenaroAnnuo, frazione, TRA_0_E_100),
+    accontoOperePercentuale: letto(
+      "accontoOperePercentuale",
+      "La percentuale di acconto opere",
+      acconto.tipo === "percentuale" ? acconto.valore : 1,
+      frazione,
+      TRA_0_E_100,
+    ),
+    accontoOpereEuro: null,
+    roiOffertaMax: letto("roiOffertaMax", "La soglia ROI dell'offerta max", predefiniti.roiOffertaMax, rendimento, RENDIMENTO),
+    roiPrezzoLimite: letto("roiPrezzoLimite", "La soglia ROI del prezzo limite", predefiniti.roiPrezzoLimite, rendimento, RENDIMENTO),
+    impostaUtile: letto("impostaUtile", "L'aliquota dell'imposta sull'utile", predefiniti.impostaUtile, frazione, TRA_0_E_100),
+    sogliaLavoriEuroMq: letto(
+      "sogliaLavoriEuroMq",
+      "La soglia lavori €/mq",
+      predefiniti.sogliaLavoriEuroMq,
+      nonNegativo,
+      "deve essere un numero non negativo",
+    ),
+  };
+  // L'acconto in euro: se il calcolo scrive una percentuale e non un importo, l'importo predefinito
+  // non vale più (altrimenti vincerebbe sulla percentuale appena scritta).
+  const euroScritti = dati.accontoOpereEuro;
+  const percentualeScritta = dati.accontoOperePercentuale;
+  const predefinitoEuro =
+    acconto.tipo === "importo" && (percentualeScritta === undefined || percentualeScritta === null || percentualeScritta === "")
+      ? acconto.valore
+      : null;
+  if (euroScritti === undefined || euroScritti === null || euroScritti === "") usati.accontoOpereEuro = predefinitoEuro;
+  else if (!numeroFinito(euroScritti) || euroScritti < 0) {
+    problemi.push("L'acconto opere in euro di questo calcolo non è valido: deve essere un numero non negativo. Vale il predefinito.");
+    usati.accontoOpereEuro = predefinitoEuro;
+  } else usati.accontoOpereEuro = euroScritti;
+
+  if (usati.roiPrezzoLimite > usati.roiOffertaMax) {
+    problemi.push("In questo calcolo la soglia ROI del prezzo limite supera quella dell'offerta max.");
+  }
+  return { usati, problemi };
 }
 
 /**

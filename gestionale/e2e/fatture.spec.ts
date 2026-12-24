@@ -83,8 +83,10 @@ test("una fattura ricevuta e scaduta sta tra le scadute dello scadenzario e port
   await expect(page.getByRole("heading", { level: 1, name: "Scadenzario" })).toBeVisible();
   const scadute = page.locator("#scadute");
   await expect(scadute.getByRole("heading", { name: /^Scadute: \d+$/ })).toBeVisible();
-  const voce = scadute.getByRole("link", { name: /^Fattura 45\/\d{4} · Impianti Finti Srl$/ });
+  // Nell'agenda il titolo è il numero della fattura; di chi è sta sotto, in piccolo.
+  const voce = scadute.getByRole("link", { name: /^Fattura 45\/\d{4}$/ });
   await expect(voce).toHaveAttribute("href", `/fatture/${IMPIANTI_SCADUTA}`);
+  await expect(scadute.getByText("Impianti Finti Srl", { exact: true })).toBeVisible();
   await voce.click();
   await expect(page).toHaveURL(new RegExp(`/fatture/${IMPIANTI_SCADUTA}$`));
   await expect(page.getByRole("heading", { level: 1, name: /^Fattura 45\/\d{4}$/ })).toBeVisible();

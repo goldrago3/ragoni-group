@@ -1,86 +1,101 @@
-/* Come i bottoni del sito: angoli vivi, al passaggio del mouse i colori si invertono. */
+/*
+ * Pulsanti. Principale: inchiostro pieno, uno per schermata. Secondario: bianco con il bordo e
+ * un'ombra leggera. Filo: senza fondo, per i comandi di contorno («Annulla», «Modifica»).
+ * Pericolo: rosso, per cancellare. Alti 40 px con il mouse, 44 col dito.
+ * Le variabili locali hanno il prefisso --p: quelle senza (--bordo, --sfondo) sono della base.
+ */
 .pulsante {
-  --sfondo: var(--nero);
-  --testo: var(--bianco);
-  --bordo: var(--nero);
+  --p-sfondo: var(--nero);
+  --p-testo: var(--bianco);
+  --p-bordo: var(--nero);
+  --p-ombra: 0 1px 2px rgb(25 21 20 / 0.22);
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 42px;
-  padding: 0 18px;
-  border: 1px solid var(--bordo);
-  border-radius: 0;
-  background: var(--sfondo);
-  color: var(--testo);
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--p-bordo);
+  border-radius: var(--raggio-controllo);
+  background: var(--p-sfondo);
+  box-shadow: var(--p-ombra);
+  color: var(--p-testo);
   font-family: inherit;
   font-size: var(--t-base);
-  font-weight: 550;
+  font-weight: 600;
   line-height: 1.2;
   text-align: center;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
+  user-select: none;
   transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease;
+    background-color var(--passo) var(--curva),
+    color var(--passo) var(--curva),
+    border-color var(--passo) var(--curva),
+    box-shadow var(--passo) var(--curva);
 }
 
 .pulsante[data-variante="secondario"] {
-  --sfondo: var(--bianco);
-  --testo: var(--nero);
+  --p-sfondo: var(--bianco);
+  --p-testo: var(--nero);
+  --p-bordo: var(--bordo-forte);
+  --p-ombra: var(--ombra-1);
 }
 
 .pulsante[data-variante="filo"] {
-  --sfondo: transparent;
-  --testo: var(--nero);
-  --bordo: transparent;
-  padding-inline: 2px;
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.25em;
+  --p-sfondo: transparent;
+  --p-testo: var(--nero);
+  --p-bordo: transparent;
+  --p-ombra: none;
+  padding-inline: 12px;
 }
 
 .pulsante[data-variante="pericolo"] {
-  --sfondo: var(--bianco);
-  --testo: var(--rosso);
-  --bordo: var(--rosso);
+  --p-sfondo: var(--bianco);
+  --p-testo: var(--rosso);
+  --p-bordo: rgb(180 35 24 / 0.45);
+  --p-ombra: var(--ombra-1);
 }
 
 @media (hover: hover) {
   .pulsante:hover {
-    --sfondo: var(--bianco);
-    --testo: var(--nero);
+    --p-sfondo: var(--nero-sopra);
+    --p-bordo: var(--nero-sopra);
   }
 
   .pulsante[data-variante="secondario"]:hover {
-    --sfondo: var(--nero);
-    --testo: var(--bianco);
+    --p-sfondo: var(--carta);
+    --p-bordo: var(--grigio);
   }
 
   .pulsante[data-variante="filo"]:hover {
-    --sfondo: transparent;
-    --testo: var(--nero);
-    text-decoration-thickness: 2px;
+    --p-sfondo: var(--sopra);
+    --p-bordo: transparent;
   }
 
   .pulsante[data-variante="pericolo"]:hover {
-    --sfondo: var(--rosso);
-    --testo: var(--bianco);
+    --p-sfondo: var(--rosso);
+    --p-testo: var(--bianco);
+    --p-bordo: var(--rosso);
   }
+}
+
+.pulsante:active {
+  --p-ombra: none;
 }
 
 .pulsante[data-dimensione="piccolo"] {
   gap: 6px;
   min-height: 32px;
   padding: 0 12px;
+  border-radius: 8px;
   font-size: var(--t-piccolo);
 }
 
 .pulsante[data-variante="filo"][data-dimensione="piccolo"] {
-  padding-inline: 2px;
+  padding-inline: 8px;
 }
 
 .pulsante[data-pieno] {
@@ -89,18 +104,20 @@
 
 .pulsante:disabled,
 .pulsante[aria-disabled="true"] {
-  --sfondo: var(--bianco);
-  --testo: var(--grigio);
-  --bordo: var(--grigio-chiaro);
+  --p-sfondo: var(--pietra);
+  --p-testo: var(--grigio);
+  --p-bordo: transparent;
+  --p-ombra: none;
   cursor: not-allowed;
 }
 
-.pulsante[data-variante="filo"]:disabled {
-  --bordo: transparent;
+.pulsante[data-variante="filo"]:disabled,
+.pulsante[data-variante="filo"][aria-disabled="true"] {
+  --p-sfondo: transparent;
 }
 
 /* Col dito servono almeno 44 px. */
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 699.98px) {
   .pulsante,
   .pulsante[data-dimensione="piccolo"] {
     min-height: var(--tocco);

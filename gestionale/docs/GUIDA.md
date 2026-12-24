@@ -9,20 +9,32 @@ Come si usa il gestionale, modulo per modulo, con le parole che si leggono sullo
   Collaboratori, investitori e clienti vedono solo la loro parte: dove serve, la guida dice che
   cosa vedono e che cosa no.
 - **Come cresce.** Una sezione per modulo, scritta quando il modulo è finito e provato. Oggi ci
-  sono il cruscotto e l'area dell'investitore; le sezioni degli altri moduli arrivano alla fine del
-  lavoro.
+  sono la pagina «Oggi», il Calcolo ROI, lo scadenzario, le operazioni e l'area dell'investitore; le
+  sezioni degli altri moduli arrivano alla fine del lavoro.
 - **Dove sono le altre cose.** Le scelte e i loro motivi sono in DECISIONI.md. Le cose da fare una
   volta sola (account, migrazioni, revisioni, prove) sono in DA_FARE_LUCA.md.
 
 Tra «» ci sono le parole dello schermo: titoli, bottoni, caselle. La freccia (→) è un passo: un
 menu, una pagina, un comando.
 
-## Il cruscotto
+## Entrare
 
-È la prima pagina dell'amministratore e dei soci: si apre entrando, o dal menu «Cruscotto». Sotto
-il titolo c'è la data: «Oggi, <data>: i numeri di tutti i moduli, in sola lettura.» Il cruscotto
-non cambia niente: ogni numero viene dal suo modulo, e per correggerlo si va lì. Un numero che manca
-si vede come «—». Collaboratori, investitori e clienti non lo vedono.
+L'indirizzo da tenere tra i preferiti è `/founder`, sul dominio del gestionale: non sta in nessun
+menu del sito. Porta alla pagina di accesso (email, password e codice della seconda verifica); chi è
+già entrato arriva subito alla sua prima pagina.
+
+Sul computer il menu è la barra a sinistra, e in alto c'è la ricerca (tasto `/` oppure Ctrl K). Sul
+telefono il menu si apre con «Menu», e in basso restano le voci più usate.
+
+## Oggi
+
+È la prima pagina dell'amministratore e dei soci: si apre entrando, o dal menu «Oggi». In alto il
+saluto e la data. La pagina non cambia niente: ogni numero viene dal suo modulo, e per correggerlo
+si va lì. Un numero che manca si vede come «—». Collaboratori, investitori e clienti non la vedono.
+
+Il primo pannello è «Da fare oggi», con il numero delle cose: le «Scadute e ancora aperte» (le più
+vecchie, con il link allo scadenzario per le altre) e quelle «Per oggi», ognuna con il comando per
+aprirla. Se non c'è niente lo dice: «Niente in scadenza oggi».
 
 ### I comandi
 
@@ -31,7 +43,7 @@ si vede come «—». Collaboratori, investitori e clienti non lo vedono.
 
 ### I numeri in alto
 
-Quattro numeri, sotto «Il cruscotto in numeri». Scadenze e offerte portano al loro riquadro, più
+Quattro numeri, «I numeri di oggi». Scadenze e offerte portano al loro riquadro, più
 sotto; la somma dei salvadanai porta alla Cassa, il capitale libero ai Salvadanai.
 
 - «Scadenze entro 7 giorni» (o 30, vedi il riquadro Scadenze): quante scadenze cadono da oggi a
@@ -114,7 +126,84 @@ saldo della banca. La quadratura lo controlla in un giorno preciso.
 4. Se la differenza non è zero, di solito manca un movimento o ce n'è uno doppio: cercalo in
    Cassa, sistemalo e fai un controllo nuovo.
 
-Almeno una volta al mese, dopo l'estratto conto. Il cruscotto mostra sempre l'ultimo controllo.
+Almeno una volta al mese, dopo l'estratto conto. La pagina «Oggi» mostra sempre l'ultimo controllo.
+
+## Il Calcolo ROI
+
+È il foglio «Calcolo ROI» dentro il gestionale: stesse righe, stesse formule, stessi numeri. Si apre
+da Conti → «Nuovo calcolo», oppure dalla scheda di un immobile o di un'operazione.
+
+### Come si scrive
+
+- Le **celle gialle** sono quelle dove scrivi tu, come nei fogli. Tutto il resto si calcola da solo,
+  mentre scrivi: il risultato sta nella colonna di destra (sul telefono, sotto).
+- Due colonne, **Target** e **Best**. Il Target è il prezzo di chiusura realistico; il Best è se va
+  meglio delle attese. Il Best lasciato vuoto vale come il Target.
+- «Immobile»: l'immobile, il «Regime d'acquisto», il «Canale» (mercato libero o asta) e la «Rendita
+  catastale». Senza rendita le imposte sono stimate sul prezzo, e un avviso lo dice.
+- «Vendita»: una riga per unità, con i mq e il prezzo. Il Best di ogni unità si calcola da solo; se
+  ne scrivi uno tu, vale il tuo.
+- «Conto economico»: «Prezzo d'acquisto», «Durata, in mesi», le spese (notaio, opere, imprevisti,
+  tecnico e pratiche, il dettaglio degli altri costi) e sotto il risultato: «Spese totali»,
+  «Vendita», «Utile», ROI, «Servono (cash out)», «ROE annuo», «Utile netto» ed «Esito».
+- «Parametri di questo calcolo»: provvigioni, tasso del denaro, acconto opere, soglie del ROI,
+  imposta sull'utile, soglia dei lavori al mq. Una cella vuota prende il valore di Impostazioni, che
+  si legge in grigio; quello che scrivi vale solo per questo calcolo.
+
+### Che cosa dice
+
+- «Esito»: **PASSA**, **BORDERLINE** o **SOTTO TARGET**, sul ROI del Target. Se manca un dato
+  l'esito non c'è, e l'elenco sotto dice che cosa manca.
+- «Offerta max»: il prezzo a cui il Target fa il ROI dell'offerta max. «Prezzo limite»: il prezzo a
+  cui fa il ROI del prezzo limite. Sotto ognuno c'è scritta la soglia usata.
+- I «Controlli del foglio»: se gli altri costi sono compilati, quanto costano i lavori al mq (sotto
+  la soglia il computo va verificato) e se ci sono tutti i dati obbligatori.
+- Le righe segnate «stima» sono conti fiscali: «Stima, da validare col commercialista».
+
+### Acquisto e cessione del preliminare
+
+In alto si sceglie che cosa guardare: «Acquisto» oppure «Cessione del preliminare». È lo stesso
+calcolo: costi, uscite e parametri si scrivono una volta sola.
+
+Nella cessione ci sono quattro celle in più: il «Prezzo d'acquisto nel preliminare», la «Caparra ai
+venditori», «Notaio e registrazione del preliminare» e l'«Utile minimo voluto». Senza caparra il
+conto resta vuoto. Il risultato, «Se cediamo il preliminare», dice il prezzo della cessione, l'utile,
+la cassa alla firma e la cassa totale con i lavori, il «Prezzo max del preliminare» (compare con
+l'utile minimo) e che cosa succede se la cessione salta e compriamo noi: utile, cassa in più da
+trovare e ROI.
+
+### Salvare
+
+In fondo: «Salva come» (preventivo o definitivo, con il numero della versione) e «Salva il calcolo».
+Una versione salvata non si cambia: se ne salva un'altra, e la storia resta. Salvando, offerta max e
+prezzo limite arrivano nella scheda dell'immobile, a meno che lì siano scritti a mano.
+
+Finché in Impostazioni ci sono i valori di esempio, il calcolo lo dice con «Predefiniti di esempio»:
+i numeri veri si scrivono in Impostazioni → Parametri (DA_FARE_LUCA.md), oppure nei parametri del
+singolo calcolo.
+
+## Lo scadenzario
+
+Menu «Scadenze». È un'agenda: raccoglie le date di tutti i moduli (pagamenti e incassi, fatture,
+calendario degli investitori, termini, gare e visite delle aste, prossime mosse, attività dei
+cantieri, tranche di Ragoni Renovation) e le mette in fila per settimana, da lunedì a domenica.
+
+- In cima le **scadute e ancora aperte**, poi «Questa settimana», la prossima e le seguenti.
+- Ogni riga dice il giorno in parole, che cosa scade, per chi o per quale immobile, l'importo se
+  c'è, e porta alla scheda dove si chiude.
+- Una scadenza scritta a mano si aggiunge da qui; le altre nascono nei loro moduli e si chiudono lì.
+
+## Le operazioni
+
+Menu «Operazioni». È un tabellone: una colonna per stato, nell'ordine del percorso (dall'offerta
+alla vendita). Le colonne senza operazioni restano strette, così il percorso si vede intero.
+
+- Ogni carta è un'operazione: codice, nome, il numero che conta in quella fase (i gate chiusi,
+  l'offerta, il prezzo d'acquisto, le unità vendute) e i segnali da guardare (condizioni
+  sospensive, ritardi).
+- La carta porta alla scheda: i gate, i Calcoli ROI collegati, previsti contro realizzati, cassa,
+  cronoprogramma, vendite e ripartizione.
+- Sul telefono c'è un gruppo per stato, uno sotto l'altro.
 
 ## L'area dell'investitore
 

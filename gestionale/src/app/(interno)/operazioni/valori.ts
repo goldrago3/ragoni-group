@@ -575,26 +575,26 @@ function eOggetto(valore: unknown): valore is Record<string, unknown> {
 
 /**
  * I numeri per scenario di un Calcolo ROI salvato, letti dal suo risultato (JSON) senza fidarsi
- * della forma: un valore che manca o non è un numero resta null. Null se non ci sono scenari.
+ * della forma: un valore che manca o non è un numero resta null. Ci sono solo gli scenari che il
+ * calcolo ha: target e best, più il peggiore nei calcoli vecchi a tre scenari (D-066). Null se non
+ * ce n'è nessuno.
  */
-export function scenariDaRisultato(risultato: unknown): Record<Scenario, NumeriScenario> | null {
+export function scenariDaRisultato(risultato: unknown): Partial<Record<Scenario, NumeriScenario>> | null {
   if (!eOggetto(risultato) || !eOggetto(risultato.scenari)) return null;
   const scenari = risultato.scenari;
-  let trovati = 0;
-  const uno = (scenario: Scenario): NumeriScenario => {
+  const esito: Partial<Record<Scenario, NumeriScenario>> = {};
+  for (const scenario of SCENARI) {
     const s = scenari[scenario];
-    if (!eOggetto(s)) return { roi: null, roeAnnuo: null, utile: null, vendita: null, speseTotali: null };
-    trovati += 1;
-    return {
+    if (!eOggetto(s)) continue;
+    esito[scenario] = {
       roi: numeroValido(s.roi),
       roeAnnuo: numeroValido(s.roeAnnuo),
       utile: numeroValido(s.utile),
       vendita: numeroValido(s.vendita),
       speseTotali: numeroValido(s.speseTotali),
     };
-  };
-  const esito = { peggiore: uno("peggiore"), target: uno("target"), migliore: uno("migliore") };
-  return trovati > 0 ? esito : null;
+  }
+  return Object.keys(esito).length > 0 ? esito : null;
 }
 
 /** Il previsto per il consuntivo: lo scenario target del calcolo (le colonne salvate se il JSON manca). */
@@ -607,7 +607,8 @@ export function previsioneDaCalcolo(calcolo: { roiTarget: number | null; roeTarg
   };
 }
 
-export const NOMI_SCENARI: Record<Scenario, string> = { peggiore: "Peggiore", target: "Target", migliore: "Migliore" };
+/** I nomi delle colonne del foglio: il «migliore» del codice è il BEST del Calcolo ROI. */
+export const NOMI_SCENARI: Record<Scenario, string> = { peggiore: "Peggiore", target: "Target", migliore: "Best" };
 export { SCENARI };
 
 // ─── Libro cassa ─────────────────────────────────────────────────────────────────────────────────

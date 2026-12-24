@@ -3,11 +3,20 @@
 // una sessione ferma da un'ora o aperta da 12 non legge il profilo né altro. E chi chiede una pagina
 // del ruolo sbagliato resta nel registro (richiediUtente). Finti la sessione di Supabase, i cookie e
 // le intestazioni della richiesta; profili, policy e registro sono quelli veri del database di prova.
+//
+// Poi la seconda verifica (migrazione 0048; SICUREZZA.md, lacuna C23): la persona che il
+// server costruisce dalla sessione dice al database anche se ha un'app di autenticazione. Con la
+// sola password, chi ce l'ha non legge niente di suo finché non scrive il codice.
+//
+// In fondo, le sessioni nate da un link dell'email (SICUREZZA.md, lacuna C38): nel gestionale si
+// entra con la password. La sessione di un invito, di un recupero o di un link magico non dà una
+// persona, quindi né pagine né dati, e il tentativo resta nel registro.
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { adesso, COOKIE_ATTIVITA, valoreCookieAttivita } from "@/server/auth/scadenza";
-import { percorsoPerRegistro, richiediAdmin, richiediInterno, utenteCorrente } from "@/server/contesto";
-import { UTENTI } from "./aiuto";
+import { comeUtente, percorsoPerRegistro, richiediAdmin, richiediInterno, richiediUtente, utenteCorrente } from "@/server/contesto";
+import { sql } from "@/server/db";
+import { POSIZIONI, UTENTI } from "./aiuto";
 import { chiudiModuli, preparaModuli } from "./moduli/aiuto-moduli";
 
 const { SEGRETO, finto } = vi.hoisted(() => {
@@ -45,6 +54,7 @@ function sessione(accessoMinutiFa: number | null, chi: "socio" | "admin" | "inve
     sessioneId: SESSIONE,
     mfaAttiva: true,
     accessoIl: accessoMinutiFa === null ? null : adesso() - accessoMinutiFa * MINUTO,
+    conPassword: true,
   };
 }
 
@@ -161,6 +171,130 @@ describe("pagina del ruolo sbagliato", () => {
     finto.percorso = "/impostazioni/chiavi";
     const prima = (await permessiNegati()).length;
     expect((await richiediAdmin()).id).toBe(UTENTI.admin);
+    expect(await permessiNegati()).toHaveLength(prima);
+  });
+});
+
+describe("con la sola password, chi ha un'app di autenticazione non legge niente di suo", () => {
+  /** La sessione di una persona di prova, entrata un minuto fa: prima o dopo il codice, con o senza app. */
+  function entrata(chi: "investitore" | "investitore2", aal: "aal1" | "aal2", mfaAttiva: boolean): void {
+    finto.sessione = {
+      utenteId: UTENTI[chi],
+      email: `${chi}@esempio.test`,
+      aal,
+      sessioneId: SESSIONE,
+      mfaAttiva,
+      accessoIl: adesso() - MINUTO,
+      conPassword: true,
+    };
+  }
+
+  async function letture(): Promise<{ posizioni: string[]; operazioni: number }> {
+    const utente = await utenteCorrente();
+    if (!utente) throw new Error("Manca la persona della sessione.");
+    const posizioni = await comeUtente(utente, (tx) => tx.righe<{ id: string }>(sql`select id from public.posizioni order by id`));
+    const operazioni = await comeUtente(utente, (tx) => tx.righe(sql`select * from public.area_mie_operazioni()`));
+    return { posizioni: posizioni.map((riga) => riga.id), operazioni: operazioni.length };
+  }
+
+  it("prima del codice: il profilo sì (serve a mandarlo a scriverlo), posizioni e operazioni no", async () => {
+    entrata("investitore", "aal1", true);
+    const utente = await utenteCorrente();
+    expect(utente).toMatchObject({ id: UTENTI.investitore, ruolo: "investitore", aal: "aal1", mfaAttiva: true });
+    expect(utente?.identita).toMatchObject({ aal: "aal1", mfaAttiva: true, canale: "web" });
+    expect(await letture()).toEqual({ posizioni: [], operazioni: 0 });
+    // Le pagine e le azioni non arrivano nemmeno a chiedere: prima il codice, poi si torna qui.
+    finto.percorso = "/area";
+    expect(await rimandoDi(richiediUtente())).toBe("/accesso/verifica?da=%2Farea");
+  });
+
+  it("dopo il codice legge le sue", async () => {
+    entrata("investitore", "aal2", true);
+    expect(await letture()).toEqual({ posizioni: [POSIZIONI.investitoreO1], operazioni: 1 });
+    expect((await richiediUtente()).id).toBe(UTENTI.investitore);
+  });
+
+  it("chi non ha un'app lavora con la sola password, come prima", async () => {
+    entrata("investitore2", "aal1", false);
+    expect((await utenteCorrente())?.identita).toMatchObject({ aal: "aal1", mfaAttiva: false });
+    const viste = await letture();
+    expect(viste.posizioni).toEqual([POSIZIONI.investitore2O2]);
+    expect(viste.operazioni).toBeGreaterThan(0);
+    expect((await richiediUtente()).id).toBe(UTENTI.investitore2);
+  });
+});
+
+describe("una sessione nata da un link dell'email non entra nel gestionale (C38)", () => {
+  /** La sessione che un link apre: per Supabase vale come le altre, ma nel token manca il metodo «password». */
+  function daLink(chi: "investitore" | "investitore2" | "socio", aal: "aal1" | "aal2", mfaAttiva: boolean): void {
+    finto.sessione = {
+      utenteId: UTENTI[chi],
+      email: `${chi}@esempio.test`,
+      aal,
+      sessioneId: SESSIONE,
+      mfaAttiva,
+      accessoIl: adesso() - MINUTO,
+      conPassword: false,
+    };
+  }
+
+  it("chi non ha un'app: con la password c'è, con il link no, nemmeno un attimo dopo l'apertura", async () => {
+    daLink("investitore2", "aal1", false);
+    await attivita(0);
+    expect(await utenteCorrente()).toBeNull();
+    // La stessa persona, la stessa sessione, ma nata dal modulo d'accesso.
+    finto.sessione = { ...finto.sessione, conPassword: true };
+    expect((await utenteCorrente())?.id).toBe(UTENTI.investitore2);
+  });
+
+  it("nemmeno dopo il codice: link e app di autenticazione non fanno una password", async () => {
+    daLink("socio", "aal2", true);
+    expect(await utenteCorrente()).toBeNull();
+    daLink("investitore", "aal2", true);
+    expect(await utenteCorrente()).toBeNull();
+  });
+
+  it("una sessione che non dice com'è nata vale come una nata da un link", async () => {
+    daLink("investitore2", "aal1", false);
+    const senza: Record<string, unknown> = { ...finto.sessione };
+    delete senza.conPassword;
+    finto.sessione = senza;
+    expect(await utenteCorrente()).toBeNull();
+  });
+
+  it("pagine e azioni mandano all'accesso, e il tentativo resta nel registro una volta ogni 10 minuti per persona", async () => {
+    daLink("investitore2", "aal1", false);
+    finto.percorso = "/area/documenti?cerca=Mario%20Inventato";
+    const prima = (await permessiNegati()).length;
+
+    expect(await rimandoDi(richiediUtente())).toBe("/accesso?da=%2Farea%2Fdocumenti%3Fcerca%3DMario%2520Inventato");
+    // Nel registro il percorso senza la query, la persona e il motivo.
+    expect((await permessiNegati()).slice(prima)).toEqual([
+      { utente_id: UTENTI.investitore2, dopo: { percorso: "/area/documenti", motivo: "sessione nata da un link" } },
+    ]);
+    // Le altre pagine della stessa persona, subito dopo: fuori lo stesso, ma il registro non si riempie.
+    finto.percorso = "/area";
+    expect(await rimandoDi(richiediUtente({ ruoli: ["investitore", "cliente"] }))).toBe("/accesso?da=%2Farea");
+    expect(await rimandoDi(richiediInterno("/cantieri"))).toBe("/accesso?da=%2Fcantieri");
+    expect(await permessiNegati()).toHaveLength(prima + 1);
+  });
+
+  it("un'altra persona ha il suo conto: anche il suo tentativo resta nel registro", async () => {
+    daLink("socio", "aal2", true);
+    finto.percorso = "/operazioni";
+    const prima = (await permessiNegati()).length;
+    expect(await rimandoDi(richiediInterno())).toBe("/accesso?da=%2Foperazioni");
+    expect((await permessiNegati()).slice(prima)).toEqual([
+      { utente_id: UTENTI.socio, dopo: { percorso: "/operazioni", motivo: "sessione nata da un link" } },
+    ]);
+  });
+
+  it("senza sessione, o con una scaduta, si va all'accesso senza righe nel registro", async () => {
+    const prima = (await permessiNegati()).length;
+    finto.percorso = "/operazioni";
+    expect(await rimandoDi(richiediInterno())).toBe("/accesso?da=%2Foperazioni");
+    sessione(12 * 60 + 1);
+    expect(await rimandoDi(richiediInterno())).toBe("/accesso?da=%2Foperazioni");
     expect(await permessiNegati()).toHaveLength(prima);
   });
 });

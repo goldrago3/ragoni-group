@@ -82,6 +82,12 @@ Nelle policy, sempre `(select public.…())`: `e_admin()`, `e_interno()`, `e_col
 `set search_path = ''` e `revoke execute`; viste `with (security_invoker = true)` (modello: la
 0020). Errore per l'utente: `raise exception 'Testo chiaro.' using errcode = '22023';`.
 
+Una policy o una funzione nuova non decide con `auth.uid()` da solo (lo fa soltanto
+`profili_lettura`, per il proprio profilo): passa da queste funzioni, che si basano tutte su
+`ruolo_attivo()`. È lì che il database controlla il canale del server, il profilo attivo e la
+seconda verifica (0031, 0048): chi ha un'app di autenticazione ed è entrato con la sola password
+non ha nessun ruolo finché non scrive il codice.
+
 ## 3. Accesso e utente
 
 ```ts
@@ -94,17 +100,19 @@ utenteCorrente(): Promise<Utente | null>       // senza rimandi: per generateMet
 comeUtente<T>(utente: Utente, lavoro: (tx: Transazione) => Promise<T>): Promise<T>
 ```
 
-`richiediUtente` controlla in ordine (ogni «→» è un `redirect`): nessuna sessione → `/accesso`
-(con `?da=` se lo passi); amministratore o socio senza MFA → `/accesso/mfa`; MFA attiva ma
-sessione `aal1` → `/accesso/verifica`; `admin: true` senza `eAdmin`, o ruolo fuori da `ruoli` →
-la sua pagina di casa (`casaDi`: `/` interni, `/cantieri` collaboratore, `/area` investitore e
-cliente). `comeUtente` apre una transazione con l'identità dell'utente: le query vedono solo ciò
-che le policy permettono; se il lavoro lancia un errore, tutto si annulla.
+`richiediUtente` controlla in ordine (ogni «→» è un `redirect`): nessuna sessione, o una nata dal
+link di un'email invece che dalla password → `/accesso` (con `?da=` se lo passi); amministratore o
+socio senza MFA → `/accesso/mfa`; MFA attiva ma sessione `aal1` → `/accesso/verifica`;
+`admin: true` senza `eAdmin`, o ruolo fuori da `ruoli` → la sua pagina di casa (`casaDi`: `/`
+interni, `/cantieri` collaboratore, `/area` investitore e cliente). `comeUtente` apre una
+transazione con l'identità dell'utente: le query vedono solo ciò che le policy permettono; se il
+lavoro lancia un errore, tutto si annulla.
 
 `Utente`: `id`, `email`, `nome`, `ruolo`, `lingua` (`"it"`, `"en"`), `contattoId` (o `null`),
-`aal` (`"aal1"`, `"aal2"` = secondo fattore dato), `mfaAttiva`, `eAdmin` (amministratore col
-permesso admin), `sessioneId`, `identita`. Da `@/server/ruoli`: `RUOLI`, `NOMI_RUOLI`,
-`eInterno(ruolo)`, `eEsterno(ruolo)`, `casaDi(ruolo)`.
+`aal` (`"aal1"`, `"aal2"` = secondo fattore dato), `mfaAttiva` (ha un'app di autenticazione
+confermata: lo dice Supabase Auth, non il cookie), `eAdmin` (amministratore col permesso admin),
+`sessioneId`, `identita`. Da `@/server/ruoli`: `RUOLI`, `NOMI_RUOLI`, `eInterno(ruolo)`,
+`eEsterno(ruolo)`, `casaDi(ruolo)`.
 
 | ruolo | chi è | cosa vede |
 |---|---|---|
@@ -115,7 +123,13 @@ permesso admin), `sessioneId`, `identita`. Da `@/server/ruoli`: `RUOLI`, `NOMI_R
 | `cliente` | esterno, «Cliente Renovation» | area riservata: solo i suoi cantieri |
 
 Amministratore e socio contano solo in `aal2`: in `aal1` `public.ruolo_attivo()` è null e non
-leggono niente. Un profilo disattivato non conta mai.
+leggono niente. Collaboratori, investitori e clienti possono lavorare in `aal1`, ma solo se non
+hanno un'app di autenticazione: chi l'ha attivata conta solo in `aal2`, anche per il database
+(0048, D-076). L'identità (`utente.identita`) porta `aal` e `mfaAttiva`, e `comeUtente` li passa al
+database: chi costruisce un'identità a mano, fuori da `richiediUtente`, deve dire `mfaAttiva` da un
+dato verificato. Un profilo disattivato non conta mai. E nemmeno la sessione che il link di un
+invito o di un recupero apre: per `utenteCorrente` non è una persona, e serve solo ai passi
+dell'accesso che fanno scegliere la password (D-078; SICUREZZA.md, §5.3).
 
 ## 4. Database
 
@@ -612,10 +626,14 @@ stanno in `controlli: Controllo[]` (`{ codice, livello: "errore" | "avviso", mes
 scenario? }`) e `ciSonoErrori(controlli)` dice se fermarsi. Percentuali come frazioni, date
 `'AAAA-MM-GG'`, arrotondamenti solo quando si mostra.
 
-Tipi: `Importo` (`number | null`), `DataIso`, `Scenario` (`"peggiore" | "target" | "migliore"`),
-`PerScenario<T>`, `ValoreScenari<T>`, `Controllo`, `ParametriConti` e i suoi gruppi
+Tipi: `Importo` (`number | null`), `DataIso`, `Controllo`, `ParametriConti` e i suoi gruppi
 (`ParametriCalcolo`, `ParametriVendite`, `ParametriImposte`, `ParametriMaxVeloce`,
 `ParametriRenovation`). Sotto, `imposte`, `vendite`, `maxVeloce`, `renovation` = `parametri.conti.<gruppo>`.
+
+Gli scenari sono di due specie (D-066). Il **Calcolo ROI** ne ha due: `ScenarioRoi` (`"target" |
+"migliore"`), con `PerScenarioRoi<T>` e `ValoreScenariRoi<T>`; nelle schermate si chiamano TARGET e
+BEST (`ETICHETTE_SCENARI_ROI`). Le stime per gli investitori ne hanno ancora tre: `Scenario`
+(`"peggiore" | "target" | "migliore"`), con `PerScenario<T>` e `ValoreScenari<T>`.
 
 | funzione | dà |
 |---|---|
@@ -623,15 +641,16 @@ Tipi: `Importo` (`number | null`), `DataIso`, `Scenario` (`"peggiore" | "target"
 | `arrotonda(v, decimali = 2)`, `arrotondaPerDifetto(v, multiplo)`, `arrotondaPerEccesso(v, multiplo)` | `number` |
 | `centesimi`, `inCentesimi`, `daCentesimi`, `sommaImporti(valori)`, `ripartisciCentesimi(totale, pesi)`, `dividi(n, d)` | conti in centesimi; `dividi` dà `null` se non si può |
 | `eDataIso`, `scomponiData`, `componiData`, `giorniNelMese`, `aggiungiMesi(data, mesi)`, `confrontaDate` | date |
-| `SCENARI`, `perOgniScenario`, `espandiImporto`, `eValorePerScenario`, `uguale` | scenari |
+| `SCENARI_ROI`, `perOgniScenarioRoi`, `espandiImportoRoi`, `eValorePerScenarioRoi`, `ugualeRoi`; `SCENARI`, `perOgniScenario`, `espandiImporto`, `eValorePerScenario`, `uguale` | scenari del Calcolo ROI (due); scenari a tre |
 | `roiDa(utile, speseTotali)`, `annualizza(rendimento, mesi)`, `roeAnnuo(utile, cashOut, mesi)`, `utileNetto(utile, impostaUtile)`, `lavoriNonAnticipati(lavori, acconto)`, `oneriFinanziari(tassoAnnuo, capitale, mesi)` | formule base |
-| `calcolaRoi(input, parametri.conti)` | `scenari`, `offertaMax`, `prezzoLimite`, `esito`, `indicatori`, `controlli`, `etichettaFiscale` |
-| `esitoDaRoi(roiPeggiore, calcolo)` | `in_target`, `borderline`, `sotto_target`, `incompleto` (sul peggiore, D-011) |
-| `cercaUltimoSopraSoglia(funzione, soglia, opzioni?)` | `number \| null` |
-| `calcolaImposteAcquisto({ regime, prezzo, renditaCatastale }, imposte)` | `RisultatoImposte` (`totale`, `avvisi`…) |
-| `calcolaVendite(unita, vendite)`, `prezzoPeggiore(prezzo, vendite)`, `prezzoListino(prezzo, vendite)` | `RisultatoVendite`; `number` |
+| `calcolaRoi(input, parametri.conti)` | `scenari` (`target`, `migliore`), `vendite`, `offertaMax`, `prezzoLimite`, `esito`, `obiettivi`, `controlliFoglio`, `parametri` (quelli usati), `controlli`, `etichettaFiscale` |
+| `esitoDaRoi(roi, { roiOffertaMax, roiPrezzoLimite })`, `ETICHETTE_ESITO` | `in_target`, `borderline`, `sotto_target` (sul TARGET, D-066); PASSA, BORDERLINE, SOTTO TARGET |
+| `parametriDelCalcolo(predefiniti, scritti, opzioni?)` | `{ usati, problemi }`: i parametri di un calcolo sopra i predefiniti (D-068) |
+| `calcolaImposteAcquisto({ regime, prezzo, renditaCatastale }, imposte)`, `imposteSulPrezzo(regime, rendita, imposte)` | `RisultatoImposte` (`totale`, `avvisi`…); le imposte come retta sul prezzo |
+| `calcolaVendite(unita, vendite)`, `prezzoMigliore(prezzo, vendite)` (lo stesso di `prezzoListino`) | `RisultatoVendite` (TARGET e BEST per unità); `number` |
+| `calcolaPreventivo(input, parametri.conti)` | il foglio «Calcolo ROI preventivo»: `scenari`, `esito`, `controlli` |
+| `calcolaCessionePreliminare(input, cessione, parametri.conti)` | `{ attiva, conto, scenari, controlli }`: per scenario il blocco della cessione e `seSalta` (D-069) |
 | `calcolaMaxVeloce(input, maxVeloce)`, `formulaMaxVeloce(dati)` | `RisultatoMaxVeloce`; `number` |
-| `calcolaCessionePreliminare(input)` | `{ conto, prezzoMaxPreliminare, controlli }` |
 | `triageAsta({ offertaMinima, prezzoLimite, ribasso? })` | `colore` (`verde`, `giallo`, `grigio`, `nd`), `ribassiNecessari`, `offertaMinimaAlRientro`… |
 | `offertaMinimaDaBase(base, frazione)`, `baseDopoRibasso(base, ribasso)`, `offertaMinimaDopoRibassi(minima, ribasso, n)`, `prossimoEsperimento(dati)` | conti di legge di un esperimento d'asta, frazioni dai parametri (`number \| null`; `{ base, minima }`) |
 | `analizzaEsitoAsta(esito)`, `statisticheEsitiAste(esiti)`, `euroMqAllaMinima(offertaMinima, mq)`, `mediana(valori)` | esiti delle aste |
@@ -641,10 +660,10 @@ Tipi: `Importo` (`number | null`), `DataIso`, `Scenario` (`"peggiore" | "target"
 | `effettoBanca(movimento)`, `saldiPerSalvadanaio(movimenti, salvadanai?)`, `quadratura(saldi, saldoBanca)`, `statoSalvadanaioOperazione(salvadanaio, movimenti)`, `chiHaMessoCosa(movimenti, salvadanai)`, `validaMovimento(movimento, salvadanai?)` | cassa e salvadanai (D-008) |
 | `pianoPrestito(input)`, `rendimentoDaImporti(capitale, ricevuto, mesi)`, `rendimentoPosizione(posizione)` | investitori |
 | `calcolaConsuntivo(input, { impostaUtile }, previsione?)` | consuntivo e scostamenti |
-| `controllaParametriCalcoloRoi(p)`, `controllaParametriMaxVeloce(p)`, `controllaParametriRenovation(p)`, `scegliInVigore(storico, data)` | parametri |
+| `controllaParametriCalcoloRoi(p)`, `controllaParametriMaxVeloce(p)`, `controllaParametriRenovation(p)`, `scegliInVigore(storico, data)`, `completaParametriImposte(imposte)` | parametri |
 
 Costanti: `CANALI`, `REGIMI_ACQUISTO`, `NOMI_REGIMI`, `VOCI_SPESA`, `NOMI_VOCI_SPESA`,
-`VOCI_ALTRI_COSTI`, `NOMI_ALTRI_COSTI`, `VOCI_SOVRASCRIVIBILI`, `TIPI_MOVIMENTO`,
+`VOCI_ALTRI_COSTI`, `NOMI_ALTRI_COSTI`, `VOCI_PREVENTIVO`, `NOMI_VOCI_PREVENTIVO`, `TIPI_MOVIMENTO`,
 `PERIODICITA_INTERESSI`, `RIBASSI_MASSIMI`, `MESI_MASSIMI_PRESTITO`, `TASSO_ANNUO_MASSIMO`,
 `PARAMETRI_ESEMPIO` (solo per le prove: le pagine usano i parametri in vigore).
 
@@ -748,11 +767,14 @@ describe("scrittura della zona", () => {
 
 - `preparaModuli(): Promise<{ pg, database }>` crea il database e lo fa usare a `comeUtente`;
   `chiudiModuli()` lo chiude.
-- `utenteDiProva(chi, { aal?, canale? } = {}): Utente`: un utente vero del database di prova
-  (di norma `aal2`, canale `web`).
+- `utenteDiProva(chi, { aal?, canale? } = {}): Utente`: un utente vero del database di prova,
+  canale `web`. Entra come entrerebbe in produzione: in `aal2` chi ha un'app di autenticazione
+  (`admin`, `socio`, `investitore`, `disattivato`), con la sola password (`aal1`) gli altri.
 - `come<T>(pg, chi, testo, parametri = [], opzioni = {})` → `{ righe, toccate, errore, codice }`:
   SQL diretto come `chi` (anche `"anon"` o `"servizio"`), poi annulla tutto. `comeEConferma(…)`
-  conferma: serve a preparare i dati.
+  conferma: serve a preparare i dati. Le opzioni: `aal` (di norma `aal2`), `canale`,
+  `secondaVerifica` (`"attiva"`, `"assente"`, `"taciuta"`: che cosa dice il server dell'app della
+  persona; di norma `attiva` con `aal2` e `assente` con `aal1`), `tokenSupabase`.
 - `valoriAmmessi(pg, tabella, colonna): Promise<string[]>` (da `./aiuto-moduli`): i valori ammessi
   dal vincolo check della colonna, letti da `pg_constraint`, in ordine. Per la prova «i valori del
   codice sono quelli dei vincoli del database», senza copiarla:
@@ -771,13 +793,21 @@ I dati finti di `test/db/aiuto.ts` (usa le chiavi, mai uuid scritti a mano):
 
 Cosa provare, per ruolo: `socio` (o `admin`) in `aal2` legge e scrive ciò che il modulo
 promette; `socio` e `admin` con `{ aal: "aal1" }` non leggono niente (update `non_trovato`,
-insert `permesso`); un investitore non vede mai i dati dell'altro (`investitore` contro
+insert `permesso`), e nemmeno `investitore` con `{ aal: "aal1" }`, che ha l'app attiva e non ha
+ancora scritto il codice; un investitore non vede mai i dati dell'altro (`investitore` contro
 `investitore2`); i collaboratori vedono solo i cantieri assegnati (`tecnico` A, `tecnico_b` B,
 nessuno C) e un'impresa solo i suoi preventivi, SAL e pagamenti; i clienti solo i loro cantieri;
 `disattivato` ed `estraneo` niente.
 
 Funzioni pure: prove unitarie accanto al file (`src/app/(interno)/esempio/_lib/conti.test.ts`),
 con `import { describe, expect, it } from "vitest";`.
+
+Righe d'esempio: sempre di fantasia, nella forma delle celle del foglio (D-075). Nelle prove, nei
+commenti, nei testi d'aiuto e nei documenti non entrano immobili, annunci, lotti, procedure,
+persone, agenzie, telefoni o importi presi da un foglio: per i collegamenti usa
+`https://esempio-annunci.it/…` e `https://aste.esempio.test/…`, per i nomi «Via delle Prove»,
+«Agenzia delle Prove», «Custode Finto». `src/riservatezza.test.ts` ferma i collegamenti alla
+pagina di un annuncio o di un lotto su un portale; il resto lo guardi tu.
 
 Il giro delle pagine (`e2e/giro.ts`, `e2e/giro.spec.ts`, `e2e/telefono.spec.ts`) apre nel
 browser ogni pagina raggiungibile dal menu, una per forma di indirizzo, partendo da ogni voce del

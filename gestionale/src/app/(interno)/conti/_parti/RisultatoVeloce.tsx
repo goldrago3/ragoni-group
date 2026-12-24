@@ -47,7 +47,7 @@ export function RisultatoVeloce({ calcolo, riletto }: { calcolo: Calcolo; rilett
         <Kpi etichetta="Offerta max" valore={<Importo valore={calcolo.offertaMax} decimali={0} />} nota="Con i lavori al massimo di riferimento." stima />
         <Kpi etichetta="Prezzo limite" valore={<Importo valore={calcolo.prezzoLimite} decimali={0} />} nota="Con i lavori al massimo di riferimento." stima />
         <Kpi
-          etichetta="Uscita del peggiore"
+          etichetta="Uscita target"
           valore={<Importo valore={risultato.uscita} decimali={0} />}
           nota={
             <>

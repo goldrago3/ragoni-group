@@ -84,23 +84,34 @@
 .chip {
   display: inline-flex;
   align-items: center;
-  min-height: var(--tocco);
-  padding: 0 var(--spazio-3);
-  border: var(--filo);
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--bordo);
   color: var(--nero);
   font-size: var(--t-piccolo);
   text-decoration: none;
   white-space: nowrap;
+  border-radius: var(--raggio-pillola);
+  background: var(--bianco);
 }
 
 .chip:hover {
-  border: var(--filo-nero);
+  border-color: var(--nero);
 }
 
 .chip[aria-current="page"] {
-  border: var(--filo-nero);
-  font-weight: 650;
+  border-color: var(--nero);
+  font-weight: 600;
+  background: var(--nero);
+  color: var(--bianco);
 }
+/* Col dito le pastiglie sono alte quanto un tocco. */
+@media (pointer: coarse) {
+  .chip {
+    min-height: var(--tocco);
+  }
+}
+
 
 .comandi {
   display: flex;
@@ -120,13 +131,15 @@
   justify-content: center;
   min-height: 42px;
   padding: 0 18px;
-  border: 1px solid var(--nero);
+  border: 1px solid var(--bordo-forte);
   background: var(--bianco);
   color: var(--nero);
   font-size: var(--t-base);
   font-weight: 550;
   text-decoration: none;
   white-space: nowrap;
+  border-radius: var(--raggio-controllo);
+  box-shadow: var(--ombra-1);
 }
 
 @media (hover: hover) {
@@ -165,9 +178,12 @@
   gap: var(--spazio-2);
   min-height: 7rem;
   padding: var(--spazio-4);
-  border: var(--filo-nero);
+  border: 1px solid var(--bordo-forte);
   color: var(--nero);
   text-decoration: none;
+  border-radius: var(--raggio-scheda);
+  background: var(--bianco);
+  box-shadow: var(--ombra-1);
 }
 
 .verso:hover {

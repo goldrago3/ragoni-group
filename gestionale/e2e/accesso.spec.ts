@@ -1,6 +1,8 @@
 // Accesso con la seconda verifica: password, codice a tempo, attivazione al primo accesso,
-// ritorno alla pagina chiesta, messaggi uniformi, uscita da tutti i dispositivi.
+// ritorno alla pagina chiesta, messaggi uniformi, uscita da tutti i dispositivi, e la sessione di
+// prima che si chiude quando si rientra con la password.
 import { expect, test } from "@playwright/test";
+import { COOKIE_DEMO } from "../src/server/auth/scadenza";
 import { codiceAttuale } from "../src/server/auth/totp";
 import { codiceNuovo, entra, ipDiProva, messaggio, PASSWORD_DEMO, scriviCredenziali, UTENTI_DEMO } from "./aiuto";
 
@@ -80,6 +82,30 @@ test("«Esci da tutti i dispositivi» chiude la sessione", async ({ page }) => {
   await expect(page).toHaveURL(/\/accesso\?da=%2Fsicurezza$/);
 });
 
+// Ingrid è un'investitrice (per lei la seconda verifica è facoltativa) che l'ha attivata. Con la
+// sola password non vede niente della sua area e non può attivare un'altra app: prima il codice.
+test("investitrice con l'app di autenticazione: tra la password e il codice l'area non si apre", async ({ page }) => {
+  const ingrid = UTENTI_DEMO.investitrice;
+  await page.goto("/accesso");
+  await scriviCredenziali(page, ingrid.email, PASSWORD_DEMO);
+  await expect(page.getByRole("heading", { name: "Seconda verifica" })).toBeVisible();
+
+  await page.goto("/area");
+  await expect(page).toHaveURL(/\/accesso\/verifica\?da=%2Farea$/);
+  await page.goto("/area/documenti");
+  await expect(page).toHaveURL(/\/accesso\/verifica\?da=%2Farea%2Fdocumenti$/);
+  // Nemmeno la pagina dell'attivazione: un'app c'è già, e da qui non se ne aggiunge un'altra.
+  await page.goto("/accesso/mfa");
+  await expect(page).toHaveURL(/\/accesso\/verifica$/);
+  await expect(page.getByRole("heading", { name: "Seconda verifica" })).toBeVisible();
+
+  // Scritto il codice, la stessa sessione apre la sua area.
+  await page.getByLabel("Codice di 6 cifre").fill(await codiceNuovo(ingrid.totp!, "investitrice"));
+  await page.getByRole("button", { name: "Conferma" }).click();
+  await expect(page).toHaveURL(/\/area$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
 test("«Esci» dalla seconda verifica chiude la sessione", async ({ page }) => {
   await page.goto("/accesso");
   await scriviCredenziali(page, UTENTI_DEMO.amministratore.email, PASSWORD_DEMO);
@@ -90,6 +116,47 @@ test("«Esci» dalla seconda verifica chiude la sessione", async ({ page }) => {
 
   await page.goto("/sicurezza");
   await expect(page).toHaveURL(/\/accesso\?da=%2Fsicurezza$/);
+});
+
+// Chi si ferma tra la password e il codice e poi rientra dal modulo d'accesso ha ancora nel browser
+// la sessione di prima. L'accesso nuovo la sostituisce, ma senza chiuderla resterebbe buona per chi
+// ne avesse copiato il cookie (SICUREZZA.md, lacuna C39). Si chiude dopo un accesso riuscito; dopo
+// una password sbagliata resta com'è.
+test("rientrando con la password, la sessione che il browser aveva prima si chiude", async ({ page, browser }) => {
+  const ingrid = UTENTI_DEMO.investitrice;
+  await page.goto("/accesso");
+  await scriviCredenziali(page, ingrid.email, PASSWORD_DEMO);
+  await expect(page.getByRole("heading", { name: "Seconda verifica" })).toBeVisible();
+  const diPrima = (await page.context().cookies()).filter((cookie) => cookie.name === COOKIE_DEMO);
+  expect(diPrima).toHaveLength(1);
+
+  /** Un altro browser con il cookie di prima, copiato: dove finisce chiedendo la seconda verifica? */
+  async function conIlCookieDiPrima(): Promise<string> {
+    const contesto = await browser.newContext();
+    await contesto.addCookies(diPrima);
+    const copia = await contesto.newPage();
+    await copia.goto("/accesso/verifica");
+    const dove = new URL(copia.url());
+    await contesto.close();
+    return dove.pathname + dove.search;
+  }
+
+  // Una password sbagliata non chiude niente: la sessione di prima vale ancora.
+  await page.goto("/accesso");
+  await scriviCredenziali(page, ingrid.email, "questa non è la sua password");
+  await expect(messaggio(page)).toContainText("Email o password non corretti.");
+  expect(await conIlCookieDiPrima()).toBe("/accesso/verifica");
+
+  // Un accesso riuscito sì: il cookie copiato non apre più niente, e quello nuovo è un altro.
+  await scriviCredenziali(page, ingrid.email, PASSWORD_DEMO);
+  await expect(page.getByRole("heading", { name: "Seconda verifica" })).toBeVisible();
+  expect(await conIlCookieDiPrima()).toBe("/accesso?errore=sessione");
+  const nuova = (await page.context().cookies()).find((cookie) => cookie.name === COOKIE_DEMO);
+  expect(nuova?.value).toBeTruthy();
+  expect(nuova?.value).not.toBe(diPrima[0]?.value);
+
+  await page.getByRole("button", { name: "Esci", exact: true }).click();
+  await expect(page).toHaveURL(/\/accesso\?esito=uscito$/);
 });
 
 test("dopo una sessione scaduta la pagina d'accesso lo dice", async ({ page }) => {

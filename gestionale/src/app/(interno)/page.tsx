@@ -1,19 +1,21 @@
-// Il cruscotto (/): la prima pagina di amministratore e soci. In alto quattro numeri (scadenze,
-// offerte aperte, cassa, capitale libero), poi un riquadro per tema con i collegamenti alle pagine
-// dei moduli: scadenze e offerte aperte (le cose da fare, prime anche sul telefono), pipeline del
-// mercato e delle aste, cassa e capitale, cantieri attivi, ROI e ROE delle operazioni, esiti delle
-// aste. Tutto in sola lettura e con i permessi di chi guarda: i dati li legge e li calcola
+// «Oggi» (/): la prima pagina di amministratore e soci. In testa il saluto, secondo l'ora di Roma, e
+// la data per esteso. Poi, nell'ordine della giornata: le cose da fare oggi (scadenze arretrate e
+// di oggi, con il comando per aprirle), quattro numeri (scadenze, offerte aperte, cassa, capitale
+// libero), le offerte aperte accanto alle prossime scadenze, ROI e ROE delle operazioni, e i
+// pannelli dei moduli: pipeline del mercato e delle aste, cassa e capitale, cantieri attivi, esiti
+// delle aste. Tutto in sola lettura e con i permessi di chi guarda: i dati li legge e li calcola
 // src/server/moduli/cruscotto.ts, con il motore dei conti; la pagina li mostra e basta.
-// I collaboratori non lo vedono: richiediInterno li manda ai loro cantieri.
+// I collaboratori non la vedono: richiediInterno li manda ai loro cantieri.
 // Scelte nell'indirizzo (GET): ?entro=30 per le scadenze dei prossimi 30 giorni (di norma 7) e
 // ?esiti=12mesi per gli esiti delle aste dell'ultimo anno (di norma tutti).
 import type { Metadata } from "next";
-import { adesso, dataIso } from "@/lib/formato";
+import { adesso, dataIso, formatoGiorno, maiuscolaIniziale } from "@/lib/formato";
 import { richiediInterno } from "@/server/contesto";
 import { datiCruscotto } from "@/server/moduli/cruscotto";
-import { Colonne, Data, IntestazionePagina, MenuAzioni, parametroTra, Pila, Pulsante, VoceAzione, type Parametri } from "@/ui";
+import { Colonne, IntestazionePagina, MenuAzioni, parametroTra, Pila, Pulsante, VoceAzione, type Parametri } from "@/ui";
 import { MessaggioFlash } from "@/ui/server";
 import {
+  DaFareOggi,
   NumeriInAlto,
   RiquadroAste,
   RiquadroCantieri,
@@ -28,19 +30,22 @@ import {
 import {
   giorniOrizzonte,
   inizioPeriodoEsiti,
+  nomeDiBattesimo,
   ORIZZONTE_PREDEFINITO,
   ORIZZONTI,
   PERIODI_ESITI,
   PERIODO_ESITI_PREDEFINITO,
+  saluto,
 } from "./_cruscotto/valori";
 
-export const metadata: Metadata = { title: "Cruscotto" };
+export const metadata: Metadata = { title: "Oggi" };
 
-export default async function PaginaCruscotto({ searchParams }: { searchParams: Promise<Parametri> }) {
+export default async function PaginaOggi({ searchParams }: { searchParams: Promise<Parametri> }) {
   const utente = await richiediInterno();
   const parametri = await searchParams;
-  // Oggi a Roma: scadenze, saldi «a oggi» e avanzamento dei cantieri contano da qui.
-  const oggi = dataIso(adesso());
+  // Adesso e oggi a Roma: il saluto segue l'ora, scadenze, saldi «a oggi» e avanzamento dei cantieri contano dal giorno.
+  const ora = adesso();
+  const oggi = dataIso(ora);
   const entro = parametroTra(parametri, "entro", ORIZZONTI, ORIZZONTE_PREDEFINITO);
   const periodoEsiti = parametroTra(parametri, "esiti", PERIODI_ESITI, PERIODO_ESITI_PREDEFINITO);
 
@@ -53,11 +58,11 @@ export default async function PaginaCruscotto({ searchParams }: { searchParams: 
   return (
     <>
       <IntestazionePagina
-        titolo="Cruscotto"
+        titolo={`${saluto(ora)}, ${nomeDiBattesimo(utente.nome)}`}
         sottotitolo={
-          <>
-            Oggi, <Data valore={dati.oggi} formato="giorno" />: i numeri di tutti i moduli, in sola lettura.
-          </>
+          <time dateTime={dati.oggi}>
+            {maiuscolaIniziale(formatoGiorno(dati.oggi))} {dati.oggi.slice(0, 4)}
+          </time>
         }
         azionePrincipale={
           <Pulsante href="/mercato/nuovo" icona="piu">
@@ -82,14 +87,17 @@ export default async function PaginaCruscotto({ searchParams }: { searchParams: 
         }
       />
 
-      <Pila spazio="largo">
+      <Pila spazio="sezioni">
         <MessaggioFlash parametri={parametri} />
+        <DaFareOggi scadenze={dati.scadenze} />
         <NumeriInAlto dati={dati} />
 
         <Colonne schema="1-1" stessaAltezza>
-          <RiquadroScadenze scadenze={dati.scadenze} entro={entro} parametri={parametri} />
           <RiquadroOfferte offerte={dati.offerte} oggi={dati.oggi} />
+          <RiquadroScadenze scadenze={dati.scadenze} entro={entro} parametri={parametri} />
         </Colonne>
+
+        <RiquadroRendimenti rendimenti={dati.rendimenti} parametriEsempio={dati.parametriEsempio} />
 
         <Colonne schema="1-1" stessaAltezza>
           <RiquadroMercato pipeline={dati.pipeline} />
@@ -102,7 +110,6 @@ export default async function PaginaCruscotto({ searchParams }: { searchParams: 
         </Colonne>
 
         <RiquadroCantieri cantieri={dati.cantieri} />
-        <RiquadroRendimenti rendimenti={dati.rendimenti} parametriEsempio={dati.parametriEsempio} />
         <RiquadroEsiti esiti={dati.esiti} periodo={periodoEsiti} parametri={parametri} />
       </Pila>
     </>

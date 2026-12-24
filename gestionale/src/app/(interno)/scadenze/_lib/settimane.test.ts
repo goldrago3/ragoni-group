@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dividiPerSettimana, lunediDi, perGiorno, periodo, piuGiorni } from "./settimane";
+import { dividiPerSettimana, lunediDi, nomeGiorno, perGiorno, periodo, piuGiorni } from "./settimane";
 
 describe("settimane dello scadenzario", () => {
   it("il lunedì della settimana, anche a cavallo di mese e d'anno", () => {
@@ -8,6 +8,17 @@ describe("settimane dello scadenzario", () => {
     expect(lunediDi("2026-12-13")).toBe("2026-12-07"); // domenica
     expect(lunediDi("2027-01-01")).toBe("2026-12-28");
     expect(piuGiorni("2026-12-28", 6)).toBe("2027-01-03");
+  });
+
+  it("il giorno come in un'agenda: oggi e domani per nome, gli altri con il giorno della settimana", () => {
+    expect(nomeGiorno("2026-12-23", "2026-12-23")).toEqual({ nome: "Oggi", data: "mercoledì 23 dicembre" });
+    expect(nomeGiorno("2026-12-24", "2026-12-23")).toEqual({ nome: "Domani", data: "giovedì 24 dicembre" });
+    expect(nomeGiorno("2026-12-25", "2026-12-23")).toEqual({ nome: "Venerdì", data: "25 dicembre" });
+    expect(nomeGiorno("2027-01-03", "2026-12-23")).toEqual({ nome: "Domenica", data: "3 gennaio" });
+    // A cavallo d'anno, domani resta domani.
+    expect(nomeGiorno("2027-01-01", "2026-12-31")).toEqual({ nome: "Domani", data: "venerdì 1 gennaio" });
+    // Una data passata (tra le scadute) ha il suo giorno, non «Oggi».
+    expect(nomeGiorno("2026-12-13", "2026-12-23")).toEqual({ nome: "Domenica", data: "13 dicembre" });
   });
 
   it("il periodo in parole", () => {

@@ -1,11 +1,12 @@
-// Le parti del cruscotto (/): i numeri in alto e i riquadri, uno per tema, ognuno con i
-// collegamenti alle pagine del suo modulo. Ricevono quello che il server ha già letto e calcolato
-// (src/server/moduli/cruscotto.ts, con il motore dei conti): qui non si fanno conti, si mostrano.
-// Sul telefono i riquadri vanno uno sotto l'altro nell'ordine della pagina: prima le scadenze e le
-// offerte aperte, le cose da fare oggi; poi pipeline, cassa, cantieri, rendimenti ed esiti.
-// Sul computer scadenze e offerte stanno in mezza pagina: sono elenchi a righe che vanno a capo
-// secondo la larghezza del riquadro (non tabelle a più colonne), e i dati nelle mezze colonne e
-// nelle schede dei cantieri stanno su una colonna sola, perché i numeri abbiano il loro spazio.
+// Le parti della pagina «Oggi» (/): le cose da fare oggi, i numeri, e un pannello per tema, ognuno
+// con i collegamenti alle pagine del suo modulo. Ricevono quello che il server ha già letto e
+// calcolato (src/server/moduli/cruscotto.ts, con il motore dei conti): qui non si fanno conti, si
+// mostrano. L'ordine è quello della giornata: prima le scadenze arretrate e quelle di oggi, con il
+// comando per aprirle accanto; poi i quattro numeri; poi offerte aperte e prossime scadenze,
+// operazioni, pipeline, cassa, cantieri ed esiti. Sul telefono i pannelli vanno uno sotto l'altro
+// nello stesso ordine. Scadenze e offerte sono elenchi a righe che vanno a capo secondo la
+// larghezza del pannello (non tabelle a più colonne), e i dati nelle mezze colonne e nelle schede
+// dei cantieri stanno su una colonna sola, perché i numeri abbiano il loro spazio.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatoData, formatoEuro, formatoNumero, formatoOra, formatoPercentuale } from "@/lib/formato";
@@ -166,7 +167,7 @@ export function NumeriInAlto({ dati }: { dati: DatiCruscotto }) {
   const primo = andamento[0];
   const ultimo = andamento[andamento.length - 1];
   return (
-    <GruppoKpi etichetta="Il cruscotto in numeri">
+    <GruppoKpi etichetta="I numeri di oggi">
       <Kpi
         etichetta={`Scadenze entro ${scadenze.giorni} giorni`}
         valore={<Numero valore={scadenze.totaleProssime} />}
@@ -232,11 +233,15 @@ export function NumeriInAlto({ dati }: { dati: DatiCruscotto }) {
 
 // ─── Scadenze ────────────────────────────────────────────────────────────────────────────────────
 
-function ElencoScadenze({ righe, oggi }: { righe: readonly RigaScadenza[]; oggi: string }) {
+/**
+ * Le righe delle scadenze. Di norma tutta la riga porta alla scheda (un collegamento solo, il
+ * codice dentro è testo). Con `conAzione` la riga resta ferma e il comando «Apri» sta accanto: è
+ * l'elenco delle cose da fare oggi, dove il comando si deve vedere.
+ */
+function ElencoScadenze({ righe, oggi, conAzione = false }: { righe: readonly RigaScadenza[]; oggi: string; conAzione?: boolean }) {
   return (
     <ul className={stili.scadenze}>
       {righe.map((r) => {
-        // Un collegamento per riga: tutta la riga porta alla scheda, il codice dentro è testo.
         const contenuto = (
           <>
             <span className={stili.scadenzaQuando}>
@@ -244,17 +249,43 @@ function ElencoScadenze({ righe, oggi }: { righe: readonly RigaScadenza[]; oggi:
               {r.ora ? <span className={stili.dettaglio}>ore {formatoOra(r.ora)}</span> : null}
             </span>
             <span className={stili.scadenzaCosa}>
-              <span className={stili.dettaglio}>
+              <span className={stili.scadenzaTipo}>
                 {nomeTipoScadenza(r.tipo)}
-                {r.codice ? <> · {r.codice}</> : null}
+                {r.codice ? (
+                  <>
+                    {" "}
+                    <span className={stili.codice}>{r.codice}</span>
+                  </>
+                ) : null}
               </span>
               <span className={stili.scadenzaTitolo}>{r.titolo}</span>
             </span>
-            <span className={stili.scadenzaImporto}>{r.importo !== null ? <Importo valore={r.importo} /> : null}</span>
+            {r.importo !== null ? (
+              <span className={stili.scadenzaImporto}>
+                <Importo valore={r.importo} />
+              </span>
+            ) : null}
           </>
         );
+        const chiave = `${r.fonte}:${r.fonteId}:${r.tipo}:${r.data}`;
+        if (conAzione) {
+          return (
+            <li key={chiave}>
+              <div className={stili.scadenza} data-azione="">
+                {contenuto}
+                {r.href ? (
+                  <span className={stili.scadenzaAzione}>
+                    <Pulsante href={r.href} variante="secondario" dimensione="piccolo" aria-label={`Apri: ${r.titolo}`}>
+                      Apri
+                    </Pulsante>
+                  </span>
+                ) : null}
+              </div>
+            </li>
+          );
+        }
         return (
-          <li key={`${r.fonte}:${r.fonteId}:${r.tipo}:${r.data}`}>
+          <li key={chiave}>
             {r.href ? (
               <Link href={r.href} className={stili.scadenza}>
                 {contenuto}
@@ -282,84 +313,139 @@ function TotaleVerso({ etichetta, totale, conteggio, nomi }: { etichetta: string
   );
 }
 
+/** Le scadenze di oggi: le prossime partono da oggi compreso. */
+function scadenzeDiOggi(scadenze: Scadenze): RigaScadenza[] {
+  return scadenze.prossime.filter((r) => r.data === scadenze.oggi);
+}
+
+/**
+ * Il primo pannello della pagina: le scadenze arretrate ancora aperte e quelle di oggi, ognuna con
+ * il comando per aprirla. Sono le stesse righe dello scadenzario: qui niente si calcola.
+ */
+export function DaFareOggi({ scadenze }: { scadenze: Scadenze }) {
+  const diOggi = scadenzeDiOggi(scadenze);
+  const numero = scadenze.totaleScadute + diOggi.length;
+  return (
+    <div id="da-fare" className={stili.ancora}>
+      <Riquadro
+        titolo={
+          <>
+            Da fare oggi{" "}
+            <span className={stili.conto} data-zero={numero === 0 ? "" : undefined}>
+              {numero}
+              <span className="solo-lettori">{numero === 1 ? " cosa" : " cose"}</span>
+            </span>
+          </>
+        }
+        livello={2}
+        azioni={<VaiA href="/scadenze">Scadenzario</VaiA>}
+      >
+        {numero === 0 ? (
+          <Vuoto livello={3} compatto titolo="Niente in scadenza oggi">
+            Nessuna scadenza arretrata e nessuna per oggi. Qui arrivano pagamenti, incassi, scadenze fiscali, aste, visite, prossime mosse e
+            attività dei cantieri, il giorno in cui scadono.
+          </Vuoto>
+        ) : (
+          <div className={stili.corpo}>
+            {scadenze.totaleScadute > 0 ? (
+              <section className={stili.gruppo} aria-labelledby="titolo-scadute">
+                <h3 id="titolo-scadute" className={stili.titoletto}>
+                  Scadute e ancora aperte: {scadenze.totaleScadute}
+                </h3>
+                <ElencoScadenze righe={scadenze.scadute} oggi={scadenze.oggi} conAzione />
+                {scadenze.totaleScadute > scadenze.scadute.length ? (
+                  <p className={stili.nota}>
+                    Qui le {scadenze.scadute.length} più vecchie: <Link href="/scadenze">tutte nello scadenzario</Link>.
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+            {diOggi.length > 0 ? (
+              <section className={stili.gruppo} aria-labelledby="titolo-di-oggi">
+                <h3 id="titolo-di-oggi" className={stili.titoletto}>
+                  Per oggi: {diOggi.length}
+                </h3>
+                <ElencoScadenze righe={diOggi} oggi={scadenze.oggi} conAzione />
+              </section>
+            ) : null}
+          </div>
+        )}
+      </Riquadro>
+    </div>
+  );
+}
+
+/** Le scadenze da domani alla fine del periodo scelto: quelle di oggi e le arretrate stanno in «Da fare oggi». */
 export function RiquadroScadenze({ scadenze, entro, parametri }: { scadenze: Scadenze; entro: Orizzonte; parametri: Parametri }) {
-  const inElenco = scadenze.prossime.slice(0, SCADENZE_IN_ELENCO);
-  const altre = scadenze.totaleProssime - inElenco.length;
+  const diOggi = scadenzeDiOggi(scadenze).length;
+  const dopo = scadenze.prossime.filter((r) => r.data !== scadenze.oggi);
+  const totaleDopo = scadenze.totaleProssime - diOggi;
+  const inElenco = dopo.slice(0, SCADENZE_IN_ELENCO);
+  const altre = totaleDopo - inElenco.length;
   const conTotali = scadenze.pagamenti.numero > 0 || scadenze.incassi.numero > 0;
   return (
     <div id="scadenze" className={stili.ancora}>
       <Riquadro
-        titolo="Scadenze"
+        titolo="Prossime scadenze"
         livello={2}
         className={stili.pieno}
-        azioni={<VaiA href="/scadenze">Scadenzario</VaiA>}
+        azioni={
+          <>
+            <SceltaPeriodo
+              etichetta="Scadenze da mostrare"
+              nome="entro"
+              scelte={ORIZZONTI}
+              nomi={NOMI_ORIZZONTI}
+              attiva={entro}
+              predefinita={ORIZZONTE_PREDEFINITO}
+              parametri={parametri}
+              ancora="scadenze"
+            />
+            <VaiA href="/scadenze">Scadenzario</VaiA>
+          </>
+        }
         piede={
           conTotali ? (
             <p className={stili.totali}>
               <TotaleVerso etichetta="Da pagare" totale={scadenze.daPagare} conteggio={scadenze.pagamenti} nomi={["pagamento", "pagamenti"]} />
               <TotaleVerso etichetta="Da incassare" totale={scadenze.daIncassare} conteggio={scadenze.incassi} nomi={["incasso", "incassi"]} />
-              <span className={stili.dettaglio}>fino al {formatoData(scadenze.fino)}</span>
+              <span className={stili.dettaglio}>da oggi al {formatoData(scadenze.fino)}</span>
             </p>
           ) : undefined
         }
       >
-        <div className={stili.corpo}>
-          <SceltaPeriodo
-            etichetta="Scadenze da mostrare"
-            nome="entro"
-            scelte={ORIZZONTI}
-            nomi={NOMI_ORIZZONTI}
-            attiva={entro}
-            predefinita={ORIZZONTE_PREDEFINITO}
-            parametri={parametri}
-            ancora="scadenze"
-          />
-          {scadenze.totaleScadute > 0 ? (
-            <section className={stili.gruppo} aria-labelledby="titolo-scadute">
-              <h3 id="titolo-scadute" className={stili.titoletto}>
-                Scadute e ancora aperte: {scadenze.totaleScadute}
-              </h3>
-              <ElencoScadenze righe={scadenze.scadute} oggi={scadenze.oggi} />
-              {scadenze.totaleScadute > scadenze.scadute.length ? (
-                <p className={stili.nota}>
-                  Qui le {scadenze.scadute.length} più vecchie: <Link href="/scadenze">tutte nello scadenzario</Link>.
-                </p>
-              ) : null}
-            </section>
-          ) : null}
-          {inElenco.length === 0 ? (
-            <Vuoto
-              livello={3}
-              compatto
-              titolo={`Nessuna scadenza nei prossimi ${scadenze.giorni} giorni`}
-              azione={
-                entro === "7" ? (
-                  <Pulsante href={`${conParametri("/", parametri, { entro: "30", esito: null })}#scadenze`} variante="secondario">
-                    Guarda i prossimi 30 giorni
-                  </Pulsante>
-                ) : (
-                  <Pulsante href="/scadenze" variante="secondario">
-                    Apri lo scadenzario
-                  </Pulsante>
-                )
-              }
-            >
-              Qui arrivano pagamenti, incassi, scadenze fiscali, aste, visite, prossime mosse e attività dei cantieri.
-            </Vuoto>
-          ) : (
-            <section className={stili.gruppo} aria-labelledby="titolo-prossime">
-              <h3 id="titolo-prossime" className={stili.titoletto}>
-                Da oggi al {formatoData(scadenze.fino)}: {scadenze.totaleProssime}
-              </h3>
-              <ElencoScadenze righe={inElenco} oggi={scadenze.oggi} />
-              {altre > 0 ? (
-                <p className={stili.nota}>
-                  E {plurale(altre, "altra", "altre")}: <Link href="/scadenze">apri lo scadenzario</Link>.
-                </p>
-              ) : null}
-            </section>
-          )}
-        </div>
+        {inElenco.length === 0 ? (
+          <Vuoto
+            livello={3}
+            compatto
+            titolo={diOggi > 0 ? `Dopo oggi, nessuna scadenza nei prossimi ${scadenze.giorni} giorni` : `Nessuna scadenza nei prossimi ${scadenze.giorni} giorni`}
+            azione={
+              entro === "7" ? (
+                <Pulsante href={`${conParametri("/", parametri, { entro: "30", esito: null })}#scadenze`} variante="secondario">
+                  Guarda i prossimi 30 giorni
+                </Pulsante>
+              ) : (
+                <Pulsante href="/scadenze" variante="secondario">
+                  Apri lo scadenzario
+                </Pulsante>
+              )
+            }
+          >
+            Qui arrivano pagamenti, incassi, scadenze fiscali, aste, visite, prossime mosse e attività dei cantieri.
+          </Vuoto>
+        ) : (
+          <section className={stili.gruppo} aria-labelledby="titolo-prossime">
+            <h3 id="titolo-prossime" className={stili.titoletto}>
+              Da domani al {formatoData(scadenze.fino)}: {totaleDopo}
+            </h3>
+            <ElencoScadenze righe={inElenco} oggi={scadenze.oggi} />
+            {altre > 0 ? (
+              <p className={stili.nota}>
+                E {plurale(altre, "altra", "altre")}: <Link href="/scadenze">apri lo scadenzario</Link>.
+              </p>
+            ) : null}
+          </section>
+        )}
       </Riquadro>
     </div>
   );
@@ -511,8 +597,8 @@ function Imbuto({ passi, etichetta, unita }: { passi: readonly Passo[]; etichett
         <li key={p.chiave}>
           <Link href={p.href} className={stili.passo} data-vuoto={p.numero === 0 ? "" : undefined}>
             <span className={stili.passoNome}>{p.nome}</span>
-            <svg className={stili.passoBarra} width="100%" height="10" aria-hidden="true" focusable="false">
-              {p.numero > 0 ? <rect x="0" y="0" width={`${Math.round((p.numero / massimo) * 1000) / 10}%`} height="10" /> : null}
+            <svg className={stili.passoBarra} width="100%" height="8" aria-hidden="true" focusable="false">
+              {p.numero > 0 ? <rect x="0" y="0" width={`${Math.round((p.numero / massimo) * 1000) / 10}%`} height="8" rx="4" /> : null}
             </svg>
             <span className={stili.passoNumero}>
               {p.numero}
@@ -677,7 +763,7 @@ export function RiquadroCassa({ cassa }: { cassa: Cassa }) {
 export function RiquadroCapitale({ cassa }: { cassa: Cassa }) {
   const dati: DatoGrafico[] = cassa.operazioni
     .filter((o) => o.impegnato > 0)
-    .map((o) => ({ etichetta: `${o.codice} · ${o.nome}`, breve: o.codice, valore: o.impegnato }));
+    .map((o) => ({ etichetta: `${o.codice}, ${o.nome}`, breve: o.codice, valore: o.impegnato }));
   return (
     <Riquadro titolo="Capitale" livello={2} azioni={<VaiA href="/cassa/salvadanai">Salvadanai</VaiA>}>
       {cassa.salvadanai === 0 ? (
@@ -811,7 +897,7 @@ function SchedaCantiere({ c }: { c: CantiereAttivo }) {
           nota={
             <>
               <Importo valore={m.salApprovati} decimali={0} /> su <Importo valore={m.spesaPrevista} decimali={0} />
-              {temporale === null ? " · senza date di inizio e fine non si confronta col tempo" : indietro ? " · indietro rispetto al tempo" : null}
+              {temporale === null ? ", senza date di inizio e fine non si confronta col tempo" : indietro ? ", indietro rispetto al tempo" : null}
             </>
           }
         />
@@ -982,8 +1068,8 @@ export function RiquadroRendimenti({ rendimenti, parametriEsempio }: { rendiment
 function datiEsiti(esiti: EsitiAste): DatoGrafico[] {
   const usate = new Set<string>();
   return esiti.recenti.map((e) => {
-    let etichetta = `${e.codice} · ${formatoData(e.data)}`;
-    if (usate.has(etichetta)) etichetta = `${etichetta} · ${e.esperimento}° esperimento`;
+    let etichetta = `${e.codice}, ${formatoData(e.data)}`;
+    if (usate.has(etichetta)) etichetta = `${etichetta}, ${e.esperimento}° esperimento`;
     usate.add(etichetta);
     return { etichetta, breve: e.codice, valore: e.analisi.percentualeSullaBase };
   });
@@ -994,18 +1080,27 @@ export function RiquadroEsiti({ esiti, periodo, parametri }: { esiti: EsitiAste;
   const mediana = s.medianaAggiudicazioneSuBase;
   return (
     <div id="esiti" className={stili.ancora}>
-      <Riquadro titolo="Esiti delle aste" livello={2} className={stili.pieno} azioni={<VaiA href="/aste/esiti">Tutti gli esiti</VaiA>}>
+      <Riquadro
+        titolo="Esiti delle aste"
+        livello={2}
+        className={stili.pieno}
+        azioni={
+          <>
+            <SceltaPeriodo
+              etichetta="Periodo degli esiti"
+              nome="esiti"
+              scelte={PERIODI_ESITI}
+              nomi={NOMI_PERIODI_ESITI}
+              attiva={periodo}
+              predefinita={PERIODO_ESITI_PREDEFINITO}
+              parametri={parametri}
+              ancora="esiti"
+            />
+            <VaiA href="/aste/esiti">Tutti gli esiti</VaiA>
+          </>
+        }
+      >
         <div className={stili.corpo}>
-          <SceltaPeriodo
-            etichetta="Periodo degli esiti"
-            nome="esiti"
-            scelte={PERIODI_ESITI}
-            nomi={NOMI_PERIODI_ESITI}
-            attiva={periodo}
-            predefinita={PERIODO_ESITI_PREDEFINITO}
-            parametri={parametri}
-            ancora="esiti"
-          />
           {s.totale === 0 ? (
             <Vuoto
               livello={3}

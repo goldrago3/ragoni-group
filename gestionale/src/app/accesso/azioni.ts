@@ -48,6 +48,8 @@ export async function verifica(_prima: StatoModulo, dati: FormData): Promise<Sta
     if (esito.messaggio === MESSAGGI.sessione || esito.messaggio === MESSAGGI.troppi) {
       redirect(`/accesso?errore=${esito.messaggio === MESSAGGI.troppi ? "troppi" : "sessione"}`);
     }
+    // Il recupero della password con il permesso scaduto: si riparte da un link nuovo.
+    if (esito.messaggio === MESSAGGI.link) redirect("/accesso/nuova-password?errore=link");
     return { messaggio: esito.messaggio };
   }
   redirect(esito.destinazione);
@@ -65,9 +67,13 @@ async function codiceDemo(): Promise<string | undefined> {
 export async function passoMfa(prima: StatoAttivazione, dati: FormData): Promise<StatoAttivazione> {
   if (testo(dati, "passo", 20) === "inizia" || prima.fase !== "codice") {
     try {
-      const attivazione = await iniziaAttivazione();
-      if (!attivazione) redirect("/accesso?errore=sessione");
-      return { fase: "codice", attivazione, codiceDimostrativo: await codiceDemo() };
+      const inizio = await iniziaAttivazione();
+      if (!inizio.ok) {
+        // Con un'app già attiva decide la pagina: alla seconda verifica, o a casa se il codice c'è già.
+        const da = testo(dati, "da");
+        redirect(inizio.motivo === "attiva" ? `/accesso/mfa${da ? `?da=${encodeURIComponent(da)}` : ""}` : "/accesso?errore=sessione");
+      }
+      return { fase: "codice", attivazione: inizio.attivazione, codiceDimostrativo: await codiceDemo() };
     } catch (errore) {
       // redirect() funziona lanciando un errore: va lasciato passare.
       unstable_rethrow(errore);
@@ -97,7 +103,11 @@ export async function sceltaPasswordInvito(_prima: StatoModulo, dati: FormData):
   const password = testo(dati, "password", 200);
   if (password !== testo(dati, "conferma", 200)) return { messaggio: "Le due password non coincidono." };
   const esito = await accettaInvito(password);
-  if (!esito.ok) return { messaggio: esito.messaggio };
+  if (!esito.ok) {
+    // Invito non più valido, o sessione che non viene dal suo link: il modulo non serve più.
+    if (esito.messaggio === MESSAGGI.invito) redirect("/accesso/invito?errore=link");
+    return { messaggio: esito.messaggio };
+  }
   redirect(esito.destinazione);
 }
 
@@ -117,6 +127,12 @@ export async function sceltaPasswordNuova(_prima: StatoModulo, dati: FormData): 
   const password = testo(dati, "password", 200);
   if (password !== testo(dati, "conferma", 200)) return { messaggio: "Le due password non coincidono." };
   const esito = await scegliPassword(password);
-  if (!esito.ok) return { messaggio: esito.messaggio };
+  if (!esito.ok) {
+    // Senza il permesso del link (scaduto, o sessione nata altrove) si riparte da un link nuovo;
+    // senza sessione, dall'accesso.
+    if (esito.messaggio === MESSAGGI.link) redirect("/accesso/nuova-password?errore=link");
+    if (esito.messaggio === MESSAGGI.sessione) redirect("/accesso?errore=sessione");
+    return { messaggio: esito.messaggio };
+  }
   redirect(esito.destinazione);
 }

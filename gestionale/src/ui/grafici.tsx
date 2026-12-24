@@ -95,8 +95,8 @@ export function BarraAvanzamento({
         className={stili.barraTraccia}
       >
         <svg width="100%" height="12" aria-hidden="true" focusable="false">
-          <rect className={stili.binario} x="0" y="5.5" width="100%" height="1" />
-          <rect className={stili.pieno} x="0" y="3" width={`${pieno}%`} height="6" />
+          <rect className={stili.binario} x="0" y="3" width="100%" height="6" rx="3" />
+          <rect className={stili.pieno} x="0" y="3" width={`${pieno}%`} height="6" rx="3" />
           {tacca !== null ? <rect className={stili.taccaRiferimento} x={`${tacca}%`} y="0" width="2" height="12" transform="translate(-1 0)" /> : null}
         </svg>
       </div>
@@ -196,7 +196,7 @@ export function GraficoBarre({ titolo, dati, orientamento = "orizzontale", forma
               </span>
               <svg className={stili.rigaBarra} width="100%" height="14" aria-hidden="true" focusable="false">
                 {larghezza > 0 ? (
-                  <rect className={stili.barraDato} x={`${x}%`} y="1" width={`${larghezza}%`} height="12">
+                  <rect className={stili.barraDato} x={`${x}%`} y="1" width={`${larghezza}%`} height="12" rx="3">
                     <title>{`${dato.etichetta}: ${scritto}`}</title>
                   </rect>
                 ) : null}
@@ -281,6 +281,7 @@ function Istogramma({ titolo, dati, formato, riferimento, nota, minimo, massimo,
                 y={cima}
                 width={`${c(passo - spazio * 2)}%`}
                 height={Math.max(c(fondo - cima), 1)}
+                rx="3"
               >
                 <title>{`${dato.etichetta}: ${dato.testo ?? formatta(dato.valore, formato)}`}</title>
               </rect>

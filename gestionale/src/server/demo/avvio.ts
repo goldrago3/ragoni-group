@@ -32,6 +32,9 @@ const SCHEMA_DEMO = `
     id uuid primary key default gen_random_uuid(),
     utente_id uuid not null references auth.users (id) on delete cascade,
     aal text not null default 'aal1' check (aal in ('aal1', 'aal2')),
+    -- Nata scrivendo la password (true) o da un link d'invito o di recupero (false): come il
+    -- metodo «password» nel claim amr di Supabase.
+    con_password boolean not null default false,
     creata_il timestamptz not null default now(),
     scade_il timestamptz not null,
     revocata_il timestamptz
@@ -70,10 +73,22 @@ async function seminaUtenti(pg: PGlite): Promise<void> {
   `);
 }
 
-/** Prepara lo schema demo, le persone e i dati, se il database è nuovo. */
+/**
+ * Quello che lo schema demo ha avuto dopo la sua prima versione, per i database dimostrativi già
+ * creati (le migrazioni vere si aggiornano da sole, questo schema no). Le sessioni aperte prima
+ * restano «non dalla password»: chi era dentro rientra.
+ */
+const AGGIORNAMENTI_DEMO = `
+  alter table demo.sessioni add column if not exists con_password boolean not null default false;
+`;
+
+/** Prepara lo schema demo, le persone e i dati, se il database è nuovo; se c'è già, lo aggiorna. */
 export async function preparaDemo(pg: PGlite): Promise<void> {
   const gia = await pg.query<{ esiste: boolean }>("select to_regclass('demo.credenziali') is not null as esiste");
-  if (gia.rows[0]?.esiste) return;
+  if (gia.rows[0]?.esiste) {
+    await pg.exec(AGGIORNAMENTI_DEMO);
+    return;
+  }
   await pg.exec("begin");
   try {
     await pg.exec(SCHEMA_DEMO);

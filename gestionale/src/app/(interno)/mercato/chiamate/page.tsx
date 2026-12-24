@@ -63,13 +63,8 @@ function RigaImmobile({ riga, oggi }: { riga: RigaChiamata; oggi: string }) {
         </p>
         {riga.prossimaMossa || riga.quando ? (
           <p className={stili.mossa}>
-            {riga.prossimaMossa ?? "Prossima mossa"}
-            {riga.quando ? (
-              <>
-                {" · "}
-                <DataRelativa valore={riga.quando} tipo="scadenza" oggi={oggi} />
-              </>
-            ) : null}
+            <span>{riga.prossimaMossa ?? "Prossima mossa"}</span>
+            {riga.quando ? <DataRelativa valore={riga.quando} tipo="scadenza" oggi={oggi} /> : null}
           </p>
         ) : null}
       </div>

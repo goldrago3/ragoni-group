@@ -1,10 +1,15 @@
 // La ricerca globale sul database vero: parole in qualsiasi ordine, codici brevi, e ognuno
-// trova solo ciò che le policy gli mostrano.
+// trova solo ciò che le policy gli mostrano. In fondo: il dettaglio di ogni risultato esce dalla
+// vista già in parole (0047), le stesse che il gestionale usa nelle sue pagine.
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NOMI_CANALI, NOMI_STATI_CANTIERE, NOMI_STATI_OPERAZIONE } from "@/app/(interno)/immobili/valori";
+import { CATEGORIE, NOMI_CATEGORIE, nomiCategorie } from "@/app/(interno)/rubrica/valori";
 import { compila } from "@/server/db/sql";
+import { NOMI_TIPI_DOCUMENTO } from "@/server/documenti";
 import { queryRicerca } from "@/server/ricerca";
-import { BENI, CANTIERI, come, creaDatabaseDiProva, type Chi } from "./aiuto";
+import { BENI, CANTIERI, come, CONTATTI, creaDatabaseDiProva, OPERAZIONI, type Chi } from "./aiuto";
+import { valoriAmmessi } from "./moduli/aiuto-moduli";
 
 let pg: PGlite;
 
@@ -119,5 +124,81 @@ describe("offerte, incarichi, fatture e documenti nella ricerca (0041)", () => {
     // Il tecnico del cantiere A trova la planimetria che può vedere, non il documento d'identità.
     expect(diTipo(await cerca("tecnico", "planimetria"), "documento").map((r) => r.titolo)).toEqual(["Planimetria cantiere A"]);
     expect(diTipo(await cerca("tecnico", "identità"), "documento")).toEqual([]);
+  });
+});
+
+// La vista ripete le parole del gestionale (non può leggerle dal codice). Qui si prova che siano
+// le stesse, per ogni valore che il database accetta: chi aggiunge un canale, uno stato, una
+// categoria o un tipo di documento e dimentica la vista lo scopre da questa prova.
+describe("il dettaglio esce dalla vista già in parole (0047)", () => {
+  /**
+   * Il dettaglio di una riga dopo averle dato un valore. Scrive il proprietario del database, senza
+   * trigger (il percorso degli stati qui non interessa), e poi annulla tutto.
+   */
+  async function dettaglioCon(tipo: string, tabella: string, colonna: string, id: string, valore: string): Promise<string | null> {
+    await pg.exec("begin");
+    try {
+      await pg.exec("set local session_replication_role = replica");
+      await pg.query(`update public.${tabella} set ${colonna} = $1${colonna === "categorie" ? "::text[]" : ""} where id = $2`, [valore, id]);
+      const esito = await pg.query<{ dettaglio: string | null }>(
+        "select dettaglio from public.ricerca_globale where tipo = $1 and id = $2",
+        [tipo, id],
+      );
+      expect(esito.rows, `${tabella}.${colonna} = ${valore}`).toHaveLength(1);
+      return esito.rows[0]?.dettaglio ?? null;
+    } finally {
+      await pg.exec("rollback");
+    }
+  }
+
+  const dettaglioCategorie = (categorie: readonly string[]) =>
+    dettaglioCon("contatto", "contatti", "categorie", CONTATTI.agente, `{${categorie.join(",")}}`);
+
+  it("canale, stato e tipo di documento: ogni valore del database ha il nome che usa il gestionale", async () => {
+    const documento = await pg.query<{ id: string }>("select id from public.documenti order by creato_il, id limit 1");
+    const casi: { tipo: string; tabella: string; colonna: string; id: string; nomi: Record<string, string> }[] = [
+      { tipo: "bene", tabella: "beni", colonna: "canale", id: BENI.mercato, nomi: NOMI_CANALI },
+      { tipo: "operazione", tabella: "operazioni", colonna: "stato", id: OPERAZIONI.o1, nomi: NOMI_STATI_OPERAZIONE },
+      { tipo: "cantiere", tabella: "cantieri", colonna: "stato", id: CANTIERI.a, nomi: NOMI_STATI_CANTIERE },
+      { tipo: "documento", tabella: "documenti", colonna: "tipo", id: documento.rows[0]?.id ?? "", nomi: NOMI_TIPI_DOCUMENTO },
+    ];
+    for (const caso of casi) {
+      const dove = `${caso.tabella}.${caso.colonna}`;
+      const valori = await valoriAmmessi(pg, caso.tabella, caso.colonna);
+      // Gli stessi valori nel vincolo del database e nell'elenco dei nomi.
+      expect(valori, dove).toEqual(Object.keys(caso.nomi).sort());
+      for (const valore of valori) {
+        expect(await dettaglioCon(caso.tipo, caso.tabella, caso.colonna, caso.id, valore), `${dove} = ${valore}`).toBe(caso.nomi[valore]);
+      }
+    }
+  });
+
+  it("rubrica: le categorie con il loro nome, nell'ordine della rubrica e una volta sola", async () => {
+    for (const categoria of CATEGORIE) {
+      expect(await dettaglioCategorie([categoria]), categoria).toBe(NOMI_CATEGORIE[categoria]);
+    }
+    // Tutte, scritte al contrario e con un doppione: escono in ordine, ognuna una volta.
+    expect(await dettaglioCategorie([...CATEGORIE].reverse().concat("agente"))).toBe(nomiCategorie(CATEGORIE));
+    expect(await dettaglioCategorie(["venditore", "agente"])).toBe("Agente immobiliare, Venditore privato");
+    // Chi non ha categorie non ha dettaglio (prima della 0047 era un testo vuoto).
+    expect(await dettaglioCategorie([])).toBeNull();
+  });
+
+  it("chi cerca legge le parole, con i suoi permessi di sempre", async () => {
+    const luogo = await cerca("socio", "inventata borgo via 3");
+    expect(diTipo(luogo, "bene").map((r) => r.dettaglio)).toEqual(["Mercato libero"]);
+    const stati = await come<{ operazione: string; cantiere: string }>(
+      pg,
+      "socio",
+      `select (select o.stato from public.operazioni o where o.bene_id = $1) as operazione,
+         (select c.stato from public.cantieri c where c.bene_id = $1 order by c.codice limit 1) as cantiere`,
+      [BENI.operazione],
+    );
+    expect(diTipo(luogo, "operazione").map((r) => r.dettaglio)).toEqual([NOMI_STATI_OPERAZIONE[stati.righe[0]?.operazione ?? ""]]);
+    expect(diTipo(luogo, "cantiere")[0]?.dettaglio).toBe(NOMI_STATI_CANTIERE[stati.righe[0]?.cantiere ?? ""]);
+    expect(diTipo(await cerca("socio", "agente immaginario"), "contatto").map((r) => r.dettaglio)).toEqual(["Agente immobiliare"]);
+    expect(diTipo(await cerca("socio", "cantiere planimetria"), "documento").map((r) => r.dettaglio)).toEqual(["Planimetria"]);
+    // Anche fuori dagli interni: il tecnico del cantiere A legge il tipo del documento che può vedere.
+    expect(diTipo(await cerca("tecnico", "planimetria"), "documento").map((r) => r.dettaglio)).toEqual(["Planimetria"]);
   });
 });

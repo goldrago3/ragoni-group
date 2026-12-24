@@ -27,7 +27,7 @@ function persona(ruolo: "investitore" | "cliente", lingua: "it" | "en" = "it"): 
     aal: "aal2",
     mfaAttiva: false,
     sessioneId: "sessione-prova",
-    identita: { tipo: "utente", utenteId: id, aal: "aal2", canale: "web" },
+    identita: { tipo: "utente", utenteId: id, aal: "aal2", mfaAttiva: false, canale: "web" },
     eAdmin: false,
   };
 }

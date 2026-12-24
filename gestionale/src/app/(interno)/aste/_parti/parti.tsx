@@ -191,12 +191,11 @@ export function MenuLotto({ lotto, torna }: { lotto: LottoDelMenu; torna: string
   );
 }
 
-/** Parametri mancanti o ancora di esempio: si dice accanto ai numeri che ne dipendono. */
+/**
+ * Parametri mancanti: si dice accanto ai numeri che ne dipendono. Che quelli in vigore siano
+ * ancora di esempio lo dice già l'avviso in testa a ogni pagina (layout delle pagine interne).
+ */
 export function AvvisoParametri({ parametri }: { parametri: ParametriModulo }) {
-  const diEsempio = [
-    parametri.diEsempio.aste ? "aste (offerta minima e ribasso)" : null,
-    parametri.diEsempio.maxVeloce ? "max veloce" : null,
-  ].filter((gruppo): gruppo is string => gruppo !== null);
   return (
     <>
       {parametri.mancano ? (
@@ -210,11 +209,6 @@ export function AvvisoParametri({ parametri }: { parametri: ParametriModulo }) {
           }
         >
           {parametri.mancano} Triage, offerte minime calcolate e max veloce restano vuoti finché non ci sono.
-        </Avviso>
-      ) : null}
-      {diEsempio.length > 0 ? (
-        <Avviso tipo="attenzione" variante="striscia" titolo="Parametri di esempio">
-          Valori di esempio per: {diEsempio.join(", ")}. Triage, offerte minime calcolate e max veloce non sono ancora quelli veri.
         </Avviso>
       ) : null}
     </>

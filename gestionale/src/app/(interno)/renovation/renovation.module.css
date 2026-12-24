@@ -21,6 +21,7 @@
 .persona {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
   min-width: 9rem;
 }
@@ -122,8 +123,10 @@
   gap: var(--spazio-5);
   max-width: 48rem;
   padding: var(--spazio-5) var(--spazio-4);
-  border: var(--filo);
+  border: 1px solid var(--bordo);
   background: var(--bianco);
+  border-radius: var(--raggio-scheda);
+  box-shadow: var(--ombra-1);
 }
 
 @media (min-width: 48rem) {

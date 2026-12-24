@@ -32,11 +32,12 @@
   gap: var(--spazio-1);
   min-height: 64px;
   padding: var(--spazio-3) var(--spazio-4);
-  border: var(--filo);
-  border-left: 3px solid var(--nero);
+  border: 1px solid var(--bordo);
   background: var(--bianco);
   color: inherit;
   text-decoration: none;
+  border-radius: var(--raggio-scheda);
+  box-shadow: var(--ombra-1);
 }
 
 .scheda[data-in-corso] {
@@ -136,12 +137,13 @@
   gap: var(--spazio-2);
   min-height: 48px;
   padding: 0 18px;
-  border: var(--filo-nero);
+  border: 1px solid var(--bordo-forte);
   background: var(--bianco);
   color: var(--nero);
   font-size: var(--t-base);
   font-weight: 550;
   cursor: pointer;
+  border-radius: var(--raggio-controllo);
 }
 
 .daGalleria:has(:focus-visible),
@@ -248,13 +250,14 @@
   gap: var(--spazio-2);
   min-height: 48px;
   padding: 0 18px;
-  border: var(--filo-nero);
+  border: 1px solid var(--nero);
   background: var(--nero);
   color: var(--bianco);
   font-size: var(--t-base);
   font-weight: 550;
   white-space: nowrap;
   cursor: pointer;
+  border-radius: var(--raggio-controllo);
 }
 
 .contatore {
@@ -304,7 +307,10 @@
 .valori {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border: var(--filo-nero);
+  border: 1px solid var(--bordo-forte);
+  border-radius: var(--raggio-scheda);
+  overflow: hidden;
+  background: var(--bianco);
 }
 
 .valore {
@@ -508,7 +514,8 @@
 .senzaScript {
   margin: 0;
   padding: var(--spazio-3) var(--spazio-4);
-  border-left: 3px solid var(--ambra);
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-controllo);
   background: var(--carta);
   font-size: var(--t-piccolo);
 }

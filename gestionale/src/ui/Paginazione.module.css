@@ -4,14 +4,13 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--spazio-3) var(--spazio-5);
-  margin-top: var(--spazio-5);
+  margin-top: var(--spazio-4);
 }
 
 .conteggio,
 .soloConteggio {
   color: var(--grigio);
   font-size: var(--t-piccolo);
-  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .soloConteggio {
@@ -32,21 +31,23 @@
   justify-content: center;
   min-width: 36px;
   min-height: 36px;
+  border-radius: var(--raggio-controllo);
   font-size: var(--t-tabella);
-  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 520;
   text-decoration: none;
+  transition: background-color var(--passo) var(--curva);
 }
 
 .pagina:hover,
 a.freccia:hover {
-  background: var(--carta);
+  background: var(--sopra);
 }
 
+/* La pagina aperta: inchiostro pieno. */
 .pagina[aria-current="page"] {
   background: var(--nero);
   color: var(--bianco);
-  font-weight: 600;
-  --anello: var(--nero);
+  font-weight: 650;
 }
 
 .salto {
@@ -59,7 +60,7 @@ a.freccia:hover {
 }
 
 .freccia[aria-disabled="true"] {
-  color: var(--grigio-chiaro);
+  color: var(--bordo-campo);
 }
 
 /* Il testo «Pagina 3 di 12» serve solo sul telefono. */
@@ -88,8 +89,10 @@ a.freccia:hover {
 
   .passi {
     justify-content: space-between;
-    border-top: var(--filo);
-    border-bottom: var(--filo);
+    padding: 4px;
+    border: 1px solid var(--bordo);
+    border-radius: var(--raggio-scheda);
+    background: var(--bianco);
   }
 
   .numero {
@@ -99,7 +102,6 @@ a.freccia:hover {
   .posizione {
     display: block;
     font-size: var(--t-tabella);
-    font-variant-numeric: tabular-nums lining-nums;
   }
 
   .freccia {

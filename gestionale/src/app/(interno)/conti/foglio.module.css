@@ -1,0 +1,978 @@
+/*
+ * Il foglio del Calcolo ROI: la schermata dove si lavora al posto del foglio di calcolo.
+ *
+ * Regola del colore: il giallo dice «qui scrivi tu», come le celle gialle dei fogli, e si usa solo
+ * qui; tutto quello che non è giallo lo calcola il gestionale. Verde, ambra e rosso restano agli
+ * esiti. Le due colonne Target e Best hanno la stessa larghezza in tutti i pannelli, così le cifre
+ * stanno in colonna dall'elenco delle unità fino al ROI.
+ */
+
+.modulo {
+  --colonna-scenario: 128px;
+  --giallo-bordo: #a08410; /* contorno delle celle gialle: 3,6:1 sul bianco (WCAG 1.4.11) */
+  --alta-cella: 38px;
+  display: grid;
+  gap: var(--spazio-5);
+  min-width: 0;
+}
+
+/* ---------- Le due viste: acquisto e cessione del preliminare ---------- */
+
+.barraViste {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-3) var(--spazio-5);
+}
+
+.viste {
+  display: inline-flex;
+  gap: 2px;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: var(--raggio-pillola);
+  background: var(--pietra);
+}
+
+.vista {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--raggio-pillola);
+  background: transparent;
+  color: var(--grigio);
+  font: inherit;
+  font-size: var(--t-base);
+  font-weight: 560;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color var(--passo) var(--curva),
+    color var(--passo) var(--curva);
+}
+
+.vista[aria-pressed="true"] {
+  background: var(--bianco);
+  box-shadow: var(--ombra-1);
+  color: var(--nero);
+}
+
+@media (hover: hover) {
+  .vista:hover {
+    color: var(--nero);
+  }
+}
+
+.notaViste {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+}
+
+/* ---------- Disposizione: il foglio a sinistra, il risultato fermo a destra ---------- */
+
+.disposizione {
+  display: grid;
+  gap: var(--spazio-5);
+  align-items: start;
+  min-width: 0;
+}
+
+.colonna {
+  display: grid;
+  gap: var(--spazio-5);
+  min-width: 0;
+}
+
+.colonna[hidden] {
+  display: none;
+}
+
+@media (min-width: 1240px) {
+  .disposizione {
+    grid-template-columns: minmax(0, 1fr) 352px;
+  }
+
+  .risultato {
+    position: sticky;
+    top: calc(var(--sopra-fisso) + 16px);
+    max-height: calc(100vh - var(--sopra-fisso) - 128px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* ---------- Campi con l'etichetta sopra (immobile, parametri, cessione) ---------- */
+
+.campi {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+  gap: 14px var(--spazio-4);
+}
+
+.campi[data-larghi] {
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+}
+
+/* Nella cessione sotto i campi comincia subito il conto: un respiro tra le due cose. */
+.campi[data-sopra-conto] {
+  margin-bottom: var(--spazio-5);
+}
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.campo[data-doppio] {
+  grid-column: span 2;
+}
+
+.etichettaCampo {
+  font-size: var(--t-piccolo);
+  font-weight: 560;
+  line-height: 1.35;
+}
+
+.aiutoCampo {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  line-height: 1.4;
+}
+
+.coppiaCampi {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sottoEtichetta {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 500;
+}
+
+/* ---------- La cella gialla ---------- */
+
+.cella {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.campoCella {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--alta-cella, 38px);
+  padding: 0 10px;
+  border: 1px solid var(--giallo-bordo, #a08410);
+  border-radius: 8px;
+  background: var(--giallo-tenue);
+  color: var(--nero);
+  font: inherit;
+  font-size: var(--t-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: right;
+  appearance: none;
+  transition:
+    border-color var(--passo) var(--curva),
+    box-shadow var(--passo) var(--curva);
+}
+
+.campoCella[data-testo] {
+  font-variant-numeric: normal;
+  text-align: left;
+}
+
+.campoCella::placeholder {
+  color: var(--grigio);
+  font-weight: 400;
+  opacity: 1;
+}
+
+.campoCella:focus-visible {
+  border-color: var(--nero);
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--nero),
+    var(--alone);
+}
+
+.cella[data-errore] .campoCella {
+  border-color: var(--rosso);
+  box-shadow: 0 0 0 1px var(--rosso);
+}
+
+.cella[data-unita] .campoCella {
+  padding-right: 38px;
+}
+
+.unitaCella {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  display: grid;
+  height: var(--alta-cella, 38px);
+  place-items: center;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  pointer-events: none;
+}
+
+.erroreCella {
+  display: block;
+  margin-top: 4px;
+  color: var(--rosso);
+  font-size: var(--t-micro);
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+}
+
+/* La tendina dentro una cella gialla (regime, canale). */
+.sceltaCella {
+  padding-right: 32px;
+  font-variant-numeric: normal;
+  text-align: left;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.frecciaCella {
+  position: absolute;
+  top: calc((var(--alta-cella, 38px) - 16px) / 2);
+  right: 10px;
+  color: var(--grigio);
+  pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .modulo {
+    --alta-cella: 44px;
+  }
+
+  .campoCella {
+    font-size: var(--t-campo);
+  }
+}
+
+/* ---------- Le unità che si vendono ---------- */
+
+.unita {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.testaUnita,
+.rigaUnita,
+.piedeUnita {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px var(--colonna-scenario, 128px) var(--colonna-scenario, 128px);
+  gap: 0 8px;
+  align-items: center;
+}
+
+.testaUnita {
+  padding-bottom: 10px;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 560;
+}
+
+.testaUnita > :not(:first-child),
+.piedeUnita > :not(:first-child) {
+  text-align: right;
+}
+
+.rigaUnita {
+  padding: 5px 0;
+  border-top: 1px solid var(--bordo);
+}
+
+.nomeUnita {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+}
+
+.nomeUnita > .cella {
+  flex: 1;
+}
+
+.togli {
+  display: grid;
+  flex-shrink: 0;
+  width: 30px;
+  height: var(--alta-cella, 38px);
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--grigio);
+  cursor: pointer;
+}
+
+.togli:disabled {
+  color: var(--grigio-chiaro);
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .togli:not(:disabled):hover {
+    background: var(--sopra);
+    color: var(--nero);
+  }
+}
+
+.didascalia {
+  display: none;
+}
+
+.piedeUnita {
+  padding: 10px 0;
+  border-top: 1px solid var(--bordo-forte);
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+
+.piedeUnita > :not(:first-child) {
+  padding-right: 11px;
+}
+
+.piedeUnita[data-secondario] {
+  padding: 0 0 4px;
+  border-top: 0;
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+  font-weight: 400;
+}
+
+.sottoElenco {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spazio-3);
+  margin-top: var(--spazio-3);
+}
+
+/* ---------- La tabella del conto: voci in riga, Target e Best in colonna ---------- */
+
+.foglio {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--t-base);
+}
+
+.colonnaScenario {
+  width: calc(var(--colonna-scenario, 128px) + 8px);
+}
+
+.foglio thead th {
+  padding: 0 0 10px;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 560;
+  text-align: right;
+}
+
+.foglio thead th:first-child {
+  text-align: left;
+}
+
+.foglio thead .testaScenario {
+  padding-right: 11px;
+}
+
+.gruppo th {
+  padding: 22px 0 8px;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 600;
+  text-align: left;
+}
+
+.foglio tbody:first-of-type .gruppo th {
+  padding-top: 4px;
+}
+
+.riga > th,
+.riga > td {
+  padding: 5px 0;
+  border-top: 1px solid var(--bordo);
+  vertical-align: middle;
+}
+
+.riga > td {
+  padding-left: 8px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.voce {
+  padding-right: 12px;
+  font-weight: 440;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.notaVoce {
+  display: block;
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+/* Le cifre calcolate stanno in colonna con quelle scritte nelle celle (10 px di margine più il bordo). */
+.riga > .calcolata {
+  height: calc(var(--alta-cella, 38px) + 10px);
+  padding-right: 11px;
+}
+
+.riga[data-tipo="dettaglio"] > .voce {
+  padding-left: 20px;
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+}
+
+.riga[data-tipo="dettaglio"] > td {
+  color: var(--grigio);
+}
+
+.riga[data-tipo="totale"] > th,
+.riga[data-tipo="totale"] > td {
+  border-top-color: var(--bordo-forte);
+  font-weight: 620;
+}
+
+.riga[data-tipo="risultato"] > th,
+.riga[data-tipo="risultato"] > td {
+  font-size: var(--t-medio);
+  font-weight: 660;
+}
+
+.riga[data-compatta] > .calcolata {
+  height: 38px;
+}
+
+.segnoStima {
+  margin-left: 6px;
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 400;
+}
+
+.scorrimento {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.nota {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  line-height: 1.5;
+}
+
+.nota + .nota {
+  margin-top: 4px;
+}
+
+/* ---------- Pannello che si apre (parametri, altre superfici) ---------- */
+
+.apribile {
+  min-width: 0;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-pannello);
+  background: var(--bianco);
+  box-shadow: var(--ombra-2);
+}
+
+.apribile[data-interno] {
+  border: 0;
+  border-top: 1px solid var(--bordo);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.apribileTitolo {
+  display: flex;
+  gap: var(--spazio-3);
+  align-items: center;
+  justify-content: space-between;
+  min-height: 60px;
+  padding: 12px 24px;
+  border-radius: var(--raggio-pannello);
+  cursor: pointer;
+  list-style: none;
+}
+
+.apribile[data-interno] > .apribileTitolo {
+  min-height: var(--tocco);
+  padding: 10px 0;
+  border-radius: 8px;
+}
+
+.apribileTitolo::-webkit-details-marker {
+  display: none;
+}
+
+.apribileNome {
+  font-family: var(--titoli);
+  font-size: var(--t-sezione);
+  font-stretch: var(--largo);
+  font-weight: var(--peso-titoli);
+  letter-spacing: -0.012em;
+  line-height: 1.2;
+}
+
+.apribile[data-interno] .apribileNome {
+  font-family: var(--testi);
+  font-size: var(--t-base);
+  font-stretch: normal;
+  font-weight: 560;
+  letter-spacing: 0;
+}
+
+.apribileRiassunto {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apribileFreccia {
+  flex-shrink: 0;
+  color: var(--grigio);
+  transition: transform var(--passo) var(--curva);
+}
+
+.apribile[open] > .apribileTitolo .apribileFreccia {
+  transform: rotate(180deg);
+}
+
+.apribileCorpo {
+  display: grid;
+  gap: var(--spazio-4);
+  padding: 4px 24px 24px;
+}
+
+.apribile[data-interno] > .apribileCorpo {
+  padding: 4px 0 var(--spazio-4);
+}
+
+/* ---------- Il pannello del risultato ---------- */
+
+.risultato {
+  display: grid;
+  gap: var(--spazio-4);
+  min-width: 0;
+  padding: 22px 22px 20px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-pannello);
+  background: var(--bianco);
+  box-shadow: var(--ombra-2);
+}
+
+.risultatoTesta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spazio-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.risultatoTitolo {
+  font-family: var(--titoli);
+  font-size: var(--t-medio);
+  font-stretch: var(--largo);
+  font-weight: var(--peso-titoli);
+  letter-spacing: -0.012em;
+}
+
+.primo {
+  display: grid;
+  gap: 2px;
+}
+
+.primoEtichetta {
+  color: var(--grigio);
+  font-size: var(--t-piccolo);
+  font-weight: 560;
+}
+
+/* Il numero che decide: grande, nel carattere dei titoli (mai cifre tabellari qui). */
+.primoNumero {
+  font-family: var(--titoli);
+  font-size: clamp(2.75rem, 2.2rem + 1.4vw, 3.375rem);
+  font-stretch: var(--largo);
+  font-weight: 680;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+}
+
+.primoNumero[data-tono="positivo"] {
+  color: var(--verde);
+}
+
+.primoNumero[data-tono="attenzione"] {
+  color: var(--ambra);
+}
+
+.primoNumero[data-tono="negativo"] {
+  color: var(--rosso);
+}
+
+.primoNumero[data-tono="spento"] {
+  color: var(--grigio);
+}
+
+.primoSotto {
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+  line-height: 1.45;
+}
+
+.confronto {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-tabella);
+}
+
+.confronto th,
+.confronto td {
+  padding: 7px 0;
+  border-top: 1px solid var(--bordo);
+}
+
+.confronto thead .confrontoVuota {
+  border-top: 0;
+}
+
+.confronto thead th {
+  padding-top: 0;
+  border-top: 0;
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 560;
+  text-align: right;
+}
+
+.confronto tbody th {
+  font-weight: 440;
+  text-align: left;
+}
+
+.confronto td {
+  width: 26%;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.soglie {
+  display: grid;
+  margin: 0;
+}
+
+.soglia {
+  display: flex;
+  gap: var(--spazio-3);
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--bordo);
+}
+
+.soglia dt {
+  font-size: var(--t-tabella);
+  font-weight: 560;
+}
+
+.sogliaNota {
+  display: block;
+  color: var(--grigio);
+  font-size: var(--t-micro);
+  font-weight: 400;
+}
+
+.soglia dd {
+  margin: 0;
+  font-family: var(--titoli);
+  font-size: 1.375rem;
+  font-stretch: var(--largo);
+  font-weight: 660;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.verifiche {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: var(--spazio-3) 0 0;
+  border-top: 1px solid var(--bordo);
+  list-style: none;
+}
+
+.verifica {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: var(--t-piccolo);
+  line-height: 1.4;
+}
+
+/* Il segno sta a metà della prima riga di testo (riga di 1,4 em, segno di 10 px). */
+.verifica > :first-child {
+  flex-shrink: 0;
+  margin: calc((1.4em - 10px) / 2) 0 0;
+}
+
+.verificaNome {
+  font-weight: 560;
+}
+
+.avvisiMotore {
+  border-top: 1px solid var(--bordo);
+}
+
+.avvisiMotore > summary {
+  display: flex;
+  gap: var(--spazio-2);
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--tocco);
+  font-size: var(--t-piccolo);
+  font-weight: 560;
+  cursor: pointer;
+  list-style: none;
+}
+
+.avvisiMotore > summary::-webkit-details-marker {
+  display: none;
+}
+
+.avvisiMotore[open] > summary .apribileFreccia {
+  transform: rotate(180deg);
+}
+
+/* Preventivo o definitivo: si sceglie accanto a «Salva», col nome della versione che nasce. */
+.salvaCome {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+
+.salvaComeNome {
+  color: var(--grigio);
+  font-size: var(--t-tabella);
+  white-space: nowrap;
+}
+
+.salvaComeCella {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+.salvaComeScelta {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 34px 0 14px;
+  border: 1px solid var(--bordo-campo);
+  border-radius: var(--raggio-controllo);
+  background: var(--bianco);
+  color: var(--nero);
+  font: inherit;
+  font-size: var(--t-base);
+  font-weight: 560;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+
+.salvaComeScelta:focus-visible {
+  border-color: var(--nero);
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--nero),
+    var(--alone);
+}
+
+.salvaComeFreccia {
+  position: absolute;
+  top: calc(50% - 8px);
+  right: 12px;
+  color: var(--grigio);
+  pointer-events: none;
+}
+
+/* La riga in fondo, accanto a «Salva»: i numeri che contano sempre sotto gli occhi. */
+.inBreve {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px var(--spazio-4);
+  align-items: center;
+  color: var(--nero);
+  font-size: var(--t-tabella);
+}
+
+.inBreveVoce {
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.inBreveNome {
+  color: var(--grigio);
+}
+
+.inBreveValore {
+  font-variant-numeric: tabular-nums;
+  font-weight: 640;
+}
+
+/* ---------- Telefono ---------- */
+
+@media (max-width: 699px) {
+  .modulo {
+    --colonna-scenario: 30%;
+  }
+
+  .viste {
+    display: flex;
+    width: 100%;
+  }
+
+  .vista {
+    flex: 1;
+    padding: 0 10px;
+    font-size: var(--t-tabella);
+  }
+
+  .colonnaScenario {
+    width: 31%;
+  }
+
+  .voce {
+    padding-right: 6px;
+    font-size: var(--t-tabella);
+  }
+
+  .riga[data-tipo="risultato"] > th,
+  .riga[data-tipo="risultato"] > td {
+    font-size: var(--t-base);
+  }
+
+  .campoCella {
+    padding: 0 8px;
+  }
+
+  .riga > .calcolata,
+  .foglio thead .testaScenario,
+  .piedeUnita > :not(:first-child) {
+    padding-right: 9px;
+  }
+
+  /* I campi corti stanno a due a due; quelli con la spiegazione sotto, uno per riga. */
+  .campi {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .campi[data-larghi] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .campo[data-doppio] {
+    grid-column: auto;
+  }
+
+  /* Ogni unità diventa una scheda: nome sopra, poi mq, Target e Best con la loro didascalia. */
+  .testaUnita {
+    display: none;
+  }
+
+  .rigaUnita {
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px 0;
+  }
+
+  .nomeUnita {
+    grid-column: 1 / -1;
+  }
+
+  .didascalia {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--grigio);
+    font-size: var(--t-micro);
+    font-weight: 500;
+  }
+
+  .piedeUnita {
+    grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .piedeUnita > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .piedeUnita[data-secondario] > :first-child {
+    grid-column: auto;
+  }
+
+  /* «Al mq» non ha la cifra dei mq: la casella vuota non occupa una colonna. */
+  .piedeUnita[data-secondario] > :empty {
+    display: none;
+  }
+
+  .salvaComeNome,
+  .soloComputer {
+    display: none;
+  }
+
+  .salvaComeScelta {
+    min-height: var(--tocco);
+  }
+
+  .apribileTitolo {
+    padding-inline: 16px;
+  }
+
+  .apribileCorpo {
+    padding: 4px 16px 20px;
+  }
+
+  .apribileRiassunto {
+    display: none;
+  }
+
+  .risultato {
+    padding: 18px 16px;
+  }
+
+  .inBreveVoce[data-secondaria] {
+    display: none;
+  }
+}

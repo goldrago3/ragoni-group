@@ -1,7 +1,10 @@
-/* Cifre tutte larghe uguali: in colonna le migliaia stanno sotto le migliaia. */
+/*
+ * Numeri e date. Nei testi le cifre sono già tutte larghe uguali (il carattere «Cifre Ragoni» di
+ * base.css): in colonna le migliaia stanno sotto le migliaia, senza chiedere tabular-nums, che
+ * dentro i titoli farebbe comparire lo zero barrato di Mona Sans.
+ */
 .numero,
 .data {
-  font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
 }
 
@@ -35,7 +38,6 @@
   flex-direction: column;
   gap: 1px;
   line-height: 1.3;
-  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .relativaTesto {
@@ -44,12 +46,12 @@
 
 .relativa[data-tono="attenzione"] .relativaTesto {
   color: var(--ambra);
-  font-weight: 550;
+  font-weight: 560;
 }
 
 .relativa[data-tono="negativo"] .relativaTesto {
   color: var(--rosso);
-  font-weight: 550;
+  font-weight: 560;
 }
 
 .relativaData {

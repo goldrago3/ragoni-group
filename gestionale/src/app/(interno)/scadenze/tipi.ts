@@ -96,6 +96,51 @@ export type VoceScadenzario = {
   fonte_id: string;
 };
 
+/** Il titolo di una voce diviso in due: che cosa c'è da fare e, in piccolo, di chi o dove. */
+export interface TitoloVoce {
+  cosa: string;
+  dove: string | null;
+}
+
+/**
+ * La vista scrive il titolo come «Fattura 45/2026 · Impianti Finti Srl»: nell'agenda la prima
+ * parte è quello che si legge, il resto sta sotto in piccolo. Un titolo scritto a mano con il
+ * punto in mezzo si divide allo stesso modo; uno che comincia col punto resta intero.
+ */
+export function dividiTitolo(titolo: string): TitoloVoce {
+  const [cosa = "", ...resto] = titolo.split(" · ").map((parte) => parte.trim());
+  const dove = resto.filter((parte) => parte !== "").join(", ");
+  if (cosa === "") return { cosa: titolo.trim(), dove: null };
+  return { cosa, dove: dove === "" ? null : dove };
+}
+
+/** Le due righe di una voce nell'agenda: il titolo e, sotto in piccolo, di chi o dove e il nome accanto al codice. */
+export interface RigheVoce {
+  /** Quello che si legge per primo, ed è il collegamento alla scheda. */
+  principale: string;
+  /** Di chi o dove, dal titolo; null se non c'è o se è lo stesso nome che sta accanto al codice. */
+  dove: string | null;
+  /** Il nome dell'immobile, dell'operazione o del cantiere, accanto al codice; null se è già scritto sopra. */
+  nome: string | null;
+}
+
+/**
+ * Che cosa scrivere di una voce, senza dire due volte la stessa cosa. Per aste, visite e termini
+ * il titolo è solo il nome del tipo, che è già nell'etichetta colorata: lì in primo piano va
+ * l'immobile. Il «dove» del titolo che è lo stesso nome accanto al codice non si ripete.
+ */
+export function righeVoce(voce: Pick<VoceScadenzario, "tipo" | "titolo" | "codice" | "nome">): RigheVoce {
+  const titolo = dividiTitolo(voce.titolo);
+  const tipo = NOMI_TIPI_SCADENZARIO[voce.tipo];
+  const soloIlTipo = tipo !== undefined && titolo.cosa.localeCompare(tipo, "it", { sensitivity: "base" }) === 0;
+  const alPostoDelTipo = soloIlTipo ? (titolo.dove ?? voce.nome) : null;
+  const principale = alPostoDelTipo ?? titolo.cosa;
+  const nome = voce.codice && voce.nome && !principale.includes(voce.nome) ? voce.nome : null;
+  const resto = alPostoDelTipo !== null && alPostoDelTipo === titolo.dove ? null : titolo.dove;
+  const dove = resto && !(voce.nome && (resto.includes(voce.nome) || voce.nome.includes(resto))) ? resto : null;
+  return { principale, dove, nome };
+}
+
 /**
  * La scheda di una voce: la scadenza scritta a mano ha la sua; le altre portano alla scheda della
  * cosa (fattura, operazione, cantiere, immobile, incarico o cliente di Renovation). Un riferimento

@@ -124,7 +124,7 @@ export async function autentica(db: Database, intestazione: string | null): Prom
         nomeUtente: riga.nome_utente,
         ruolo: riga.ruolo,
         permesso: riga.permesso,
-        identita: { tipo: "utente", utenteId: riga.utente_id, aal: "aal2", canale: "mcp" },
+        identita: { tipo: "utente", utenteId: riga.utente_id, aal: "aal2", mfaAttiva: true, canale: "mcp" },
       },
     } as const;
   });

@@ -85,7 +85,8 @@ function uguali(a: string, b: string): boolean {
   return diversi === 0;
 }
 
-async function firmaValida(segreto: string, scopo: string, valore: string, ricevuta: string): Promise<boolean> {
+/** La firma ricevuta è quella di «scopo:valore»? Lo usa anche il permesso della password (permesso-password.ts). */
+export async function firmaValida(segreto: string, scopo: string, valore: string, ricevuta: string): Promise<boolean> {
   return FIRMA.test(ricevuta) && uguali(await firma(segreto, scopo, valore), ricevuta);
 }
 
@@ -105,6 +106,21 @@ export function oraAccessoDaAmr(amr: unknown): number | null {
     .map((voce: unknown) => (typeof voce === "object" && voce !== null ? (voce as { timestamp?: unknown }).timestamp : undefined))
     .filter((t): t is number => typeof t === "number" && Number.isSafeInteger(t) && t > 0);
   return istanti.length > 0 ? Math.min(...istanti) : null;
+}
+
+/**
+ * La sessione è nata scrivendo la password? Nel claim «amr» di Supabase c'è allora il metodo
+ * «password», che resta quando il token si rinnova e quando si aggiunge il codice dell'app («totp»).
+ * Una sessione aperta dal link di un'email (invito, recupero, link magico) ha «otp», «recovery»,
+ * «invite» o «magiclink»; altri accessi che il gestionale non offre hanno il loro nome. Conta solo
+ * la presenza di «password»: tutto il resto, anche un claim che manca o ha un'altra forma, vale
+ * «non dalla password» (SICUREZZA.md, lacuna C38).
+ */
+export function conPasswordDaAmr(amr: unknown): boolean {
+  return (
+    Array.isArray(amr) &&
+    amr.some((voce: unknown) => typeof voce === "object" && voce !== null && (voce as { method?: unknown }).method === "password")
+  );
 }
 
 /** Il valore del cookie dell'ultima attività: «istante.firma», con la firma legata alla sessione. */

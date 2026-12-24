@@ -1,7 +1,7 @@
 # Da fare (Luca)
 
-> **IL REPOSITORY È PUBBLICO.** `goldrago3/ragoni-group` oggi (9 dicembre 2026) è visibile a chiunque
-> su GitHub. Per questo nel codice i parametri economici sono valori di esempio (DECISIONI.md, D-002).
+> **IL REPOSITORY È PUBBLICO.** `goldrago3/ragoni-group` è visibile a chiunque su GitHub (ricontrollato
+> il 23 dicembre 2026). Per questo nel codice i parametri economici sono valori di esempio (DECISIONI.md, D-002).
 > Rendilo privato prima di tutto il resto: punto 1.
 
 Le cose che solo tu puoi fare, in ordine di priorità, con i passi esatti. Nessuno di questi passi è
@@ -66,7 +66,13 @@ applicano con lo stesso strumento del sito, prima su staging e poi su produzione
    chiamava `0038_gestionale_integrazione_rubrica_sopralluogo.sql`: anche quel nome non deve
    comparire. In tutti questi casi sistemo io, con una migrazione nuova. Dopo la
    `0036_gestionale_area.sql` non ci sono la `0037` e la `0038`: non sono servite (D-057), non
-   mancano.
+   mancano. Lo stesso per i numeri da `0042` a `0046`: dopo la `0041` vengono la
+   `0047_gestionale_ricerca_in_parole_iva_4.sql` (D-074) e la
+   `0048_gestionale_seconda_verifica.sql` (D-076), che è l'ultima.
+   La `0048` va applicata insieme alla versione del gestionale che la conosce. Al primo lancio
+   succede da sé, perché il gestionale online parte già da quella versione. Se un giorno la
+   applicassi a un database con un gestionale più vecchio ancora online, collaboratori, investitori
+   e clienti non vedrebbero niente finché non lo aggiorni: non si rompe nulla, ma restano fermi.
 4. `npm run db:migra`: le applica in ordine, ognuna in una transazione.
 5. Supabase → **Advisors → Security Advisor**: gli avvisi su Auth (password violate, scadenza dei
    codici) si risolvono al punto 4; gli altri scrivimeli («continua» con il testo dell'avviso).
@@ -78,6 +84,12 @@ applicano con lo stesso strumento del sito, prima su staging e poi su produzione
    tre utenti di prova di un cantiere (un'impresa, un tecnico, un cliente) e controlla la `0020`:
    l'impresa vede il computo senza prezzi e non vede il budget; il tecnico vede la squadra con
    telefono ed email; il cliente vede il cronoprogramma senza note.
+   Controlla anche la `0048`, con due investitori di prova. Il primo senza app di autenticazione:
+   entra con la sola password e vede la sua area. Il secondo attiva la seconda verifica dal suo
+   profilo, esce e rientra: tra la password e il codice la sua area non si apre, torna sempre alla
+   pagina del codice; dopo il codice la vede. Se il primo non vede niente, scrivimelo («continua»):
+   vuol dire che il database è avanti rispetto al gestionale. La prova con il cookie modificato è in
+   SICUREZZA.md, §7, punto 16.
    Prova anche la cancellazione dei dati di una persona di prova: in Rubrica aggiungile una voce di
    storico e un collegamento con una nota, poi Impostazioni → Privacy → la persona →
    «Cancella i dati». Nella sua scheda storico e nota non ci sono più, e in testa c'è
@@ -109,6 +121,19 @@ Nel pannello di Supabase del progetto (prima staging, poi produzione):
      password già uscite da violazioni note, anche quando qualcuno cambia la password chiamando
      Supabase direttamente; il gestionale controlla solo le 10.000 più comuni (SICUREZZA.md, K3). Se
      resti sul piano gratuito, la lacuna resta aperta.
+   - Email: «Require current password when updating» **acceso** (c'è anche nel piano gratuito). Il
+     gestionale chiede già la password attuale per cambiarla da Sicurezza, e la manda a Supabase;
+     con questa impostazione la pretende anche Supabase da chi lo chiama direttamente con una
+     sessione presa a qualcuno (SICUREZZA.md, K12). Inviti e recupero continuano a funzionare: a chi
+     arriva da un link dell'email Supabase non la chiede. Dopo averla accesa, su staging prova un
+     cambio da Sicurezza, un invito e un recupero (SICUREZZA.md, §7, punto 17).
+   - Email: «Secure password change» **acceso** (nella documentazione di Supabase si chiama
+     «Require reauthentication when changing password»). A una sessione nata più di 24 ore prima
+     Supabase chiede un codice mandato per email prima di cambiare la password. Lavorando nel
+     gestionale non te ne accorgi: lì una sessione dura al massimo 12 ore. Serve per le sessioni
+     che il gestionale non vede più, come un recupero lasciato a metà su un computer non tuo
+     (SICUREZZA.md, K13). Dopo averla accesa, su staging riprova un cambio da Sicurezza, un
+     invito e un recupero (SICUREZZA.md, §7, punto 25).
    - Email: «Email OTP Expiration» **3600** (secondi: un'ora; il massimo è 86400). È la durata dei
      link d'invito e di recupero; Supabase consiglia di non superare l'ora, e il Security Advisor
      segnala i valori più alti. L'invito del gestionale vale 7 giorni, il link solo un'ora: chi lo
@@ -297,7 +322,9 @@ Gli altri li inviterai tu dal gestionale (Impostazioni → Utenti); il primo si 
 
 ## 9. Parametri veri e dati della società [prima del lancio]
 
-Nel codice ci sono solo valori di esempio (repository pubblico). Dopo il primo accesso:
+Nel codice ci sono solo valori di esempio (repository pubblico). Anche le due soglie del Calcolo ROI
+(«ROI per l'offerta massima» e «ROI per il prezzo limite», nel gruppo «calcolo») sono inventate:
+finché non scrivi le tue, offerta max e prezzo limite non sono i tuoi numeri. Dopo il primo accesso:
 
 1. **Impostazioni → Parametri**: per ogni gruppo («calcolo», «vendite», «imposte», «max_veloce»,
    «aste», «renovation», «conservazione») scrivi i valori veri con la data da cui valgono. Ogni modifica è
@@ -318,17 +345,32 @@ Nel codice ci sono solo valori di esempio (repository pubblico). Dopo il primo a
 7. Con i parametri veri, riapri i Calcoli ROI salvati con quelli di esempio (sono segnati «parametri di
    esempio»): **Nuova versione**, poi **Salva il calcolo**. Il server ricalcola e aggiorna offerta max e
    prezzo limite dell'immobile.
+8. Un'operazione che fa caso a sé (una provvigione di vendita diversa, un altro costo del denaro) non
+   chiede di cambiare i parametri: nel Calcolo ROI, in fondo, c'è «Parametri di questo calcolo», che
+   vale solo per quel calcolo (DECISIONI.md, D-068).
 
-## 10. Prova d'accettazione del Calcolo ROI con i numeri veri [prima del lancio]
+## 10. Prova d'accettazione del Calcolo ROI con i numeri veri [fatta il 23/12/2026]
 
-Il motore dei conti è provato al centesimo su due casi inventati. Il caso vero (il Definitivo dell'asta
-del brief) non può stare in un repository pubblico.
+Il motore fa i conti come i tuoi fogli (DECISIONI.md, D-066): due scenari, Target e Best, offerta max
+e prezzo limite sul Target, cessione del preliminare con il «se salta». Nel repository è provato al
+centesimo su sette casi inventati (acquisto, cessione, preventivo). I fogli veri non possono stare in
+un repository pubblico, quindi il confronto con quelli si fa con un file che resta fuori.
 
-1. Copia `gestionale/src/conti/prove/accettazione.esempio-asta.json` in
-   `gestionale/src/conti/prove/accettazione.locale.json` (il nome `*.locale.json` è escluso da git).
-2. Scrivi i parametri veri, i dati dell'asta e gli attesi del vostro Definitivo (vendite, ROI, utile,
-   cash out, ROE, offerta max, prezzo limite), con tolleranza 1 €.
-3. In `gestionale/`: `npm run prova:conti`. Il caso locale gira insieme agli altri.
+Fatto il 23/12/2026: sei casi veri (tre operazioni, per ognuna acquisto e cessione), tutti uguali al
+foglio al centesimo. Il file sta tra i file del progetto di lavoro, in
+`gestionale/verifica-conti/casi-veri.json`, insieme a una seconda copia indipendente delle formule.
+
+Si rifà quando cambia il template, o per aggiungere un'operazione:
+
+1. Copia quel file in `gestionale/src/conti/prove/accettazione.locale.json` (il nome `*.locale.json` è
+   escluso da git: non finisce nel repository).
+2. Per un caso nuovo aggiungi una voce in `casi`: gli ingressi come sono scritti nel foglio e gli
+   attesi letti dalle sue celle. Il formato è in `gestionale/src/conti/LEGGIMI.md`, «Le prove».
+3. In `gestionale/`: `npm run prova:conti`. I casi locali girano insieme agli altri, con la stessa
+   tolleranza (mezzo centesimo).
+
+Il foglio «Calcolo ROI preventivo» è già nel motore, ma non ha ancora la sua schermata: finché non c'è,
+nel gestionale un calcolo salvato come «Preventivo» usa le stesse voci del definitivo.
 
 ## 11. Fornitore per l'invio allo SDI [dopo]
 
@@ -510,7 +552,8 @@ modifiche piccole.
 12. **Seconda verifica per collaboratori, investitori e clienti** (D-051, SICUREZZA.md, C5): oggi è
     facoltativa, e con la sola password vedono cantieri, documenti e posizioni d'investimento.
     Decidi tu: obbligatoria per tutti (al primo accesso la attivano, come amministratori e soci),
-    oppure facoltativa con il motivo scritto in SICUREZZA.md.
+    oppure facoltativa con il motivo scritto in SICUREZZA.md. Chi la attiva da sé non la salta più:
+    dal 24/12/2026 il codice gli serve sempre, e lo pretende anche il database (D-076).
 13. **Foto e bozze del sopralluogo, un telefono per persona** (D-054): se la sessione scade, le foto
     non ancora caricate e le bozze del taccuino restano sul telefono (le foto fino a 14 giorni, le
     bozze fino a 7); quando rientri e riapri il sopralluogo, le foto ripartono e le bozze ci sono.
@@ -546,6 +589,13 @@ modifiche piccole.
     6. Con la rete, mentre le foto salgono, vai in un'altra pagina: sotto l'intestazione compare
        «N foto in caricamento», e un tocco riporta al sopralluogo.
     7. Concludi il sopralluogo e guarda il riepilogo con la galleria.
+17. **Dopo un link dell'email si rientra con la password** (D-077): chi sceglie la password da un
+    invito o da un recupero poi scrive email e password nella pagina d'accesso, una volta in più.
+    L'invito aperto vale un'ora, il recupero 15 minuti: oltre, serve un link nuovo (per l'invito,
+    «Revoca» e «Invita una persona» di nuovo). Se preferisci tempi diversi, dimmeli. Finché la
+    password non è scelta il gestionale non si apre: chi a metà apre un'altra pagina trova
+    l'accesso. Per finire torna indietro alla pagina della password, finché il tempo non è
+    scaduto; dopo, serve un link nuovo (D-078).
 
 ## 22. Dopo la cancellazione dei dati di una persona [quando capita]
 
@@ -640,23 +690,24 @@ dell'investitore».
 14. I collegamenti «Scrivici» e «Privacy» dell'area portano alle pagine del sito: li controlla già
     una prova, non c'è niente da fare.
 
-## 25. Cruscotto con i dati veri [al primo uso]
+## 25. La pagina «Oggi» con i dati veri [al primo uso]
 
-Il cruscotto non ha niente da impostare: legge i numeri degli altri moduli, quindi è giusto quando
-lo sono i loro dati (DECISIONI.md, D-056). Come si legge è in GUIDA.md, «Il cruscotto».
+«Oggi», la prima pagina, non ha niente da impostare: legge le scadenze e i numeri degli altri moduli,
+quindi è giusta quando lo sono i loro dati (DECISIONI.md, D-056 e D-071). Come si legge è in GUIDA.md,
+«Oggi».
 
 1. **ROI e ROE**: finché i parametri sono di esempio, il riquadro «ROI e ROE delle operazioni» lo
    dice con l'avviso «Parametri di esempio». Con i parametri veri rifai i Calcoli ROI come al punto
    9, passo 7. I previsti contengono imposte stimate («Stima, da validare col commercialista»): si
    controllano con il commercialista, al punto 12.
 2. **Cassa**: «Somma dei salvadanai» dice «mai controllata» finché non c'è una quadratura con la
-   banca. Saldo di partenza e prima quadratura come al punto 23, passo 4; dal cruscotto c'è anche
+   banca. Saldo di partenza e prima quadratura come al punto 23, passo 4; da «Oggi» c'è anche
    «Registra» → «Quadratura con la banca».
 3. **Esiti delle aste**: prima di registrare l'esito di un'asta (la scheda del lotto → «Registra
    l'esito»), il lotto deve avere il nostro max, dal max veloce o dal Calcolo ROI. L'esito lo tiene
    com'è quel giorno, e «Il nostro max avrebbe vinto» conta solo le aste aggiudicate con il max
    registrato.
-4. Se un collegamento del cruscotto porta a «Pagina non trovata», scrivimelo («continua» con il
+4. Se un collegamento di «Oggi» porta a «Pagina non trovata», scrivimelo («continua» con il
    collegamento).
 
 ## 26. Vetrina del sito dal gestionale [quando il sito va online]
@@ -699,3 +750,14 @@ Il sito è finito (23/12/2026). Mancano solo cose tue:
    (cercare casa per conto di altri dietro compenso può essere mediazione, L. 39/1989).
 6. Poi il ramo va su `main` e si mette `INDICIZZABILE = true`: se manca un dato obbligatorio il build
    si ferma e dice quale.
+
+## 29. Ingresso da «/founder» [quando il gestionale va online]
+
+Nel gestionale `/founder` porta all'accesso e, per chi è già entrato, a «Oggi» (DECISIONI.md, D-071).
+Non è in nessun menu del sito.
+
+1. Quando il gestionale ha il suo indirizzo (punto 7), nel progetto del sito va aggiunto il rimando da
+   `ragonigroup.com/founder` a quell'indirizzo. È una riga nel ramo del sito: scrivimi «continua» e
+   la preparo.
+2. `/founder` è solo un indirizzo comodo, non una protezione: chi lo conosce trova la pagina di
+   accesso, e senza password e seconda verifica non entra.

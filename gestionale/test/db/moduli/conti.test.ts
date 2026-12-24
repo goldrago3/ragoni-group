@@ -4,31 +4,13 @@
 // Calcoli e parametri sono solo di amministratore e soci con la seconda verifica: collaboratori,
 // investitori e clienti non vedono niente e non scrivono niente, nemmeno sugli immobili dei loro
 // cantieri; e nemmeno un socio disattivato o chi non ha un profilo nel gestionale. Nomi, indirizzi
-// e importi sono inventati; i parametri sono quelli di esempio della migrazione, gli stessi di
-// PARAMETRI_ESEMPIO.
+// e importi sono inventati (il caso è quello delle prove del modulo, caso-esempio.ts); i parametri
+// sono quelli di esempio della migrazione, gli stessi di PARAMETRI_ESEMPIO.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
-import {
-  calcolaMaxVeloce,
-  calcolaRoi,
-  PARAMETRI_ESEMPIO,
-  SCENARI,
-  type InputCalcoloRoi,
-  type InputCessionePreliminare,
-  type ParametriCalcoloRoi,
-} from "@/conti";
-import esempio from "@/conti/prove/accettazione.esempio.json";
-import {
-  datiDaValori,
-  inputDaDati,
-  nomeCampo,
-  SUPERFICI,
-  valoriDaDatiSalvati,
-  valoriIniziali,
-  type GruppoVoci,
-  type ValoriModulo,
-  type ValoriVoce,
-} from "@/app/(interno)/conti/modulo";
+import { calcolaCessionePreliminare, calcolaMaxVeloce, calcolaRoi, ETICHETTE_ESITO, PARAMETRI_ESEMPIO, type InputCalcoloRoi } from "@/conti";
+import { ATTESI, campiInviati, CESSIONE, INPUT, PARAMETRI_ROI, TOLLERANZE } from "@/app/(interno)/conti/caso-esempio";
+import { datiDaValori, inputDaDati, valoriDaDatiSalvati, valoriIniziali, type ValoriModulo } from "@/app/(interno)/conti/modulo";
 import { differenzeRoi, differenzeVeloce, prezzoColonna, rileggiRoi, rileggiVeloce, separaDati } from "@/app/(interno)/conti/risultato";
 import { schemaCalcolo, schemaMaxVeloce } from "@/app/(interno)/conti/schema";
 import type { Utente } from "@/server/contesto";
@@ -56,18 +38,6 @@ let pg: PGlite;
 
 const admin = utenteDiProva("admin");
 const socio = utenteDiProva("socio");
-
-/** Il caso inventato del LEGGIMI dei conti, con i suoi risultati attesi. */
-const INPUT = esempio.input as unknown as InputCalcoloRoi;
-const ATTESI = esempio.attesi;
-const PARAMETRI_ROI: ParametriCalcoloRoi = {
-  calcolo: PARAMETRI_ESEMPIO.calcolo,
-  vendite: PARAMETRI_ESEMPIO.vendite,
-  imposte: PARAMETRI_ESEMPIO.imposte,
-};
-
-/** Gli scarti ammessi dal caso del LEGGIMI: un centesimo, un decimillesimo di punto percentuale. */
-const TOLLERANZE = esempio.tolleranze;
 
 /** Un numero calcolato contro quello atteso, con lo scarto ammesso. */
 function circa(valore: number | null | undefined, atteso: number, tolleranza: number) {
@@ -138,51 +108,10 @@ async function quantiCalcoli(beneId: string): Promise<number> {
   return esito.righe[0]?.quanti ?? -1;
 }
 
-/** I campi che il modulo del browser manda per questi valori: stessi nomi, stesso testo all'italiana. */
+/** Il modulo come lo manda il browser per questi valori: stessi nomi, stesso testo all'italiana. */
 function moduloInviato(valori: ValoriModulo, extra: Record<string, string> = {}): FormData {
   const modulo = new FormData();
-  const metti = (nome: string, testo: string) => modulo.append(nome, testo);
-  metti("beneId", valori.beneId);
-  metti("immobile", valori.immobile);
-  metti("tipo", valori.tipo);
-  metti("titolo", valori.titolo);
-  metti("link", valori.link);
-  metti("canale", valori.canale);
-  if (valori.vendutoDaPrivatoSenzaAgenzia) metti("vendutoDaPrivatoSenzaAgenzia", "1");
-  metti("regime", valori.regime);
-  metti("prezzoAcquisto", valori.prezzoAcquisto);
-  metti("renditaCatastale", valori.renditaCatastale);
-  for (const superficie of SUPERFICI) metti(nomeCampo("superfici", superficie), valori.superfici[superficie]);
-  valori.unitaIniziali.forEach((riga, indice) => {
-    metti(nomeCampo("unitaIniziali", indice, "nome"), riga.nome);
-    metti(nomeCampo("unitaIniziali", indice, "mq"), riga.mq);
-  });
-  valori.unitaFinali.forEach((riga, indice) => {
-    metti(nomeCampo("unitaFinali", indice, "nome"), riga.nome);
-    metti(nomeCampo("unitaFinali", indice, "mq"), riga.mq);
-    metti(nomeCampo("unitaFinali", indice, "prezzo"), riga.prezzo);
-  });
-  for (const scenario of SCENARI) metti(nomeCampo("durataMesi", scenario), valori.durataMesi[scenario]);
-  const voci = (gruppo: GruppoVoci, elenco: Record<string, ValoriVoce>) => {
-    for (const [chiave, voce] of Object.entries(elenco)) {
-      if (voce.diverse) {
-        metti(nomeCampo(gruppo, chiave, "diverse"), "1");
-        for (const scenario of SCENARI) metti(nomeCampo(gruppo, chiave, scenario), voce[scenario]);
-      } else {
-        metti(nomeCampo(gruppo, chiave, "tutti"), voce.tutti);
-      }
-    }
-  };
-  voci("voci", valori.voci);
-  voci("altriCosti", valori.altriCosti);
-  voci("sovrascritture", valori.sovrascritture);
-  if (valori.cessione.attiva) {
-    metti("cessione.attiva", "1");
-    for (const [chiave, testo] of Object.entries(valori.cessione)) {
-      if (typeof testo === "string") metti(nomeCampo("cessione", chiave), testo);
-    }
-  }
-  for (const [nome, testo] of Object.entries(extra)) metti(nome, testo);
+  for (const [nome, testo] of Object.entries({ ...campiInviati(valori), ...extra })) modulo.append(nome, testo);
   return modulo;
 }
 
@@ -295,8 +224,8 @@ describe("chi può usare i conti", () => {
   });
 });
 
-describe("accettazione: il caso del LEGGIMI salvato dal modulo", () => {
-  it("il modulo inviato dà i numeri del motore dei conti e quelli attesi", async () => {
+describe("accettazione: il caso d'esempio salvato dal modulo", () => {
+  it("il modulo inviato dà i numeri del motore dei conti e quelli attesi del foglio", async () => {
     const bene = await nuovoBene();
     // Il modulo compilato come lo scriverebbe una persona (cifre all'italiana), poi letto come fa l'azione.
     const valori = valoriDaDatiSalvati(INPUT, { beneId: bene.id, tipo: "preventivo", titolo: "Prova di accettazione" });
@@ -313,45 +242,55 @@ describe("accettazione: il caso del LEGGIMI salvato dal modulo", () => {
       versione: 1,
       beneId: bene.id,
       codice: bene.codice,
-      esito: ATTESI.esito,
+      esito: "borderline",
       parametriEsempio: true,
       bene: "aggiornato",
       offertaMax: prezzoColonna(motore.offertaMax),
       prezzoLimite: prezzoColonna(motore.prezzoLimite),
     });
-    circa(salvato.offertaMax, ATTESI.offertaMax, TOLLERANZE.euro);
-    circa(salvato.prezzoLimite, ATTESI.prezzoLimite, TOLLERANZE.euro);
+    // Le colonne dei prezzi sono al centesimo per difetto: un centesimo di scarto in più.
+    circa(salvato.offertaMax, ATTESI.offertaMax, TOLLERANZE.importi + 0.01);
+    circa(salvato.prezzoLimite, ATTESI.prezzoLimite, TOLLERANZE.importi + 0.01);
 
     // Le colonne salvate e il risultato completo, riletti dal database.
     const calcolo = await calcoloDaId(admin, salvato.id);
     if (!calcolo) throw new Error("Calcolo salvato non trovato");
     expect(calcolo.titolo).toBe("Prova di accettazione");
-    expect(calcolo.esito).toBe(ATTESI.esito);
+    // L'esito lo decide il ROI del target: nel foglio la riga ESITO del TARGET dice lo stesso.
+    expect(calcolo.esito).toBe("borderline");
+    expect(ETICHETTE_ESITO.borderline).toBe(ATTESI.target.esito);
     // Le colonne dei rendimenti tengono sei decimali: mezzo milionesimo di scarto in più.
-    const rendimento = TOLLERANZE.puntiPercentuali / 100 + 5e-7;
-    circa(calcolo.roiPeggiore, ATTESI.roiPercentuale.peggiore / 100, rendimento);
-    circa(calcolo.roiTarget, ATTESI.roiPercentuale.target / 100, rendimento);
-    circa(calcolo.roeTarget, ATTESI.roeAnnuoPercentuale.target / 100, rendimento);
+    const rendimento = TOLLERANZE.rapporti + 5e-7;
+    circa(calcolo.roiTarget, ATTESI.target.roi, rendimento);
+    circa(calcolo.roeTarget, ATTESI.target.roeAnnuo, rendimento);
     expect(calcolo.parametri).toEqual(PARAMETRI_ROI);
-    const risultato = calcolo.risultato as typeof motore;
-    for (const scenario of SCENARI) {
+    const risultato = calcolo.risultato as typeof motore & { cessione: unknown };
+    for (const [scenario, attesi] of [
+      ["target", ATTESI.target],
+      ["migliore", ATTESI.best],
+    ] as const) {
       const s = risultato.scenari[scenario];
-      circa(s.vendita, ATTESI.vendita[scenario], TOLLERANZE.euro);
-      circa(s.speseTotali, ATTESI.speseTotali[scenario], TOLLERANZE.euro);
-      circa(s.utile, ATTESI.utile[scenario], TOLLERANZE.euro);
-      circa(s.cashOut, ATTESI.cashOut[scenario], TOLLERANZE.euro);
-      circa(s.voci.oneriFinanziari, ATTESI.oneriFinanziari[scenario], TOLLERANZE.euro);
-      circa(s.voci.provvigioneVendita, ATTESI.provvigioneVendita[scenario], TOLLERANZE.euro);
-      circa(s.voci.imposte, ATTESI.imposte, TOLLERANZE.euro);
-      circa(s.voci.provvigioneAcquisto, ATTESI.provvigioneAcquisto, TOLLERANZE.euro);
-      circa(s.roi === null ? null : s.roi * 100, ATTESI.roiPercentuale[scenario], TOLLERANZE.puntiPercentuali);
-      circa(s.roeAnnuo === null ? null : s.roeAnnuo * 100, ATTESI.roeAnnuoPercentuale[scenario], TOLLERANZE.puntiPercentuali);
+      circa(s.vendita, attesi.vendita, TOLLERANZE.importi);
+      circa(s.speseTotali, attesi.speseTotali, TOLLERANZE.importi);
+      circa(s.utile, attesi.utileLordo, TOLLERANZE.importi);
+      circa(s.cashOut, attesi.servono, TOLLERANZE.importi);
+      circa(s.voci.imposte, attesi.imposte, TOLLERANZE.importi);
+      circa(s.voci.provvigioneAcquisto, attesi.provvigioneAcquisto, TOLLERANZE.importi);
+      circa(s.voci.altriCosti, attesi.altriCosti, TOLLERANZE.importi);
+      circa(s.voci.provvigioneVendita, attesi.provvigioneVendita, TOLLERANZE.importi);
+      circa(s.voci.oneriFinanziari, attesi.oneriFinanziari, TOLLERANZE.importi);
+      circa(s.roi, attesi.roi, TOLLERANZE.rapporti);
+      circa(s.roeAnnuo, attesi.roeAnnuo, TOLLERANZE.rapporti);
+      expect(s.esito === null ? null : ETICHETTE_ESITO[s.esito]).toBe(attesi.esito);
     }
-    expect(risultato.controlli).toEqual([]);
+    expect(risultato.controlli.filter((controllo) => controllo.livello === "errore")).toEqual([]);
+    // Senza le celle della cessione il calcolo è solo d'acquisto.
+    expect(risultato.cessione).toBeNull();
 
     // Rifatto con dati e parametri salvati torna uguale: la pagina del risultato non segnala differenze.
     const riletto = rileggiRoi(calcolo.dati, calcolo.parametri);
     expect(riletto.risultato).toEqual(motore);
+    expect(riletto.cessione).toBeNull();
     expect(differenzeRoi(calcolo, riletto.risultato)).toEqual([]);
 
     // L'immobile prende offerta max e prezzo limite del calcolo.
@@ -377,19 +316,20 @@ describe("accettazione: il caso del LEGGIMI salvato dal modulo", () => {
     const { input, cessione } = inputDaDati(letto.dati);
     const salvato = await salvaCalcoloRoi(admin, { beneId: bene.id, tipo: "preventivo", titolo: null, input, cessione });
     expect(salvato.offertaMax).toBe(prezzoColonna(calcolaRoi(INPUT, PARAMETRI_ROI).offertaMax));
-    expect(salvato.esito).toBe(ATTESI.esito);
+    expect(salvato.esito).toBe("borderline");
   });
 
   it("un modulo con errori non arriva al database e dice quale campo correggere", async () => {
     const bene = await nuovoBene();
     const valori = valoriDaDatiSalvati(INPUT, { beneId: bene.id, tipo: "preventivo", titolo: null });
-    valori.prezzoAcquisto = "centoventimila";
-    valori.voci.opere = { diverse: true, tutti: "", peggiore: "-5", target: "90.000", migliore: "90.000" };
+    valori.prezzoAcquisto.target = "centoquarantamila";
+    valori.voci.opere = { target: "88.000", migliore: "-5" };
     const letto = leggiModulo(moduloInviato(valori), schemaCalcolo);
     expect(letto.ok).toBe(false);
     if (letto.ok) return;
-    expect(Object.keys(letto.stato.errori ?? {})).toEqual(expect.arrayContaining(["prezzoAcquisto", "voci.opere.peggiore"]));
-    expect(letto.stato.valori?.prezzoAcquisto).toBe("centoventimila");
+    expect(Object.keys(letto.stato.errori ?? {}).sort()).toEqual(["prezzoAcquisto.target", "voci.opere.migliore"]);
+    // Quello che la persona ha scritto torna indietro com'è, per correggerlo.
+    expect(letto.stato.valori?.["prezzoAcquisto.target"]).toBe("centoquarantamila");
     expect(await quantiCalcoli(bene.id)).toBe(0);
   });
 });
@@ -483,26 +423,35 @@ describe("versioni, definitivo e immobile", () => {
 
   it("la cessione del preliminare si salva con il calcolo e si rilegge", async () => {
     const bene = await nuovoBene();
-    const cessione: InputCessionePreliminare = {
-      prezzoPreliminare: 120000,
-      caparra: 20000,
-      notaioRegistrazione: 1000,
-      utileMinimo: 10000,
-      agenziaPreliminare: { tipo: "importo", valore: 3000 },
-      lavori: 0,
-      valoreCessione: 150000,
-      provvigioneCessione: { tipo: "importo", valore: 2000 },
-      costoDenaro: { tipo: "importo", valore: 500 },
-    };
-    const salvato = await salvaCalcoloRoi(admin, { beneId: bene.id, tipo: "preventivo", titolo: null, input: INPUT, cessione });
+    const salvato = await salvaCalcoloRoi(admin, { beneId: bene.id, tipo: "preventivo", titolo: null, input: INPUT, cessione: CESSIONE });
     const calcolo = await calcoloDaId(admin, salvato.id);
-    expect(separaDati(calcolo?.dati).cessione).toEqual(cessione);
+    expect(separaDati(calcolo?.dati).cessione).toEqual(CESSIONE);
     expect(separaDati(calcolo?.dati).input).toEqual(INPUT);
+    // Il conto d'acquisto non cambia: offerta max, prezzo limite ed esito sono quelli dell'acquisto.
+    expect(salvato).toMatchObject({ offertaMax: prezzoColonna(calcolaRoi(INPUT, PARAMETRI_ROI).offertaMax), esito: "borderline", bene: "aggiornato" });
+
+    const attesa = calcolaCessionePreliminare(INPUT, CESSIONE, PARAMETRI_ROI);
+    expect(attesa.attiva).toBe(true);
     const riletto = rileggiRoi(calcolo?.dati, calcolo?.parametri);
-    expect(riletto.cessione?.conto).not.toBeNull();
+    expect(riletto.cessione).toEqual(attesa);
     expect(riletto.risultato.offertaMax).toBe(calcolaRoi(INPUT, PARAMETRI_ROI).offertaMax);
-    // Una nuova versione dalla pagina «modifica» riparte con la cessione accesa.
-    expect(valoriDaDatiSalvati(calcolo?.dati, { beneId: bene.id, tipo: "preventivo", titolo: null }).cessione.attiva).toBe(true);
+    // Il foglio della cessione sta anche nel risultato salvato, per chi lo legge senza rifare i conti.
+    const risultato = calcolo?.risultato as { cessione?: { attiva?: boolean; scenari?: { target?: { utile?: number | null } } } } | undefined;
+    expect(risultato?.cessione?.attiva).toBe(true);
+    expect(risultato?.cessione?.scenari?.target?.utile).toBe(attesa.scenari.target.utile);
+
+    // Una nuova versione dalla pagina «modifica» riparte con le celle della cessione scritte.
+    const valori = valoriDaDatiSalvati(calcolo?.dati, { beneId: bene.id, tipo: "preventivo", titolo: null });
+    expect(valori.cessione).toEqual({ prezzo: { target: "", migliore: "" }, caparra: "15.000", notaioRegistrazione: "1.500", utileMinimo: "40.000" });
+    const letto = leggiModulo(moduloInviato(valori), schemaCalcolo);
+    if (!letto.ok) throw new Error(`Modulo non valido: ${JSON.stringify(letto.stato.errori)}`);
+    expect(inputDaDati(letto.dati).cessione).toEqual(CESSIONE);
+
+    // «Salva come Definitivo» porta con sé anche la cessione.
+    const definitivo = await salvaComeDefinitivo(admin, salvato.id);
+    const copia = await calcoloDaId(admin, definitivo.id);
+    expect(separaDati(copia?.dati).cessione).toEqual(CESSIONE);
+    expect(rileggiRoi(copia?.dati, copia?.parametri).cessione).toEqual(attesa);
   });
 });
 
@@ -651,7 +600,7 @@ describe("elenco dei calcoli", () => {
     await salvaCalcoloRoi(admin, { ...richiesta, input: { ...INPUT, opere: 120000 } });
 
     const crescente = await elencoCalcoli(admin, { beneId: bene.id, ordina: "roi", verso: "asc" });
-    const roi = crescente.righe.map((r) => r.roiPeggiore ?? 0);
+    const roi = crescente.righe.map((r) => r.roiTarget ?? 0);
     expect(roi).toEqual([...roi].sort((a, b) => a - b));
 
     const prima = await elencoCalcoli(admin, { beneId: bene.id, ordina: "data", verso: "desc", perPagina: 2, pagina: 1 });

@@ -56,7 +56,6 @@ export interface RigaCalcolo {
   titolo: string | null;
   offertaMax: number | null;
   prezzoLimite: number | null;
-  roiPeggiore: number | null;
   roiTarget: number | null;
   roeTarget: number | null;
   esito: EsitoSalvato | null;
@@ -222,7 +221,6 @@ type RigaDb = {
   titolo: string | null;
   offerta_max: number | null;
   prezzo_limite: number | null;
-  roi_peggiore: number | null;
   roi_target: number | null;
   roe_target: number | null;
   esito: EsitoSalvato | null;
@@ -236,7 +234,7 @@ type RigaDb = {
 const COLONNE = sql`
   c.id::text as id, c.bene_id::text as bene_id, b.codice, b.nome, c.tipo, c.versione, c.titolo,
   c.offerta_max::float8 as offerta_max, c.prezzo_limite::float8 as prezzo_limite,
-  c.roi_peggiore::float8 as roi_peggiore, c.roi_target::float8 as roi_target, c.roe_target::float8 as roe_target,
+  c.roi_target::float8 as roi_target, c.roe_target::float8 as roe_target,
   c.esito, c.parametri_esempio,
   to_char(c.creato_il at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as creato_il,
   p.nome as autore,
@@ -258,7 +256,6 @@ function rigaDa(r: RigaDb): RigaCalcolo {
     titolo: r.titolo,
     offertaMax: r.offerta_max,
     prezzoLimite: r.prezzo_limite,
-    roiPeggiore: r.roi_peggiore,
     roiTarget: r.roi_target,
     roeTarget: r.roe_target,
     esito: r.esito,
@@ -304,7 +301,7 @@ const COLONNE_ORDINE: Record<OrdineCalcoli, string> = {
   data: "c.creato_il",
   immobile: "b.codice",
   offerta: "c.offerta_max",
-  roi: "c.roi_peggiore",
+  roi: "c.roi_target",
 };
 
 /** I calcoli salvati, filtrati, ordinati e a pagine. Chi non è interno ottiene un elenco vuoto. */
@@ -512,7 +509,7 @@ async function salvaRoi(tx: Transazione, richiesta: RichiestaCalcoloRoi): Promis
     imposte: parametri.conti.imposte,
   };
   const risultato = calcolaRoi(richiesta.input, parametriRoi);
-  const cessione = richiesta.cessione ? calcolaCessionePreliminare(richiesta.cessione) : null;
+  const cessione = richiesta.cessione ? calcolaCessionePreliminare(richiesta.input, richiesta.cessione, parametriRoi) : null;
   const esempio = GRUPPI_ROI.some((gruppo) => parametri.diEsempio.includes(gruppo));
   const dati = richiesta.cessione ? { ...richiesta.input, cessione: richiesta.cessione } : richiesta.input;
   const offertaMax = prezzoColonna(risultato.offertaMax);
@@ -521,13 +518,12 @@ async function salvaRoi(tx: Transazione, richiesta: RichiestaCalcoloRoi): Promis
 
   const riga = await tx.una<{ id: string; versione: number }>(sql`
     insert into public.calcoli (bene_id, tipo, versione, titolo, dati, parametri, risultato, parametri_esempio,
-      offerta_max, prezzo_limite, roi_peggiore, roi_target, roe_target, esito)
+      offerta_max, prezzo_limite, roi_target, roe_target, esito)
     values (${bene.id}, ${richiesta.tipo}, ${prossimaVersione(bene.id, richiesta.tipo)}, ${titolo},
       ${JSON.stringify(dati)}::jsonb, ${JSON.stringify(parametriRoi)}::jsonb,
       ${JSON.stringify({ ...risultato, cessione })}::jsonb, ${esempio},
       ${offertaMax}, ${prezzoLimite},
-      ${limita(risultato.scenari.peggiore.roi)}, ${limita(risultato.scenari.target.roi)},
-      ${limita(risultato.scenari.target.roeAnnuo)},
+      ${limita(risultato.scenari.target.roi)}, ${limita(risultato.scenari.target.roeAnnuo)},
       ${risultato.esito === "incompleto" ? null : risultato.esito})
     returning id::text as id, versione
   `);

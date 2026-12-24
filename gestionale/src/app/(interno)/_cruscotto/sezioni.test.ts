@@ -1,5 +1,5 @@
-// Le parti del cruscotto disegnate sul server (renderToStaticMarkup), senza database: con il
-// cruscotto vuoto (chi comincia) e con dati inventati. Controlla quello che le regole del
+// Le parti della pagina «Oggi» disegnate sul server (renderToStaticMarkup), senza database: con la
+// pagina vuota (chi comincia) e con dati inventati. Controlla quello che le regole del
 // gestionale chiedono a ogni pagina: vuoti utili con il comando per cominciare, valori mancanti
 // come «—» e non zero, un collegamento per riga verso le pagine dei moduli, periodi nell'indirizzo,
 // l'etichetta di stima sui numeri fiscali, l'avviso sui parametri di esempio, niente stili in linea.
@@ -13,6 +13,7 @@ import { STATI_VIVI } from "@/app/(interno)/mercato/valori";
 import { cruscottoVuoto, type DatiCruscotto, type RigaScadenza } from "@/server/moduli/cruscotto";
 import { TESTO_STIMA, type Parametri } from "@/ui";
 import {
+  DaFareOggi,
   NumeriInAlto,
   RiquadroAste,
   RiquadroCantieri,
@@ -202,18 +203,19 @@ const pieno: DatiCruscotto = {
   parametriEsempio: ["calcolo"],
 };
 
-/** Tutto il cruscotto come lo mette in fila la pagina. */
+/** Tutta la pagina come la mette in fila src/app/(interno)/page.tsx. */
 function cruscotto(dati: DatiCruscotto, entro: Orizzonte = "7", periodo: PeriodoEsiti = "tutti", parametri: Parametri = {}): string {
   const parti: ReactElement[] = [
+    createElement(DaFareOggi, { key: "da-fare", scadenze: dati.scadenze }),
     createElement(NumeriInAlto, { key: "kpi", dati }),
-    createElement(RiquadroScadenze, { key: "scadenze", scadenze: dati.scadenze, entro, parametri }),
     createElement(RiquadroOfferte, { key: "offerte", offerte: dati.offerte, oggi: dati.oggi }),
+    createElement(RiquadroScadenze, { key: "scadenze", scadenze: dati.scadenze, entro, parametri }),
+    createElement(RiquadroRendimenti, { key: "rendimenti", rendimenti: dati.rendimenti, parametriEsempio: dati.parametriEsempio }),
     createElement(RiquadroMercato, { key: "mercato", pipeline: dati.pipeline }),
     createElement(RiquadroAste, { key: "aste", pipeline: dati.pipeline }),
     createElement(RiquadroCassa, { key: "cassa", cassa: dati.cassa }),
     createElement(RiquadroCapitale, { key: "capitale", cassa: dati.cassa }),
     createElement(RiquadroCantieri, { key: "cantieri", cantieri: dati.cantieri }),
-    createElement(RiquadroRendimenti, { key: "rendimenti", rendimenti: dati.rendimenti, parametriEsempio: dati.parametriEsempio }),
     createElement(RiquadroEsiti, { key: "esiti", esiti: dati.esiti, periodo, parametri }),
   ];
   return renderToStaticMarkup(createElement(Fragment, null, ...parti));
@@ -239,6 +241,7 @@ describe("il cruscotto di chi comincia", () => {
   it("ogni riquadro dice che cosa manca e porta a dove si comincia", () => {
     const html = cruscotto(vuoto);
     for (const testo of [
+      "Niente in scadenza oggi",
       "Nessuna scadenza nei prossimi 7 giorni",
       "Nessuna offerta in attesa di risposta",
       "Nessun immobile in pipeline",
@@ -261,7 +264,7 @@ describe("il cruscotto di chi comincia", () => {
 
   it("i titoli seguono la gerarchia: un h2 per riquadro, i vuoti dentro sono h3", () => {
     for (const html of [cruscotto(vuoto), cruscotto(pieno)]) {
-      expect(html.match(/<h2\b/g)).toHaveLength(9);
+      expect(html.match(/<h2\b/g)).toHaveLength(10);
       expect(html).not.toMatch(/<h[14]\b/);
     }
     expect(cruscotto(vuoto)).toMatch(/<h3[^>]*>Nessun cantiere aperto<\/h3>/);
@@ -328,11 +331,48 @@ describe("il cruscotto con i dati", () => {
 
   it("le scadenze dicono il tipo, il codice come testo, l'ora delle aste e quanto c'è da pagare", () => {
     const html = renderToStaticMarkup(createElement(RiquadroScadenze, { scadenze: pieno.scadenze, entro: "7", parametri: {} }));
-    expect(html).toContain("Scadute e ancora aperte: 3");
-    expect(html).toContain("Da oggi al 17/12/2026: 2");
-    expect(html).toContain("Da pagare · RR-001");
+    expect(html).toContain("Prossime scadenze");
+    expect(html).toContain("Da domani al 17/12/2026: 2");
+    // Il tipo e il codice: due parole staccate (uno spazio vero in mezzo), il codice in una tessera e non in un collegamento.
+    expect(html).toMatch(/Da pagare <span class="[^"]*">RR-001<\/span>/);
+    expect(html).not.toContain(" · RR-001");
     expect(html).toMatch(/ore 11:00/);
     expect(html).toContain("Da pagare");
+    // Le arretrate non stanno più qui: sono le prime cose da fare oggi.
+    expect(html).not.toContain("Scadute e ancora aperte");
+  });
+
+  it("da fare oggi: le arretrate e quelle di oggi, ognuna con il suo comando; le prossime restano fuori", () => {
+    const diOggi = riga({ tipo: "incasso", titolo: "Caparra di prova", importo: 5000, fonte: "scadenze", fonteId: "s9", riferimento: "scadenza", href: "/scadenze/s9" });
+    const scadenze = { ...pieno.scadenze, prossime: [diOggi, ...pieno.scadenze.prossime], totaleProssime: 3 };
+    const html = renderToStaticMarkup(createElement(DaFareOggi, { scadenze }));
+    expect(html).toContain("Scadute e ancora aperte: 3");
+    expect(html).toContain("Per oggi: 1");
+    // Tre arretrate e una di oggi: quattro cose, dette anche a chi non vede il tondo.
+    expect(html).toMatch(/>4<span class="solo-lettori"> cose<\/span>/);
+    // Ogni riga che ha una pagina ha il comando col suo nome; quella senza pagina resta senza comando.
+    expect(collegamento(html, "/scadenze/s1")).toContain('aria-label="Apri: Visura di prova"');
+    expect(collegamento(html, "/scadenze/s9")).toContain('aria-label="Apri: Caparra di prova"');
+    expect(html.match(/aria-label="Apri: /g)).toHaveLength(3);
+    expect(html).toContain("Voce senza pagina di prova");
+    expect(html).not.toContain("SAL 1");
+    expect(profonditaCollegamenti(html)).toBe(1);
+
+    // Nell'altro pannello quella di oggi non si ripete, e il conto parte da domani.
+    const prossime = renderToStaticMarkup(createElement(RiquadroScadenze, { scadenze, entro: "7", parametri: {} }));
+    expect(prossime).not.toContain("Caparra di prova");
+    expect(prossime).toContain("Da domani al 17/12/2026: 2");
+
+    // Con le sole scadenze di oggi, dopo non c'è niente: lo dice senza contraddire il primo pannello.
+    const soloOggi = renderToStaticMarkup(
+      createElement(RiquadroScadenze, { scadenze: { ...scadenze, prossime: [diOggi], totaleProssime: 1 }, entro: "7", parametri: {} }),
+    );
+    expect(soloOggi).toContain("Dopo oggi, nessuna scadenza nei prossimi 7 giorni");
+
+    // Più arretrate di quelle in elenco: si dice quante se ne vedono e dove stanno le altre.
+    const tante = renderToStaticMarkup(createElement(DaFareOggi, { scadenze: { ...pieno.scadenze, totaleScadute: 9 } }));
+    expect(tante).toContain("Qui le 3 più vecchie");
+    expect(tante).toMatch(/>9<span class="solo-lettori"> cose<\/span>/);
   });
 
   it("ROI e ROE: etichetta di stima sui previsti e avviso sui parametri di esempio", () => {

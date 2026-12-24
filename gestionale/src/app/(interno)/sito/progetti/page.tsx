@@ -67,7 +67,7 @@ export default async function PaginaProgettiSito({ searchParams }: { searchParam
                 </Pulsante>
               }
             >
-              Via Praga 49 è un buon primo progetto da raccontare.
+              Un cantiere già chiuso, con le foto del prima e del dopo, è un buon primo progetto da raccontare.
             </Vuoto>
           }
         />

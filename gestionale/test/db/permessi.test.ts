@@ -5,10 +5,16 @@
 //
 // Una prova finale controlla che ogni tabella dello schema public sia nella matrice: una
 // tabella nuova senza la sua riga qui fa fallire le prove.
+//
+// I ruoli che finiscono in «_aal1» sono persone entrate con la sola password. Amministratore e
+// soci così non hanno nessun ruolo (0004). Collaboratori, investitori e clienti ce l'hanno solo se
+// il server dice che non hanno un'app di autenticazione (0048): con l'app attiva («_app_aal1»), o
+// se il server non lo dice («_taciuta_aal1»), leggono soltanto il proprio profilo e quello che è
+// pubblicato sul sito, come chi non ha nessun ruolo.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import {
-  BENI, CANTIERI, CONTATTI, OPERAZIONI, POSIZIONI, SAL, UTENTI, come, creaDatabaseDiProva, type Chi, type Esito,
+  BENI, CANTIERI, CONTATTI, OPERAZIONI, POSIZIONI, SAL, UTENTI, come, creaDatabaseDiProva, type Chi, type Esito, type OpzioniCome,
 } from "./aiuto";
 
 type Ruolo =
@@ -26,19 +32,54 @@ type Ruolo =
   | "investitore"
   | "investitore2"
   | "cliente"
-  | "cliente2";
+  | "cliente2"
+  // 0048, con la sola password. Senza un'app di autenticazione: come dopo il codice.
+  | "tecnico_aal1"
+  | "investitore2_aal1"
+  | "cliente_aal1"
+  // Con l'app attiva e il codice ancora da scrivere: nessun ruolo.
+  | "tecnico_app_aal1"
+  | "investitore_app_aal1"
+  | "cliente_app_aal1"
+  // Il server non dice niente sulla seconda verifica: nessun ruolo.
+  | "tecnico_taciuta_aal1";
 
 const RUOLI: Ruolo[] = [
   "anon", "estraneo", "admin", "admin_aal1", "socio", "socio_aal1", "disattivato", "tecnico",
   "direttore", "impresa", "tecnico_b", "investitore", "investitore2", "cliente", "cliente2",
+  "tecnico_aal1", "investitore2_aal1", "cliente_aal1",
+  "tecnico_app_aal1", "investitore_app_aal1", "cliente_app_aal1", "tecnico_taciuta_aal1",
 ];
 const INTERNI: Ruolo[] = ["admin", "socio"];
 
-function chiDi(ruolo: Ruolo): { chi: Chi; aal: "aal1" | "aal2" } {
-  if (ruolo === "admin_aal1") return { chi: "admin", aal: "aal1" };
-  if (ruolo === "socio_aal1") return { chi: "socio", aal: "aal1" };
-  return { chi: ruolo, aal: "aal2" };
+/** Chi è la persona di prova di un ruolo della matrice, e con quali claims arriva dal server. */
+const VARIANTI: Partial<Record<Ruolo, { chi: Chi; opzioni: OpzioniCome }>> = {
+  admin_aal1: { chi: "admin", opzioni: { aal: "aal1" } },
+  socio_aal1: { chi: "socio", opzioni: { aal: "aal1" } },
+  tecnico_aal1: { chi: "tecnico", opzioni: { aal: "aal1", secondaVerifica: "assente" } },
+  investitore2_aal1: { chi: "investitore2", opzioni: { aal: "aal1", secondaVerifica: "assente" } },
+  cliente_aal1: { chi: "cliente", opzioni: { aal: "aal1", secondaVerifica: "assente" } },
+  tecnico_app_aal1: { chi: "tecnico", opzioni: { aal: "aal1", secondaVerifica: "attiva" } },
+  investitore_app_aal1: { chi: "investitore", opzioni: { aal: "aal1", secondaVerifica: "attiva" } },
+  cliente_app_aal1: { chi: "cliente", opzioni: { aal: "aal1", secondaVerifica: "attiva" } },
+  tecnico_taciuta_aal1: { chi: "tecnico", opzioni: { aal: "aal1", secondaVerifica: "taciuta" } },
+};
+
+function chiDi(ruolo: Ruolo): { chi: Chi; opzioni: OpzioniCome } {
+  return VARIANTI[ruolo] ?? { chi: ruolo as Chi, opzioni: { aal: "aal2" } };
 }
+
+/**
+ * Chi non ha un'app di autenticazione, con la sola password vede e fa quello che vede e fa dopo
+ * il codice (0048): nella matrice vale la riga del ruolo di base.
+ */
+const COME_CON_IL_CODICE: Partial<Record<Ruolo, Ruolo>> = {
+  tecnico_aal1: "tecnico",
+  investitore2_aal1: "investitore2",
+  cliente_aal1: "cliente",
+};
+/** Chi non ha nessun ruolo pur avendo un profilo attivo: legge solo la propria riga di profili. */
+const SENZA_RUOLO: Ruolo[] = ["admin_aal1", "socio_aal1", "tecnico_app_aal1", "investitore_app_aal1", "cliente_app_aal1", "tecnico_taciuta_aal1"];
 
 type Attesa = number | "negato" | "tutte";
 
@@ -93,8 +134,9 @@ const MATRICE: Record<string, RigaMatrice> = {
   _migrazioni: { lettura: { ...NEGATO_A_TUTTI }, modifica: { ...NEGATO_A_TUTTI }, set: "nome = nome", inserimento: "nessuno" },
   profili: {
     lettura: {
-      admin: "tutte", socio: "tutte", admin_aal1: 1, socio_aal1: 1, disattivato: 1, tecnico: 1, direttore: 1,
+      admin: "tutte", socio: "tutte", disattivato: 1, tecnico: 1, direttore: 1,
       impresa: 1, tecnico_b: 1, investitore: 1, investitore2: 1, cliente: 1, cliente2: 1,
+      ...Object.fromEntries(SENZA_RUOLO.map((r) => [r, 1])),
     },
     modifica: { admin: "tutte" },
     inserimento: "solo_admin",
@@ -292,7 +334,7 @@ async function inserimentoDi(tabella: string): Promise<{ testo: string; parametr
 }
 
 function attesaPer(riga: Partial<Record<Ruolo, Attesa>> | undefined, ruolo: Ruolo, tabella: string): number | "negato" {
-  const valore = riga?.[ruolo] ?? (ruolo === "anon" ? "negato" : 0);
+  const valore = riga?.[COME_CON_IL_CODICE[ruolo] ?? ruolo] ?? (ruolo === "anon" ? "negato" : 0);
   if (valore === "tutte") return totali.get(tabella) ?? 0;
   return valore;
 }
@@ -304,8 +346,8 @@ describe("matrice dei permessi", () => {
         const visto: Record<string, number | "negato" | string> = {};
         const atteso: Record<string, number | "negato"> = {};
         for (const ruolo of RUOLI) {
-          const { chi, aal } = chiDi(ruolo);
-          const r = await come<{ n: number }>(pg, chi, `select count(*)::int as n from public.${tabella}`, [], { aal });
+          const { chi, opzioni } = chiDi(ruolo);
+          const r = await come<{ n: number }>(pg, chi, `select count(*)::int as n from public.${tabella}`, [], opzioni);
           visto[ruolo] = r.codice === "42501" ? "negato" : r.errore ? `errore: ${r.errore}` : (r.righe[0]?.n ?? 0);
           atteso[ruolo] = attesaPer(riga.lettura, ruolo, tabella);
         }
@@ -316,8 +358,8 @@ describe("matrice dei permessi", () => {
         const visto: Record<string, number | "negato" | string> = {};
         const atteso: Record<string, number | "negato"> = {};
         for (const ruolo of RUOLI) {
-          const { chi, aal } = chiDi(ruolo);
-          const r = await come(pg, chi, `update public.${tabella} set ${riga.set ?? "id = id"}`, [], { aal });
+          const { chi, opzioni } = chiDi(ruolo);
+          const r = await come(pg, chi, `update public.${tabella} set ${riga.set ?? "id = id"}`, [], opzioni);
           visto[ruolo] = r.codice === "42501" ? "negato" : r.errore ? `errore: ${r.errore}` : r.toccate;
           atteso[ruolo] = attesaPer(riga.modifica, ruolo, tabella);
         }
@@ -327,8 +369,8 @@ describe("matrice dei permessi", () => {
       it("cancellazione: nessuno fuori dagli interni (e il tecnico solo ciò che può modificare)", async () => {
         for (const ruolo of RUOLI) {
           if (INTERNI.includes(ruolo)) continue;
-          const { chi, aal } = chiDi(ruolo);
-          const r = await come(pg, chi, `delete from public.${tabella}`, [], { aal });
+          const { chi, opzioni } = chiDi(ruolo);
+          const r = await come(pg, chi, `delete from public.${tabella}`, [], opzioni);
           const esito = r.codice === "42501" ? "negato" : r.errore ? `errore: ${r.errore}` : r.toccate;
           expect([0, "negato"], `${ruolo} cancella da ${tabella}: ${String(esito)}`).toContain(esito);
         }
@@ -343,8 +385,8 @@ describe("matrice dei permessi", () => {
               (riga.inserimento === "solo_interni" && INTERNI.includes(ruolo)) ||
               (riga.inserimento === "solo_admin" && ruolo === "admin");
             if (autorizzato) continue;
-            const { chi, aal } = chiDi(ruolo);
-            const r = await come(pg, chi, inserimento.testo, inserimento.parametri, { aal });
+            const { chi, opzioni } = chiDi(ruolo);
+            const r = await come(pg, chi, inserimento.testo, inserimento.parametri, opzioni);
             expect(r.codice, `${ruolo} inserisce in ${tabella}: ${r.errore ?? "riuscito"}`).toBe("42501");
           }
         });
@@ -524,8 +566,8 @@ describe("colonne riservate: le righe sì, le note e le valutazioni no", () => {
     const daDirettore = await come<{ contatto_id: string }>(pg, "direttore", funzione, [CANTIERI.a]);
     expect(daDirettore.righe.map((r) => r.contatto_id)).toContain(CONTATTI.impresa2);
     for (const chi of ["tecnico_b", "cliente2", "investitore", "socio_aal1"] as const) {
-      const { chi: chiVero, aal } = chiDi(chi);
-      expect((await come(pg, chiVero, funzione, [CANTIERI.a], { aal })).righe, chi).toEqual([]);
+      const { chi: chiVero, opzioni } = chiDi(chi);
+      expect((await come(pg, chiVero, funzione, [CANTIERI.a], opzioni)).righe, chi).toEqual([]);
     }
   });
 
@@ -542,8 +584,8 @@ describe("colonne riservate: le righe sì, le note e le valutazioni no", () => {
     // Tecnico e direttore dei lavori leggono ancora i prezzi; fuori dal cantiere niente.
     expect((await come(pg, "direttore", "select prezzo_riferimento from public.computo_voci where cantiere_id = $1", [CANTIERI.a])).righe).toHaveLength(2);
     for (const chi of ["tecnico_b", "cliente2", "investitore", "socio_aal1"] as const) {
-      const { chi: chiVero, aal } = chiDi(chi);
-      expect((await come(pg, chiVero, funzione, [CANTIERI.a], { aal })).righe, chi).toEqual([]);
+      const { chi: chiVero, opzioni } = chiDi(chi);
+      expect((await come(pg, chiVero, funzione, [CANTIERI.a], opzioni)).righe, chi).toEqual([]);
     }
   });
 
@@ -726,6 +768,52 @@ describe("funzioni eseguibili da authenticated: niente senza il canale del serve
           else expect(diretta.righe, etichetta).toEqual([]);
         }
       }
+    });
+  }
+
+  // 0048. Chi è entrato con la sola password e ha un'app di autenticazione attiva non ha nessun
+  // ruolo finché non scrive il codice, e nemmeno se il server non dice niente sulla seconda
+  // verifica: dalle funzioni non ottiene niente, come dalle tabelle (la matrice qui sopra). Per
+  // amministratore e soci vale già dalla 0004, qualunque cosa dica il server. La controprova: chi
+  // non ha un'app, con la sola password ottiene quello che ottiene dopo il codice.
+  const ESTERNI: Persona[] = ["tecnico", "direttore", "impresa", "tecnico_b", "investitore", "investitore2", "cliente", "cliente2"];
+  /** Le funzioni che rispondono anche a chi non ha ancora un ruolo, e perché. */
+  const ANCHE_SENZA_RUOLO: Record<string, string> = {
+    canale_valido: "dice solo se la richiesta arriva dal server",
+    registra_evento: "l'accesso e i codici sbagliati si scrivono prima della seconda verifica",
+  };
+
+  it("le funzioni che rispondono anche senza ruolo sono quelle dell'elenco, e ci sono ancora", () => {
+    expect(Object.keys(ANCHE_SENZA_RUOLO).filter((nome) => !(nome in FUNZIONI))).toEqual([]);
+  });
+
+  for (const [nome, prova] of Object.entries(FUNZIONI)) {
+    if (prova.tipo === "pura" || prova.tipo === "trigger") continue;
+    const esterno = ESTERNI.includes(prova.chi);
+    it(`${nome}: con la sola password ${prova.chi} non ottiene niente se ha l'app attiva o se il server non lo dice (0048)`, async () => {
+      const parametri = nome === "aggiorna_attivita_cantiere" ? [attivitaA] : (prova.parametri ?? []);
+      const chiuse = esterno ? (["attiva", "taciuta"] as const) : (["attiva", "taciuta", "assente"] as const);
+      for (const secondaVerifica of chiuse) {
+        const r = await come<{ valore?: unknown }>(pg, prova.chi, prova.sql, parametri, { aal: "aal1", secondaVerifica });
+        const etichetta = `${nome}, ${prova.chi} con aal1 e seconda verifica ${secondaVerifica}: ${r.errore ?? "nessun errore"}`;
+        if (nome in ANCHE_SENZA_RUOLO) {
+          // L'eccezione è voluta e resta provata: se un giorno si chiude, l'elenco va aggiornato.
+          expect(r.errore, etichetta).toBeNull();
+        } else if (prova.tipo === "rifiuto") {
+          expect(r.codice, etichetta).toBe("42501");
+        } else if (r.codice !== "42501") {
+          expect(r.errore, etichetta).toBeNull();
+          if (prova.tipo === "valore") expect([null, false], etichetta).toContain(r.righe[0]?.valore ?? null);
+          else expect(r.righe, etichetta).toEqual([]);
+        }
+      }
+      if (!esterno) return;
+      const senzaApp = await come<{ valore?: unknown }>(pg, prova.chi, prova.sql, parametri, { aal: "aal1", secondaVerifica: "assente" });
+      const etichetta = `${nome}, ${prova.chi} senza app con la sola password: ${senzaApp.errore ?? "nessun errore"}`;
+      if (prova.tipo === "valore") expect([null, false], etichetta).not.toContain(senzaApp.righe[0]?.valore ?? null);
+      if (prova.tipo === "righe") expect(senzaApp.righe.length, etichetta).toBeGreaterThan(0);
+      if (prova.tipo === "rifiuto") expect(senzaApp.codice, etichetta).not.toBe("42501");
+      else expect(senzaApp.errore, etichetta).toBeNull();
     });
   }
 

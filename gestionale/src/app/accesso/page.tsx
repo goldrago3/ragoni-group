@@ -1,14 +1,14 @@
-// La pagina di accesso. In modalità dimostrativa mostra anche le persone di prova, con un
-// pulsante per entrare come ciascuna (la password è scritta qui: non è un segreto, la
-// modalità dimostrativa non può girare in produzione).
+// La pagina di accesso. In modalità dimostrativa c'è anche una nota in fondo al pannello, che si
+// apre sulle persone di prova, con un pulsante per entrare come ciascuna (la password è scritta
+// qui: non è un segreto, la modalità dimostrativa non può girare in produzione).
 import { redirect } from "next/navigation";
-import { Avviso, parametro, Pulsante, type Parametri } from "@/ui";
+import { Avviso, Icona, parametro, Pulsante, type Parametri } from "@/ui";
 import { modalitaDemo } from "@/server/ambiente";
 import { MESSAGGI } from "@/server/auth/accesso";
 import { MOTIVO_SCADUTA } from "@/server/auth/scadenza";
 import { utenteCorrente } from "@/server/contesto";
 import { ELENCO_UTENTI_DEMO, PASSWORD_DEMO } from "@/server/demo/utenti";
-import { casaDi, destinazioneSicura, eInterno, NOMI_RUOLI } from "@/server/ruoli";
+import { casaDi, destinazioneSicura, eInterno } from "@/server/ruoli";
 import { accediDimostrativo } from "./azioni";
 import { ModuloAccesso } from "./ModuloAccesso";
 import stili from "./accesso.module.css";
@@ -17,6 +17,7 @@ const ESITI: Record<string, { tipo: "successo" | "errore"; testo: string }> = {
   uscito: { tipo: "successo", testo: "Sei uscito dal gestionale." },
   "uscito-ovunque": { tipo: "successo", testo: "Sei uscito da tutti i dispositivi." },
   "password-cambiata": { tipo: "successo", testo: "Password cambiata. Entra con quella nuova." },
+  "invito-accettato": { tipo: "successo", testo: "Password salvata. Entra con la tua email e la password scelta." },
 };
 
 const ERRORI: Record<string, string> = {
@@ -56,36 +57,40 @@ export default async function PaginaAccesso({ searchParams }: { searchParams: Pr
       <ModuloAccesso da={da || undefined} />
 
       {demo ? (
-        <section className={stili.demo} aria-labelledby="titolo-demo">
-          <h2 id="titolo-demo" className={stili.demoTitolo}>
-            Modalità dimostrativa · dati inventati
-          </h2>
-          <p className="piccolo grigio">
-            Password di tutte le persone di prova: <strong className="cifre">{PASSWORD_DEMO}</strong>. Il codice della seconda verifica
-            compare nella pagina successiva.
-          </p>
-          <ul className={stili.persone}>
-            {ELENCO_UTENTI_DEMO.map((persona) => (
-              <li key={persona.chiave} className={stili.persona}>
-                <div>
-                  <div className={stili.personaNome}>{persona.nome}</div>
-                  <div className={stili.personaRuolo}>
-                    {NOMI_RUOLI[persona.ruolo]} · {persona.email}
-                    <br />
-                    {persona.descrizione}
+        <details className={stili.demo}>
+          <summary className={stili.demoTitolo}>
+            <span className={stili.demoSegno}>Demo</span>
+            Scegli una persona di prova
+            <Icona nome="giu" dimensione={18} className={stili.demoFreccia} />
+          </summary>
+          <div className={stili.demoCorpo}>
+            <p className="piccolo grigio">
+              I dati sono inventati. La password è la stessa per tutte le persone di prova:{" "}
+              <strong className="cifre">{PASSWORD_DEMO}</strong>. Il codice della seconda verifica compare nella pagina successiva.
+            </p>
+            <ul className={stili.persone}>
+              {ELENCO_UTENTI_DEMO.map((persona) => (
+                <li key={persona.chiave} className={stili.persona}>
+                  <div>
+                    <div className={stili.personaNome}>{persona.nome}</div>
+                    <div className={stili.personaRuolo}>
+                      {persona.email}
+                      <br />
+                      {persona.descrizione}
+                    </div>
                   </div>
-                </div>
-                <form action={accediDimostrativo}>
-                  <input type="hidden" name="persona" value={persona.chiave} />
-                  <input type="hidden" name="da" value={da} />
-                  <Pulsante type="submit" variante="filo" dimensione="piccolo" aria-label={`Entra come ${persona.nome}`}>
-                    Entra
-                  </Pulsante>
-                </form>
-              </li>
-            ))}
-          </ul>
-        </section>
+                  <form action={accediDimostrativo}>
+                    <input type="hidden" name="persona" value={persona.chiave} />
+                    <input type="hidden" name="da" value={da} />
+                    <Pulsante type="submit" variante="secondario" dimensione="piccolo" aria-label={`Entra come ${persona.nome}`}>
+                      Entra
+                    </Pulsante>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
       ) : null}
     </>
   );

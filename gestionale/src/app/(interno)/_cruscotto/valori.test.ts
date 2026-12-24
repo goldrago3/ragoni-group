@@ -8,13 +8,39 @@ import {
   giorniOrizzonte,
   inizioPeriodoEsiti,
   mesiEffettivi,
+  nomeDiBattesimo,
   nomeTipoScadenza,
+  oraDiRoma,
   ordinaOfferte,
   quandoDellOfferta,
+  saluto,
   somma,
   totaliScadenze,
   versoScostamento,
 } from "./valori";
+
+describe("il saluto", () => {
+  it("segue l'ora di Roma, non quella del server: d'inverno un'ora avanti rispetto a UTC, d'estate due", () => {
+    expect(oraDiRoma(new Date("2026-12-23T07:30:00Z"))).toBe(8);
+    expect(oraDiRoma(new Date("2026-07-01T22:30:00Z"))).toBe(0);
+    expect(saluto(new Date("2026-12-23T07:30:00Z"))).toBe("Buongiorno");
+    expect(saluto(new Date("2026-12-23T11:59:00Z"))).toBe("Buongiorno");
+    expect(saluto(new Date("2026-12-23T12:00:00Z"))).toBe("Buon pomeriggio");
+    expect(saluto(new Date("2026-12-23T16:59:00Z"))).toBe("Buon pomeriggio");
+    expect(saluto(new Date("2026-12-23T17:00:00Z"))).toBe("Buonasera");
+    // Le 2 di notte a Roma: ancora «Buonasera». Dalle 5 è «Buongiorno».
+    expect(saluto(new Date("2026-12-23T01:00:00Z"))).toBe("Buonasera");
+    expect(saluto(new Date("2026-12-23T04:00:00Z"))).toBe("Buongiorno");
+    expect(saluto(new Date("2026-07-01T03:00:00Z"))).toBe("Buongiorno");
+  });
+
+  it("si saluta con il primo nome", () => {
+    expect(nomeDiBattesimo("Aldo Esempio")).toBe("Aldo");
+    expect(nomeDiBattesimo("  Nico Nuovo Esempio ")).toBe("Nico");
+    expect(nomeDiBattesimo("Sara")).toBe("Sara");
+    expect(nomeDiBattesimo("")).toBe("");
+  });
+});
 
 describe("periodi nell'indirizzo", () => {
   it("le scadenze guardano 7 o 30 giorni", () => {

@@ -112,6 +112,7 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
 - **Alternative:** l'esito sul target.
 - **Motivo:** comprare all'offerta max deve dare «in target»; giudicare sul target darebbe esiti
   diversi dall'offerta max calcolata sugli stessi numeri.
+- **Superata da D-066** (dicembre 2026): gli scenari sono due e l'esito si giudica sul TARGET.
 
 ## D-012 · Prima casa: coefficiente 115,5 al posto di 110 (da validare)
 
@@ -120,6 +121,7 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
 - **Alternative:** 110 come nel template.
 - **Motivo:** per legge il 110 si applica alla rendita rivalutata del 5% (110 × 1,05 = 115,5), come il
   126 della seconda casa è 120 × 1,05. Da validare col commercialista (DA_FARE_LUCA.md).
+- **Aggiornata da D-066:** il template usa già 115,5; resta da validare col commercialista.
 
 ## D-013 · Oneri finanziari e cash out
 
@@ -130,6 +132,7 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
 - **Alternative:** interesse composto; formula chiusa per l'offerta max.
 - **Motivo:** con il tasso a zero (il caso di oggi) dà gli stessi numeri del template e del test di
   accettazione; imposte con il minimo di 1.000 € e provvigioni rendono impossibile una formula chiusa.
+- **Superata da D-066:** oneri solo su quello che si anticipa, offerta max e prezzo limite in forma chiusa.
 
 ## D-014 · Parametri: di esempio quelli di Ragoni Group, di legge le imposte
 
@@ -233,6 +236,9 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
 - **Alternative:** consumare il token all'apertura del link.
 - **Motivo:** i filtri antispam e le anteprime delle email aprono i link da soli e brucerebbero il
   token; il codice impedisce che chi legge la casella di posta prenda l'account.
+- **Dopo:** dal 24/12/2026 il pulsante, oltre ad aprire la sessione, scrive il permesso di scegliere
+  la password, che vale solo per quella sessione; scelta la password si rientra con quella nuova
+  (D-077). La sessione che il link apre serve solo a questo: nel gestionale non entra (D-078).
 
 ## D-025 · La seconda verifica persa si azzera dall'amministratore
 
@@ -777,6 +783,11 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
 - **Dopo:** la 0039 (Renovation), la 0040 (documenti e fatture) e la 0041 (integrazione della coppia
   7) hanno usato i numeri tenuti qui (D-058, D-059, D-060). Per le integrazioni restano la 0044 e la
   0046.
+- **Dopo:** area del cliente, importazione e sito sono stati costruiti senza migrazioni: lo 0042, lo
+  0043 e lo 0045 non sono serviti, e nemmeno lo 0044 e lo 0046 delle integrazioni. La 0047 (D-074) è
+  scritta dopo e prende il primo numero dopo quelli tenuti. Da lì in poi i numeri tenuti non si usano
+  più: una migrazione nuova prende il numero dopo l'ultima scritta (la prossima è la 0048).
+- **Dopo:** la 0048 è la migrazione della seconda verifica (D-076); la prossima è la 0049.
 
 ## D-047 · Operazioni: scelte del modulo
 
@@ -1183,6 +1194,7 @@ Vitest (2028, più una saltata), `db:prova` e il build.
   tutti i dispositivi, cambio password e azzeramento della MFA non chiudono i token MCP), C30 (CSP
   senza `report-to`), C13 (nessun limite di frequenza su azioni, PDF, esportazioni e caricamenti) e
   C29 (log poveri: causa degli errori persa, firma di sessione non valida senza traccia).**
+- **Dopo:** C23 è chiusa dal 24/12/2026, con la migrazione 0048 (D-076).
   *Alternativa:* Farle in questo giro. *Motivo:* Il primo giro aveva un perimetro fissato (i compiti
   A e B e poi i rilievi del revisore), e queste lacune ne erano fuori. C25, che era nella stessa
   lista, è chiusa (D-049).
@@ -1522,6 +1534,9 @@ tutti, il numero della migrazione con il cambio di nome. Prima del commit sono p
   parte con la pulizia notturna dei file. Il secondo giro tocca `src/proxy.ts` e l'accesso, che le
   integrazioni dei moduli toccano ancora: dopo, non si scontrano. Un numero riservato a un modulo o
   a un'integrazione non va preso.
+- **Dopo:** il secondo giro è cominciato il 24/12/2026 dalla seconda verifica (C23, D-076). La sua
+  migrazione è la 0048: la 0047 l'aveva già presa D-074. Poi C24 (D-077), C38 (D-078) e C39
+  (D-079), senza migrazioni.
 
 Restano aperti, senza un giro fissato: due schede del browser sullo stesso sopralluogo hanno due
 motori e possono caricare due volte la stessa foto (servirebbe un lucchetto tra le schede, Web
@@ -2392,3 +2407,420 @@ Ogni riga: la scelta, l'alternativa scartata, il motivo.
   riporta al suo.** *Alternativa:* Un elenco prima del cantiere. *Motivo:* Quasi sempre il
   cliente ha un cantiere solo; un id d'altri non dice che quel cantiere esiste.
 
+## D-066 · Calcolo ROI: due scenari, TARGET e BEST, come i fogli
+
+Supera D-011 e D-013, aggiorna D-012.
+
+- **Scelta:** il motore riproduce il foglio «Calcolo ROI definitivo» cella per cella. Gli scenari sono
+  due: TARGET (il prezzo di chiusura realistico) e BEST (se va meglio delle attese). Esito, offerta
+  max e prezzo limite si giudicano sul **TARGET**; l'esito parla come il foglio (PASSA, BORDERLINE,
+  SOTTO TARGET).
+- **Alternative:** tenere il terzo scenario, il peggiore, e giudicare lì (D-011).
+- **Motivo:** è la regola di Luca per il flipping ed è come sono fatti i suoi fogli. Nel gestionale
+  deve poter lavorare al posto dei fogli e trovare gli stessi numeri: una differenza anche piccola gli
+  farebbe rifare il conto altrove.
+- **Che cosa cambia nei conti.** L'acconto opere vale sul cantiere (opere, imprevisti, tecnico), in
+  percentuale o in euro; gli oneri finanziari girano solo su quello che si anticipa; SERVONO =
+  anticipato + oneri; offerta max e prezzo limite sono in forma chiusa, come nel foglio. La bisezione
+  non serve più: senza rendita il foglio stima le imposte senza il minimo, e l'unico regime col minimo
+  sul prezzo (la società, che il foglio non ha) si risolve in due passi. Le formule, riga per riga,
+  sono in `src/conti/LEGGIMI.md`.
+- **Imposte, provvigioni e oneri non si scrivono più a mano.** Per un caso diverso dal solito si
+  cambiano i parametri di quel calcolo (D-068).
+- **Lo scenario peggiore** resta solo nelle stime scritte per gli investitori (D-033, D-039). I
+  calcoli salvati a tre scenari si leggono ancora; la colonna `calcoli.roi_peggiore` resta nel
+  database ma non si scrive più.
+- **Come si prova.** Le prove di accettazione confrontano il motore con i fogli: entro mezzo centesimo
+  sugli importi e 1e-9 sui rapporti, su sette casi inventati (nel repository) e sui casi veri (file
+  locale, escluso da git). Se un caso non torna si corregge il motore, mai gli attesi.
+
+## D-067 · Il BEST: vuoto vale come il TARGET, e per le unità si calcola o si scrive
+
+- **Scelta:** nel modulo, per prezzo d'acquisto, durata e voci di spesa la colonna BEST lasciata vuota
+  vale come la colonna TARGET. Per le unità finali il BEST è il prezzo per il fattore, arrotondato per
+  eccesso al multiplo, oppure il numero scritto a mano; un BEST scritto a mano più basso del TARGET dà
+  un avviso.
+- **Alternative:** far scrivere due volte ogni valore; BEST delle unità solo calcolato.
+- **Motivo:** nel foglio la colonna BEST parte uguale alla colonna TARGET e si tocca solo dove cambia
+  qualcosa, e sopra la formula del BEST si scrive spesso un numero a mano. Meno da scrivere, stessi numeri.
+
+## D-068 · Ogni calcolo può avere i suoi parametri
+
+- **Scelta:** i parametri di Impostazioni sono i predefiniti. Ogni Calcolo ROI può cambiare per sé i
+  nove parametri del foglio (provvigione d'acquisto e di vendita, tasso del denaro, acconto opere in
+  percentuale o in euro, ROI dell'offerta max e del prezzo limite, imposta sull'utile, soglia dei
+  lavori al mq). Si salvano con i dati del calcolo, e il risultato dice sempre con quali è stato fatto.
+- **Alternative:** parametri solo generali, con imposte, provvigioni e oneri riscrivibili a mano nel risultato.
+- **Motivo:** ogni caso è a sé: la provvigione cambia da un'operazione all'altra, l'acconto opere
+  dipende dall'impresa. È come cambiare le celle PARAMETRI nella copia del foglio di un immobile. Un
+  parametro cambiato si vede e si spiega; un risultato riscritto a mano no.
+- **Soglie.** Le soglie del ROI le cambia solo Luca: nel calcolo si vedono accanto al risultato, così
+  un numero diverso dal solito non passa inosservato.
+
+## D-069 · Cessione del preliminare: lo stesso calcolo, due viste
+
+- **Scelta:** la cessione non è un calcolo a parte. Sono quattro celle in più sullo stesso Calcolo ROI
+  (prezzo scritto nel preliminare, caparra, notaio e registrazione, utile minimo) e la schermata ha due
+  viste, «Acquisto» e «Cessione del preliminare». Il motore rifà il conto al prezzo del preliminare e
+  sopra mette il blocco della cessione e «Se la cessione salta e compriamo noi», come il secondo foglio
+  dei file. Il prezzo max del preliminare è in forma chiusa.
+- **Alternative:** un secondo calcolo con i costi ricopiati; il modello di prima, con il prezzo totale
+  pagato da chi subentra e la ricerca per bisezione.
+- **Motivo:** costi, uscite e parametri si cambiano in un posto solo, e le due letture non possono
+  dire cose diverse. Senza caparra il blocco resta vuoto, come nel foglio.
+
+## D-070 · L'aspetto: struttura da software di lavoro, pelle di Ragoni Group
+
+- **Scelta:** barra laterale color cementina con le icone, intestazione fissa con la ricerca, pannelli
+  bianchi con angoli morbidi su un fondo color pietra, numeri grandi. Un carattere solo, Mona Sans
+  variabile (nei testi le cifre arrivano da Hanken Grotesk: larghe uguali, zero pulito). Il rosso
+  cementina sta solo nella barra; verde, ambra e rosso dicono solo gli esiti; il giallo vuol dire «qui
+  scrivi tu» e sta solo nei moduli dei conti; un pulsante principale per schermata, color inchiostro.
+- **Alternative:** l'aspetto di prima (bianco e nero, filetti, tre caratteri con le grazie, niente
+  ombre né angoli); un tema scuro; copiare la pelle di un altro prodotto.
+- **Motivo:** Luca vuole lavorarci ogni giorno al posto dei fogli, e ha chiesto uno stile moderno. La
+  struttura è quella dei software di lavoro che si usano tutto il giorno; i colori e il carattere sono
+  quelli del sito pubblico, così resta casa sua. Nel repository non c'è codice, testo o grafica presi
+  da altri prodotti.
+- **Regole che ne vengono** (in `src/ui/LEGGIMI.md`): niente etichette tutte in maiuscolo, niente
+  caratteri a spaziatura fissa, niente frecce nei link, niente righe di dati unite da puntini; un
+  pannello dentro un pannello si appiattisce da solo. Le pagine più vecchie hanno ancora qualche riga
+  con i puntini: si tolgono quando si ripassano.
+
+## D-071 · Si entra da «/founder», e la prima pagina si chiama «Oggi»
+
+- **Scelta:** `/founder` è l'ingresso riservato: non sta in nessun menu del sito, porta alla pagina di
+  accesso e da lì, per chi ha già la sessione, alla sua pagina d'inizio. La pagina d'inizio degli
+  interni si chiama «Oggi» e mostra prima quello che c'è da fare.
+- **Alternative:** un link «Area riservata» nel menu del sito; un indirizzo segreto senza accesso.
+- **Motivo:** richiesta di Luca. `/founder` non è una protezione, è solo un indirizzo comodo: la
+  protezione resta l'accesso con la seconda verifica (D-049, D-050). Il rimando da
+  `ragonigroup.com/founder` al dominio del gestionale va messo nel sito pubblico, che ha il suo ramo.
+
+## D-072 · Scadenzario come un'agenda, operazioni come un tabellone
+
+- **Scelta:** le scadenze si leggono per settimana, da lunedì a domenica: prima quelle già passate, poi
+  questa settimana, la prossima e le seguenti, con il giorno scritto in parole. Le operazioni stanno su
+  un tabellone con una colonna per stato, nell'ordine del percorso: gli stati vuoti restano stretti,
+  così il percorso si vede intero senza scorrere di lato. Sul telefono un gruppo per stato.
+- **Alternative:** tabelle con filtri, come nei fogli.
+- **Motivo:** sono le due schermate che si aprono ogni mattina: devono rispondere a «che cosa scade» e
+  «a che punto siamo» senza leggere righe. Le tabelle restano nelle pagine di dettaglio.
+
+## D-073 · La ricerca risponde in parole
+
+- **Scelta:** nei risultati di «Cerca» i valori interni diventano parole (lo stato «in_lavori» si legge
+  «In lavori», il canale e le categorie con i loro nomi), e ogni tipo di risultato ha il suo pannello.
+  La traduzione sta nella pagina (`cerca/valori.ts`), con le sue prove.
+- **Alternative:** cambiare la vista `ricerca_globale` nel database.
+- **Motivo:** la vista sta nelle migrazioni, fuori da `gestionale/`, e questo giro non le tocca. Quando
+  si farà una migrazione per altro, conviene portare lì le parole e togliere la traduzione dalla pagina.
+- **Dopo:** fatto con la migrazione 0047 (D-074): le parole escono dalla vista e la pagina non traduce
+  più. Di questa scelta restano i pannelli per tipo di risultato.
+
+## D-074 · «Impresa IVA 4%» e le parole della ricerca passano nel database (migrazione 0047)
+
+- **Scelta:** una migrazione nuova, `0047_gestionale_ricerca_in_parole_iva_4.sql`, per due cose che fin
+  qui completava il codice.
+  - **Imposte.** Aggiunge una versione del gruppo di parametri «imposte» uguale a quella in vigore, più
+    il regime «Impresa IVA 4%»: la regola di «Impresa IVA 10%» che c'è nel database, con l'IVA al 4%.
+    Stessa data di validità e stesso «esempio», ora di creazione più tarda. Non scrive se il regime c'è
+    già, se manca «Impresa IVA 10%» o se non c'è una versione in vigore; rifarla non crea doppioni. Le
+    altre versioni restano come sono e il motore continua a ricavare il regime dove manca
+    (`regolaDelRegime`): i conti danno gli stessi numeri prima e dopo.
+  - **Ricerca.** Ridefinisce la vista `ricerca_globale` partendo dalla 0041: il dettaglio di immobili,
+    operazioni, cantieri, persone e documenti esce in parole («In lavori», «Agente immobiliare,
+    Impresa», «Avviso di vendita»). Le categorie di una persona escono nell'ordine della rubrica, ognuna
+    una volta; senza categorie il dettaglio è null. Fatture, offerte e incarichi restano come nella
+    0041. Colonne, ordine, tipi e `security_invoker` non cambiano. La pagina «Cerca» non traduce più:
+    `cerca/valori.ts` separa solo titolo e controparte di fatture, offerte e incarichi.
+- **Alternative:** lasciare tutto nel codice (D-073 e `completaParametriImposte`); correggere la riga
+  della 0011; una tabella dei nomi o una funzione nel database, lette dalla vista.
+- **Motivo:** chi apre Impostazioni deve trovare tra i parametri i cinque regimi del foglio, e le parole
+  servono a chiunque legga la vista, non solo alla pagina. Le migrazioni già scritte non si cambiano e i
+  parametri non si modificano mai (0004): per questo una versione nuova, che parte da quello che c'è nel
+  database e non da numeri scritti nella migrazione. La vista non può leggere il codice, quindi ripete
+  i nomi del gestionale: una tabella o una funzione sarebbero un oggetto in più da proteggere per una
+  cinquantina di parole.
+- **Prove:** `test/db/ricerca.test.ts` confronta la vista con i nomi del gestionale per ogni valore che i
+  vincoli del database accettano: chi aggiunge un canale, uno stato, una categoria o un tipo di
+  documento e dimentica la vista lo scopre lì. `test/db/parametri.test.ts` esegue la migrazione su un
+  database fermo alla 0041: parametri iniziali, imposte già cambiate a mano, una versione futura, regime
+  già scritto, «Impresa IVA 10%» mancante.
+- **Numero:** 0047, il primo dopo quelli che D-046 teneva (0042–0046) e che non sono serviti. Da qui in
+  poi una migrazione nuova prende il numero dopo l'ultima scritta: la prossima è la 0048.
+- **Stato:** provata su PGlite, non applicata a nessun database. Si applica con le altre
+  (DA_FARE_LUCA.md, punto 3).
+
+## D-075 · Righe d'esempio sempre di fantasia, nella forma dei fogli
+
+- **Scelta:** quello che D-002 dice dei parametri vale per ogni riga d'esempio. Nelle prove, nei commenti,
+  nei dati dimostrativi, nei testi d'aiuto e nei documenti non entrano immobili, annunci, lotti,
+  procedure, persone, agenzie, telefoni o importi presi da un foglio: si scrivono righe di fantasia con
+  la stessa forma delle celle (`Comune - Via … civico (zona)`, `RGE n/anno · lotto`, `gg/mm/aa hh:mm`),
+  che è quello che le prove dei preset devono coprire. Delle schede restano titoli, istruzioni e
+  intestazioni, perché i preset li riconoscono. Le prove dell'importazione
+  (`src/app/(interno)/importa/_lib/preset.test.ts`, `test/db/moduli/importa.test.ts`) e i commenti di
+  `_lib/preset.ts` sono scritti così; l'invito della pagina Sito › Progetti non nomina un indirizzo.
+- **Alternative:** un elenco di parole vietate dentro il repository (l'elenco stesso direbbe quello che
+  non deve dire); nessuna guardia.
+- **Motivo:** un foglio racconta che cosa si sta valutando e con chi. Alle prove serve la forma delle
+  celle, non il contenuto. Vale anche quando il repository sarà privato: ci entreranno collaboratori e
+  strumenti.
+- **Prove:** `src/riservatezza.test.ts` fallisce se un file del gestionale o una migrazione porta alla
+  pagina di un annuncio o di un lotto su un portale: il collegamento è il segno più riconoscibile di
+  una riga copiata da un foglio. Nomi, telefoni e importi non si riconoscono da una regola: restano
+  all'attenzione di chi scrive (SVILUPPO.md, §12).
+
+## D-076 · La seconda verifica la dice Supabase e la fa valere il database (C23, migrazione 0048)
+
+- **Scelta:** se una persona ha un'app di autenticazione attiva lo dice un dato verificato, e vale in
+  tre posti.
+  1. Nel server. `leggiSessione` (`src/server/auth/supabase.ts`) non chiama più
+     `mfa.getAuthenticatorAssuranceLevel()` senza token: quella funzione conta i fattori scritti nei
+     dati dell'utente che il cookie porta accanto al token, e quei dati non sono firmati. Con `aal2`
+     nel token firmato l'app c'è, senza altre richieste. Con `aal1` si chiede l'utente a Supabase
+     Auth (`getUser()`, cioè `GET /user` con il token) e si guardano i fattori confermati della
+     risposta. Se Supabase non riconosce più la sessione, per il gestionale non c'è nessuna sessione;
+     se non risponde è un guasto (`GuastoSupabase`), non un «no». `accedi` legge i fattori dalla
+     risposta di Supabase a quell'accesso.
+  2. Nel database. `claimsDi` (`src/server/db/tipi.ts`) aggiunge ai claims `seconda_verifica`
+     (`attiva` o `assente`), che come `canale` scrive solo il server. Con la migrazione 0048
+     `ruolo_attivo()` dà il ruolo a collaboratori, investitori e clienti con `aal1` solo se il server
+     dice `assente`: con `attiva`, con un'altra parola o senza il claim, nessun ruolo. Per
+     amministratore e soci non cambia niente: senza `aal2` nessun ruolo, qualunque cosa dica il
+     claim.
+  3. Nei passi dell'attivazione. `iniziaAttivazione` e `confermaAttivazione`
+     (`src/server/auth/accesso.ts`) rifiutano chi ha già un'app, non solo la pagina `/accesso/mfa`:
+     con la sola password non si aggiunge una seconda app, nemmeno chiamando l'azione da fuori.
+  L'uscita (`esci`, `esciOvunque`) riesce anche se Supabase non risponde: l'evento non si scrive,
+  perché non si sa chi sta uscendo, ma la sessione si chiude.
+- **Alternative:**
+  - Una colonna `profili.seconda_verifica`, scritta all'attivazione e all'azzeramento. Sarebbe una
+    copia del dato di Supabase, e le copie si disallineano: quando un fattore si toglie dal pannello
+    di Supabase (il ripristino previsto per l'unico amministratore, DA_FARE 8, passo 4) la colonna
+    direbbe ancora «attiva» e la persona resterebbe fuori.
+  - `ruolo_attivo()` che legge `auth.mfa_factors`. È una tabella interna di Supabase Auth: i
+    permessi per leggerla da una funzione di `public` qui non si possono provare (PGlite non ha
+    Supabase Auth), e un errore lì fermerebbe ogni query di tutti al primo rilascio.
+  - `getUser()` a ogni richiesta anche con `aal2`. Chiuderebbe anche C8, ma aggiunge una chiamata a
+    Supabase a ogni pagina di chi lavora nel gestionale tutto il giorno, per una risposta che con
+    `aal2` è già nel token firmato.
+- **Motivo:** una decisione di sicurezza presa su dati che il browser può riscrivere non vale. Il
+  dato vero sta in Supabase Auth: lo si legge lì, quando serve, senza tenerne una copia. Il database
+  chiude per difetto: se il server non dice niente (una versione vecchia, un'identità costruita
+  male), chi ha solo la password non vede niente invece di vedere troppo.
+- **Costi:** per le sessioni `aal1` (chi non ha un'app, e chiunque tra la password e il codice) una
+  richiesta a Supabase in più a ogni lettura della sessione. Se Supabase Auth non risponde queste
+  persone vedono la pagina d'errore, mentre chi è già a `aal2` continua a lavorare. In cambio, per le
+  stesse sessioni un'uscita fatta da un altro dispositivo vale subito (C8, chiusa in parte).
+- **Ordine di rilascio:** la 0048 si applica insieme alla versione del gestionale che scrive il
+  claim. Con il server di prima e la funzione nuova, collaboratori, investitori e clienti non vedono
+  niente finché il server non è aggiornato (si chiude, non si apre). Con il server nuovo e la
+  funzione di prima tutto funziona come prima.
+- **Prove:** `src/server/auth/supabase.test.ts` (con `aal2` nessuna richiesta in più; con `aal1`
+  decide la risposta di Supabase; i fattori del cookie non si leggono mai; guasto, sessione non più
+  riconosciuta, utente diverso); `test/db/permessi.test.ts` (sette identità con la sola password
+  nella matrice, 22 in tutto; per ogni funzione di `FUNZIONI` niente con l'app attiva o senza il
+  claim, e la controprova per chi non ha un'app; senza la 0048 falliscono 44 prove);
+  `test/db/accesso.test.ts` (attivazione rifiutata a chi ha già un'app, uscita con Supabase fermo);
+  `test/db/sessioni.test.ts` e `test/db/moduli/area.test.ts` (l'investitore tra la password e il
+  codice non legge niente di suo); `e2e/accesso.spec.ts` (tra la password e il codice l'area non si
+  apre). Le persone di prova dei moduli (`utenteDiProva`) entrano ora come in produzione: con `aal2`
+  chi ha l'app, con la sola password chi non ce l'ha.
+- **Resta:** la seconda verifica obbligatoria per tutti (C5) è una scelta di Luca (DA_FARE 21). Il
+  controllo a mano con un cookie modificato, contro Supabase vero, è nel §7 di SICUREZZA.md (punto
+  16) e si fa su staging prima del lancio.
+
+## D-077 · La password senza quella attuale si sceglie solo dopo un link dell'email (C24)
+
+- **Scelta:** senza scrivere la password attuale la password si sceglie in due soli casi, il
+  recupero e l'invito, e solo nella sessione che il link dell'email ha appena aperto.
+  1. Il permesso. Quando il pulsante della pagina del link apre la sessione (`apriDaLink` in
+     `src/server/auth/accesso.ts`), il server scrive il cookie `rg_permesso_password`
+     (`src/server/auth/permesso-password.ts`): HttpOnly, firmato con `GESTIONALE_SEGRETO`, legato al
+     tipo di link, alla persona e all'id della sessione appena aperta, con la scadenza dentro la
+     firma. Vale 15 minuti dopo il recupero e un'ora dopo l'invito. `scegliPassword` e
+     `accettaInvito` lo chiedono, e così le loro pagine; senza, niente cambio e una riga
+     `permesso_negato` nel registro, al massimo una ogni 10 minuti per persona.
+  2. Chi può. Il recupero è per chi ha un profilo attivo, l'invito per chi non ha ancora un
+     profilo: agli altri la sessione appena aperta si chiude, con la risposta di un link scaduto e
+     `accesso_negato` nel registro. Chi ha già un profilo non cambia la password dall'invito,
+     nemmeno con un invito in attesa per la sua email.
+  3. Dopo. Salvata la password il permesso si toglie, si esce da tutti i dispositivi, anche da
+     quello del link, e si rientra con email e password nuova. La sessione aperta da un link serve
+     a scegliere la password, non a lavorare.
+  4. Il registro. La sessione aperta da un link lascia `accesso` con il metodo (`invito` o
+     `recupero`): prima non lasciava niente.
+  5. Supabase. La conferma del link (`confermaLink`) dice la persona e l'id della sessione, letti
+     dalla risposta di Supabase a quella richiesta. Il cambio da Sicurezza manda a Supabase anche
+     la password attuale (`current_password`), così nel progetto si può accendere «Require current
+     password when updating» (DA_FARE 4, passo 1; SICUREZZA.md, K12).
+- **Alternative:**
+  - Decidere dal claim `amr` del token («questa sessione viene da un link»). Per ogni link
+    confermato con il suo codice Supabase Auth scrive lo stesso metodo, `otp`: invito, recupero e
+    link magico non si distinguono, e una sessione nata da un link resterebbe «di recupero» per
+    tutta la sua vita (fino a 12 ore), non per un quarto d'ora.
+  - Una tabella nel database con i permessi aperti. Vuole una migrazione e una pulizia, per un dato
+    che vive pochi minuti e che il cookie firmato porta da sé; la revoca non serve, perché il
+    permesso muore con la sessione a cui è legato.
+  - Legare il permesso alla sola persona, non alla sessione. Chi ha in mano un'altra sessione della
+    stessa persona userebbe il permesso aperto da lei in quei minuti.
+  - Tenere la sessione del link dopo la scelta, chiudendo solo le altre (come prima per il
+    recupero). L'invitato entrerebbe subito, senza un secondo accesso. Ma resterebbe in vita una
+    sessione che per Supabase è un recupero, cioè una da cui la password si cambia di nuovo senza
+    quella attuale chiamando Supabase direttamente, e il permesso non varrebbe più una volta sola.
+  - Lo stesso tempo per i due link. Un invito lasciato a metà si rifà solo con l'amministratore, un
+    recupero lo richiede la persona da sé in un minuto: per questo l'invito ha un'ora (quanto la
+    sessione resta aperta senza attività) e il recupero un quarto d'ora.
+- **Motivo:** «c'è una sessione» non dice da dove viene. Con una sessione rubata, o trovata su un
+  computer lasciato aperto, bastava chiamare una delle due azioni per cambiare la password e
+  lasciare fuori la persona; l'invito lo faceva anche senza codice e senza chiudere le altre
+  sessioni. Il link dell'email prova che chi lo apre ha la casella di posta: il permesso lega quella
+  prova alla sessione che il link ha aperto, per poco, e a nient'altro.
+- **Costi:** dopo la scelta della password c'è un accesso in più, una volta: l'invitato scrive email
+  e password appena scelte (amministratori e soci attivano lì la seconda verifica). Chi apre il link
+  del recupero e aspetta più di 15 minuti ne chiede uno nuovo; chi apre l'invito e aspetta più di
+  un'ora deve farsi invitare di nuovo. Chi durante il recupero era dentro da un altro dispositivo
+  esce anche da lì.
+- **Prove:** `src/server/auth/permesso-password.test.ts`; «la password senza quella attuale si
+  sceglie solo dopo il link (C24)» in `test/db/accesso.test.ts`; «i link dell'email (invito e
+  recupero)» e «cambio della password» in `src/server/auth/supabase.test.ts`; `src/proxy.test.ts`;
+  nel browser `e2e/password.spec.ts`. Vitest: 2764 prove verdi in 151 file.
+- **Resta:** l'impostazione di Supabase è di Luca (K12). Una sessione aperta da un link di recupero
+  vale ancora come una nata dalla password per chi non ha un'app di autenticazione (C38): si chiude
+  subito dopo, nello stesso giro. `apriDaLink` non ha un limite per IP (C13). Se Supabase non
+  risponde proprio mentre si esce da tutti i dispositivi, la password è già cambiata e la sessione
+  del link resta aperta su quel dispositivo (C31). Il controllo a mano contro Supabase vero è nel §7
+  di SICUREZZA.md, punto 17.
+- **Dopo:** C38 è chiusa (`73de7de`, D-078): la sessione aperta da un link nel gestionale non
+  entra. All'accesso si chiude anche la sessione che il browser aveva prima (`cd93506`, D-079).
+
+## D-078 · Nel gestionale si entra solo con una sessione nata dalla password (C38)
+
+- **Scelta:** una sessione di lavoro nasce dalla password. Quella che il link di un'email apre
+  serve a scegliere la password, e a nient'altro.
+  1. Come nasce una sessione. `SessioneAccesso.conPassword` (`src/server/auth/tipi.ts`) lo dice da
+     un dato verificato: nel claim `amr` del token firmato c'è il metodo `password`
+     (`conPasswordDaAmr` in `src/server/auth/scadenza.ts`). Supabase Auth lo scrive quando la
+     sessione nasce e lo tiene dopo il codice dell'app e a ogni rinnovo del token; per il link di
+     un invito, di un recupero o di un link magico scrive `otp`. Senza claim, o con un'altra
+     forma, la sessione non è nata dalla password: nel dubbio si resta fuori. In demo lo dice la
+     colonna `con_password` della sessione.
+  2. Chi lavora. `utenteCorrente` (`src/server/contesto.ts`) dà una persona solo a una sessione
+     nata dalla password. Da lì passano le pagine, le azioni e l'identità con cui si legge il
+     database: la sessione di un link non vede niente, nemmeno dopo il codice. `richiediUtente`
+     la manda all'accesso come chi non è entrato e lascia `permesso_negato` nel registro, con il
+     motivo «sessione nata da un link», al massimo una riga ogni 10 minuti per persona.
+  3. I passi dell'accesso, che la sessione la leggono da sé. La sessione di un link sceglie la
+     password con il suo permesso (`scegliPassword`, `accettaInvito`: D-077). Durante il
+     recupero chi ha l'app scrive il codice finché vale il permesso, e dopo il codice torna alla
+     scelta della password, qualunque destinazione porti la richiesta (`verificaSecondoPasso`).
+     Esce, da quel dispositivo e da tutti. Non attiva un'app di autenticazione
+     (`iniziaAttivazione`, `confermaAttivazione`) e non cambia la password da Sicurezza
+     (`cambiaPasswordDaDentro`). Il permesso è solo della sessione nata dal link: una nata dalla
+     password non lo ha, nemmeno se il cookie del permesso porta il suo id.
+  4. Quando non serve più. Senza permesso, o con il permesso scaduto, la sessione di un link si
+     chiude al primo passo dell'accesso che prova (la scelta della password, il codice): cookie
+     tolti e sessione chiusa su Supabase. Una pagina non la chiude, perché da una pagina i cookie
+     non si scrivono: lì viene solo rifiutata, e finisce alla scadenza, al primo accesso con la
+     password da quel browser (D-079) o quando la password viene scelta.
+  5. Nessuna migrazione. Il database non cambia: la sessione di un link non arriva a chiedergli
+     niente, perché `utenteCorrente` non le dà un'identità.
+- **Alternative:**
+  - Decidere nel proxy. Il proxy rinnova le sessioni e guarda scadenze e origini; chi è una
+    persona lo decide `utenteCorrente`, che costruisce anche l'identità per il database. Nel
+    proxy servirebbe l'elenco delle pagine che la sessione di un link può aprire, da tenere uguale
+    a quello che le azioni decidono già, e `utenteCorrente` dovrebbe rifiutarla lo stesso: due
+    posti per una regola.
+  - Un claim scritto dal server e controllato dal database, come per la seconda verifica (0048).
+    Lì serviva perché il database doveva distinguere due sessioni che il server lasciava entrare
+    tutte e due. Qui la sessione di un link non riceve un'identità e al database non arriva:
+    sarebbe una migrazione in più per una regola che ha un solo punto di passaggio.
+  - Dalla pagina dell'accesso, rimandare la sessione di un link alla scelta della password. Chi
+    ha lasciato il recupero a metà lo ritroverebbe da solo. Ma la pagina dell'accesso deve
+    restare quella dove si entra con la password: chi a metà del recupero si ricorda la password,
+    o un'altra persona su quel computer, non arriverebbe più al modulo finché il permesso vale.
+  - Accettare link più codice dell'app come un accesso completo. Sono due prove, ma nessuna è la
+    password: il blocco dopo cinque errori protegge la password, e chi legge la casella di posta
+    e ha il telefono entrerebbe senza passarci mai. A chi lavora non si toglie niente: la
+    password la scrive comunque a ogni accesso.
+  - Chiudere la sessione di un link appena chiede una pagina del gestionale. Da una pagina i
+    cookie non si scrivono: servirebbe una rotta in più da cui far passare ogni rifiuto, e chi a
+    metà del recupero apre per sbaglio un'altra pagina lo perderebbe.
+  - Usare `amr` per dare il permesso di scegliere la password (scartata in D-077). Resta
+    scartata: il permesso è il cookie firmato, che vale pochi minuti. Qui `amr` serve al
+    contrario, a negare il lavoro, e per negare basta sapere che la password non c'è stata.
+- **Motivo:** il link di un'email prova che chi lo apre legge quella casella di posta, non che sa
+  la password. A collaboratori, investitori e clienti senza app bastava il link di recupero per
+  entrare, senza cambiare niente e senza che la persona se ne accorgesse; con un link magico
+  chiesto a Supabase direttamente non restava nemmeno una riga nel registro. E da quella sessione
+  si poteva mettere la propria app di autenticazione sull'accesso di un altro.
+- **Costi:** nessuno per chi usa il gestionale come previsto: dopo un invito o un recupero si
+  rientrava già con la password nuova (D-077). Chi lascia il recupero a metà e apre un'altra
+  pagina trova l'accesso; la scelta della password resta aperta finché vale il permesso. Il
+  gestionale dipende dal claim `amr` di Supabase: se un giorno un accesso normale non portasse
+  più il metodo `password` non entrerebbe nessuno, e si vedrebbe subito (SICUREZZA.md, §7, punto
+  25, passo 3).
+- **Prove:** «la sessione è nata dalla password? Lo dice «amr»» in
+  `src/server/auth/scadenza.test.ts`; «com'è nata la sessione lo dice «amr» nel token firmato» in
+  `src/server/auth/supabase.test.ts`; «una sessione nata da un link dell'email non entra nel
+  gestionale (C38)» in `test/db/sessioni.test.ts` (senza il controllo in `utenteCorrente`
+  falliscono 5 prove); «una sessione nata da un link serve solo a scegliere la password (C38)» in
+  `test/db/accesso.test.ts`; nel browser `e2e/password.spec.ts`, anche con il recupero di chi ha
+  l'app. Vitest: 2783 prove verdi in 151 file; nel browser 45, su computer e telefono.
+- **Resta:** un recupero lasciato a metà in un browser che non torna lascia su Supabase una
+  sessione che il gestionale non accetta ma che lì vale ancora: la limitano «Secure password
+  change» (K13, di Luca) e il time-box delle sessioni (K2, piano Pro). Attivare la prima app non
+  chiede di nuovo la password (C40, più avanti in questo giro). Il controllo a mano contro
+  Supabase vero è nel §7 di SICUREZZA.md, punto 25.
+
+## D-079 · All'accesso si chiude la sessione che il browser aveva prima (C39)
+
+- **Scelta:** dopo una password giusta `accedi` (`src/server/auth/supabase.ts`) chiude su Supabase
+  la sessione che il browser aveva fino a quel momento, e solo quella.
+  1. Quale. Prima di mandare la password il server legge dal cookie il token d'accesso della
+     sessione in uso (`tokenInUso`). Se l'accesso riesce, e il token nuovo è un altro, chiede a
+     Supabase di chiudere la sessione di quel token (`chiudiSessioneDi`: `POST /logout` con
+     `scope` `local`, la stessa chiamata di «Esci»). Gli altri dispositivi della persona restano
+     dentro.
+  2. Quando no. Con una password sbagliata, o se Supabase non risponde, la sessione di prima
+     resta com'è: chi sbaglia la password a metà di un recupero non perde il recupero.
+  3. Se non riesce. L'accesso vale lo stesso: una persona con la password giusta non resta
+     fuori perché Supabase ha rifiutato un'altra chiamata. Nei log resta lo stato della risposta,
+     senza token e senza email; 401, 403 e 404 vogliono dire che era già chiusa, e non lasciano
+     niente.
+  4. Il cookie. È l'unico punto dove il server usa `getSession()`, cioè legge la sessione dal
+     cookie senza verificarla: prende il token e nient'altro, non ci decide niente, e Supabase il
+     token lo ricontrolla da sé. I dati dell'utente che il cookie porta accanto non si leggono
+     (D-076).
+  5. In demo `accedi` chiude la riga della sessione di prima, così le prove nel browser vedono lo
+     stesso comportamento.
+- **Alternative:**
+  - Uscire prima di mandare la password. Più semplice, ma una password sbagliata chiuderebbe la
+    sessione di un recupero in corso, e la persona dovrebbe chiedere un altro link.
+  - Provare la password con un client senza cookie, uscire, e rifare l'accesso. Due accessi a
+    Supabase per ogni ingresso, cioè il doppio contro i suoi limiti di frequenza (K10), e due
+    sessioni aperte per chiuderne una.
+  - Dopo l'accesso, uscire dalle altre sessioni (`scope` `others`). Chiuderebbe a ogni accesso
+    anche il telefono e l'altro computer della persona: è la scelta giusta per un cambio di
+    password, non per un ingresso.
+  - Lasciare com'era e contare sulla scadenza. Nel gestionale quella sessione non dava già
+    niente (D-076, D-078); ma su Supabase restava aperta, e da una sessione nata da un link la
+    password si cambia senza quella attuale.
+- **Motivo:** ASVS V7.2.4 chiede che a ogni autenticazione nasca un token nuovo e quello di prima
+  finisca. I token nuovi c'erano; quello di prima restava valido per chi aveva copiato i cookie.
+  Contava poco per le sessioni complete, che «Esci» chiude, e di più per quelle lasciate a metà,
+  dove nessuno preme «Esci»: tra la password e il codice, o dopo un link di recupero.
+- **Costi:** una chiamata in più a Supabase, solo quando il browser aveva già una sessione: chi
+  entra da un browser pulito non la fa.
+- **Prove:** «la sessione che il browser aveva prima» in `src/server/auth/supabase.test.ts`
+  (chiusa dopo un accesso riuscito, con il suo token e `scope` `local`; lasciata dopo una
+  password sbagliata o un guasto; niente da chiudere senza sessione o senza token; l'accesso
+  vale anche se la chiusura fallisce; i dati dell'utente del cookie non si leggono);
+  `e2e/accesso.spec.ts` («rientrando con la password, la sessione che il browser aveva prima si
+  chiude»). Vitest: 2792 prove verdi in 151 file; nel browser le 29 di accesso, password, uscita
+  e area dell'investitore.
+- **Resta:** la chiusura è provata con un client finto e in demo, non contro Supabase vero
+  (SICUREZZA.md, §7, punto 25, passo 4). Un browser che non torna non chiude niente: per quelle
+  sessioni restano K13 e K2.

@@ -57,6 +57,13 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+}
+
+/* In una tabella la colonna dell'immobile non si stringe sotto 14rem; fuori (un elenco di dati sul
+   telefono) il nome va a capo dentro lo spazio che ha, invece di allargare la pagina. */
+td .immobile,
+th .immobile {
   min-width: 14rem;
 }
 
@@ -91,13 +98,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.35em;
   min-height: var(--tocco);
   padding: 0 var(--spazio-4);
-  border: var(--filo-nero);
-  font-size: var(--t-medio);
+  border: 1px solid var(--bordo-forte);
+  font-size: var(--t-base);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
+  border-radius: var(--raggio-controllo);
+  background: var(--bianco);
 }
 
 @media (hover: hover) {

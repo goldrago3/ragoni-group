@@ -1,129 +1,804 @@
 {
-  "descrizione": "Caso INVENTATO con i parametri di esempio: trilocale sul mercato libero diviso in due unità. Attesi calcolati a mano, passaggi in accettazione.esempio.md (caso 1).",
-  "tipo": "calcolo_roi",
-  "tolleranze": { "euro": 0.01, "puntiPercentuali": 0.0001 },
-  "parametri": {
-    "calcolo": {
-      "validiDal": "2026-01-01",
-      "provvigioneAcquisto": 0.03,
-      "provvigioneVendita": 0.02,
-      "tassoDenaroAnnuo": 0.035,
-      "accontoOpere": { "tipo": "percentuale", "valore": 0.8 },
-      "roiOffertaMax": 0.22,
-      "roiPrezzoLimite": 0.18,
-      "impostaUtile": 0.24,
-      "sogliaLavoriEuroMq": 750,
-      "obiettivoRoi": 0.22,
-      "obiettivoRoeAnnuo": 0.35
+  "descrizione": "Casi INVENTATI (numeri, immobili e parametri di fantasia). Gli «attesi» non vengono dal motore: li ha calcolati una replica indipendente delle formule del foglio «Calcolo ROI», cella per cella. Vedi accettazione.esempio.md.",
+  "tolleranze": {
+    "importi": 0.005,
+    "rapporti": 1e-09
+  },
+  "casi": [
+    {
+      "nome": "Esempio A · Trilocale diviso in due, privato seconda casa senza rendita",
+      "fonte": "inventato",
+      "foglio": "definitivo",
+      "ingressi": {
+        "unitaIniziali": 1,
+        "unitaFinali": 2,
+        "mqCommerciali": 118,
+        "regime": "Privato 2ª casa",
+        "rendita": null,
+        "parametri": {
+          "provvigioneAcquisto": 0.03,
+          "provvigioneVendita": 0.02,
+          "tassoDenaro": 0.035,
+          "accontoPercentuale": 0.8,
+          "accontoEuro": null,
+          "roiOffertaMax": 0.22,
+          "roiPrezzoLimite": 0.18,
+          "impostaUtile": 0.24,
+          "sogliaLavoriEuroMq": 750,
+          "fattoreBest": 1.03,
+          "arrotondamentoBest": 2500
+        },
+        "altriCosti": [
+          1200,
+          600,
+          0,
+          400,
+          300,
+          0,
+          1500,
+          1000
+        ],
+        "unita": [
+          {
+            "mq": 64,
+            "prezzo": 203000
+          },
+          {
+            "mq": 54,
+            "prezzo": 151000
+          }
+        ],
+        "target": {
+          "prezzoAcquisto": 148000,
+          "notaio": 2500,
+          "opere": 88000,
+          "imprevisti": 9000,
+          "tecnico": 8000,
+          "durataMesi": 12
+        },
+        "best": {
+          "prezzoAcquisto": 148000,
+          "notaio": 2500,
+          "opere": 88000,
+          "imprevisti": 6000,
+          "tecnico": 8000,
+          "durataMesi": 10
+        },
+        "cessione": null
+      },
+      "attesi": {
+        "unita": {
+          "target": [
+            203000,
+            151000
+          ],
+          "best": [
+            210000,
+            157500
+          ]
+        },
+        "totali": {
+          "mq": 118,
+          "input": 354000,
+          "target": 354000,
+          "best": 367500,
+          "euroMqInput": 3000.0,
+          "euroMqTarget": 3000.0,
+          "euroMqBest": 3114.406779661017
+        },
+        "target": {
+          "vendita": 354000,
+          "imposte": 13420.0,
+          "provvigioneAcquisto": 4440.0,
+          "altriCosti": 5000,
+          "provvigioneVendita": 7080.0,
+          "oneriFinanziari": 9007.6,
+          "accontoApplicato": 0.8,
+          "speseTotali": 294447.6,
+          "utileLordo": 59552.40000000002,
+          "impostaUtile": 14292.576000000005,
+          "servono": 266367.6,
+          "roi": 0.20225126643925787,
+          "roePeriodo": 0.22357223626296902,
+          "roeAnnuo": 0.22357223626296907,
+          "roeAnnuoNetto": 0.1699148995598565,
+          "esito": "BORDERLINE"
+        },
+        "best": {
+          "vendita": 367500,
+          "imposte": 13420.0,
+          "provvigioneAcquisto": 4440.0,
+          "altriCosti": 5000,
+          "provvigioneVendita": 7350.0,
+          "oneriFinanziari": 7436.333333333333,
+          "accontoApplicato": 0.8,
+          "speseTotali": 290146.3333333333,
+          "utileLordo": 77353.66666666669,
+          "impostaUtile": 18564.880000000005,
+          "servono": 262396.3333333333,
+          "roi": 0.26660225472434035,
+          "roePeriodo": 0.29479705636130593,
+          "roeAnnuo": 0.3634588778145176,
+          "roeAnnuoNetto": 0.2745509055146351,
+          "esito": "PASSA"
+        },
+        "offertaMax": 144304.6363235244,
+        "prezzoLimite": 152789.85507246378,
+        "controlli": {
+          "altriCosti": "OK: completo",
+          "totaleAltriCosti": 5000,
+          "lavoriEuroMq": 822.0338983050848,
+          "datiObbligatori": "OK: tutti (8)"
+        }
+      }
     },
-    "vendite": {
-      "validiDal": "2026-01-01",
-      "coefficientePeggiore": 0.93,
-      "arrotondamentoPeggiore": 2500,
-      "coefficienteListino": 1.03,
-      "arrotondamentoListino": 2500
+    {
+      "nome": "Esempio B · Bilocale, privato prima casa con rendita, acconto opere in euro, BEST scritto a mano",
+      "fonte": "inventato",
+      "foglio": "definitivo",
+      "ingressi": {
+        "unitaIniziali": 1,
+        "unitaFinali": 1,
+        "mqCommerciali": 72,
+        "regime": "Privato 1ª casa",
+        "rendita": 620,
+        "parametri": {
+          "provvigioneAcquisto": 0.025,
+          "provvigioneVendita": 0.015,
+          "tassoDenaro": 0.04,
+          "accontoPercentuale": 0.8,
+          "accontoEuro": 30000,
+          "roiOffertaMax": 0.22,
+          "roiPrezzoLimite": 0.18,
+          "impostaUtile": 0.24,
+          "sogliaLavoriEuroMq": 750,
+          "fattoreBest": 1.03,
+          "arrotondamentoBest": 2500
+        },
+        "altriCosti": [
+          900,
+          null,
+          null,
+          350,
+          250,
+          null,
+          1200,
+          800
+        ],
+        "unita": [
+          {
+            "mq": 72,
+            "prezzo": 168000,
+            "best": 176000
+          }
+        ],
+        "target": {
+          "prezzoAcquisto": 92000,
+          "notaio": 2200,
+          "opere": 41000,
+          "imprevisti": 5000,
+          "tecnico": 6000,
+          "durataMesi": 9
+        },
+        "best": {
+          "prezzoAcquisto": 92000,
+          "notaio": 2200,
+          "opere": 41000,
+          "imprevisti": 3000,
+          "tecnico": 6000,
+          "durataMesi": 7
+        },
+        "cessione": null
+      },
+      "attesi": {
+        "unita": {
+          "target": [
+            168000
+          ],
+          "best": [
+            176000
+          ]
+        },
+        "totali": {
+          "mq": 72,
+          "input": 168000,
+          "target": 168000,
+          "best": 176000,
+          "euroMqInput": 2333.3333333333335,
+          "euroMqTarget": 2333.3333333333335,
+          "euroMqBest": 2444.4444444444443
+        },
+        "target": {
+          "vendita": 168000,
+          "imposte": 1532.2,
+          "provvigioneAcquisto": 2300.0,
+          "altriCosti": 3500,
+          "provvigioneVendita": 2520.0,
+          "oneriFinanziari": 3945.9660000000003,
+          "accontoApplicato": 0.5769230769230769,
+          "speseTotali": 159998.16600000003,
+          "utileLordo": 8001.8339999999735,
+          "impostaUtile": 1920.4401599999935,
+          "servono": 135478.16600000003,
+          "roi": 0.05001203576295976,
+          "roePeriodo": 0.05906364277178045,
+          "roeAnnuo": 0.07951681676914824,
+          "roeAnnuoNetto": 0.06029454314868965,
+          "esito": "SOTTO TARGET"
+        },
+        "best": {
+          "vendita": 176000,
+          "imposte": 1532.2,
+          "provvigioneAcquisto": 2300.0,
+          "altriCosti": 3500,
+          "provvigioneVendita": 2640.0,
+          "oneriFinanziari": 3069.084666666667,
+          "accontoApplicato": 0.6,
+          "speseTotali": 157241.28466666667,
+          "utileLordo": 18758.715333333326,
+          "impostaUtile": 4502.091679999998,
+          "servono": 134601.28466666667,
+          "roi": 0.11929891932070914,
+          "roePeriodo": 0.1393650542027763,
+          "roeAnnuo": 0.2506517390825196,
+          "roeAnnuoNetto": 0.18837419433447367,
+          "esito": "SOTTO TARGET"
+        },
+        "offertaMax": 70883.97066804348,
+        "prezzoLimite": 75305.43723034073,
+        "controlli": {
+          "altriCosti": "PARZIALE: 3 voci vuote",
+          "totaleAltriCosti": 3500,
+          "lavoriEuroMq": 638.8888888888889,
+          "datiObbligatori": "OK: tutti (8)"
+        }
+      }
     },
-    "imposte": {
-      "validiDal": "2026-01-01",
-      "regimi": {
-        "privato_seconda_casa": {
-          "descrizione": "Registro 9% sul prezzo-valore (rendita × 126), minimo 1.000 €, più ipotecaria e catastale fisse",
-          "base": "valore_catastale",
-          "aliquota": 0.09,
-          "coefficienteCatastale": 126,
-          "minimo": 1000,
-          "fisse": [
-            { "nome": "Ipotecaria", "importo": 50 },
-            { "nome": "Catastale", "importo": 50 }
-          ],
-          "iva": 0
+    {
+      "nome": "Esempio C · Monolocale all'asta, seconda casa con rendita bassa (scatta il minimo), solo forfait",
+      "fonte": "inventato",
+      "foglio": "definitivo",
+      "ingressi": {
+        "unitaIniziali": 1,
+        "unitaFinali": 1,
+        "mqCommerciali": 48,
+        "regime": "Privato 2ª casa",
+        "rendita": 80,
+        "parametri": {
+          "provvigioneAcquisto": 0,
+          "provvigioneVendita": 0.02,
+          "tassoDenaro": 0,
+          "accontoPercentuale": 0.8,
+          "accontoEuro": 60000,
+          "roiOffertaMax": 0.22,
+          "roiPrezzoLimite": 0.18,
+          "impostaUtile": 0.24,
+          "sogliaLavoriEuroMq": 750,
+          "fattoreBest": 1.03,
+          "arrotondamentoBest": 2500
         },
-        "privato_prima_casa": {
-          "descrizione": "Registro 2% sul prezzo-valore (rendita × 115,5), minimo 1.000 €, più ipotecaria e catastale fisse",
-          "base": "valore_catastale",
-          "aliquota": 0.02,
-          "coefficienteCatastale": 115.5,
-          "minimo": 1000,
-          "fisse": [
-            { "nome": "Ipotecaria", "importo": 50 },
-            { "nome": "Catastale", "importo": 50 }
-          ],
-          "iva": 0
+        "altriCosti": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          2500
+        ],
+        "unita": [
+          {
+            "mq": 48,
+            "prezzo": 79000
+          }
+        ],
+        "target": {
+          "prezzoAcquisto": 39000,
+          "notaio": 1800,
+          "opere": 14000,
+          "imprevisti": 1500,
+          "tecnico": 2500,
+          "durataMesi": 8
         },
-        "impresa_iva": {
-          "descrizione": "IVA sul prezzo, più registro, ipotecaria e catastale fisse",
-          "base": "prezzo",
-          "aliquota": 0,
-          "coefficienteCatastale": null,
-          "minimo": 0,
-          "fisse": [
-            { "nome": "Registro", "importo": 200 },
-            { "nome": "Ipotecaria", "importo": 200 },
-            { "nome": "Catastale", "importo": 200 }
-          ],
-          "iva": 0.1
+        "best": {
+          "prezzoAcquisto": 39000,
+          "notaio": 1800,
+          "opere": 14000,
+          "imprevisti": 1500,
+          "tecnico": 2500,
+          "durataMesi": 6
         },
-        "societa": {
-          "descrizione": "Registro 9% sul prezzo (niente prezzo-valore), minimo 1.000 €, più ipotecaria e catastale fisse",
-          "base": "prezzo",
-          "aliquota": 0.09,
-          "coefficienteCatastale": null,
-          "minimo": 1000,
-          "fisse": [
-            { "nome": "Ipotecaria", "importo": 50 },
-            { "nome": "Catastale", "importo": 50 }
+        "cessione": null
+      },
+      "attesi": {
+        "unita": {
+          "target": [
+            79000
           ],
-          "iva": 0
+          "best": [
+            82500
+          ]
+        },
+        "totali": {
+          "mq": 48,
+          "input": 79000,
+          "target": 79000,
+          "best": 82500,
+          "euroMqInput": 1645.8333333333333,
+          "euroMqTarget": 1645.8333333333333,
+          "euroMqBest": 1718.75
+        },
+        "target": {
+          "vendita": 79000,
+          "imposte": 1100,
+          "provvigioneAcquisto": 0,
+          "altriCosti": 2500,
+          "provvigioneVendita": 1580.0,
+          "oneriFinanziari": 0.0,
+          "accontoApplicato": 1,
+          "speseTotali": 63980.0,
+          "utileLordo": 15020.0,
+          "impostaUtile": 3604.7999999999997,
+          "servono": 62400.0,
+          "roi": 0.2347608627696155,
+          "roePeriodo": 0.2407051282051282,
+          "roeAnnuo": 0.38198352571249283,
+          "roeAnnuoNetto": 0.2865948737201893,
+          "esito": "PASSA"
+        },
+        "best": {
+          "vendita": 82500,
+          "imposte": 1100,
+          "provvigioneAcquisto": 0,
+          "altriCosti": 2500,
+          "provvigioneVendita": 1650.0,
+          "oneriFinanziari": 0.0,
+          "accontoApplicato": 1,
+          "speseTotali": 64050.0,
+          "utileLordo": 18450.0,
+          "impostaUtile": 4428.0,
+          "servono": 62400.0,
+          "roi": 0.28805620608899296,
+          "roePeriodo": 0.2956730769230769,
+          "roeAnnuo": 0.6787687222633134,
+          "roeAnnuoNetto": 0.4999183524408286,
+          "esito": "PASSA"
+        },
+        "offertaMax": 39774.09836065574,
+        "prezzoLimite": 41969.15254237289,
+        "controlli": {
+          "altriCosti": "PARZIALE: solo forfait",
+          "totaleAltriCosti": 2500,
+          "lavoriEuroMq": 322.9166666666667,
+          "datiObbligatori": "OK: tutti (8)"
+        }
+      }
+    },
+    {
+      "nome": "Esempio D · Palazzina in tre unità, Impresa IVA 10%, cessione del preliminare con utile minimo",
+      "fonte": "inventato",
+      "foglio": "cessione",
+      "ingressi": {
+        "unitaIniziali": 1,
+        "unitaFinali": 3,
+        "mqCommerciali": 140,
+        "regime": "Impresa IVA 10%",
+        "rendita": null,
+        "parametri": {
+          "provvigioneAcquisto": 0.03,
+          "provvigioneVendita": 0.02,
+          "tassoDenaro": 0.03,
+          "accontoPercentuale": 0.6,
+          "accontoEuro": null,
+          "roiOffertaMax": 0.22,
+          "roiPrezzoLimite": 0.18,
+          "impostaUtile": 0.24,
+          "sogliaLavoriEuroMq": 750,
+          "fattoreBest": 1.03,
+          "arrotondamentoBest": 2500
+        },
+        "altriCosti": [
+          1500,
+          2200,
+          0,
+          900,
+          450,
+          1000,
+          1800,
+          1500
+        ],
+        "unita": [
+          {
+            "mq": 52,
+            "prezzo": 148000
+          },
+          {
+            "mq": 48,
+            "prezzo": 139000
+          },
+          {
+            "mq": 40,
+            "prezzo": 121000,
+            "best": 127500
+          }
+        ],
+        "target": {
+          "prezzoAcquisto": 155000,
+          "notaio": 3200,
+          "opere": 96000,
+          "imprevisti": 10000,
+          "tecnico": 11000,
+          "durataMesi": 14
+        },
+        "best": {
+          "prezzoAcquisto": 150000,
+          "notaio": 3200,
+          "opere": 96000,
+          "imprevisti": 7000,
+          "tecnico": 11000,
+          "durataMesi": 12
+        },
+        "cessione": {
+          "caparra": 20000,
+          "notaioPreliminare": 1800,
+          "utileMinimo": 45000
+        }
+      },
+      "attesi": {
+        "unita": {
+          "target": [
+            148000,
+            139000,
+            121000
+          ],
+          "best": [
+            152500,
+            145000,
+            127500
+          ]
+        },
+        "totali": {
+          "mq": 140,
+          "input": 408000,
+          "target": 408000,
+          "best": 425000,
+          "euroMqInput": 2914.285714285714,
+          "euroMqTarget": 2914.285714285714,
+          "euroMqBest": 3035.714285714286
+        },
+        "target": {
+          "vendita": 408000,
+          "imposte": 16100.0,
+          "provvigioneAcquisto": 4650.0,
+          "altriCosti": 9350,
+          "provvigioneVendita": 8160.0,
+          "oneriFinanziari": 9047.5,
+          "accontoApplicato": 0.6,
+          "speseTotali": 322507.5,
+          "utileLordo": 85492.5,
+          "impostaUtile": 20518.2,
+          "servono": 267547.5,
+          "roi": 0.26508685844515245,
+          "roePeriodo": 0.31954138984666275,
+          "roeAnnuo": 0.26829339002429764,
+          "roeAnnuoNetto": 0.20484384875373185,
+          "esito": "PASSA"
+        },
+        "best": {
+          "vendita": 425000,
+          "imposte": 15600.0,
+          "provvigioneAcquisto": 4500.0,
+          "altriCosti": 9350,
+          "provvigioneVendita": 8500.0,
+          "oneriFinanziari": 7531.5,
+          "accontoApplicato": 0.6,
+          "speseTotali": 312681.5,
+          "utileLordo": 112318.5,
+          "impostaUtile": 26956.44,
+          "servono": 258581.5,
+          "roi": 0.35921057050065325,
+          "roePeriodo": 0.43436402062792584,
+          "roeAnnuo": 0.4343640206279258,
+          "roeAnnuoNetto": 0.3301166556772235,
+          "esito": "PASSA"
+        },
+        "offertaMax": 165190.86786216637,
+        "prezzoLimite": 174883.8971094924,
+        "controlli": {
+          "altriCosti": "OK: completo",
+          "totaleAltriCosti": 9350,
+          "lavoriEuroMq": 757.1428571428571,
+          "datiObbligatori": "OK: tutti (8)"
+        },
+        "cessione": {
+          "target": {
+            "prezzoAcquisto": 155000,
+            "prezzoVendita": 408000,
+            "prezzoCessione": 253000,
+            "lavoriCantiere": 126350,
+            "agenzieNotaioDenaro": 18320.0,
+            "utile": 108330.0,
+            "cassaAllaFirma": 26450.0,
+            "cassaTotale": 152800.0,
+            "prezzoMaxPreliminare": 216422.82139566462
+          },
+          "best": {
+            "prezzoAcquisto": 150000,
+            "prezzoVendita": 425000,
+            "prezzoCessione": 275000,
+            "lavoriCantiere": 123350,
+            "agenzieNotaioDenaro": 17921.5,
+            "utile": 133728.5,
+            "cassaAllaFirma": 26300.0,
+            "cassaTotale": 149650.0,
+            "prezzoMaxPreliminare": 236068.9688621593
+          }
+        },
+        "seSalta": {
+          "target": {
+            "utile": 83692.5,
+            "cassaInPiu": 116547.5,
+            "cassaTotale": 269347.5,
+            "roi": 0.25806526213547326
+          },
+          "best": {
+            "utile": 110518.5,
+            "cassaInPiu": 110731.5,
+            "cassaTotale": 260381.5,
+            "roi": 0.3514308472835445
+          }
+        }
+      }
+    },
+    {
+      "nome": "Esempio E · Ufficio da frazionare, Impresa IVA 4%, dettaglio vuoto e dati mancanti",
+      "fonte": "inventato",
+      "foglio": "definitivo",
+      "ingressi": {
+        "unitaIniziali": 1,
+        "unitaFinali": 2,
+        "mqCommerciali": 95,
+        "regime": "Impresa IVA 4%",
+        "rendita": null,
+        "parametri": {
+          "provvigioneAcquisto": 0.03,
+          "provvigioneVendita": 0,
+          "tassoDenaro": 0.035,
+          "accontoPercentuale": 1,
+          "accontoEuro": null,
+          "roiOffertaMax": 0.22,
+          "roiPrezzoLimite": 0.18,
+          "impostaUtile": 0.24,
+          "sogliaLavoriEuroMq": 750,
+          "fattoreBest": 1.03,
+          "arrotondamentoBest": 2500
+        },
+        "altriCosti": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "unita": [
+          {
+            "mq": 50,
+            "prezzo": 132000
+          },
+          {
+            "mq": 45,
+            "prezzo": null
+          }
+        ],
+        "target": {
+          "prezzoAcquisto": 61000,
+          "notaio": null,
+          "opere": 30000,
+          "imprevisti": null,
+          "tecnico": 4000,
+          "durataMesi": 7
+        },
+        "best": {
+          "prezzoAcquisto": 61000,
+          "notaio": 1500,
+          "opere": 30000,
+          "imprevisti": null,
+          "tecnico": 4000,
+          "durataMesi": 7
+        },
+        "cessione": null
+      },
+      "attesi": {
+        "unita": {
+          "target": [
+            132000,
+            null
+          ],
+          "best": [
+            137500,
+            null
+          ]
+        },
+        "totali": {
+          "mq": 95,
+          "input": 132000,
+          "target": 132000,
+          "best": 137500,
+          "euroMqInput": 1389.4736842105262,
+          "euroMqTarget": 1389.4736842105262,
+          "euroMqBest": 1447.3684210526317
+        },
+        "target": {
+          "vendita": 132000,
+          "imposte": 3040.0,
+          "provvigioneAcquisto": 1830.0,
+          "altriCosti": 0,
+          "provvigioneVendita": 0,
+          "oneriFinanziari": 2039.0125,
+          "accontoApplicato": 1,
+          "speseTotali": 101909.0125,
+          "utileLordo": 30090.987500000003,
+          "impostaUtile": 7221.837,
+          "servono": 101909.0125,
+          "roi": 0.2952730750874463,
+          "roePeriodo": 0.2952730750874463,
+          "roeAnnuo": 0.5581864967373815,
+          "roeAnnuoNetto": 0.4149147564676543,
+          "esito": "PASSA"
+        },
+        "best": {
+          "vendita": 137500,
+          "imposte": 3040.0,
+          "provvigioneAcquisto": 1830.0,
+          "altriCosti": 0,
+          "provvigioneVendita": 0,
+          "oneriFinanziari": 2069.6375000000003,
+          "accontoApplicato": 1,
+          "speseTotali": 103439.6375,
+          "utileLordo": 34060.3625,
+          "impostaUtile": 8174.487,
+          "servono": 103439.6375,
+          "roi": 0.329277666890509,
+          "roePeriodo": 0.329277666890509,
+          "roeAnnuo": 0.6289683366935068,
+          "roeAnnuoNetto": 0.4664962217588706,
+          "esito": "PASSA"
+        },
+        "offertaMax": 66758.78811780547,
+        "prezzoLimite": 70117.94868444737,
+        "controlli": {
+          "altriCosti": "MANCA: dettaglio vuoto",
+          "totaleAltriCosti": 0,
+          "lavoriEuroMq": 315.7894736842105,
+          "datiObbligatori": "MANCA: 1 dati"
+        }
+      }
+    },
+    {
+      "nome": "Esempio F · Preventivo di un bilocale, privato seconda casa senza rendita",
+      "fonte": "inventato",
+      "foglio": "preventivo",
+      "ingressi": {
+        "prezzoAcquisto": 56000,
+        "regime": "Privato 2ª casa",
+        "rendita": null,
+        "durataMesi": 8,
+        "parametri": {
+          "provvigioneAcquisto": 0.03,
+          "provvigioneVendita": 0.02,
+          "roiOffertaMax": 0.22,
+          "roiPrezzoLimite": 0.18
+        },
+        "target": {
+          "vendita": 112000,
+          "opere": 18000,
+          "bagnoImpianti": 6500,
+          "imprevisti": 2500,
+          "puliziaApePratiche": 1200,
+          "arretratiCondominio": 800,
+          "notaioFormalita": 2100,
+          "altro": 500
+        },
+        "best": {
+          "vendita": 118000,
+          "opere": 18000,
+          "bagnoImpianti": 6500,
+          "imprevisti": 1500,
+          "puliziaApePratiche": 1200,
+          "arretratiCondominio": 800,
+          "notaioFormalita": 2100,
+          "altro": 500
+        }
+      },
+      "attesi": {
+        "target": {
+          "imposte": 5140.0,
+          "provvigioneAcquisto": 1680.0,
+          "provvigioneVendita": 2240.0,
+          "speseTotali": 96660.0,
+          "utileLordo": 15340.0,
+          "capitaleImpiegato": 94420.0,
+          "roi": 0.15870060004138217,
+          "roeAnnuo": 0.253343616418358,
+          "esito": "SOTTO TARGET"
+        },
+        "best": {
+          "imposte": 5140.0,
+          "provvigioneAcquisto": 1680.0,
+          "provvigioneVendita": 2360.0,
+          "speseTotali": 95780.0,
+          "utileLordo": 22220.0,
+          "capitaleImpiegato": 93420.0,
+          "roi": 0.23198997703069535,
+          "roeAnnuo": 0.37721685789749415,
+          "esito": "PASSA"
+        }
+      }
+    },
+    {
+      "nome": "Esempio G · Preventivo all'asta, privato prima casa con rendita, voci vuote",
+      "fonte": "inventato",
+      "foglio": "preventivo",
+      "ingressi": {
+        "prezzoAcquisto": 74000,
+        "regime": "Privato 1ª casa",
+        "rendita": 410,
+        "durataMesi": 10,
+        "parametri": {
+          "provvigioneAcquisto": 0,
+          "provvigioneVendita": 0.02,
+          "roiOffertaMax": 0.22,
+          "roiPrezzoLimite": 0.18
+        },
+        "target": {
+          "vendita": 126000,
+          "opere": 22000,
+          "bagnoImpianti": null,
+          "imprevisti": 3000,
+          "puliziaApePratiche": 1500,
+          "arretratiCondominio": null,
+          "notaioFormalita": 2600,
+          "altro": null
+        },
+        "best": {
+          "vendita": 131000,
+          "opere": 22000,
+          "bagnoImpianti": null,
+          "imprevisti": 2000,
+          "puliziaApePratiche": 1500,
+          "arretratiCondominio": null,
+          "notaioFormalita": 2600,
+          "altro": null
+        }
+      },
+      "attesi": {
+        "target": {
+          "imposte": 1100,
+          "provvigioneAcquisto": 0,
+          "provvigioneVendita": 2520.0,
+          "speseTotali": 106720.0,
+          "utileLordo": 19280.0,
+          "capitaleImpiegato": 104200.0,
+          "roi": 0.18065967016491755,
+          "roeAnnuo": 0.2259554318648873,
+          "esito": "BORDERLINE"
+        },
+        "best": {
+          "imposte": 1100,
+          "provvigioneAcquisto": 0,
+          "provvigioneVendita": 2620.0,
+          "speseTotali": 105820.0,
+          "utileLordo": 25180.0,
+          "capitaleImpiegato": 103200.0,
+          "roi": 0.23795123795123796,
+          "roeAnnuo": 0.2995147368086024,
+          "esito": "PASSA"
         }
       }
     }
-  },
-  "input": {
-    "immobile": "Trilocale di prova, Via dell'Esempio 1, Città Finta",
-    "link": null,
-    "unitaIniziali": [{ "nome": "Trilocale", "mq": 120 }],
-    "superfici": { "commerciali": 120, "netti": 104, "balconi": 8, "lordi": 128, "giardino": null },
-    "regime": "privato_seconda_casa",
-    "renditaCatastale": 1000,
-    "canale": "mercato_libero",
-    "vendutoDaPrivatoSenzaAgenzia": false,
-    "prezzoAcquisto": 120000,
-    "durataMesi": { "peggiore": 18, "target": 12, "migliore": 9 },
-    "notaioOneriAsta": 2500,
-    "opere": 90000,
-    "imprevisti": { "peggiore": 12000, "target": 9000, "migliore": 6000 },
-    "tecnicoPratiche": 8000,
-    "altriCosti": {
-      "condominio": 1200,
-      "comuneCatasto": 600,
-      "costiMutuo": 0,
-      "utenzeVolture": 400,
-      "assicurazione": 300,
-      "avvocato": 0,
-      "stagingRenderPulizie": 1500,
-      "altroForfait": 1000
-    },
-    "unitaFinali": [
-      { "nome": "Unità A", "mq": 70, "prezzo": 204000 },
-      { "nome": "Unità B", "mq": 50, "prezzo": 152000 }
-    ]
-  },
-  "attesi": {
-    "vendita": { "peggiore": 327500, "target": 356000, "migliore": 370000 },
-    "imposte": 11440,
-    "provvigioneAcquisto": 3600,
-    "oneriFinanziari": { "peggiore": 13258.35, "target": 8733.9, "migliore": 6471.68 },
-    "provvigioneVendita": { "peggiore": 6550, "target": 7120, "migliore": 7400 },
-    "speseTotali": { "peggiore": 272348.35, "target": 265393.9, "migliore": 260411.68 },
-    "utile": { "peggiore": 55151.65, "target": 90606.1, "migliore": 109588.33 },
-    "roiPercentuale": { "peggiore": 20.2504, "target": 34.1402, "migliore": 42.0827 },
-    "cashOut": { "peggiore": 245398.35, "target": 238473.9, "migliore": 233811.68 },
-    "roeAnnuoPercentuale": { "peggiore": 14.4713, "target": 37.9941, "migliore": 66.9471 },
-    "utileNetto": { "peggiore": 41915.25, "target": 68860.64, "migliore": 83287.13 },
-    "roeNettoAnnuoPercentuale": { "peggiore": 11.0852, "target": 28.8755, "migliore": 50.1198 },
-    "offertaMax": 116397.18,
-    "prezzoLimite": 124791.2,
-    "esito": "borderline",
-    "codiciControlli": []
-  }
+  ]
 }

@@ -2,7 +2,7 @@
 // motore dei conti si aspetta (con la data di validità di ogni gruppo). Se un gruppo manca o
 // è scritto male, il calcolo si ferma con un messaggio: mai un valore inventato nel codice.
 import "server-only";
-import type { ParametriConti } from "@/conti";
+import { completaParametriImposte, type ParametriConti, type ParametriImposte } from "@/conti";
 import { sql, type Transazione } from "./db";
 
 export interface ParametriAste {
@@ -67,7 +67,11 @@ export async function parametriInVigore(tx: Transazione, data?: string): Promise
     conti: {
       calcolo: gruppo("calcolo"),
       vendite: gruppo("vendite"),
-      imposte: gruppo("imposte"),
+      // Il regime «Impresa IVA 4%» è arrivato dopo i parametri iniziali: nel database lo aggiunge la
+      // migrazione 0047. Dove manca ancora (una versione più vecchia, letta a una data passata) il
+      // motore lo ricava da «Impresa IVA 10%». Qui si legge sempre completo, così chi mostra i
+      // parametri e chi li salva con un calcolo ha tutti i regimi.
+      imposte: completaParametriImposte(gruppo<ParametriImposte>("imposte")),
       maxVeloce: gruppo("max_veloce"),
       renovation: gruppo("renovation"),
     },

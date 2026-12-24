@@ -27,7 +27,9 @@
 
 .collegamento {
   display: block;
-  background: var(--carta);
+  overflow: hidden;
+  border-radius: var(--raggio-scheda);
+  background: var(--pietra);
 }
 
 .collegamento:focus-visible {
@@ -39,7 +41,7 @@
   height: auto;
   aspect-ratio: 4 / 3;
   object-fit: cover;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--passo) var(--curva);
 }
 
 @media (hover: hover) {

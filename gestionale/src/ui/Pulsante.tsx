@@ -1,6 +1,7 @@
-// Pulsanti: principale (nero pieno), secondario (a filo nero), filo (solo testo sottolineato),
-// pericolo (rosso, per cancellare). Con `href` è un collegamento (next/link), altrimenti un <button>.
-// Il nome dice che cosa succede: «Salva immobile», non «Invia».
+// Pulsanti: principale (inchiostro pieno, uno per schermata), secondario (bianco con il bordo),
+// filo (senza fondo, per i comandi di contorno), pericolo (rosso, per cancellare). Con `href` è un
+// collegamento (next/link), altrimenti un <button>. Il nome dice che cosa succede: «Salva
+// immobile», non «Invia».
 import Link from "next/link";
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
 import { Icona, type NomeIcona } from "./icone";

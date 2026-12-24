@@ -6,7 +6,8 @@
 // - il capitale ancora impegnato nelle operazioni, dagli apporti calcolati dal motore dei conti;
 // - i mesi effettivi di un'operazione, arrotondati come nel Consuntivo della scheda operazione;
 // - i nomi dei tipi dello scadenzario, quanto c'è da pagare e da incassare (e quante scadenze senza
-//   importo restano fuori dalle somme), la data che conta per un'offerta e il loro ordine.
+//   importo restano fuori dalle somme), la data che conta per un'offerta e il loro ordine;
+// - il saluto in testa alla pagina, secondo l'ora di Roma, e il nome con cui salutare.
 // I conti veri (saldi, quadratura, consuntivo, margine dei cantieri, esiti) restano nel motore:
 // qui solo come si raccolgono e si mettono in fila.
 import {
@@ -23,8 +24,28 @@ import {
   type ApportoPersona,
   type DataIso,
 } from "@/conti";
-import { dataIso } from "@/lib/formato";
+import { dataIso, formatoOra } from "@/lib/formato";
 import { mesiTra } from "../investitori/valori";
+
+// ─── Il saluto in testa alla pagina ─────────────────────────────────────────────────────────────
+
+/** L'ora del giorno a Roma, da 0 a 23: chi apre il gestionale da un altro fuso legge il saluto di qui. */
+export function oraDiRoma(istante: Date): number {
+  return Number.parseInt(formatoOra(istante), 10);
+}
+
+/** «Buongiorno» fino alle 13, «Buon pomeriggio» fino alle 18, poi «Buonasera» (anche di notte, fino alle 5). */
+export function saluto(istante: Date): "Buongiorno" | "Buon pomeriggio" | "Buonasera" {
+  const ora = oraDiRoma(istante);
+  if (ora >= 5 && ora < 13) return "Buongiorno";
+  if (ora >= 13 && ora < 18) return "Buon pomeriggio";
+  return "Buonasera";
+}
+
+/** Il nome con cui salutare: la prima parola del nome intero («Aldo Esempio» diventa «Aldo»). */
+export function nomeDiBattesimo(nome: string): string {
+  return nome.trim().split(/\s+/)[0] ?? "";
+}
 
 // ─── Periodi nell'indirizzo ─────────────────────────────────────────────────────────────────────
 

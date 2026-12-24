@@ -715,4 +715,26 @@ describe("chi non è un investitore collegato non ottiene dati dell'area", () =>
     // Con il canale del server, l'investitore uno ha le sue tre operazioni.
     expect((await come(pg, "investitore", "select operazione_id from public.area_operazioni()")).righe).toHaveLength(3);
   });
+
+  // 0048: l'investitore uno ha un'app di autenticazione. Tra la password e il codice il database
+  // non gli dà nessun ruolo, e l'area resta vuota anche se una pagina arrivasse a chiedere (le
+  // pagine lo mandano prima a scrivere il codice: richiediUtente in src/server/contesto.ts).
+  it("l'investitore con l'app attiva, prima del codice, non riceve nessuna cifra", async () => {
+    const primaDelCodice = utenteDiProva("investitore", { aal: "aal1" });
+    expect(await datiArea(primaDelCodice)).toEqual({ partecipazioni: [], operazioni: {} });
+    expect(await partecipazioniArea(primaDelCodice)).toEqual([]);
+    expect(await operazioniArea(primaDelCodice)).toEqual([]);
+    expect(await documentiArea(primaDelCodice)).toEqual([]);
+    expect(await schedaArea(primaDelCodice, O1)).toBeNull();
+    expect(await avvisiArea(primaDelCodice)).toEqual([]);
+    expect(await contaAvvisiNonLetti(primaDelCodice)).toBe(0);
+    // Nemmeno scrive: segnare gli avvisi come letti non tocca nessuna riga.
+    const nonLetti = await contaAvvisiNonLetti(uno);
+    expect(await segnaAvvisiLetti(primaDelCodice)).toBe(0);
+    expect(await contaAvvisiNonLetti(uno)).toBe(nonLetti);
+    const diretta = await come(pg, "investitore", "select operazione_id from public.area_operazioni()", [], { aal: "aal1", secondaVerifica: "attiva" });
+    expect(diretta.righe).toEqual([]);
+    // La stessa persona, scritto il codice, ha le sue cifre.
+    expect((await datiArea(uno))?.partecipazioni.length).toBeGreaterThan(0);
+  });
 });

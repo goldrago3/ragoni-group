@@ -43,7 +43,7 @@ export function Filtri({ azione, etichetta, children, ricerca, attivi = [], azze
   const idRicerca = useId();
   return (
     <div className={classi(stili.filtri, className)}>
-      <form action={azione} method="get" role="search" aria-label={etichetta} className={stili.modulo}>
+      <form action={azione} method="get" role="search" aria-label={etichetta} className={stili.modulo} data-campi={children ? "" : undefined}>
         {conservati
           ? Object.entries(conservati).map(([nome, valore]) => (valore ? <input key={nome} type="hidden" name={nome} value={valore} /> : null))
           : null}

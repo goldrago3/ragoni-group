@@ -4,6 +4,8 @@
 
 const MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 
+const GIORNI = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
+
 const GIORNO_MS = 86_400_000;
 
 function inMs(data: string): number {
@@ -99,4 +101,21 @@ export function perGiorno<T extends { data: string }>(voci: readonly T[]): Giorn
     else giorni.push({ data: voce.data, voci: [voce] });
   }
   return giorni;
+}
+
+export interface NomeGiorno {
+  /** «Oggi», «Domani» o il giorno della settimana con la maiuscola: «Venerdì». */
+  nome: string;
+  /** Sotto, in piccolo: «25 dicembre»; per oggi e domani anche il giorno, «mercoledì 23 dicembre». */
+  data: string;
+}
+
+/** Il giorno come lo dice un'agenda: prima la parola che serve («Oggi», «Venerdì»), poi la data. */
+export function nomeGiorno(data: string, oggi: string): NomeGiorno {
+  const [, mese, giorno] = data.split("-").map(Number);
+  const settimana = GIORNI[new Date(inMs(data)).getUTCDay()] ?? "";
+  const numero = `${giorno ?? 1} ${MESI[(mese ?? 1) - 1] ?? ""}`;
+  if (data === oggi) return { nome: "Oggi", data: `${settimana} ${numero}` };
+  if (data === piuGiorni(oggi, 1)) return { nome: "Domani", data: `${settimana} ${numero}` };
+  return { nome: settimana.charAt(0).toLocaleUpperCase("it-IT") + settimana.slice(1), data: numero };
 }

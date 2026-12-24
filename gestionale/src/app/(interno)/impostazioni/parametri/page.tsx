@@ -89,13 +89,6 @@ export default async function PaginaParametri({ searchParams }: { searchParams: 
       </IntestazionePagina>
       <div className={stili.pagina}>
         <MessaggioFlash parametri={parametri} />
-        {diEsempio.length > 0 ? (
-          <Avviso tipo="attenzione" titolo="Parametri di esempio">
-            {diEsempio.map((r) => r.nome).join(", ")}: valori di esempio messi all&apos;installazione, perché il codice è pubblico. I conti
-            che li usano non sono veri finché non li sostituisci.{" "}
-            {utente.eAdmin ? "Apri il gruppo e crea una versione con i valori veri." : "Li sostituisce l'amministratore."}
-          </Avviso>
-        ) : null}
         {mancanti.length > 0 ? (
           <Avviso tipo="errore" titolo="Parametri mancanti">
             {mancanti.map((r) => r.nome).join(", ")}: nessuna versione in vigore oggi. I conti che li usano si fermano con un messaggio.
@@ -114,6 +107,13 @@ export default async function PaginaParametri({ searchParams }: { searchParams: 
           collegamento={(r) => `/impostazioni/parametri/${r.chiave}`}
           vuoto={<Vuoto titolo="Nessun gruppo di parametri" />}
         />
+        {/* L'avviso che ci sono parametri di esempio lo dà già la striscia in cima a ogni pagina: qui resta solo che cosa fare. */}
+        {diEsempio.length > 0 ? (
+          <p className={stili.nota}>
+            I gruppi segnati «Esempio» hanno ancora i valori messi all&apos;installazione, perché il codice è pubblico.{" "}
+            {utente.eAdmin ? "Apri il gruppo e crea una versione con i valori veri." : "Li sostituisce l'amministratore."}
+          </p>
+        ) : null}
         <p className={stili.nota}>
           Imposte, aliquote e IVA dei gruppi segnati danno numeri che sono una stima, da validare col commercialista.
         </p>

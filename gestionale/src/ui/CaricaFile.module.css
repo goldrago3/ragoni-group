@@ -6,8 +6,8 @@
 }
 
 .etichetta {
-  font-size: var(--t-tabella);
-  font-weight: 500;
+  font-size: var(--t-piccolo);
+  font-weight: 560;
 }
 
 .facoltativo {
@@ -23,14 +23,18 @@
   gap: var(--spazio-3);
   min-height: 88px;
   padding: var(--spazio-4) var(--spazio-5);
-  border: 1px dashed var(--nero);
-  background: var(--bianco);
-  transition: background-color 0.15s ease;
+  border: 1.5px dashed var(--bordo-campo);
+  border-radius: var(--raggio-scheda);
+  background: var(--carta);
+  transition:
+    background-color var(--passo) var(--curva),
+    border-color var(--passo) var(--curva);
 }
 
 .zona:hover,
 .zona[data-sopra] {
-  background: var(--carta);
+  border-color: var(--nero);
+  background: var(--pietra);
 }
 
 .zona[data-sopra] {
@@ -44,6 +48,7 @@
 
 .zona[data-disabilitato] {
   border-color: var(--grigio-chiaro);
+  background: var(--pietra);
   color: var(--grigio);
 }
 
@@ -63,6 +68,7 @@
 
 .icona {
   flex-shrink: 0;
+  color: var(--grigio);
 }
 
 .invito {
@@ -71,6 +77,7 @@
 }
 
 .invitoMouse {
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 0.22em;
 }
@@ -122,7 +129,6 @@
 .scelti {
   display: flex;
   flex-direction: column;
-  border-top: var(--filo);
   font-size: var(--t-tabella);
 }
 
@@ -134,6 +140,10 @@
   border-bottom: var(--filo);
 }
 
+.scelti li:last-child {
+  border-bottom: 0;
+}
+
 .nomeFile {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -142,5 +152,4 @@
 .pesoFile {
   flex-shrink: 0;
   color: var(--grigio);
-  font-variant-numeric: tabular-nums lining-nums;
 }

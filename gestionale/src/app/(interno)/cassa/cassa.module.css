@@ -71,9 +71,9 @@
 .effetto {
   margin: 0;
   padding: var(--spazio-3) var(--spazio-4);
-  border: var(--filo);
-  border-left: 4px solid var(--nero);
+  border: 1px solid var(--bordo);
   background: var(--carta);
+  border-radius: var(--raggio-scheda);
 }
 
 .effetto[data-tono="positivo"] {
@@ -113,12 +113,15 @@
   display: grid;
   gap: var(--spazio-3);
   padding: var(--spazio-4);
-  border: var(--filo);
+  border: 1px solid var(--bordo);
   scroll-margin-top: calc(var(--sopra-fisso) + 16px);
+  border-radius: var(--raggio-scheda);
+  background: var(--bianco);
 }
 
 .riga[data-scelta] {
-  border: var(--filo-nero);
+  border-color: var(--nero);
+  box-shadow: 0 0 0 1px var(--nero);
 }
 
 .rigaTesta {
@@ -180,7 +183,8 @@
   justify-content: space-between;
   gap: var(--spazio-2) var(--spazio-4);
   padding: var(--spazio-3);
-  border: var(--filo);
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-scheda);
 }
 
 .ignora > summary {

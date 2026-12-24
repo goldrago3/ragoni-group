@@ -3,7 +3,8 @@
 //   prezzo max = (V / (1 + ROI max) - lavori × (1 + imprevisti) - pratiche - forfait - V × provv. vendita)
 //                / (1 + imposte + provv. acquisto)
 //
-// con V = uscita del peggiore = mq × uscita €/mq della zona. Il prezzo limite usa il ROI limite.
+// con V = uscita del TARGET = mq × uscita €/mq della zona (il prezzo di chiusura realistico: le soglie
+// si giudicano sul TARGET, come nel Calcolo ROI). Il prezzo limite usa il ROI limite.
 // I lavori di riferimento sono un intervallo (mq × lavori €/mq minimi e massimi): si calcolano entrambi.
 import { avviso, eOggetto, errore } from "./controlli";
 import { eDataIso } from "./date";
@@ -16,7 +17,7 @@ export interface InputMaxVeloce {
   mq: number | null;
   /** Zona tra quelle dei parametri (uscitePerZona). */
   zona?: string | null;
-  /** Uscita €/mq del peggiore scritta a mano: vale più della zona. */
+  /** Uscita €/mq del TARGET scritta a mano: vale più della zona. */
   uscitaEuroMq?: number | null;
   /** Tecnico e pratiche stimate per l'annuncio, in euro. Vuoto = mancante (conta zero, con avviso). */
   pratiche?: number | null;
@@ -45,7 +46,7 @@ export interface RisultatoMaxVeloce {
   /** Da quando valgono i parametri usati. Null se i parametri non hanno una data valida. */
   validiDal: string | null;
   uscitaEuroMq: number | null;
-  /** V: l'uscita del peggiore. */
+  /** V: l'uscita del TARGET. */
   uscita: number | null;
   conLavoriMinimi: EstremoMaxVeloce | null;
   conLavoriMassimi: EstremoMaxVeloce | null;
@@ -110,7 +111,7 @@ export function calcolaMaxVeloce(input: InputMaxVeloce, parametri: ParametriMaxV
   } else {
     const zona = typeof input.zona === "string" ? input.zona.trim() : "";
     if (zona === "") {
-      controlli.push(errore("dati_mancanti", "Manca la zona (o l'uscita €/mq del peggiore)."));
+      controlli.push(errore("dati_mancanti", "Manca la zona (o l'uscita €/mq del TARGET)."));
     } else if (validi !== null) {
       uscitaEuroMq = uscitaDellaZona(zona, validi.uscitePerZona);
       if (uscitaEuroMq === null) {

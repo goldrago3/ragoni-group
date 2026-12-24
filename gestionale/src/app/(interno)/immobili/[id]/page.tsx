@@ -10,7 +10,6 @@ import { beneBreve, idDaCodice, leggiImmobile, type SchedaImmobile } from "@/ser
 import { gruppiDiEsempio } from "@/server/parametri";
 import { eInterno } from "@/server/ruoli";
 import {
-  Avviso,
   Colonne,
   DataRelativa,
   EtichettaStato,
@@ -120,7 +119,6 @@ export default async function PaginaImmobile({ params, searchParams }: { params:
   const fonte = nomeDi(NOMI_FONTI_MAX, bene.fonteMax);
   const stimati = maxStimato(bene.fonteMax);
   const checklist = avanzamentoChecklist(scheda.checklist);
-  const conNumeri = bene.offertaMax !== null || bene.prezzoLimite !== null || scheda.calcoli.length > 0;
   // «Metti in Pipeline» solo per chi non ha già un altro flusso: la stessa regola del server.
   const fuoriPipeline =
     !annuncio && esclusioneDallaPipeline({ lotto: lotto !== null, operazione: scheda.operazione !== null, canale: bene.canale }) === null;
@@ -232,12 +230,6 @@ export default async function PaginaImmobile({ params, searchParams }: { params:
             href="#checklist"
           />
         </GruppoKpi>
-
-        {esempio.length > 0 && conNumeri ? (
-          <Avviso tipo="attenzione" variante="striscia" titolo="Parametri di esempio">
-            I parametri in vigore sono ancora di esempio ({esempio.join(", ")}): offerta max, prezzo limite e calcoli sono indicativi.
-          </Avviso>
-        ) : null}
 
         <Colonne schema="2-1">
           <Pila spazio="sezioni">

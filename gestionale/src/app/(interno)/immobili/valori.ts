@@ -192,7 +192,7 @@ export const NOMI_TIPI_CALCOLO: Record<string, string> = {
 };
 
 export const ESITI_CALCOLO: Record<string, { nome: string; tono: Tono }> = {
-  in_target: { nome: "In target", tono: "positivo" },
+  in_target: { nome: "Passa", tono: "positivo" },
   borderline: { nome: "Borderline", tono: "attenzione" },
   sotto_target: { nome: "Sotto target", tono: "negativo" },
 };

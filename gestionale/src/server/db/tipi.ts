@@ -10,6 +10,13 @@ export interface IdentitaUtente {
   utenteId: string;
   /** aal2 = seconda verifica (MFA) fatta in questa sessione. */
   aal: "aal1" | "aal2";
+  /**
+   * La persona ha un'app di autenticazione attiva? Il dato verificato della sessione
+   * (SessioneAccesso.mfaAttiva), non una supposizione: arriva al database nei claims, e con `aal1`
+   * collaboratori, investitori e clienti hanno il loro ruolo solo se qui c'è `false` (migrazione
+   * 0048). Chi l'ha attivata non legge niente finché non scrive il codice.
+   */
+  mfaAttiva: boolean;
   /** Da dove arriva la richiesta: finisce nel registro attività. */
   canale: "web" | "mcp";
   sessioneId?: string;
@@ -51,6 +58,8 @@ export function claimsDi(identita: Identita): Record<string, string> {
     sub: identita.utenteId,
     role: "authenticated",
     aal: identita.aal,
+    // Come «canale», lo scrive solo il server: «assente» è l'unica parola che apre a aal1 (0048).
+    seconda_verifica: identita.mfaAttiva ? "attiva" : "assente",
     canale: identita.canale,
     ...(identita.sessioneId ? { session_id: identita.sessioneId } : {}),
   };

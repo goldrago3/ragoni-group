@@ -370,7 +370,10 @@ export default async function PaginaLotto({ params, searchParams }: { params: Pr
           <Pila spazio="sezioni">
             <Sezione titolo="Triage" descrizione={`Offerta minima rispetto al nostro prezzo limite, con il ribasso dei parametri. ${TESTO_STIMA}.`}>
               <Pila spazio="stretto">
-                <EtichettaStato tono={voceTriage.tono}>{descriviTriage(lotto.triage, lotto)}</EtichettaStato>
+                {/* Nel suo blocco: dentro la Pila l'etichetta si allargherebbe a tutta la riga. */}
+                <div>
+                  <EtichettaStato tono={voceTriage.tono}>{descriviTriage(lotto.triage, lotto)}</EtichettaStato>
+                </div>
                 <SpiegaTriage lotto={lotto} ribasso={ribasso} />
               </Pila>
             </Sezione>
@@ -421,6 +424,7 @@ export default async function PaginaLotto({ params, searchParams }: { params: Pr
                 colonne={colonneEsiti(lotto.id)}
                 righe={esiti}
                 chiave={(e) => e.id}
+                larga
                 vuoto={<p className={stili.oppure}>Nessuna gara registrata: dopo la gara, registra com&apos;è finita.</p>}
               />
             </Sezione>

@@ -9,12 +9,17 @@
 import { z } from "zod";
 import { indirizzoVoce, type GruppoScadenzario } from "@/app/(interno)/scadenze/tipi";
 import {
+  calcolaCessionePreliminare,
   calcolaMaxVeloce,
   calcolaRoi,
+  REGIMI_ACQUISTO,
   VOCI_ALTRI_COSTI,
   type InputCalcoloRoi,
+  type InputCessionePreliminare,
   type InputMaxVeloce,
   type RisultatoCalcoloRoi,
+  type RisultatoCessionePreliminare,
+  type ScenarioRoi,
   type VoceAltriCosti,
 } from "@/conti";
 import { adesso, dataIso } from "@/lib/formato";
@@ -105,8 +110,10 @@ function limita(valore: number | null): number | null {
   return valore !== null && Number.isFinite(valore) && Math.abs(valore) < 999 ? valore : null;
 }
 
+/** Il Calcolo ROI in breve: i due scenari del foglio, TARGET e BEST (qui «migliore»). L'esito e le soglie stanno sul target. */
 function riassuntoRoi(r: RisultatoCalcoloRoi) {
-  const scenario = (s: "peggiore" | "target" | "migliore") => ({
+  const scenario = (s: ScenarioRoi) => ({
+    prezzoAcquisto: r.scenari[s].voci.prezzoAcquisto,
     vendita: r.scenari[s].vendita,
     speseTotali: r.scenari[s].speseTotali,
     utile: r.scenari[s].utile,
@@ -119,11 +126,27 @@ function riassuntoRoi(r: RisultatoCalcoloRoi) {
     esito: r.esito,
     offertaMax: r.offertaMax,
     prezzoLimite: r.prezzoLimite,
-    peggiore: scenario("peggiore"),
     target: scenario("target"),
     migliore: scenario("migliore"),
     controlli: r.controlli.map((c) => `${c.livello}: ${c.messaggio}`),
     nota: r.etichettaFiscale,
+  };
+}
+
+/** La cessione del preliminare in breve, come il blocco del foglio. Null senza caparra: il blocco resta vuoto. */
+function riassuntoCessione(c: RisultatoCessionePreliminare) {
+  if (!c.attiva) return null;
+  const scenario = (s: ScenarioRoi) => {
+    const { scenario: _nome, seSalta, ...numeri } = c.scenari[s];
+    return { ...numeri, seSaltaECompriamo: seSalta };
+  };
+  return {
+    caparra: c.caparra,
+    notaioRegistrazione: c.notaioRegistrazione,
+    utileMinimo: c.utileMinimo,
+    target: scenario("target"),
+    migliore: scenario("migliore"),
+    controlli: c.controlli.map((controllo) => `${controllo.livello}: ${controllo.messaggio}`),
   };
 }
 
@@ -448,7 +471,7 @@ const calcolaMaxVeloceStrumento = strumento({
   nome: "calcola_max_veloce",
   titolo: "Calcola max veloce",
   descrizione:
-    "Offerta massima e prezzo limite veloci da annuncio, con i parametri in vigore: uscita del peggiore da zona (o €/mq a mano), lavori di riferimento al mq, pratiche. Con salvaSu (codice) scrive il risultato sull'immobile, se non ha già un calcolo completo. Stima, da validare col commercialista.",
+    "Offerta massima e prezzo limite veloci da annuncio, con i parametri in vigore: uscita target da zona (o €/mq a mano), lavori di riferimento al mq, pratiche. Con salvaSu (codice) scrive il risultato sull'immobile, se non ha già un calcolo completo. Stima, da validare col commercialista.",
   scrive: false,
   input: {
     mq: z.number().positive().max(100_000).optional(),
@@ -508,24 +531,34 @@ const calcolaMaxVeloceStrumento = strumento({
   },
 });
 
-const perScenario = <T extends z.ZodType>(tipo: T) =>
-  z.union([tipo, z.object({ peggiore: tipo, target: tipo, migliore: tipo })]);
+/** Un valore che vale nei due scenari, oppure uno per scenario: TARGET e BEST (qui «migliore»). */
+const perScenario = <T extends z.ZodType>(tipo: T) => z.union([tipo, z.object({ target: tipo, migliore: tipo })]);
 const importoScenari = perScenario(euro.nullable());
+const frazione = (massimo: number) => z.number().min(0).max(massimo).nullable().optional();
 
 const calcolaRoiStrumento = strumento({
   nome: "calcola_roi",
   titolo: "Calcola ROI",
   descrizione:
-    "Il Calcolo ROI completo (scenari peggiore, target e migliore) con i parametri in vigore: spese, utile, ROI, cash out, ROE annuo, offerta max e prezzo limite, esito e controlli. Ogni importo può essere un numero o un oggetto {peggiore, target, migliore}; una voce non indicata vale «mancante», non zero. Con salvaSu (codice) lo salva come preventivo dell'immobile. Stima, da validare col commercialista.",
+    "Il Calcolo ROI completo come il foglio, con i due scenari TARGET e BEST (qui «migliore») e i parametri in vigore: spese, utile, ROI, cash out, ROE annuo, offerta max e prezzo limite (soglie sul ROI del target), esito e controlli. Prezzo d'acquisto, durata e voci di costo possono essere un numero (vale nei due scenari) o un oggetto {target, migliore}; il prezzo di ogni unità è il target, prezzoMigliore il best scritto a mano. Una voce non indicata vale «mancante», non zero. Con cessione (caparra scritta) calcola anche la cessione del preliminare. Con salvaSu (codice) lo salva come preventivo dell'immobile. Stima, da validare col commercialista.",
   scrive: false,
   input: {
-    prezzoAcquisto: euro.nullable(),
-    unitaFinali: z.array(z.object({ nome: testoBreve(80), mq: z.number().positive().nullable().optional(), prezzo: euro.nullable() })).min(1).max(50),
+    prezzoAcquisto: importoScenari,
+    unitaFinali: z
+      .array(
+        z.object({
+          nome: testoBreve(80),
+          mq: z.number().positive().nullable().optional(),
+          prezzo: euro.nullable(),
+          prezzoMigliore: euro.nullable().optional(),
+        }),
+      )
+      .min(1)
+      .max(50),
     durataMesi: perScenario(z.number().positive().max(240).nullable()),
     canale: z.enum(["mercato_libero", "asta"]).default("mercato_libero"),
-    regime: z.enum(["privato_seconda_casa", "privato_prima_casa", "impresa_iva", "societa"]).default("privato_seconda_casa"),
+    regime: z.enum(REGIMI_ACQUISTO).default("privato_seconda_casa"),
     renditaCatastale: euro.nullable().optional(),
-    vendutoDaPrivatoSenzaAgenzia: z.boolean().default(false),
     mqCommerciali: z.number().positive().nullable().optional(),
     notaioOneriAsta: importoScenari.optional(),
     opere: importoScenari.optional(),
@@ -533,50 +566,86 @@ const calcolaRoiStrumento = strumento({
     tecnicoPratiche: importoScenari.optional(),
     altriCosti: z
       .object(
-        Object.fromEntries(VOCI_ALTRI_COSTI.map((v) => [v, importoScenari.optional()])) as Record<
+        Object.fromEntries(VOCI_ALTRI_COSTI.map((v) => [v, euro.nullable().optional()])) as Record<
           VoceAltriCosti,
-          z.ZodOptional<typeof importoScenari>
+          z.ZodOptional<z.ZodNullable<typeof euro>>
         >,
       )
       .strict()
       .optional()
-      .describe(`Voci: ${VOCI_ALTRI_COSTI.join(", ")}. Una voce non indicata vale «mancante».`),
+      .describe(`Uguali nei due scenari. Voci: ${VOCI_ALTRI_COSTI.join(", ")}. Una voce non indicata vale «mancante».`),
+    parametri: z
+      .object({
+        provvigioneAcquisto: frazione(1),
+        provvigioneVendita: frazione(1),
+        tassoDenaroAnnuo: frazione(1),
+        accontoOperePercentuale: frazione(1),
+        accontoOpereEuro: euro.nullable().optional(),
+        roiOffertaMax: frazione(10),
+        roiPrezzoLimite: frazione(10),
+        impostaUtile: frazione(1),
+        sogliaLavoriEuroMq: z.number().min(0).max(1_000_000).nullable().optional(),
+      })
+      .strict()
+      .optional()
+      .describe("I parametri di questo calcolo, in frazioni (0.03 = 3%): quello che manca si prende dai predefiniti in vigore. Le soglie le cambia solo Luca."),
+    cessione: z
+      .object({
+        prezzoAcquisto: importoScenari.optional().describe("Prezzo scritto nel preliminare. Se manca vale quello dell'acquisto."),
+        caparra: euro.nullable(),
+        notaioRegistrazione: euro.nullable().optional(),
+        utileMinimo: euro.nullable().optional(),
+      })
+      .strict()
+      .optional()
+      .describe("Cessione del preliminare: senza caparra non si calcola."),
     salvaSu: codice.optional(),
   },
   async esegui(d, { db, contesto }) {
     if (d.salvaSu) soloScrittura(contesto);
     return db.come(contesto.identita, async (tx) => {
       const parametri = await parametriInVigore(tx);
+      const scritti = Object.entries(d.parametri ?? {}).filter(([, valore]) => valore !== null && valore !== undefined);
       const input: InputCalcoloRoi = {
         prezzoAcquisto: d.prezzoAcquisto,
-        unitaFinali: d.unitaFinali.map((u) => ({ nome: u.nome, mq: u.mq ?? null, prezzo: u.prezzo })),
+        unitaFinali: d.unitaFinali.map((u) => ({ nome: u.nome, mq: u.mq ?? null, prezzo: u.prezzo, prezzoMigliore: u.prezzoMigliore ?? null })),
         durataMesi: d.durataMesi,
         canale: d.canale,
         regime: d.regime,
         renditaCatastale: d.renditaCatastale ?? null,
-        vendutoDaPrivatoSenzaAgenzia: d.vendutoDaPrivatoSenzaAgenzia,
         superfici: { commerciali: d.mqCommerciali ?? null },
         notaioOneriAsta: d.notaioOneriAsta,
         opere: d.opere,
         imprevisti: d.imprevisti,
         tecnicoPratiche: d.tecnicoPratiche,
         altriCosti: d.altriCosti,
+        parametri: scritti.length > 0 ? Object.fromEntries(scritti) : null,
       };
+      const cessioneInput: InputCessionePreliminare | null = d.cessione
+        ? {
+            prezzoAcquisto: d.cessione.prezzoAcquisto ?? null,
+            caparra: d.cessione.caparra,
+            notaioRegistrazione: d.cessione.notaioRegistrazione ?? null,
+            utileMinimo: d.cessione.utileMinimo ?? null,
+          }
+        : null;
       const risultato = calcolaRoi(input, parametri.conti);
+      const cessione = cessioneInput ? calcolaCessionePreliminare(input, cessioneInput, parametri.conti) : null;
       let salvatoSu: string | null = null;
       if (d.salvaSu) {
         const bene = await beneDaCodice(tx, d.salvaSu);
+        // Stessa forma del gestionale (src/server/moduli/conti.ts): la cessione sta dentro i dati e il risultato.
+        const dati = cessioneInput ? { ...input, cessione: cessioneInput } : input;
         await tx.esegui(sql`
           insert into public.calcoli (bene_id, tipo, versione, titolo, dati, parametri, risultato, parametri_esempio,
-            offerta_max, prezzo_limite, roi_peggiore, roi_target, roe_target, esito)
+            offerta_max, prezzo_limite, roi_target, roe_target, esito)
           values (${bene.id}, 'preventivo',
             coalesce((select max(versione) from public.calcoli where bene_id = ${bene.id} and tipo = 'preventivo'), 0) + 1,
             ${`Da ${contesto.nomeToken}`.slice(0, 120)},
-            ${JSON.stringify(input)}::jsonb, ${JSON.stringify(parametri.conti)}::jsonb, ${JSON.stringify(risultato)}::jsonb,
+            ${JSON.stringify(dati)}::jsonb, ${JSON.stringify(parametri.conti)}::jsonb, ${JSON.stringify({ ...risultato, cessione })}::jsonb,
             ${parametri.diEsempio.some((g) => ["calcolo", "vendite", "imposte"].includes(g))},
             ${risultato.offertaMax}, ${risultato.prezzoLimite},
-            ${limita(risultato.scenari.peggiore.roi)}, ${limita(risultato.scenari.target.roi)},
-            ${limita(risultato.scenari.target.roeAnnuo)},
+            ${limita(risultato.scenari.target.roi)}, ${limita(risultato.scenari.target.roeAnnuo)},
             ${risultato.esito === "incompleto" ? null : risultato.esito})
         `);
         if (risultato.offertaMax !== null) {
@@ -584,7 +653,12 @@ const calcolaRoiStrumento = strumento({
         }
         salvatoSu = bene.codice;
       }
-      return { ...riassuntoRoi(risultato), salvatoSu, parametriDiEsempio: parametri.diEsempio };
+      return {
+        ...riassuntoRoi(risultato),
+        cessione: cessione ? riassuntoCessione(cessione) : null,
+        salvatoSu,
+        parametriDiEsempio: parametri.diEsempio,
+      };
     });
   },
 });

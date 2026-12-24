@@ -1,167 +1,155 @@
 # Casi di esempio: i conti fatti a mano
 
-I due casi `accettazione.esempio.json` e `accettazione.esempio-asta.json` sono **inventati**, con i
-parametri di esempio. Gli attesi sono calcolati qui sotto a mano, passo per passo, senza usare il
-motore: se la prova fallisce si ricontrolla prima questa pagina, poi il motore.
+`accettazione.esempio.json` ha sette casi **inventati**: immobili, numeri e parametri di fantasia (le
+soglie del 22% e del 18% non sono quelle vere). Gli attesi non vengono dal motore: li ha calcolati una
+replica indipendente delle formule dei fogli, cella per cella. Qui sotto tre casi, uno per foglio, sono
+rifatti a mano, passo per passo: se una prova fallisce si ricontrolla prima questa pagina, poi il motore.
 
-Le percentuali sono scritte con 4 decimali, gli importi al centesimo (con 0,005 si arrotonda all'insù).
+Le formule sono spiegate in `../LEGGIMI.md`. Gli importi sono al centesimo, le percentuali con due decimali.
 
-## Caso 1 · Trilocale sul mercato libero (`accettazione.esempio.json`)
+| Caso | Foglio | Che cosa mette alla prova |
+|---|---|---|
+| Esempio A | definitivo | seconda casa senza rendita, acconto opere in percentuale, BEST calcolato |
+| Esempio B | definitivo | prima casa con rendita, acconto opere in euro, BEST scritto a mano, lavori sotto soglia |
+| Esempio C | definitivo | asta senza agenzia, rendita bassa (scatta il minimo), tasso zero, solo forfait |
+| Esempio D | cessione | Impresa IVA 10%, prezzi diversi nei due scenari, cessione con utile minimo |
+| Esempio E | definitivo | Impresa IVA 4%, un'unità senza prezzo, dettaglio vuoto, un dato obbligatorio che manca |
+| Esempio F | preventivo | seconda casa senza rendita |
+| Esempio G | preventivo | asta, prima casa con rendita (scatta il minimo), voci vuote |
 
-Parametri: provvigione d'acquisto 3%, di vendita 2%, tasso 3,5%, acconto opere 80%, ROI offerta max 22%,
-ROI prezzo limite 18%, imposta sull'utile 24%, vendite 0,93 per difetto a 2.500 e 1,03 per eccesso a 2.500.
+## Esempio A · Trilocale diviso in due (foglio «Calcolo ROI definitivo»)
 
-Dati: prezzo 120.000; seconda casa con rendita 1.000; mercato libero con agenzia; notaio 2.500;
-opere 90.000; imprevisti 12.000 / 9.000 / 6.000; tecnico e pratiche 8.000; altri costi
-1.200 + 600 + 0 + 400 + 300 + 0 + 1.500 + 1.000 = 5.000 (tutti compilati); durate 18 / 12 / 9 mesi;
-120 mq commerciali; unità A a 204.000 e B a 152.000.
+Parametri: provvigione d'acquisto 3%, di vendita 2%, tasso del denaro 3,5%, acconto opere 80%, ROI
+dell'offerta max 22%, ROI del prezzo limite 18%, imposta sull'utile 24%, soglia lavori 750 €/mq, BEST
++3% per eccesso ai 2.500 €.
+
+Dati: privato seconda casa, senza rendita; 118 mq commerciali; prezzo 148.000 nei due scenari; notaio
+2.500; opere 88.000; imprevisti 9.000 (TARGET) e 6.000 (BEST); tecnico e pratiche 8.000; altri costi
+1.200 + 600 + 0 + 400 + 300 + 0 + 1.500 + 1.000 = 5.000 (tutti compilati); durata 12 e 10 mesi; unità A
+64 mq a 203.000 e unità B 54 mq a 151.000.
 
 **Vendite**
 
-- Peggiore A: 204.000 × 0,93 = 189.720; 189.720 / 2.500 = 75,888 → per difetto 75 → 75 × 2.500 = **187.500**.
-- Peggiore B: 152.000 × 0,93 = 141.360; / 2.500 = 56,544 → 56 → **140.000**.
-- Listino A: 204.000 × 1,03 = 210.120; / 2.500 = 84,048 → per eccesso 85 → **212.500**.
-- Listino B: 152.000 × 1,03 = 156.560; / 2.500 = 62,624 → 63 → **157.500**.
-- Vendita peggiore 187.500 + 140.000 = **327.500**; target 204.000 + 152.000 = **356.000**;
-  migliore 212.500 + 157.500 = **370.000**.
+- TARGET: 203.000 + 151.000 = **354.000**.
+- BEST A: 203.000 × 1,03 = 209.090; / 2.500 = 83,636 → per eccesso 84 → **210.000**.
+- BEST B: 151.000 × 1,03 = 155.530; / 2.500 = 62,212 → 63 → **157.500**.
+- BEST: 210.000 + 157.500 = **367.500**.
+- Al mq: 354.000 / 118 = 3.000,00; 367.500 / 118 = 3.114,41.
 
-**Voci uguali nei tre scenari**
+**Voci uguali nei due scenari**
 
-- Imposte: rendita 1.000 × 126 = 126.000; × 9% = 11.340 (sopra il minimo di 1.000); + 50 + 50 = **11.440**.
-- Provvigione d'acquisto: 120.000 × 3% = **3.600**.
+- Imposte, senza rendita: stima sul prezzo, 148.000 × 9% = 13.320; + 50 + 50 = **13.420**.
+- Provvigione d'acquisto: 148.000 × 3% = **4.440**.
 
-**Spese senza provvigione di vendita e senza oneri** (la base degli oneri finanziari)
+**TARGET**
 
-- Peggiore: 120.000 + 11.440 + 3.600 + 2.500 + 90.000 + 12.000 + 8.000 + 5.000 = **252.540**.
-- Target: 252.540 − 3.000 (imprevisti 9.000 invece di 12.000) = **249.540**.
-- Migliore: 252.540 − 6.000 = **246.540**.
+- Cantiere: 88.000 + 9.000 + 8.000 = 105.000; anticipato all'80%: 84.000.
+- Anticipato: 148.000 + 13.420 + 4.440 + 2.500 + 84.000 + 5.000 = **257.360**.
+- Oneri finanziari: 257.360 × 3,5% × 12 / 12 = **9.007,60**.
+- Provvigione di vendita: 354.000 × 2% = **7.080**.
+- Spese totali: 148.000 + 13.420 + 4.440 + 2.500 + 88.000 + 9.000 + 8.000 + 5.000 + 7.080 + 9.007,60 = **294.447,60**.
+- Utile: 354.000 − 294.447,60 = **59.552,40**.
+- ROI: 59.552,40 / 294.447,60 = **20,23%** → tra il 18% e il 22%: **BORDERLINE**.
+- SERVONO: 257.360 + 9.007,60 = **266.367,60**.
+- ROE sul periodo: 59.552,40 / 266.367,60 = 22,36%; su 12 mesi il ROE annuo è lo stesso, **22,36%**.
+- Imposta sull'utile: 59.552,40 × 24% = 14.292,58; utile netto 45.259,82; ROE annuo netto 45.259,82 / 266.367,60 = **16,99%**.
 
-**Oneri finanziari** = 3,5% × base × mesi / 12
+**BEST**
 
-- Peggiore: 252.540 × 0,035 = 8.838,90; × 18 / 12 = × 1,5 → **13.258,35**.
-- Target: 249.540 × 0,035 = 8.733,90; × 12 / 12 → **8.733,90**.
-- Migliore: 246.540 × 0,035 = 8.628,90; × 9 / 12 = × 0,75 → **6.471,675** (6.471,68).
+- Cantiere: 88.000 + 6.000 + 8.000 = 102.000; anticipato all'80%: 81.600.
+- Anticipato: 148.000 + 13.420 + 4.440 + 2.500 + 81.600 + 5.000 = **254.960**.
+- Oneri finanziari: 254.960 × 3,5% × 10 / 12 = **7.436,33**.
+- Provvigione di vendita: 367.500 × 2% = **7.350**.
+- Spese totali: 148.000 + 13.420 + 4.440 + 2.500 + 88.000 + 6.000 + 8.000 + 5.000 + 7.350 + 7.436,33 = **290.146,33**.
+- Utile: 367.500 − 290.146,33 = **77.353,67**; ROI **26,66%** → **PASSA**.
+- SERVONO: 254.960 + 7.436,33 = **262.396,33**; ROE sul periodo 29,48%; ROE annuo 1,2948 ^ (12 / 10) − 1 = **36,35%**.
 
-**Provvigione di vendita** = 2% della vendita: 327.500 → **6.550**; 356.000 → **7.120**; 370.000 → **7.400**.
+**Offerta max e prezzo limite** (sul TARGET, forma chiusa)
 
-**Spese totali** = base + oneri + provvigione di vendita
+Costo del denaro sul periodo: 3,5% × 12 / 12 = 0,035. Senza rendita le imposte crescono col prezzo:
+aliquota 9%, fisse 100.
 
-- Peggiore: 252.540 + 13.258,35 + 6.550 = **272.348,35**.
-- Target: 249.540 + 8.733,90 + 7.120 = **265.393,90**.
-- Migliore: 246.540 + 6.471,675 + 7.400 = **260.411,675** (260.411,68).
+- Numeratore al 22%: 354.000 / 1,22 = 290.163,93; − cantiere 105.000 × (1 + 0,035 × 0,8) = 107.940;
+  − altri costi 5.000 × 1,035 = 5.175; − provvigione di vendita 7.080; − 1,035 × (100 + 2.500) = 2.691
+  → **167.277,93**.
+- Denominatore: 1,035 × (1 + 0,09 + 0,03) = **1,1592**.
+- Offerta max: 167.277,93 / 1,1592 = **144.304,64**.
+- Prezzo limite, al 18%: 354.000 / 1,18 = 300.000; − 122.886 = 177.114; / 1,1592 = **152.789,86**.
 
-**Utile** = vendita − spese
+Il prezzo scritto, 148.000, sta tra i due: infatti l'esito è BORDERLINE.
 
-- Peggiore: 327.500 − 272.348,35 = **55.151,65**.
-- Target: 356.000 − 265.393,90 = **90.606,10**.
-- Migliore: 370.000 − 260.411,675 = **109.588,325** (109.588,33).
+**Controlli del foglio**: altri costi «OK: completo»; lavori (88.000 + 9.000) / 118 = **822,03 €/mq**,
+sopra la soglia di 750; dati obbligatori «OK: tutti (8)».
 
-**ROI** = utile / spese
+## Esempio D · Palazzina in tre unità (foglio «CESSIONE DEL PRELIMINARE»)
 
-- Peggiore: 55.151,65 / 272.348,35 = 0,2025040… → **20,2504%**.
-- Target: 90.606,10 / 265.393,90 = 0,3414023… → **34,1402%**.
-- Migliore: 109.588,325 / 260.411,675 = 0,4208272… → **42,0827%**.
+Parametri: provvigione d'acquisto 3%, di vendita 2%, tasso 3%, acconto opere 60%. Regime Impresa IVA
+10%. Caparra 20.000, notaio e registrazione del preliminare 1.800, utile minimo 45.000.
 
-**Cash out** = spese − provvigione di vendita − lavori non anticipati, con lavori = opere + imprevisti
-e non anticipati = lavori × (1 − 80%) = lavori × 0,2
+Scenario TARGET: preliminare a 155.000; notaio 3.200; opere 96.000; imprevisti 10.000; tecnico 11.000;
+durata 14 mesi; altri costi 1.500 + 2.200 + 0 + 900 + 450 + 1.000 + 1.800 + 1.500 = 9.350; vendita
+148.000 + 139.000 + 121.000 = 408.000.
 
-- Peggiore: lavori 102.000 → 20.400; 272.348,35 − 6.550 − 20.400 = **245.398,35**.
-- Target: lavori 99.000 → 19.800; 265.393,90 − 7.120 − 19.800 = **238.473,90**.
-- Migliore: lavori 96.000 → 19.200; 260.411,675 − 7.400 − 19.200 = **233.811,675** (233.811,68).
+**Il conto al prezzo del preliminare** (è quello che vale se compriamo noi)
 
-**ROE annuo** = (1 + utile / cash out)^(12 / mesi) − 1
+- Imposte: 155.000 × 10% + 600 = **16.100**; provvigione d'acquisto 155.000 × 3% = **4.650**.
+- Cantiere: 96.000 + 10.000 + 11.000 = 117.000; anticipato al 60%: 70.200.
+- Anticipato: 155.000 + 16.100 + 4.650 + 3.200 + 70.200 + 9.350 = **258.500**.
+- Oneri finanziari: 258.500 × 3% × 14 / 12 = **9.047,50**; provvigione di vendita 408.000 × 2% = **8.160**.
+- Spese totali: 155.000 + 16.100 + 4.650 + 3.200 + 96.000 + 10.000 + 11.000 + 9.350 + 8.160 + 9.047,50 = **322.507,50**.
+- Utile 408.000 − 322.507,50 = **85.492,50**; ROI **26,51%**; SERVONO 258.500 + 9.047,50 = **267.547,50**.
 
-- Peggiore: 55.151,65 / 245.398,35 = 0,2247434…; 1,2247434^(12/18) = 1,1447133… → **14,4713%**.
-- Target: 90.606,10 / 238.473,90 = 0,3799414…; esponente 1 → **37,9941%**.
-- Migliore: 109.588,325 / 233.811,675 = 0,4687034…; 1,4687034^(12/9) = 1,6694707… → **66,9471%**.
+**Il blocco della cessione**
 
-**Utile netto** = utile − utile × 24% (utile positivo) = utile × 0,76
+- Prezzo della cessione: 408.000 − 155.000 = **253.000**.
+- Lavori e cantiere: 117.000 + 9.350 = **126.350**.
+- Costo del denaro: (20.000 + 4.650 + 1.800 + 70.200 + 9.350) × 3% × 14 / 12 = 106.000 × 0,035 = 3.710.
+- Agenzie, notaio e costo del denaro: 4.650 + 8.160 + 1.800 + 3.710 = **18.320**.
+- Utile della cessione: 253.000 − 126.350 − 18.320 = **108.330**.
+- Cassa alla firma: 20.000 + 4.650 + 1.800 = **26.450**; con i lavori: 26.450 + 126.350 = **152.800**.
+- Prezzo max del preliminare, con utile minimo 45.000: 408.000 − 1.800 − 126.350 − 8.160
+  − 0,035 × (20.000 + 1.800 + 70.200 + 9.350) − 45.000 = 223.142,75; diviso 1 + 3% × 1,035 = 1,03105
+  → **216.422,82**.
 
-- Peggiore: 55.151,65 × 0,76 = **41.915,254** (41.915,25).
-- Target: 90.606,10 × 0,76 = **68.860,636** (68.860,64).
-- Migliore: 109.588,325 × 0,76 = **83.287,127** (83.287,13).
+**Se la cessione salta e compriamo noi**
 
-**ROE netto annuo** = (1 + utile netto / cash out)^(12 / mesi) − 1
+- Utile: 85.492,50 − 1.800 = **83.692,50**.
+- Cassa totale: 267.547,50 + 1.800 = **269.347,50**; in più rispetto alla cessione: 269.347,50 − 152.800 = **116.547,50**.
+- ROI: 83.692,50 / (322.507,50 + 1.800) = **25,81%**.
 
-- Peggiore: 41.915,254 / 245.398,35 = 0,1708050…; 1,1708050^(2/3) = 1,1108524… → **11,0852%**.
-- Target: 68.860,636 / 238.473,90 = 0,2887554… → **28,8755%**.
-- Migliore: 83.287,127 / 233.811,675 = 0,3562146…; 1,3562146^(4/3) = 1,5011977… → **50,1198%**.
+Nel BEST il preliminare è a 150.000 e la terza unità ha il BEST scritto a mano (127.500 invece dei
+125.000 che darebbe la formula): vendita 152.500 + 145.000 + 127.500 = 425.000, utile della cessione 133.728,50.
 
-**Offerta max e prezzo limite** (scenario peggiore). Con il prezzo P le spese diventano:
-base = P + 3% P + 11.440 + 2.500 + 90.000 + 12.000 + 8.000 + 5.000 = 1,03 P + 128.940;
-oneri = base × 0,035 × 1,5 = base × 0,0525; spese = 1,0525 × (1,03 P + 128.940) + 6.550.
-ROI = 327.500 / spese − 1, quindi a ROI = s le spese valgono 327.500 / (1 + s).
+## Esempio F · Bilocale (foglio «Calcolo ROI preventivo»)
 
-- Offerta max (s = 22%): spese = 327.500 / 1,22 = 268.442,6230; base = (268.442,6230 − 6.550) / 1,0525 =
-  248.829,0954; P = (248.829,0954 − 128.940) / 1,03 = **116.397,18**.
-- Prezzo limite (s = 18%): spese = 327.500 / 1,18 = 277.542,3729; base = (277.542,3729 − 6.550) / 1,0525 =
-  257.474,9386; P = (257.474,9386 − 128.940) / 1,03 = **124.791,20**.
+Parametri: provvigione d'acquisto 3%, di vendita 2%, soglie 22% e 18%. Seconda casa senza rendita,
+prezzo 56.000, durata 8 mesi.
 
-**Esito**: ROI peggiore 20,25%, tra il 18% e il 22% → **borderline**.
+**TARGET**, vendita 112.000
 
-**Controlli**: nessuno. Rendita presente, altri costi tutti compilati, lavori al mq
-850 / 825 / 800 €/mq (102.000, 99.000 e 96.000 su 120 mq) sopra la soglia di 750, ROI target 34,14% sopra
-l'obiettivo del 22%, ROE target 37,99% sopra l'obiettivo del 35%.
+- Imposte: 56.000 × 9% + 100 = **5.140**; provvigione d'acquisto 56.000 × 3% = **1.680**.
+- Le sette voci: 18.000 + 6.500 + 2.500 + 1.200 + 800 + 2.100 + 500 = 31.600.
+- Provvigione di vendita: 112.000 × 2% = **2.240**.
+- Spese totali: 56.000 + 5.140 + 1.680 + 31.600 + 2.240 = **96.660**.
+- Utile: 112.000 − 96.660 = **15.340**; ROI 15.340 / 96.660 = **15,87%** → sotto il 18%: **SOTTO TARGET**.
+- Capitale impiegato: 96.660 − 2.240 = **94.420**; ROE annuo (1 + 15.340 / 94.420) ^ (12 / 8) − 1 = **25,33%**.
 
-## Caso 2 · Bilocale all'asta comprato da società (`accettazione.esempio-asta.json`)
+**BEST**, vendita 118.000 e imprevisti 1.500
 
-Parametri di esempio, con l'acconto opere a **importo fisso di 20.000 €**.
+- Le sette voci: 30.600; provvigione di vendita 2.360; spese totali 56.000 + 5.140 + 1.680 + 30.600 + 2.360 = **95.780**.
+- Utile **22.220**; ROI **23,20%** → **PASSA**; capitale impiegato 93.420; ROE annuo **37,72%**.
 
-Dati: prezzo 48.000; regime società (registro 9% sul prezzo, minimo 1.000, + 50 + 50); asta (niente
-provvigione d'acquisto); oneri d'asta 1.500; opere 30.000; imprevisti 3.000 nei tre scenari; tecnico e
-pratiche 4.000; altri costi 800 + 200 + 0 + 300 + (assicurazione vuota) + 1.000 + 700 + 0 = 3.000;
-durate 12 / 9 / 6 mesi; 55 mq commerciali; una sola unità a 135.000.
+## Gli altri casi, in breve
 
-**Vendite**: peggiore 135.000 × 0,93 = 125.550; / 2.500 = 50,22 → 50 → **125.000**; target **135.000**;
-listino 135.000 × 1,03 = 139.050; / 2.500 = 55,62 → 56 → **140.000**.
-
-**Imposte**: 48.000 × 9% = 4.320 (sopra il minimo); + 50 + 50 = **4.420**. Provvigione d'acquisto **0** (asta).
-
-**Base degli oneri** (uguale nei tre scenari): 48.000 + 4.420 + 0 + 1.500 + 30.000 + 3.000 + 4.000 + 3.000 = **93.920**.
-
-**Oneri finanziari**: 93.920 × 0,035 = 3.287,20 all'anno. Peggiore × 12/12 = **3.287,20**;
-target × 9/12 = **2.465,40**; migliore × 6/12 = **1.643,60**.
-
-**Provvigione di vendita** (2%): **2.500**; **2.700**; **2.800**.
-
-**Spese totali**: 93.920 + 3.287,20 + 2.500 = **99.707,20**; 93.920 + 2.465,40 + 2.700 = **99.085,40**;
-93.920 + 1.643,60 + 2.800 = **98.363,60**.
-
-**Utile**: 125.000 − 99.707,20 = **25.292,80**; 135.000 − 99.085,40 = **35.914,60**;
-140.000 − 98.363,60 = **41.636,40**.
-
-**ROI**: 25.292,80 / 99.707,20 = **25,3671%**; 35.914,60 / 99.085,40 = **36,2461%**;
-41.636,40 / 98.363,60 = **42,3291%**.
-
-**Cash out**: lavori 30.000 + 3.000 = 33.000; acconto fisso 20.000 → non anticipati max(0, 33.000 − 20.000) = 13.000.
-99.707,20 − 2.500 − 13.000 = **84.207,20**; 99.085,40 − 2.700 − 13.000 = **83.385,40**;
-98.363,60 − 2.800 − 13.000 = **82.563,60**.
-
-**ROE annuo**
-
-- Peggiore: 25.292,80 / 84.207,20 = 0,3003639…; esponente 12/12 → **30,0364%**.
-- Target: 35.914,60 / 83.385,40 = 0,4307061…; 1,4307061^(12/9) = 1,6121319… → **61,2132%**.
-- Migliore: 41.636,40 / 82.563,60 = 0,5042949…; 1,5042949^2 = 2,2629031… → **126,2903%**.
-
-**Utile netto** (× 0,76): **19.222,528** (19.222,53); **27.295,096** (27.295,10); **31.643,664** (31.643,66).
-
-**ROE netto annuo**
-
-- Peggiore: 19.222,528 / 84.207,20 = 0,2282765… → **22,8277%**.
-- Target: 27.295,096 / 83.385,40 = 0,3273366…; 1,3273366^(4/3) = 1,4587295… → **45,8730%**.
-- Migliore: 31.643,664 / 82.563,60 = 0,3832641…; 1,3832641^2 = 1,9134196… → **91,3420%**.
-
-**Offerta max e prezzo limite**: ora le imposte dipendono dal prezzo (9% di P, sopra il minimo quando
-P > 11.111). base = P + 0,09 P + 100 + 1.500 + 30.000 + 3.000 + 4.000 + 3.000 = 1,09 P + 41.600;
-oneri = base × 0,035 × 12/12; spese = 1,035 × (1,09 P + 41.600) + 2.500.
-
-- Offerta max (22%): spese = 125.000 / 1,22 = 102.459,0164; base = (102.459,0164 − 2.500) / 1,035 =
-  96.578,7598; P = (96.578,7598 − 41.600) / 1,09 = **50.439,23** (9% di P = 4.539,53: sopra il minimo, ok).
-- Prezzo limite (18%): spese = 125.000 / 1,18 = 105.932,2034; base = (105.932,2034 − 2.500) / 1,035 =
-  99.934,4960; P = (99.934,4960 − 41.600) / 1,09 = **53.517,89**.
-
-**Esito**: ROI peggiore 25,37% ≥ 22% → **in_target**.
-
-**Controlli**: `altri_costi_non_compilati` (assicurazione vuota) e `computo_da_verificare`
-(33.000 / 55 mq = 600 €/mq, sotto la soglia di 750). Gli obiettivi sono raggiunti (ROI target 36,25%,
-ROE target 61,21%).
+- **Esempio B**. Prima casa con rendita 620: 620 × 115,5 × 2% = 1.432,20, sopra il minimo; + 100 =
+  **1.532,20**. Acconto opere scritto in euro: 30.000 su un cantiere di 52.000 → applicato **57,69%**
+  (nel BEST 30.000 / 50.000 = 60%). Tre voci degli altri costi vuote: «PARZIALE: 3 voci vuote». Lavori
+  (41.000 + 5.000) / 72 = 638,89 €/mq, sotto la soglia: computo da verificare.
+- **Esempio C**. Asta, senza provvigione d'acquisto. Rendita 80: 80 × 126 × 9% = 907,20, sotto il
+  minimo → 1.000 + 100 = **1.100**. Tasso zero: oneri zero. Acconto in euro più alto del cantiere:
+  applicato 100%. Compilato solo il forfait: «PARZIALE: solo forfait».
+- **Esempio E**. Impresa IVA 4%: 61.000 × 4% + 600 = **3.040**. Un'unità senza prezzo non conta nella
+  vendita. Notaio del TARGET vuoto: conta zero e «MANCA: 1 dati». Dettaglio degli altri costi vuoto:
+  «MANCA: dettaglio vuoto».
+- **Esempio G**. Preventivo all'asta, prima casa con rendita 410: 410 × 115,5 × 2% = 947,10, sotto il
+  minimo → 1.000 + 100 = **1.100**. Tre voci vuote contano zero. ROI del TARGET 18,07%: **BORDERLINE**.

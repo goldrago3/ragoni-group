@@ -1,47 +1,49 @@
 /*
  * Guscio delle pagine interne.
- * Schermo largo (da 1024 px): menu laterale a sinistra, barra in alto, contenuto.
- * Il filetto nero sotto il marchio continua quello della barra: una sola riga orizzontale.
- * Tablet (700-1023 px): barra in alto con ricerca e pulsante «Menu», pannello laterale.
- * Telefono (sotto 700 px): barra in alto, pannello a tutto schermo, barra rapida in basso.
+ * Schermo largo (da 1024 px): barra laterale color cementina a sinistra, intestazione fissa con la
+ * ricerca, contenuto sul fondo chiaro. La barra è l'unico posto dove vive il colore della casa.
+ * Tablet (700-1023 px): intestazione con la tessera «R», la ricerca e il pulsante del menu, che
+ * apre la barra da sinistra.
+ * Telefono (sotto 700 px): intestazione compatta, barra in basso con le pagine di ogni giorno più
+ * «Altro», che apre tutto il menu come un foglio dal basso.
  * Le aree sicure dell'iPhone (tacca, barra della home) restano libere con env(safe-area-inset-*).
  */
 
 .guscio {
-  --menu-largo: 248px;
-  --altezza-barra: calc(52px + env(safe-area-inset-top, 0px));
-  --altezza-rapida: 58px;
-  --sopra-fisso: var(--altezza-barra);
+  --alta-barra: calc(56px + env(safe-area-inset-top, 0px));
+  --alta-rapida: 60px;
+  --largo-contenuto: 1240px;
+  --sopra-fisso: var(--alta-barra);
   --sotto-fisso: 0px;
   min-height: 100dvh;
 }
 
 @media (max-width: 699.98px) {
   .guscio {
-    --sotto-fisso: calc(var(--altezza-rapida) + env(safe-area-inset-bottom, 0px));
+    --sotto-fisso: calc(var(--alta-rapida) + env(safe-area-inset-bottom, 0px));
   }
 }
 
 @media (min-width: 1024px) {
   .guscio {
-    --altezza-barra: 56px;
+    --alta-barra: var(--testata);
     display: grid;
-    grid-template-columns: var(--menu-largo) minmax(0, 1fr);
+    grid-template-columns: var(--barra-larga) minmax(0, 1fr);
   }
 }
 
 /*
  * A scorrere è html, non il guscio: gli scarti delle barre fisse vanno anche lì, altrimenti le
- * ancore (#sezione) e il fuoco della tastiera finiscono dietro la barra in alto o quella rapida.
+ * ancore (#sezione) e il fuoco della tastiera finiscono dietro l'intestazione o la barra in basso.
  * base.css li usa per scroll-padding. Stessi valori del guscio, ripetuti perché html sta sopra.
  */
 :global(html):has(.guscio) {
-  --sopra-fisso: calc(52px + env(safe-area-inset-top, 0px));
+  --sopra-fisso: calc(56px + env(safe-area-inset-top, 0px));
 }
 
 @media (max-width: 699.98px) {
   :global(html):has(.guscio) {
-    --sotto-fisso: calc(58px + env(safe-area-inset-bottom, 0px));
+    --sotto-fisso: calc(60px + env(safe-area-inset-bottom, 0px));
   }
 
   /* Con l'azione principale fissa in basso (64 px) lo spazio coperto cresce. */
@@ -52,7 +54,7 @@
 
 @media (min-width: 1024px) {
   :global(html):has(.guscio) {
-    --sopra-fisso: 56px;
+    --sopra-fisso: var(--testata);
   }
 }
 
@@ -60,7 +62,7 @@
   min-width: 0;
 }
 
-/* ---------- Menu laterale ---------- */
+/* ---------- Barra laterale ---------- */
 
 .laterale {
   display: none;
@@ -68,129 +70,281 @@
 
 @media (min-width: 1024px) {
   .laterale {
+    --anello: var(--barra-testo);
     position: sticky;
     top: 0;
     align-self: start;
     display: flex;
     flex-direction: column;
     height: 100dvh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    border-right: var(--filo-nero);
+    background: linear-gradient(180deg, var(--barra) 0%, var(--barra) 55%, var(--cementina-fonda) 130%);
+    color: var(--barra-testo);
   }
+}
+
+.lateraleNav {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .lateraleTesta {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  height: var(--altezza-barra);
-  padding: 0 24px;
-  border-bottom: var(--filo-nero);
+  height: var(--testata);
+  padding: 0 20px 0 24px;
 }
 
+/* Il nome «ragoni group»: la classe .marchio di base.css lo fa minuscolo e largo. */
 .marchio {
-  font-size: 1.125rem;
+  border-radius: 6px;
+  color: var(--barra-testo);
+  font-size: 1.25rem;
 }
 
 .lateraleMenu {
   flex: 1;
-  padding: 12px 0 24px;
-}
-
-.ambiente {
-  padding: 14px 24px 18px;
-  border-top: var(--filo);
-  font-size: var(--t-piccolo);
-  color: var(--grigio);
+  min-height: 0;
+  padding: 6px 12px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+  scrollbar-width: thin;
 }
 
 .menu {
   display: flex;
   flex-direction: column;
+  gap: 18px;
 }
 
-/* Le sezioni sono in Bodoni, come le voci di un indice; le voci in Hanken Grotesk. */
-.sezioneLink,
-.sezioneTitolo {
-  position: relative;
+.gruppoNome {
+  padding: 0 12px 6px;
+  color: var(--barra-testo-tenue);
+  font-size: var(--t-micro);
+  font-weight: 560;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+.elenco {
+  display: grid;
+  gap: 2px;
+}
+
+/* Una sezione: collegamento diretto oppure intestazione di un ramo che si apre. */
+.sezione {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
   min-height: 36px;
-  padding: 4px 20px 4px 24px;
-  font-family: var(--titoli);
-  font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" 18;
-  font-size: 1.0625rem;
+  padding: 0 10px 0 12px;
+  border-radius: var(--raggio-controllo);
+  color: var(--barra-testo);
+  font-size: var(--t-tabella);
+  font-weight: 520;
   line-height: 1.2;
-  letter-spacing: -0.004em;
   text-decoration: none;
   list-style: none;
   cursor: pointer;
+  user-select: none;
+  transition: background var(--passo) var(--curva);
 }
 
-.sezioneTitolo::-webkit-details-marker {
+.sezione::-webkit-details-marker {
   display: none;
 }
 
-.freccia {
-  color: var(--grigio);
-  transition: rotate 0.15s ease;
+.sezioneIcona {
+  flex-shrink: 0;
+  opacity: 0.82;
 }
 
-.sezione[open] > .sezioneTitolo .freccia,
-.utente[open] .freccia {
+.sezioneNome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.freccia {
+  flex-shrink: 0;
+  opacity: 0.7;
+  transition: rotate var(--passo) var(--curva);
+}
+
+.ramo[open] > .sezione .freccia {
   rotate: 180deg;
 }
 
+/* Le voci di un ramo: rientrate, con un filo che scende dal disegno della sezione. */
 .voci {
-  padding: 0 0 10px;
+  display: grid;
+  gap: 1px;
+  margin: 2px 0 6px 20px;
+  padding-left: 12px;
+  border-left: 1px solid var(--barra-filo);
 }
 
 .voce {
-  position: relative;
   display: flex;
   align-items: center;
   min-height: 32px;
-  padding: 4px 20px 4px 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--barra-testo-tenue);
   font-size: var(--t-tabella);
-  line-height: 1.3;
+  line-height: 1.25;
   text-decoration: none;
+  transition:
+    background var(--passo) var(--curva),
+    color var(--passo) var(--curva);
 }
 
-.sezioneLink:hover,
-.sezioneTitolo:hover,
+.sezione:hover,
 .voce:hover {
-  background: var(--carta);
+  background: var(--barra-sopra);
 }
 
-.sezioneLink:focus-visible,
-.sezioneTitolo:focus-visible,
+.voce:hover {
+  color: var(--barra-testo);
+}
+
+.sezione:focus-visible,
 .voce:focus-visible {
   outline-offset: -2px;
 }
 
-.sezioneLink[aria-current="page"],
+/* La voce della pagina aperta: una pastiglia più chiara e il testo bianco pieno, più pesante. */
+.sezione[aria-current="page"],
 .voce[aria-current="page"] {
-  font-weight: 650;
+  background: var(--barra-attiva);
+  color: var(--barra-testo);
+  font-weight: 640;
 }
 
-/* La voce aperta: un tratto nero sul bordo del menu, oltre al peso. */
-.sezioneLink[aria-current="page"]::before,
-.voce[aria-current="page"]::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 3px;
+.sezione[aria-current="page"] .sezioneIcona,
+.sezione[data-dentro] .sezioneIcona {
+  opacity: 1;
+}
+
+/* Il ramo che contiene la pagina aperta si riconosce anche da chiuso. */
+.sezione[data-dentro] {
+  font-weight: 640;
+}
+
+@media (pointer: coarse) {
+  .sezione,
+  .voce {
+    min-height: var(--tocco);
+  }
+}
+
+/* In fondo alla barra: chi è entrato (porta a Sicurezza) e l'uscita. */
+.persona {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--barra-filo);
+}
+
+.personaChi {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: var(--tocco);
+  padding: 4px 8px;
+  border-radius: var(--raggio-controllo);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--passo) var(--curva);
+}
+
+.personaChi:hover {
+  background: var(--barra-sopra);
+}
+
+.personaChi:focus-visible {
+  outline-offset: -2px;
+}
+
+.sigla,
+.siglaScura {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  font-size: var(--t-micro);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+/* Sulla barra: tessera bianca, lettere color cementina. */
+.sigla {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--raggio-controllo);
+  background: var(--barra-testo);
+  color: var(--barra);
+}
+
+/* Sul fondo chiaro dell'intestazione: tonda, color inchiostro. */
+.siglaScura {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
   background: var(--nero);
+  color: var(--bianco);
 }
 
-/* ---------- Barra in alto ---------- */
+.personaTesto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.personaNome {
+  overflow: hidden;
+  font-size: var(--t-tabella);
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.personaRuolo {
+  color: var(--barra-testo-tenue);
+  font-size: var(--t-micro);
+}
+
+.personaEsci {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tocco);
+  height: var(--tocco);
+  border: 0;
+  border-radius: var(--raggio-controllo);
+  background: none;
+  color: var(--barra-testo-tenue);
+  transition:
+    background var(--passo) var(--curva),
+    color var(--passo) var(--curva);
+}
+
+.personaEsci:hover {
+  background: var(--barra-sopra);
+  color: var(--barra-testo);
+}
+
+/* ---------- Intestazione fissa ---------- */
 
 .barra {
   position: sticky;
@@ -198,25 +352,46 @@
   z-index: 30;
   display: flex;
   align-items: center;
-  gap: 16px;
-  height: var(--altezza-barra);
+  gap: 12px;
+  height: var(--alta-barra);
   padding: env(safe-area-inset-top, 0px) max(var(--margine), env(safe-area-inset-right, 0px)) 0 max(var(--margine), env(safe-area-inset-left, 0px));
-  border-bottom: var(--filo-nero);
-  background: var(--bianco);
+  border-bottom: 1px solid var(--bordo);
+  background: var(--sfondo);
 }
 
-.marchioBarra {
-  margin-right: auto;
-  font-size: 1.0625rem;
+/* Il fondo della pagina, appena trasparente, con la sfocatura di ciò che ci scorre sotto. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .barra {
+    background: color-mix(in srgb, var(--sfondo) 82%, transparent);
+    -webkit-backdrop-filter: saturate(1.6) blur(14px);
+    backdrop-filter: saturate(1.6) blur(14px);
+  }
+}
+
+/* La tessera «R» porta alla pagina iniziale: c'è finché non c'è la barra laterale. */
+.tesseraLink {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tocco);
+  height: var(--tocco);
+  margin-left: -4px;
+  border-radius: 14px;
+}
+
+.tessera {
+  display: block;
+  width: 36px;
+  height: 36px;
 }
 
 @media (min-width: 1024px) {
-  .marchioBarra {
+  .tesseraLink {
     display: none;
   }
 }
 
-/* Ricerca globale: un riquadro a filo, il solo campo con il bordo su quattro lati. */
+/* Ricerca globale: una pastiglia bianca con un bordo e un'ombra leggera. */
 .ricerca {
   position: relative;
   display: flex;
@@ -225,8 +400,8 @@
 }
 
 .ricercaBarra {
-  flex: 1;
-  max-width: 560px;
+  flex: 0 1 520px;
+  min-width: 0;
 }
 
 @media (max-width: 699.98px) {
@@ -237,21 +412,38 @@
 
 .ricercaIcona {
   position: absolute;
-  left: 12px;
+  left: 14px;
   color: var(--grigio);
   pointer-events: none;
 }
 
-/* Bordo grigio pieno (6,7:1): il contorno del campo deve stare sopra 3:1 sul bianco (WCAG 1.4.11). */
 .ricercaCampo {
   width: 100%;
-  height: 40px;
-  padding: 0 40px;
-  border: 1px solid var(--grigio);
-  border-radius: 0;
+  height: var(--tocco);
+  padding: 0 16px 0 42px;
+  border: 1px solid var(--bordo-forte);
+  border-radius: var(--raggio-pillola);
   background: var(--bianco);
+  box-shadow: var(--ombra-1);
   font-size: var(--t-campo);
+  text-overflow: ellipsis;
   appearance: none;
+  transition:
+    border-color var(--passo) var(--curva),
+    box-shadow var(--passo) var(--curva);
+}
+
+@media (min-width: 1024px) {
+  .ricercaBarra .ricercaCampo {
+    height: 40px;
+    font-size: var(--t-base);
+  }
+}
+
+@media (pointer: fine) {
+  .ricercaBarra .ricercaCampo {
+    padding-right: 76px;
+  }
 }
 
 .ricercaCampo::-webkit-search-cancel-button {
@@ -264,136 +456,107 @@
 }
 
 .ricercaCampo:hover {
-  border-color: var(--nero);
+  border-color: var(--grigio);
 }
 
 .ricercaCampo:focus-visible {
   border-color: var(--nero);
-  outline: 1px solid var(--nero);
-  outline-offset: 0;
+  outline: none;
+  box-shadow:
+    0 0 0 1px var(--nero),
+    0 0 0 4px rgb(25 21 20 / 0.14);
 }
 
-.ricercaTasto {
+/* L'indicazione del tasto: Ctrl K, ⌘K sul Mac. */
+.ricercaTasti {
   position: absolute;
-  right: 9px;
-  display: grid;
-  place-items: center;
-  min-width: 22px;
-  height: 22px;
-  border: var(--filo);
-  font-family: var(--testi);
-  font-size: var(--t-micro);
-  color: var(--grigio);
+  right: 8px;
+  display: flex;
   pointer-events: none;
 }
 
-.ricerca:focus-within .ricercaTasto {
+.tasto {
+  display: none;
+  align-items: center;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--bordo);
+  border-radius: 7px;
+  background: var(--carta);
+  color: var(--grigio);
+  font-family: var(--testi);
+  font-size: var(--t-micro);
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.tastoAltri {
+  display: inline-flex;
+}
+
+:global(html[data-mac]) .tastoAltri {
+  display: none;
+}
+
+:global(html[data-mac]) .tastoMac {
+  display: inline-flex;
+}
+
+.ricerca:focus-within .ricercaTasti {
   display: none;
 }
 
 @media (pointer: coarse) {
-  .ricercaTasto {
+  .ricercaTasti {
     display: none;
   }
 }
 
-/* Menu dell'utente (solo schermo largo; sul telefono sta nel pannello). */
-.utente {
-  position: relative;
+.barraDestra {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
   margin-left: auto;
 }
 
-@media (max-width: 1023.98px) {
-  .utente {
-    display: none;
-  }
-}
-
-.utenteRiassunto {
-  display: flex;
+/* Dove si è: «Demo, dati inventati». Una pastiglia ambra con un punto. */
+.ambiente {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 4px;
-  list-style: none;
-  cursor: pointer;
+  gap: 8px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--raggio-pillola);
+  background: var(--ambra-tenue);
+  color: var(--ambra);
+  font-size: var(--t-micro);
+  font-weight: 620;
+  line-height: 1.2;
 }
 
-.utenteRiassunto::-webkit-details-marker {
-  display: none;
-}
-
-.monogramma {
-  display: grid;
+.ambiente::before {
+  content: "";
   flex-shrink: 0;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  background: var(--nero);
-  color: var(--bianco);
-  font-size: var(--t-micro);
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
-.utenteTesto {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
+.ambiente > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.utenteNome {
-  display: block;
-  font-size: var(--t-tabella);
-  font-weight: 550;
-}
-
-.utenteRuolo {
-  display: block;
-  font-size: var(--t-micro);
-  color: var(--grigio);
-}
-
-.utenteTendina {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 7px);
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  min-width: 232px;
-  padding: 6px 0;
-  border: var(--filo-nero);
-  background: var(--bianco);
-}
-
-.tendinaVoce {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 42px;
-  padding: 0 16px;
-  border: 0;
-  background: none;
-  font-size: var(--t-tabella);
-  text-align: left;
-  text-decoration: none;
-}
-
-.tendinaVoce:hover {
-  background: var(--carta);
-}
-
-.tendinaVoce:focus-visible {
-  outline-offset: -2px;
-}
-
-/* Pulsanti della barra su telefono e tablet. */
+/* Pulsanti dell'intestazione su telefono e tablet. */
 .pulsantiTelefono {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
-  margin-right: -10px;
+  gap: 8px;
 }
 
 @media (min-width: 1024px) {
@@ -402,18 +565,20 @@
   }
 }
 
-.pulsanteBarra {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: var(--tocco);
-  min-height: var(--tocco);
-  padding: 0 10px;
-  border: 0;
-  background: none;
-  font-size: var(--t-base);
-  font-weight: 500;
+.pulsanteTondo,
+.pulsanteMenu {
+  border: 1px solid var(--bordo);
+  background: var(--bianco);
+  box-shadow: var(--ombra-1);
+  color: var(--nero);
+}
+
+.pulsanteTondo {
+  display: grid;
+  place-items: center;
+  width: var(--tocco);
+  height: var(--tocco);
+  border-radius: 50%;
 }
 
 @media (min-width: 700px) {
@@ -422,16 +587,34 @@
   }
 }
 
-/* ---------- Avvisi fissi e contenuto ---------- */
+/* Il menu: le tre righe e la sigla di chi è entrato, in una pastiglia. */
+.pulsanteMenu {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--tocco);
+  padding: 0 5px 0 12px;
+  border-radius: var(--raggio-pillola);
+}
+
+/* ---------- Avvisi di tutte le pagine e contenuto ---------- */
 
 .avvisi {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  max-width: calc(var(--largo-contenuto) + var(--margine) * 2);
+  padding: 16px max(var(--margine), env(safe-area-inset-right, 0px)) 0 max(var(--margine), env(safe-area-inset-left, 0px));
 }
 
 .contenuto {
   min-width: 0;
-  padding: 20px max(var(--margine), env(safe-area-inset-right, 0px)) calc(var(--sotto-fisso) + 48px) max(var(--margine), env(safe-area-inset-left, 0px));
+  max-width: calc(var(--largo-contenuto) + var(--margine) * 2);
+  padding: 24px max(var(--margine), env(safe-area-inset-right, 0px)) calc(var(--sotto-fisso) + 48px) max(var(--margine), env(safe-area-inset-left, 0px));
+}
+
+.avvisi + .contenuto {
+  padding-top: 20px;
 }
 
 .contenuto:focus {
@@ -440,19 +623,27 @@
 
 @media (min-width: 1024px) {
   .contenuto {
-    padding-top: 32px;
+    padding-top: 36px;
     padding-bottom: 80px;
+  }
+
+  .avvisi {
+    padding-top: 20px;
+  }
+
+  .avvisi + .contenuto {
+    padding-top: 24px;
   }
 }
 
-/* Sul telefono l'azione principale della pagina sta in basso, sopra la barra rapida: le si fa posto. */
+/* Sul telefono l'azione principale della pagina sta in basso, sopra la barra: le si fa posto. */
 @media (max-width: 699.98px) {
   .contenuto:has([data-azione-fissa]) {
     padding-bottom: calc(var(--sotto-fisso) + 48px + 64px);
   }
 }
 
-/* ---------- Barra rapida (telefono) ---------- */
+/* ---------- Barra in basso (telefono) ---------- */
 
 .rapida {
   display: none;
@@ -461,33 +652,41 @@
 @media (max-width: 699.98px) {
   .rapida {
     position: fixed;
-    left: 0;
     right: 0;
     bottom: 0;
+    left: 0;
     z-index: 30;
     display: grid;
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
-    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
-    border-top: var(--filo-nero);
+    padding: 0 max(4px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(4px, env(safe-area-inset-left, 0px));
+    border-top: 1px solid var(--bordo);
     background: var(--bianco);
+  }
+
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .rapida {
+      background: color-mix(in srgb, var(--bianco) 90%, transparent);
+      -webkit-backdrop-filter: saturate(1.6) blur(14px);
+      backdrop-filter: saturate(1.6) blur(14px);
+    }
   }
 }
 
 .rapidaVoce {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  height: var(--altezza-rapida);
+  gap: 2px;
+  height: var(--alta-rapida);
   padding: 0 2px;
   border: 0;
   background: none;
-  color: var(--nero);
+  color: var(--grigio);
   font-size: var(--t-micro);
-  font-weight: 500;
+  font-weight: 560;
+  letter-spacing: -0.005em;
   line-height: 1.1;
   text-decoration: none;
 }
@@ -496,58 +695,92 @@
   outline-offset: -3px;
 }
 
-.rapidaVoce[aria-current="page"] {
-  font-weight: 650;
+.rapidaIcona {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 30px;
+  border-radius: var(--raggio-pillola);
+  transition: background var(--passo) var(--curva);
 }
 
-.rapidaVoce[aria-current="page"]::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  left: 22%;
-  right: 22%;
-  height: 3px;
-  background: var(--nero);
+/* La pagina aperta: inchiostro pieno, più pesante, con una pastiglia dietro al disegno. */
+.rapidaVoce[aria-current="page"],
+.rapidaVoce[data-attiva] {
+  color: var(--nero);
+  font-weight: 680;
+}
+
+.rapidaVoce[aria-current="page"] .rapidaIcona,
+.rapidaVoce[data-attiva] .rapidaIcona {
+  background: var(--pietra);
 }
 
 /* ---------- Pannello del menu (telefono e tablet) ---------- */
 
 .pannello {
+  --anello: var(--barra-testo);
   position: fixed;
   inset: 0 auto 0 0;
-  width: min(100%, 440px);
+  width: min(100%, 328px);
   max-width: 100%;
   height: 100dvh;
   max-height: 100dvh;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   border: 0;
-  border-right: var(--filo-nero);
-  background: var(--bianco);
-  color: var(--nero);
+  border-radius: 0 var(--raggio-pannello) var(--raggio-pannello) 0;
+  background: var(--barra);
+  box-shadow: var(--ombra-3);
+  color: var(--barra-testo);
 }
 
 .pannello[open] {
   display: flex;
   flex-direction: column;
-  animation: entra 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: entra-da-sinistra 0.24s var(--curva);
 }
 
-/* Velo uniforme, come sopra le fotografie del sito: non una sfumatura. */
 .pannello::backdrop {
-  background: rgb(0 0 0 / 0.42);
+  background: rgb(25 21 20 / 0.5);
 }
 
 :global(html):has(.pannello[open]) {
   overflow: hidden;
 }
 
-@keyframes entra {
+/* Sul telefono è un foglio che sale dal basso, alto quanto serve e mai più dello schermo. */
+@media (max-width: 699.98px) {
+  .pannello {
+    inset: auto 0 0;
+    width: 100%;
+    height: auto;
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top, 0px));
+    border-radius: 22px 22px 0 0;
+  }
+
+  .pannello[open] {
+    animation-name: entra-dal-basso;
+  }
+}
+
+@keyframes entra-da-sinistra {
   from {
     opacity: 0;
-    transform: translateX(-20px);
+    transform: translateX(-24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes entra-dal-basso {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
   }
 
   to {
@@ -557,108 +790,102 @@
 }
 
 .pannelloTesta {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   display: flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
-  min-height: calc(52px + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) 6px 0 max(16px, env(safe-area-inset-left, 0px));
-  border-bottom: var(--filo-nero);
-  background: var(--bianco);
+  min-height: 64px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 4px max(24px, env(safe-area-inset-left, 0px));
 }
 
-.pannelloTesta .marchioBarra {
-  display: inline;
+@media (max-width: 699.98px) {
+  .pannelloTesta {
+    padding-top: 10px;
+  }
+}
+
+.pannelloChiudi {
+  display: grid;
+  place-items: center;
+  width: var(--tocco);
+  height: var(--tocco);
+  border: 0;
+  border-radius: 50%;
+  background: var(--barra-sopra);
+  color: var(--barra-testo);
 }
 
 .pannelloCorpo {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 18px;
-  padding: 16px 16px calc(40px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  gap: 16px;
+  min-height: 0;
+  padding: 8px max(12px, env(safe-area-inset-right, 0px)) 20px max(12px, env(safe-area-inset-left, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+  scrollbar-width: thin;
 }
 
+/* Nel pannello la ricerca non ha il bordo scuro: sul rosso basta il bianco. */
 .pannelloCorpo .ricercaCampo {
-  height: 46px;
+  border-color: transparent;
+  box-shadow: none;
 }
 
-/* L'indice: sezione a sinistra in Bodoni, voci a destra. */
-.indice {
-  border-top: var(--filo-nero);
+.pannelloCorpo .ricercaCampo:focus-visible {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 2px var(--barra),
+    0 0 0 4px var(--barra-testo);
 }
 
-.indiceRiga {
+.pannelloCorpo .ricerca {
+  flex-shrink: 0;
+  padding: 0 4px;
+}
+
+.pannelloCorpo .ricercaIcona {
+  left: 18px;
+}
+
+.pannelloPiede {
   display: grid;
-  grid-template-columns: minmax(0, 8.75rem) minmax(0, 1fr);
-  column-gap: 14px;
-  padding: 4px 0;
-  border-bottom: var(--filo);
+  flex-shrink: 0;
+  gap: 10px;
+  padding: 12px max(16px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--barra-filo);
 }
 
-.indiceTitolo,
-.indiceDiretto {
-  font-family: var(--titoli);
-  font-weight: var(--peso-titoli);
-  font-variation-settings: "opsz" 18;
-  font-size: 1.125rem;
-  line-height: 1.2;
-  letter-spacing: -0.006em;
-}
-
-.indiceTitolo {
-  padding-top: 11px;
-}
-
-.indiceDiretto {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  min-height: var(--tocco);
-  text-decoration: none;
-}
-
-.indiceVoce {
-  display: flex;
-  align-items: center;
-  min-height: var(--tocco);
-  font-size: var(--t-campo);
-  text-decoration: none;
-}
-
-.indiceVoce[aria-current="page"],
-.indiceDiretto[aria-current="page"] {
-  font-weight: 650;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 6px;
-}
-
-.pannelloUtente {
-  display: flex;
-  flex-direction: column;
-  padding-top: 4px;
-}
-
-.pannelloUtente > p {
-  display: flex;
-  flex-direction: column;
-  padding: 4px 0 8px;
-}
-
-.pannelloAzione {
+.pannelloChi {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+
+.pannelloAzioni {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+/* Pulsanti dentro la barra: il rosso più fondo. */
+.pannelloAzione {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   width: 100%;
   min-height: var(--tocco);
-  padding: 0;
+  padding: 0 12px;
   border: 0;
-  background: none;
-  font-size: var(--t-campo);
-  text-align: left;
+  border-radius: var(--raggio-controllo);
+  background: var(--cementina-fonda);
+  color: var(--barra-testo);
+  font-size: var(--t-base);
+  font-weight: 560;
   text-decoration: none;
 }
 
@@ -673,19 +900,29 @@
 
 .caricamenti:not(:empty) {
   display: flex;
-  padding: 8px max(var(--margine), env(safe-area-inset-right, 0px)) 8px max(var(--margine), env(safe-area-inset-left, 0px));
-  border-bottom: var(--filo);
-  background: var(--bianco);
-  font-size: var(--t-piccolo);
+  max-width: calc(var(--largo-contenuto) + var(--margine) * 2);
+  padding: 12px max(var(--margine), env(safe-area-inset-right, 0px)) 0 max(var(--margine), env(safe-area-inset-left, 0px));
 }
 
 .caricamentiLink {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 28px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  min-height: 36px;
+  padding: 0 14px 0 12px;
+  border: 1px solid var(--bordo);
+  border-radius: var(--raggio-pillola);
+  background: var(--bianco);
+  box-shadow: var(--ombra-1);
+  font-size: var(--t-piccolo);
+  font-weight: 560;
+  text-decoration: none;
+}
+
+@media (pointer: coarse) {
+  .caricamentiLink {
+    min-height: var(--tocco);
+  }
 }
 
 /* ---------- Uscita con lavoro in sospeso ---------- */
@@ -695,4 +932,5 @@
   gap: 6px;
   margin: 12px 0 0;
   padding-left: 1.2em;
+  list-style: disc;
 }

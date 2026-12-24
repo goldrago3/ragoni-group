@@ -1,6 +1,8 @@
 // La ricerca globale: una query sulla vista public.ricerca_globale, che gira con i permessi di
 // chi cerca (security_invoker): ognuno trova solo ciò che può vedere. Dalla 0041 anche offerte
 // e incarichi di Renovation (solo gli interni), e le fatture con la controparte nel titolo.
+// Dalla 0047 il dettaglio (canale, stato, categorie, tipo di documento) esce dalla vista già in
+// parole: le stesse del gestionale, confrontate in test/db/ricerca.test.ts.
 import "server-only";
 import { modelloLike, preparaRicerca } from "@/lib/ricerca";
 import { comeUtente, type Utente } from "./contesto";

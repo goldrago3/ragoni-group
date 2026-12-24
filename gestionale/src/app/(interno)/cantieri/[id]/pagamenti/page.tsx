@@ -165,7 +165,8 @@ export default async function PaginaPagamenti({ params, searchParams }: { params
                 nota="Importo meno ritenuta, meno pagato"
                 href={indirizzoCantiere(c.id, "sal")}
               />
-              <Kpi etichetta="Chi paga" valore={c.cliente_id ? NOMI_PAGATORI.cliente : NOMI_PAGATORI.ragoni} nota={c.cliente_nome ?? "Cantiere di una nostra operazione"} />
+              {/* Parole corte: nel posto di un numero una frase lunga va su tre righe. */}
+              <Kpi etichetta="Chi paga" valore={c.cliente_id ? "Il cliente" : "Ragoni"} nota={c.cliente_nome ?? "Cantiere di una nostra operazione"} />
             </>
           ) : null}
         </GruppoKpi>

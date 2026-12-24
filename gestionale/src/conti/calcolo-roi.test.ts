@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { calcolaRoi, type InputCalcoloRoi, type RisultatoCalcoloRoi } from "./calcolo-roi";
+import { calcolaRoi, esitoDaRoi, ETICHETTE_ESITO, type InputCalcoloRoi, type RisultatoCalcoloRoi } from "./calcolo-roi";
 import { REGIMI_ACQUISTO, type AccontoOpere, type ParametriCalcoloRoi } from "./parametri";
 import { PARAMETRI_ESEMPIO } from "./parametri-esempio";
-import { SCENARI, ETICHETTA_STIMA_FISCALE } from "./tipi";
+import { ETICHETTA_STIMA_FISCALE, SCENARI_ROI } from "./tipi";
 import type { UnitaFinale } from "./vendite";
 
 const PARAMETRI: ParametriCalcoloRoi = PARAMETRI_ESEMPIO;
 
-// Un caso inventato, diverso dalle prove di accettazione.
+// Un caso inventato, diverso dalle prove di accettazione. Con i parametri di esempio: provvigioni
+// 3% e 2%, tasso 3,5%, acconto opere 80%, soglie 22% e 18%, imposta sull'utile 24%, BEST +3% ai 2.500.
 const BASE: InputCalcoloRoi = {
   immobile: "Quadrilocale di prova, Via Finta 3",
   superfici: { commerciali: 100 },
@@ -15,10 +16,10 @@ const BASE: InputCalcoloRoi = {
   renditaCatastale: 800,
   canale: "mercato_libero",
   prezzoAcquisto: 100000,
-  durataMesi: { peggiore: 15, target: 12, migliore: 10 },
+  durataMesi: { target: 12, migliore: 10 },
   notaioOneriAsta: 2000,
   opere: 80000,
-  imprevisti: { peggiore: 8000, target: 6000, migliore: 4000 },
+  imprevisti: { target: 6000, migliore: 4000 },
   tecnicoPratiche: 6000,
   altriCosti: {
     condominio: 500,
@@ -34,6 +35,8 @@ const BASE: InputCalcoloRoi = {
 };
 
 const codici = (risultato: RisultatoCalcoloRoi): string[] => risultato.controlli.map((controllo) => controllo.codice);
+const errori = (risultato: RisultatoCalcoloRoi): string[] =>
+  risultato.controlli.filter((controllo) => controllo.livello === "errore").map((controllo) => controllo.messaggio);
 
 // Numeri a caso ma ripetibili (sempre gli stessi a ogni giro): se una prova fallisce, si rifà uguale.
 function generatore(seme: number): () => number {
@@ -53,82 +56,174 @@ function presente(valore: number | null | undefined, cosa = "il valore"): number
   return valore;
 }
 
-describe("Calcolo ROI: le voci e le formule", () => {
+describe("Calcolo ROI: le voci e le formule del foglio", () => {
   const risultato = calcolaRoi(BASE, PARAMETRI);
-  const peggiore = risultato.scenari.peggiore;
+  const target = risultato.scenari.target;
+  const migliore = risultato.scenari.migliore;
+  // Imposte: rendita 800 × 126 × 9% = 9.072, più 100 di fisse.
+  const IMPOSTE = 800 * 126 * 0.09 + 100;
+  // Quello che si anticipa nel TARGET: prezzo, imposte, agenzia, notaio, l'80% del cantiere (92.000), altri costi.
+  const ANTICIPATO = 100000 + IMPOSTE + 3000 + 2000 + 92000 * 0.8 + 3000;
 
-  it("vendite: 260.000 × 0,93 per difetto a 2.500 = 240.000; listino 267.800 per eccesso = 270.000", () => {
-    expect(risultato.vendite.totali).toEqual({ peggiore: 240000, target: 260000, migliore: 270000 });
+  it("i due scenari sono TARGET e BEST: il BEST è 260.000 × 1,03 per eccesso ai 2.500 = 270.000", () => {
+    expect(Object.keys(risultato.scenari)).toEqual(["target", "migliore"]);
+    expect(risultato.vendite.totali).toEqual({ target: 260000, migliore: 270000 });
+    expect(target.vendita).toBe(260000);
+    expect(migliore.vendita).toBe(270000);
   });
 
-  it("le voci dello scenario peggiore", () => {
-    expect(peggiore.voci.prezzoAcquisto).toBe(100000);
-    expect(peggiore.voci.imposte).toBeCloseTo(800 * 126 * 0.09 + 100, 9); // 9.172
-    expect(peggiore.voci.provvigioneAcquisto).toBeCloseTo(100000 * 0.03, 9);
-    expect(peggiore.voci.notaioOneriAsta).toBe(2000);
-    expect(peggiore.voci.opere).toBe(80000);
-    expect(peggiore.voci.imprevisti).toBe(8000);
-    expect(peggiore.voci.tecnicoPratiche).toBe(6000);
-    expect(peggiore.voci.altriCosti).toBe(3000);
-    expect(peggiore.voci.provvigioneVendita).toBeCloseTo(240000 * 0.02, 9);
-    // Base degli oneri: 100.000 + 9.172 + 3.000 + 2.000 + 80.000 + 8.000 + 6.000 + 3.000 = 211.172.
-    expect(peggiore.voci.oneriFinanziari).toBeCloseTo((0.035 * 211172 * 15) / 12, 9);
+  it("le voci dello scenario TARGET", () => {
+    expect(target.voci.prezzoAcquisto).toBe(100000);
+    expect(target.voci.imposte).toBeCloseTo(IMPOSTE, 9); // 9.172
+    expect(target.voci.provvigioneAcquisto).toBeCloseTo(100000 * 0.03, 9);
+    expect(target.voci.notaioOneriAsta).toBe(2000);
+    expect(target.voci.opere).toBe(80000);
+    expect(target.voci.imprevisti).toBe(6000);
+    expect(target.voci.tecnicoPratiche).toBe(6000);
+    expect(target.voci.altriCosti).toBe(3000);
+    expect(target.voci.provvigioneVendita).toBeCloseTo(260000 * 0.02, 9);
+    expect(risultato.altriCosti.totale).toBe(3000);
   });
 
-  it("spese totali = tutte le voci; utile = vendita - spese; ROI = utile / spese", () => {
-    const somma = Object.entries(peggiore.voci).reduce((totale, [nome, voce]) => totale + presente(voce, nome), 0);
-    const spese = presente(peggiore.speseTotali, "spese totali");
+  it("acconto opere: pesa su opere, imprevisti e tecnico; gli altri costi restano al 100%", () => {
+    expect(target.cantiere).toBe(92000);
+    expect(target.accontoApplicato).toBe(0.8);
+    expect(target.cantiereNonAnticipato).toBeCloseTo(92000 * 0.2, 9);
+    // Oneri finanziari = quello che si anticipa × tasso × mesi / 12.
+    expect(target.voci.oneriFinanziari).toBeCloseTo((ANTICIPATO * 0.035 * 12) / 12, 9);
+  });
+
+  it("spese totali = tutte le voci; utile = vendita − spese; ROI = utile / spese", () => {
+    const somma = Object.entries(target.voci).reduce((totale, [nome, voce]) => totale + presente(voce, nome), 0);
+    const spese = presente(target.speseTotali, "spese totali");
     expect(spese).toBeCloseTo(somma, 9);
-    expect(spese).toBeCloseTo(211172 + (0.035 * 211172 * 15) / 12 + 4800, 9);
-    expect(peggiore.utile).toBeCloseTo(240000 - spese, 9);
-    expect(peggiore.roi).toBeCloseTo((240000 - spese) / spese, 12);
+    expect(spese).toBeCloseTo(100000 + IMPOSTE + 3000 + 2000 + 92000 + 3000 + 5200 + ANTICIPATO * 0.035, 9);
+    expect(target.utile).toBeCloseTo(260000 - spese, 9);
+    expect(target.roi).toBeCloseTo((260000 - spese) / spese, 12);
   });
 
-  it("cash out = spese - provvigione di vendita - lavori non anticipati (acconto 80%)", () => {
-    expect(peggiore.lavori).toBe(88000);
-    expect(peggiore.lavoriNonAnticipati).toBeCloseTo(88000 * 0.2, 9);
-    expect(peggiore.cashOut).toBeCloseTo(presente(peggiore.speseTotali) - 4800 - 17600, 9);
+  it("SERVONO (cash out) = quello che si anticipa + oneri: senza provvigione di vendita e senza il cantiere pagato dopo", () => {
+    const oneri = presente(target.voci.oneriFinanziari);
+    expect(target.cashOut).toBeCloseTo(ANTICIPATO + oneri, 9);
+    expect(target.cashOut).toBeCloseTo(presente(target.speseTotali) - 5200 - 92000 * 0.2, 9);
   });
 
-  it("ROE annuo e ROE netto con l'imposta sull'utile", () => {
-    const utile = presente(peggiore.utile, "utile");
-    const cashOut = presente(peggiore.cashOut, "cash out");
-    expect(peggiore.roeAnnuo).toBeCloseTo((1 + utile / cashOut) ** (12 / 15) - 1, 12);
-    expect(peggiore.utileNetto).toBeCloseTo(utile * (1 - 0.24), 9);
-    expect(peggiore.roeNettoAnnuo).toBeCloseTo((1 + (utile * 0.76) / cashOut) ** (12 / 15) - 1, 12);
+  it("ROE sul periodo, ROE annuo e ROE annuo netto dopo l'imposta sull'utile", () => {
+    const utile = presente(migliore.utile, "utile");
+    const cashOut = presente(migliore.cashOut, "cash out");
+    expect(migliore.roePeriodo).toBeCloseTo(utile / cashOut, 12);
+    expect(migliore.roeAnnuo).toBeCloseTo((1 + utile / cashOut) ** (12 / 10) - 1, 12);
+    expect(migliore.impostaUtile).toBeCloseTo(utile * 0.24, 9);
+    expect(migliore.utileNetto).toBeCloseTo(utile * 0.76, 9);
+    expect(migliore.roeNettoAnnuo).toBeCloseTo((1 + (utile * 0.76) / cashOut) ** (12 / 10) - 1, 12);
+    // Con 12 mesi il ROE annuo è quello del periodo.
+    expect(target.roeAnnuo).toBeCloseTo(presente(target.roePeriodo), 12);
   });
 
-  it("le tre colonne usano i loro imprevisti, durate e vendite", () => {
-    expect(risultato.scenari.target.voci.imprevisti).toBe(6000);
-    expect(risultato.scenari.migliore.voci.imprevisti).toBe(4000);
-    expect(risultato.scenari.target.voci.oneriFinanziari).toBeCloseTo(0.035 * 209172, 9);
-    expect(risultato.scenari.migliore.voci.provvigioneVendita).toBeCloseTo(270000 * 0.02, 9);
-    expect(risultato.scenari.migliore.durataMesi).toBe(10);
+  it("le due colonne usano i loro imprevisti, durate e vendite", () => {
+    expect(migliore.voci.imprevisti).toBe(4000);
+    expect(migliore.durataMesi).toBe(10);
+    expect(migliore.voci.provvigioneVendita).toBeCloseTo(270000 * 0.02, 9);
+    const anticipato = 100000 + IMPOSTE + 3000 + 2000 + 90000 * 0.8 + 3000;
+    expect(migliore.voci.oneriFinanziari).toBeCloseTo((anticipato * 0.035 * 10) / 12, 9);
   });
 
-  it("porta l'etichetta fiscale, le date dei parametri e gli indicatori al mq", () => {
+  it("prezzo d'acquisto e durata si possono scrivere per scenario; un numero solo vale in tutti e due", () => {
+    const perScenario = calcolaRoi({ ...BASE, prezzoAcquisto: { target: 100000, migliore: 95000 }, durataMesi: 9 }, PARAMETRI);
+    expect(perScenario.scenari.target.voci.prezzoAcquisto).toBe(100000);
+    expect(perScenario.scenari.migliore.voci.prezzoAcquisto).toBe(95000);
+    expect(perScenario.scenari.migliore.voci.provvigioneAcquisto).toBeCloseTo(95000 * 0.03, 9);
+    for (const scenario of SCENARI_ROI) expect(perScenario.scenari[scenario].durataMesi).toBe(9);
+    expect(perScenario.indicatori.prezzoAcquistoEuroMq).toEqual({ target: 1000, migliore: 950 });
+  });
+
+  it("porta l'etichetta fiscale, le date dei parametri e i parametri usati", () => {
     expect(risultato.etichettaFiscale).toBe(ETICHETTA_STIMA_FISCALE);
-    expect(risultato.scenari.peggiore.dettaglioImposte?.etichetta).toBe(ETICHETTA_STIMA_FISCALE);
+    expect(target.dettaglioImposte?.etichetta).toBe(ETICHETTA_STIMA_FISCALE);
     expect(risultato.parametriValidiDal).toEqual({ calcolo: "2026-01-01", vendite: "2026-01-01", imposte: "2026-01-01" });
-    expect(risultato.indicatori.prezzoAcquistoEuroMq).toBe(1000);
-    expect(risultato.indicatori.lavoriEuroMq.peggiore).toBe(880);
-    expect(risultato.indicatori.venditaEuroMq.migliore).toBe(2700);
+    expect(risultato.parametri).toEqual({
+      provvigioneAcquisto: 0.03,
+      provvigioneVendita: 0.02,
+      tassoDenaroAnnuo: 0.035,
+      accontoOperePercentuale: 0.8,
+      accontoOpereEuro: null,
+      roiOffertaMax: 0.22,
+      roiPrezzoLimite: 0.18,
+      impostaUtile: 0.24,
+      sogliaLavoriEuroMq: 750,
+    });
   });
 
-  it("dati completi: nessun errore, esito dal ROI del peggiore", () => {
-    expect(risultato.controlli.filter((controllo) => controllo.livello === "errore")).toEqual([]);
+  it("dati completi: nessun errore; l'esito del calcolo è quello del TARGET", () => {
+    expect(errori(risultato)).toEqual([]);
+    // TARGET al 17,6%: sotto il 18%. BEST al 23,8%: sopra il 22%.
+    expect(target.esito).toBe("sotto_target");
+    expect(migliore.esito).toBe("in_target");
     expect(risultato.esito).toBe("sotto_target");
   });
 });
 
-describe("Calcolo ROI: provvigione d'acquisto e regimi", () => {
-  it("all'asta e quando vende un privato senza agenzia la provvigione d'acquisto è zero", () => {
-    expect(calcolaRoi({ ...BASE, canale: "asta" }, PARAMETRI).scenari.target.voci.provvigioneAcquisto).toBe(0);
-    expect(
-      calcolaRoi({ ...BASE, vendutoDaPrivatoSenzaAgenzia: true }, PARAMETRI).scenari.target.voci.provvigioneAcquisto,
-    ).toBe(0);
+describe("Calcolo ROI: i parametri di ogni calcolo", () => {
+  it("quello che il calcolo non scrive viene dai predefiniti; quello che scrive li sostituisce", () => {
+    const risultato = calcolaRoi(
+      { ...BASE, parametri: { provvigioneVendita: 0, tassoDenaroAnnuo: 0, accontoOperePercentuale: 1, roiOffertaMax: 0.24 } },
+      PARAMETRI,
+    );
+    const target = risultato.scenari.target;
+    expect(target.voci.provvigioneVendita).toBe(0);
+    expect(target.voci.oneriFinanziari).toBe(0);
+    expect(target.accontoApplicato).toBe(1);
+    // Tutto anticipato e senza provvigione di vendita: SERVONO = spese totali.
+    expect(target.cashOut).toBeCloseTo(presente(target.speseTotali), 9);
+    expect(target.voci.provvigioneAcquisto).toBeCloseTo(3000, 9);
+    expect(risultato.parametri).toMatchObject({ provvigioneAcquisto: 0.03, provvigioneVendita: 0, roiOffertaMax: 0.24, roiPrezzoLimite: 0.18 });
   });
 
+  it("acconto opere in euro: vince sulla percentuale, al più il 100% del cantiere", () => {
+    const inEuro = calcolaRoi({ ...BASE, parametri: { accontoOpereEuro: 46000 } }, PARAMETRI).scenari;
+    expect(inEuro.target.accontoApplicato).toBeCloseTo(46000 / 92000, 12);
+    expect(inEuro.migliore.accontoApplicato).toBeCloseTo(46000 / 90000, 12);
+    expect(inEuro.target.cantiereNonAnticipato).toBeCloseTo(46000, 9);
+    const oltre = calcolaRoi({ ...BASE, parametri: { accontoOpereEuro: 500000 } }, PARAMETRI).scenari.target;
+    expect(oltre.accontoApplicato).toBe(1);
+    // Zero euro non sostituisce la percentuale; senza cantiere l'acconto in euro dà zero.
+    expect(calcolaRoi({ ...BASE, parametri: { accontoOpereEuro: 0 } }, PARAMETRI).scenari.target.accontoApplicato).toBe(0.8);
+    const senzaCantiere = calcolaRoi(
+      { ...BASE, opere: 0, imprevisti: 0, tecnicoPratiche: 0, parametri: { accontoOpereEuro: 10000 } },
+      PARAMETRI,
+    );
+    expect(senzaCantiere.scenari.target.accontoApplicato).toBe(0);
+  });
+
+  it("acconto opere predefinito a importo fisso: vale finché il calcolo non scrive una percentuale", () => {
+    const parametri: ParametriCalcoloRoi = {
+      ...PARAMETRI,
+      calcolo: { ...PARAMETRI.calcolo, accontoOpere: { tipo: "importo", valore: 23000 } },
+    };
+    expect(calcolaRoi(BASE, parametri).scenari.target.accontoApplicato).toBeCloseTo(23000 / 92000, 12);
+    expect(calcolaRoi({ ...BASE, parametri: { accontoOperePercentuale: 0.5 } }, parametri).scenari.target.accontoApplicato).toBe(0.5);
+  });
+
+  it("all'asta la provvigione d'acquisto predefinita è zero, ma il calcolo può scriverla", () => {
+    expect(calcolaRoi({ ...BASE, canale: "asta" }, PARAMETRI).scenari.target.voci.provvigioneAcquisto).toBe(0);
+    const scritta = calcolaRoi({ ...BASE, canale: "asta", parametri: { provvigioneAcquisto: 0.01 } }, PARAMETRI);
+    expect(scritta.scenari.target.voci.provvigioneAcquisto).toBeCloseTo(1000, 9);
+  });
+
+  it("un parametro del calcolo scritto male è un errore: vale il predefinito e l'esito è incompleto", () => {
+    const risultato = calcolaRoi({ ...BASE, parametri: { provvigioneVendita: 2, impostaUtile: "tanto" as never } }, PARAMETRI);
+    expect(errori(risultato)).toEqual([
+      "La provvigione di vendita di questo calcolo non è valida: deve essere una percentuale tra 0% e 100%. Vale il predefinito.",
+      "L'aliquota dell'imposta sull'utile di questo calcolo non è valida: deve essere una percentuale tra 0% e 100%. Vale il predefinito.",
+    ]);
+    expect(risultato.parametri?.provvigioneVendita).toBe(0.02);
+    expect(risultato.esito).toBe("incompleto");
+    const soglie = calcolaRoi({ ...BASE, parametri: { roiPrezzoLimite: 0.3 } }, PARAMETRI);
+    expect(errori(soglie)).toEqual(["In questo calcolo la soglia ROI del prezzo limite supera quella dell'offerta max."]);
+  });
+});
+
+describe("Calcolo ROI: regimi e imposte", () => {
   it("senza regime vale privato seconda casa; un regime sconosciuto è un errore", () => {
     const { regime: _regime, ...senzaRegime } = BASE;
     expect(calcolaRoi(senzaRegime, PARAMETRI).regime).toBe("privato_seconda_casa");
@@ -137,46 +232,69 @@ describe("Calcolo ROI: provvigione d'acquisto e regimi", () => {
     expect(sbagliato.esito).toBe("incompleto");
   });
 
-  it("senza rendita le imposte sono stimate sul prezzo, con avviso", () => {
+  it("senza rendita le imposte sono stimate sul prezzo (senza minimo), con avviso", () => {
     const risultato = calcolaRoi({ ...BASE, renditaCatastale: null }, PARAMETRI);
     expect(risultato.scenari.target.voci.imposte).toBeCloseTo(100000 * 0.09 + 100, 9);
     expect(codici(risultato)).toContain("senza_rendita");
+    // Su un prezzo piccolo il 9% sta sotto i 1.000 € del minimo: il foglio non lo applica alla stima.
+    const piccolo = calcolaRoi({ ...BASE, renditaCatastale: null, prezzoAcquisto: 5000 }, PARAMETRI);
+    expect(piccolo.scenari.target.voci.imposte).toBeCloseTo(5000 * 0.09 + 100, 9);
   });
 
-  it("le imposte scritte a mano sostituiscono il calcolo e tolgono l'avviso della rendita", () => {
-    const risultato = calcolaRoi({ ...BASE, renditaCatastale: null, sovrascritture: { imposte: 7000 } }, PARAMETRI);
-    expect(risultato.scenari.peggiore.voci.imposte).toBe(7000);
-    expect(risultato.scenari.peggiore.sovrascritte).toEqual(["imposte"]);
-    expect(codici(risultato)).toContain("valori_manuali");
-    expect(codici(risultato)).not.toContain("senza_rendita");
+  it("i quattro regimi del foglio", () => {
+    const imposte = (regime: InputCalcoloRoi["regime"], renditaCatastale: number | null): number | null =>
+      calcolaRoi({ ...BASE, regime, renditaCatastale }, PARAMETRI).scenari.target.voci.imposte;
+    expect(imposte("privato_seconda_casa", 800)).toBeCloseTo(800 * 126 * 0.09 + 100, 9);
+    expect(imposte("privato_seconda_casa", 50)).toBeCloseTo(1000 + 100, 9); // sotto il minimo
+    expect(imposte("privato_prima_casa", 800)).toBeCloseTo(800 * 115.5 * 0.02 + 100, 9);
+    expect(imposte("privato_prima_casa", null)).toBeCloseTo(100000 * 0.02 + 100, 9);
+    expect(imposte("impresa_iva", 800)).toBeCloseTo(100000 * 0.1 + 600, 9);
+    expect(imposte("impresa_iva_4", null)).toBeCloseTo(100000 * 0.04 + 600, 9);
   });
 
-  it("sovrascritture per scenario", () => {
-    const risultato = calcolaRoi(
-      { ...BASE, sovrascritture: { oneriFinanziari: { peggiore: 12000, target: null, migliore: null } } },
-      PARAMETRI,
-    );
-    expect(risultato.scenari.peggiore.voci.oneriFinanziari).toBe(12000);
-    expect(risultato.scenari.target.voci.oneriFinanziari).toBeCloseTo(0.035 * 209172, 9);
+  it("«Impresa IVA 4%» funziona anche con parametri salvati prima che esistesse", () => {
+    const { impresa_iva_4: _nuovo, ...vecchi } = PARAMETRI.imposte.regimi;
+    const parametri = { ...PARAMETRI, imposte: { ...PARAMETRI.imposte, regimi: vecchi } } as ParametriCalcoloRoi;
+    const risultato = calcolaRoi({ ...BASE, regime: "impresa_iva_4" }, parametri);
+    expect(errori(risultato)).toEqual([]);
+    expect(risultato.scenari.target.voci.imposte).toBeCloseTo(100000 * 0.04 + 600, 9);
+  });
+
+  it("a prezzo zero le imposte sono zero, come nel foglio", () => {
+    const gratis = calcolaRoi({ ...BASE, prezzoAcquisto: 0 }, PARAMETRI);
+    expect(gratis.scenari.target.voci.imposte).toBe(0);
+    expect(gratis.scenari.target.roi).not.toBeNull();
   });
 });
 
-describe("Calcolo ROI: offerta max e prezzo limite", () => {
+describe("Calcolo ROI: offerta max e prezzo limite (forma chiusa sul TARGET)", () => {
   const risultato = calcolaRoi(BASE, PARAMETRI);
 
-  it("il ROI del peggiore all'offerta max vale la soglia (entro 1e-6)", () => {
-    expect(risultato.offertaMax).not.toBeNull();
-    const al = calcolaRoi({ ...BASE, prezzoAcquisto: risultato.offertaMax }, PARAMETRI);
-    expect(Math.abs((al.scenari.peggiore.roi ?? 0) - 0.22)).toBeLessThan(1e-6);
+  it("all'offerta max il ROI del TARGET vale la soglia", () => {
+    const offertaMax = presente(risultato.offertaMax, "offerta max");
+    const al = calcolaRoi({ ...BASE, prezzoAcquisto: offertaMax }, PARAMETRI);
+    expect(Math.abs(presente(al.scenari.target.roi) - 0.22)).toBeLessThan(1e-12);
+    expect(al.esito).toBe("in_target");
   });
 
-  it("il ROI del peggiore al prezzo limite vale la soglia del limite (entro 1e-6)", () => {
-    const al = calcolaRoi({ ...BASE, prezzoAcquisto: risultato.prezzoLimite }, PARAMETRI);
-    expect(Math.abs((al.scenari.peggiore.roi ?? 0) - 0.18)).toBeLessThan(1e-6);
-    expect(risultato.prezzoLimite ?? 0).toBeGreaterThan(risultato.offertaMax ?? 0);
+  it("al prezzo limite il ROI del TARGET vale la soglia del limite, e il limite sta sopra l'offerta max", () => {
+    const prezzoLimite = presente(risultato.prezzoLimite, "prezzo limite");
+    const al = calcolaRoi({ ...BASE, prezzoAcquisto: prezzoLimite }, PARAMETRI);
+    expect(Math.abs(presente(al.scenari.target.roi) - 0.18)).toBeLessThan(1e-12);
+    expect(prezzoLimite).toBeGreaterThan(presente(risultato.offertaMax));
   });
 
-  it("vale anche quando le imposte dipendono dal prezzo (società, 9% con minimo) e all'asta", () => {
+  it("è la formula del foglio: con la rendita le imposte sono fisse, senza crescono col prezzo", () => {
+    // mm = tasso × mesi / 12; con la rendita: aliquota 0, fisse 9.072 + 100.
+    const mm = (0.035 * 12) / 12;
+    const numeratore = 260000 / 1.22 - 92000 * (1 + mm * 0.8) - 3000 * (1 + mm) - 260000 * 0.02 - (1 + mm) * (9172 + 2000);
+    expect(risultato.offertaMax).toBeCloseTo(numeratore / ((1 + mm) * (1 + 0 + 0.03)), 9);
+    const senzaRendita = calcolaRoi({ ...BASE, renditaCatastale: null }, PARAMETRI);
+    const numeratoreStima = 260000 / 1.22 - 92000 * (1 + mm * 0.8) - 3000 * (1 + mm) - 260000 * 0.02 - (1 + mm) * (100 + 2000);
+    expect(senzaRendita.offertaMax).toBeCloseTo(numeratoreStima / ((1 + mm) * (1 + 0.09 + 0.03)), 9);
+  });
+
+  it("vale anche col registro sul prezzo e un minimo (società): sopra e sotto il minimo", () => {
     const input: InputCalcoloRoi = { ...BASE, regime: "societa", canale: "asta", renditaCatastale: null };
     const conti = calcolaRoi(input, PARAMETRI);
     for (const [prezzo, soglia] of [
@@ -184,43 +302,60 @@ describe("Calcolo ROI: offerta max e prezzo limite", () => {
       [conti.prezzoLimite, 0.18],
     ] as const) {
       const al = calcolaRoi({ ...input, prezzoAcquisto: prezzo }, PARAMETRI);
-      expect(Math.abs((al.scenari.peggiore.roi ?? 0) - soglia)).toBeLessThan(1e-6);
+      expect(Math.abs(presente(al.scenari.target.roi) - soglia)).toBeLessThan(1e-12);
     }
+    // Un affare piccolo: l'offerta max cade dove il 9% è sotto i 1.000 € del minimo.
+    const piccolo: InputCalcoloRoi = {
+      ...input,
+      opere: 20000,
+      imprevisti: 2000,
+      tecnicoPratiche: 2000,
+      unitaFinali: [{ nome: "Box", prezzo: 45000 }],
+    };
+    const offertaMax = presente(calcolaRoi(piccolo, PARAMETRI).offertaMax);
+    expect(offertaMax * 0.09).toBeLessThan(1000);
+    const alPiccolo = calcolaRoi({ ...piccolo, prezzoAcquisto: offertaMax }, PARAMETRI).scenari.target;
+    expect(alPiccolo.dettaglioImposte?.minimoApplicato).toBe(true);
+    expect(Math.abs(presente(alPiccolo.roi) - 0.22)).toBeLessThan(1e-12);
   });
 
-  it("l'offerta max non dipende dal prezzo inserito, e si calcola anche se il prezzo manca", () => {
+  it("non dipende dal prezzo inserito, e si calcola anche se il prezzo manca", () => {
     const senzaPrezzo = calcolaRoi({ ...BASE, prezzoAcquisto: null }, PARAMETRI);
-    expect(senzaPrezzo.offertaMax).toBeCloseTo(risultato.offertaMax ?? 0, 6);
+    expect(senzaPrezzo.offertaMax).toBe(risultato.offertaMax);
+    expect(senzaPrezzo.prezzoLimite).toBe(risultato.prezzoLimite);
     expect(senzaPrezzo.esito).toBe("incompleto");
     expect(codici(senzaPrezzo)).toContain("dati_mancanti");
+    // Guarda il TARGET: cambiare il prezzo o i costi del BEST non la sposta.
+    const altroBest = calcolaRoi({ ...BASE, imprevisti: { target: 6000, migliore: 0 }, durataMesi: { target: 12, migliore: 3 } }, PARAMETRI);
+    expect(altroBest.offertaMax).toBe(risultato.offertaMax);
   });
 
   it("il ROI scende al crescere del prezzo (proprietà)", () => {
     let precedente = Number.POSITIVE_INFINITY;
-    for (let prezzo = 0; prezzo <= 400000; prezzo += 12345) {
-      const roi = calcolaRoi({ ...BASE, prezzoAcquisto: prezzo }, PARAMETRI).scenari.peggiore.roi ?? Number.NaN;
+    for (let prezzo = 1; prezzo <= 400000; prezzo += 12345) {
+      const roi = calcolaRoi({ ...BASE, prezzoAcquisto: prezzo }, PARAMETRI).scenari.target.roi ?? Number.NaN;
       expect(roi).toBeLessThan(precedente);
       precedente = roi;
     }
   });
 
-  it("null se nemmeno a prezzo zero il peggiore arriva alla soglia", () => {
+  it("se nemmeno gratis si arriva alla soglia il prezzo viene negativo, con l'avviso", () => {
     const caro = calcolaRoi({ ...BASE, opere: 400000 }, PARAMETRI);
-    expect(caro.offertaMax).toBeNull();
-    expect(caro.prezzoLimite).toBeNull();
-    expect(codici(caro)).toContain("soglia_non_raggiungibile");
+    expect(presente(caro.offertaMax)).toBeLessThan(0);
+    expect(presente(caro.prezzoLimite)).toBeLessThan(0);
+    expect(codici(caro).filter((codice) => codice === "soglia_non_raggiungibile")).toHaveLength(1);
   });
 
-  it("con il tasso e senza la durata del peggiore non si cerca (gli oneri non si sanno)", () => {
-    const senzaDurata = calcolaRoi({ ...BASE, durataMesi: { peggiore: null, target: 12, migliore: 10 } }, PARAMETRI);
-    expect(senzaDurata.offertaMax).toBeNull();
-    const tassoZero: ParametriCalcoloRoi = { ...PARAMETRI, calcolo: { ...PARAMETRI.calcolo, tassoDenaroAnnuo: 0 } };
-    const senzaDurataTassoZero = calcolaRoi({ ...BASE, durataMesi: { peggiore: null, target: 12, migliore: 10 } }, tassoZero);
-    expect(senzaDurataTassoZero.offertaMax).not.toBeNull();
+  it("senza la durata del TARGET gli oneri contano zero, come una cella vuota nel foglio", () => {
+    const senzaDurata = calcolaRoi({ ...BASE, durataMesi: { target: null, migliore: 10 } }, PARAMETRI);
+    const tassoZero = calcolaRoi({ ...BASE, parametri: { tassoDenaroAnnuo: 0 } }, PARAMETRI);
+    expect(senzaDurata.offertaMax).toBe(tassoZero.offertaMax);
+    expect(senzaDurata.esito).toBe("incompleto");
   });
 
-  it("niente unità con prezzo: niente offerta max", () => {
+  it("senza vendita niente offerta max", () => {
     expect(calcolaRoi({ ...BASE, unitaFinali: [] }, PARAMETRI).offertaMax).toBeNull();
+    expect(calcolaRoi({ ...BASE, unitaFinali: [{ nome: "X", prezzo: 0 }] }, PARAMETRI).prezzoLimite).toBeNull();
   });
 });
 
@@ -228,16 +363,28 @@ describe("Calcolo ROI: esito", () => {
   const { offertaMax, prezzoLimite } = calcolaRoi(BASE, PARAMETRI);
   const esitoA = (prezzo: number): string => calcolaRoi({ ...BASE, prezzoAcquisto: prezzo }, PARAMETRI).esito;
 
-  it("in_target fino all'offerta max, borderline fino al prezzo limite, poi sotto_target", () => {
-    expect(esitoA(offertaMax ?? 0)).toBe("in_target");
-    expect(esitoA((offertaMax ?? 0) - 1000)).toBe("in_target");
-    expect(esitoA((offertaMax ?? 0) + 1)).toBe("borderline");
-    expect(esitoA(prezzoLimite ?? 0)).toBe("borderline");
-    expect(esitoA((prezzoLimite ?? 0) + 1)).toBe("sotto_target");
+  it("PASSA fino all'offerta max, BORDERLINE fino al prezzo limite, poi SOTTO TARGET", () => {
+    expect(esitoA(presente(offertaMax))).toBe("in_target");
+    expect(esitoA(presente(offertaMax) - 1000)).toBe("in_target");
+    expect(esitoA(presente(offertaMax) + 1)).toBe("borderline");
+    expect(esitoA(presente(prezzoLimite))).toBe("borderline");
+    expect(esitoA(presente(prezzoLimite) + 1)).toBe("sotto_target");
+    expect(ETICHETTE_ESITO).toEqual({ in_target: "PASSA", borderline: "BORDERLINE", sotto_target: "SOTTO TARGET" });
   });
 
-  it("dati obbligatori mancanti: incompleto", () => {
-    expect(calcolaRoi({ ...BASE, prezzoAcquisto: null }, PARAMETRI).esito).toBe("incompleto");
+  it("le soglie sono quelle del calcolo, non solo quelle predefinite", () => {
+    expect(esitoDaRoi(0.2, { roiOffertaMax: 0.22, roiPrezzoLimite: 0.18 })).toBe("borderline");
+    expect(esitoDaRoi(0.2, { roiOffertaMax: 0.2, roiPrezzoLimite: 0.15 })).toBe("in_target");
+    const stretto = calcolaRoi({ ...BASE, parametri: { roiOffertaMax: 0.15, roiPrezzoLimite: 0.1 } }, PARAMETRI);
+    expect(stretto.scenari.target.esito).toBe("in_target");
+    expect(stretto.esito).toBe("in_target");
+  });
+
+  it("dati obbligatori mancanti: incompleto, e lo scenario senza prezzo non ha esito", () => {
+    const senzaPrezzo = calcolaRoi({ ...BASE, prezzoAcquisto: { target: null, migliore: 100000 } }, PARAMETRI);
+    expect(senzaPrezzo.esito).toBe("incompleto");
+    expect(senzaPrezzo.scenari.target.esito).toBeNull();
+    expect(senzaPrezzo.scenari.migliore.esito).toBe("in_target");
     expect(calcolaRoi({ ...BASE, unitaFinali: [{ nome: "X", prezzo: null }] }, PARAMETRI).esito).toBe("incompleto");
     expect(calcolaRoi({ ...BASE, durataMesi: null }, PARAMETRI).esito).toBe("incompleto");
   });
@@ -251,23 +398,83 @@ describe("Calcolo ROI: esito", () => {
     expect(risultato.esito).toBe("incompleto");
     expect(codici(risultato).filter((codice) => codice === "parametri_non_validi").length).toBe(2);
     expect(risultato.offertaMax).toBeNull();
+    expect(risultato.parametri).toBeNull();
+  });
+});
+
+describe("Calcolo ROI: i tre controlli del foglio", () => {
+  it("altri costi: completo, voci vuote, solo forfait, dettaglio vuoto (uno zero scritto conta come compilato)", () => {
+    expect(calcolaRoi(BASE, PARAMETRI).controlliFoglio.altriCosti).toEqual({ stato: "completo", vuote: 0, testo: "OK: completo" });
+    const dueVuote = calcolaRoi({ ...BASE, altriCosti: { ...BASE.altriCosti, condominio: null, avvocato: undefined } }, PARAMETRI);
+    expect(dueVuote.controlliFoglio.altriCosti).toEqual({ stato: "voci_vuote", vuote: 2, testo: "PARZIALE: 2 voci vuote" });
+    expect(dueVuote.altriCosti.totale).toBe(2500);
+    const soloForfait = calcolaRoi({ ...BASE, altriCosti: { altroForfait: 4000 } }, PARAMETRI);
+    expect(soloForfait.controlliFoglio.altriCosti.testo).toBe("PARZIALE: solo forfait");
+    expect(soloForfait.scenari.target.voci.altriCosti).toBe(4000);
+    const vuoto = calcolaRoi({ ...BASE, altriCosti: undefined }, PARAMETRI);
+    expect(vuoto.controlliFoglio.altriCosti.testo).toBe("MANCA: dettaglio vuoto");
+    expect(vuoto.scenari.target.voci.altriCosti).toBe(0);
+    // Una sola voce che non è il forfait: sette vuote.
+    const unaVoce = calcolaRoi({ ...BASE, altriCosti: { condominio: 0 } }, PARAMETRI);
+    expect(unaVoce.controlliFoglio.altriCosti.testo).toBe("PARZIALE: 7 voci vuote");
+  });
+
+  it("lavori €/mq: (opere + imprevisti) del TARGET sui mq commerciali, contro la soglia", () => {
+    const sopra = calcolaRoi(BASE, PARAMETRI);
+    expect(sopra.controlliFoglio.lavori).toEqual({ euroMq: 860, soglia: 750, sottoSoglia: false });
+    expect(codici(sopra)).not.toContain("computo_da_verificare");
+    const sotto = calcolaRoi({ ...BASE, superfici: { commerciali: 130 } }, PARAMETRI);
+    // 86.000 / 130 = 661,5 €/mq, sotto i 750: il computo va verificato prima di fidarsi del ROI.
+    expect(sotto.controlliFoglio.lavori.sottoSoglia).toBe(true);
+    const controllo = sotto.controlli.find((voce) => voce.codice === "computo_da_verificare");
+    expect(controllo?.scenario).toBe("target");
+    expect(controllo?.messaggio).toContain("662 €/mq");
+    // La soglia è un parametro del calcolo.
+    const sogliaBassa = calcolaRoi({ ...BASE, superfici: { commerciali: 130 }, parametri: { sogliaLavoriEuroMq: 600 } }, PARAMETRI);
+    expect(sogliaBassa.controlliFoglio.lavori).toEqual({ euroMq: 86000 / 130, soglia: 600, sottoSoglia: false });
+    // Senza opere o senza mq il controllo resta vuoto, come nel foglio.
+    expect(calcolaRoi({ ...BASE, opere: 0 }, PARAMETRI).controlliFoglio.lavori.euroMq).toBeNull();
+    expect(calcolaRoi({ ...BASE, superfici: {} }, PARAMETRI).controlliFoglio.lavori.euroMq).toBeNull();
+  });
+
+  it("dati obbligatori: otto, guardati sul TARGET (uno zero scritto conta)", () => {
+    expect(calcolaRoi(BASE, PARAMETRI).controlliFoglio.datiObbligatori).toEqual({
+      inseriti: 8,
+      totale: 8,
+      mancanti: [],
+      testo: "OK: tutti (8)",
+    });
+    const mancano = calcolaRoi(
+      { ...BASE, superfici: {}, notaioOneriAsta: { target: null, migliore: 2000 }, tecnicoPratiche: 0, durataMesi: { target: null, migliore: 10 } },
+      PARAMETRI,
+    );
+    expect(mancano.controlliFoglio.datiObbligatori).toEqual({
+      inseriti: 5,
+      totale: 8,
+      mancanti: ["mq commerciali", "spese notaio", "durata"],
+      testo: "MANCA: 3 dati",
+    });
+    const vuoto = calcolaRoi({ unitaFinali: [], prezzoAcquisto: null, durataMesi: null }, PARAMETRI);
+    expect(vuoto.controlliFoglio.datiObbligatori.testo).toBe("MANCA: 8 dati");
+    // Gli imprevisti non sono tra gli obbligatori.
+    expect(calcolaRoi({ ...BASE, imprevisti: null }, PARAMETRI).controlliFoglio.datiObbligatori.testo).toBe("OK: tutti (8)");
   });
 });
 
 describe("Calcolo ROI: valori vuoti, zero e casi limite", () => {
-  it("una voce vuota vale mancante: conta zero nel totale ma genera il controllo", () => {
+  it("una voce vuota conta zero nel totale, come una cella vuota, ma genera l'avviso", () => {
     const risultato = calcolaRoi(
       { ...BASE, altriCosti: { ...BASE.altriCosti, condominio: null, avvocato: undefined } },
       PARAMETRI,
     );
-    expect(risultato.scenari.peggiore.voci.altriCosti).toBe(2500);
-    expect(risultato.scenari.peggiore.dettaglioAltriCosti.condominio).toBeNull();
+    expect(risultato.scenari.target.voci.altriCosti).toBe(2500);
+    expect(risultato.altriCosti.dettaglio.condominio).toBeNull();
     const controllo = risultato.controlli.find((voce) => voce.codice === "altri_costi_non_compilati");
     expect(controllo?.livello).toBe("avviso");
-    expect(controllo?.messaggio).toContain("Condominio e Avvocato");
+    expect(controllo?.messaggio).toContain("Condominio (arretrati, anno in corso) e Avvocato");
   });
 
-  it("uno zero scritto è un valore: nessun controllo", () => {
+  it("uno zero scritto è un valore: nessun avviso", () => {
     const tuttiZero = calcolaRoi(
       {
         ...BASE,
@@ -293,12 +500,14 @@ describe("Calcolo ROI: valori vuoti, zero e casi limite", () => {
       { ...BASE, altriCosti: undefined, opere: null, imprevisti: undefined, notaioOneriAsta: null, tecnicoPratiche: null },
       PARAMETRI,
     );
-    expect(codici(vuoto)).toEqual(expect.arrayContaining(["altri_costi_non_compilati", "voci_non_compilate", "computo_da_verificare"]));
+    expect(codici(vuoto)).toEqual(expect.arrayContaining(["altri_costi_non_compilati", "voci_non_compilate"]));
+    expect(errori(vuoto)).toEqual([]);
     expect(vuoto.esito).not.toBe("incompleto");
+    expect(vuoto.scenari.target.cantiere).toBe(0);
   });
 
   it("valore per scenario incompleto: lo scenario che manca vale mancante (null nella voce, zero nel totale)", () => {
-    const risultato = calcolaRoi({ ...BASE, imprevisti: { peggiore: 8000, target: 6000 } as never }, PARAMETRI);
+    const risultato = calcolaRoi({ ...BASE, imprevisti: { target: 6000 } as never }, PARAMETRI);
     const migliore = risultato.scenari.migliore;
     expect(migliore.voci.imprevisti).toBeNull();
     expect(migliore.lavori).toBe(80000);
@@ -306,66 +515,58 @@ describe("Calcolo ROI: valori vuoti, zero e casi limite", () => {
     expect(codici(risultato)).toContain("voci_non_compilate");
   });
 
-  it("durata zero o negativa: errore; con il tasso gli oneri non si sanno, quindi niente totali; esito incompleto", () => {
-    const risultato = calcolaRoi({ ...BASE, durataMesi: { peggiore: 0, target: -2, migliore: 10 } }, PARAMETRI);
+  it("durata zero, negativa o vuota: errore; gli oneri contano zero e il ROE annuo non si calcola", () => {
+    const risultato = calcolaRoi({ ...BASE, durataMesi: { target: 0, migliore: -2 } }, PARAMETRI);
     expect(codici(risultato)).toContain("durata_non_positiva");
-    expect(risultato.scenari.peggiore.roeAnnuo).toBeNull();
-    expect(risultato.scenari.target.roeNettoAnnuo).toBeNull();
-    // Oneri = tasso × capitale × mesi / 12: senza mesi validi non valgono zero, non si sanno.
-    expect(risultato.scenari.peggiore.voci.oneriFinanziari).toBeNull();
-    expect(risultato.scenari.peggiore.speseTotali).toBeNull();
-    expect(risultato.scenari.peggiore.roi).toBeNull();
-    expect(risultato.scenari.migliore.roeAnnuo).not.toBeNull();
-    expect(risultato.offertaMax).toBeNull();
+    expect(risultato.scenari.target.voci.oneriFinanziari).toBe(0);
+    expect(risultato.scenari.target.roi).not.toBeNull();
+    expect(risultato.scenari.target.roePeriodo).not.toBeNull();
+    expect(risultato.scenari.target.roeAnnuo).toBeNull();
+    expect(risultato.scenari.migliore.roeNettoAnnuo).toBeNull();
     expect(risultato.esito).toBe("incompleto");
-    // Con il tasso a zero gli oneri valgono zero anche senza durata: i totali si calcolano.
-    const tassoZero: ParametriCalcoloRoi = { ...PARAMETRI, calcolo: { ...PARAMETRI.calcolo, tassoDenaroAnnuo: 0 } };
-    const senzaTasso = calcolaRoi({ ...BASE, durataMesi: { peggiore: 0, target: -2, migliore: 10 } }, tassoZero);
-    expect(senzaTasso.scenari.peggiore.voci.oneriFinanziari).toBe(0);
-    expect(senzaTasso.scenari.peggiore.roi).not.toBeNull();
-    expect(senzaTasso.scenari.peggiore.roeAnnuo).toBeNull();
-  });
-
-  it("durate mancanti: un solo errore che elenca gli scenari", () => {
-    const risultato = calcolaRoi({ ...BASE, durataMesi: { peggiore: null, target: null, migliore: 9 } }, PARAMETRI);
-    const errori = risultato.controlli.filter((controllo) => controllo.codice === "dati_mancanti");
-    expect(errori).toHaveLength(1);
-    expect(errori[0]?.messaggio).toContain("peggiore e target");
-  });
-
-  it("una durata uguale nei tre scenari si scrive una volta", () => {
-    const risultato = calcolaRoi({ ...BASE, durataMesi: 12 }, PARAMETRI);
-    for (const scenario of SCENARI) expect(risultato.scenari[scenario].durataMesi).toBe(12);
+    const mancanti = calcolaRoi({ ...BASE, durataMesi: { target: null, migliore: null } }, PARAMETRI);
+    const messaggi = mancanti.controlli.filter((controllo) => controllo.codice === "dati_mancanti");
+    expect(messaggi).toHaveLength(1);
+    expect(messaggi[0]?.messaggio).toContain("TARGET e BEST");
   });
 
   it("spese a zero: ROI e ROE non calcolabili (null), esito incompleto", () => {
     const zero = calcolaRoi(
       {
-        unitaFinali: [{ nome: "A", prezzo: 0 }],
+        unitaFinali: [{ nome: "A", prezzo: 1000 }],
         prezzoAcquisto: 0,
         durataMesi: 12,
-        sovrascritture: { imposte: 0 },
         notaioOneriAsta: 0,
         opere: 0,
         imprevisti: 0,
         tecnicoPratiche: 0,
+        parametri: { provvigioneVendita: 0 },
       },
       PARAMETRI,
     );
     expect(zero.scenari.target.speseTotali).toBe(0);
     expect(zero.scenari.target.roi).toBeNull();
     expect(zero.scenari.target.roeAnnuo).toBeNull();
+    expect(zero.scenari.target.esito).toBeNull();
     expect(zero.esito).toBe("incompleto");
   });
 
-  it("perdita: utile netto uguale all'utile, ROE negativo; perdita oltre il capitale: ROE null", () => {
+  it("perdita: nessuna imposta sull'utile, ROE negativo; perdita oltre il capitale: ROE annuo −100% come nel foglio", () => {
     const perdita = calcolaRoi({ ...BASE, unitaFinali: [{ nome: "A", prezzo: 200000 }] }, PARAMETRI);
-    const peggiore = perdita.scenari.peggiore;
-    expect(peggiore.utile ?? 0).toBeLessThan(0);
-    expect(peggiore.utileNetto).toBe(peggiore.utile);
-    expect(peggiore.roeAnnuo ?? 0).toBeLessThan(0);
-    const disastro = calcolaRoi({ ...BASE, unitaFinali: [{ nome: "A", prezzo: 1000 }] }, PARAMETRI);
-    expect(disastro.scenari.peggiore.roeAnnuo).toBeNull();
+    const target = perdita.scenari.target;
+    expect(presente(target.utile)).toBeLessThan(0);
+    expect(target.impostaUtile).toBe(0);
+    expect(target.utileNetto).toBe(target.utile);
+    expect(presente(target.roeAnnuo)).toBeLessThan(0);
+    expect(target.roeNettoAnnuo).toBeCloseTo(presente(target.roeAnnuo), 12);
+    // Si incassa meno della provvigione: la perdita supera i soldi messi.
+    const disastro = calcolaRoi(
+      { ...BASE, unitaFinali: [{ nome: "A", prezzo: 1000 }], parametri: { provvigioneVendita: 1, accontoOperePercentuale: 0 } },
+      PARAMETRI,
+    );
+    expect(presente(disastro.scenari.target.roePeriodo)).toBeLessThan(-1);
+    expect(disastro.scenari.target.roeAnnuo).toBe(-1);
+    expect(disastro.scenari.target.roeNettoAnnuo).toBe(-1);
     expect(disastro.esito).toBe("sotto_target");
   });
 
@@ -379,7 +580,17 @@ describe("Calcolo ROI: valori vuoti, zero e casi limite", () => {
   it("unità senza prezzo: avviso, la vendita conta le altre", () => {
     const risultato = calcolaRoi({ ...BASE, unitaFinali: [{ nome: "A", prezzo: 260000 }, { nome: "Box", prezzo: null }] }, PARAMETRI);
     expect(codici(risultato)).toContain("unita_senza_prezzo");
-    expect(risultato.vendite.totali.target).toBe(260000);
+    expect(risultato.vendite.totali).toEqual({ target: 260000, migliore: 270000 });
+  });
+
+  it("BEST scritto a mano: vale al posto della formula; più basso del TARGET dà un avviso", () => {
+    const aMano = calcolaRoi({ ...BASE, unitaFinali: [{ nome: "A", mq: 100, prezzo: 260000, prezzoMigliore: 281000 }] }, PARAMETRI);
+    expect(aMano.vendite.totali.migliore).toBe(281000);
+    expect(aMano.scenari.migliore.vendita).toBe(281000);
+    expect(codici(aMano)).not.toContain("best_da_controllare");
+    const basso = calcolaRoi({ ...BASE, unitaFinali: [{ nome: "A", mq: 100, prezzo: 260000, prezzoMigliore: 250000 }] }, PARAMETRI);
+    expect(codici(basso)).toContain("best_da_controllare");
+    expect(basso.scenari.migliore.vendita).toBe(250000);
   });
 
   it("importi negativi nelle voci: avviso", () => {
@@ -393,57 +604,32 @@ describe("Calcolo ROI: valori vuoti, zero e casi limite", () => {
     expect(risultato.scenari.target.utile).toBeNull();
     expect(codici(risultato)).not.toContain("voci_non_compilate");
     expect(codici(risultato)).not.toContain("dati_mancanti");
-    const messaggi = risultato.controlli.filter((controllo) => controllo.codice === "dati_non_validi").map((controllo) => controllo.messaggio);
-    expect(messaggi).toEqual(
+    expect(errori(risultato)).toEqual(
       expect.arrayContaining([
-        "Il prezzo d'acquisto non è un numero valido.",
-        expect.stringContaining("Valori che non sono numeri in: Opere."),
+        "Il prezzo d'acquisto non è un numero valido: scenario TARGET e BEST.",
+        expect.stringContaining("Valori che non sono numeri in: Opere / ristrutturazione."),
       ]),
     );
+    expect(risultato.offertaMax).toBeNull();
     expect(risultato.esito).toBe("incompleto");
   });
 });
 
-describe("Calcolo ROI: controlli su lavori e obiettivi", () => {
-  it("lavori sotto la soglia €/mq: computo da verificare, nello scenario con meno lavori", () => {
-    const risultato = calcolaRoi({ ...BASE, superfici: { commerciali: 130 } }, PARAMETRI);
-    // Migliore: (80.000 + 4.000) / 130 = 646 €/mq < 750.
-    const controllo = risultato.controlli.find((voce) => voce.codice === "computo_da_verificare");
-    expect(controllo?.scenario).toBe("migliore");
-    expect(controllo?.messaggio).toContain("646 €/mq");
-  });
-
-  it("senza mq commerciali non si controlla il computo, ma lo si dice", () => {
-    const risultato = calcolaRoi({ ...BASE, superfici: {} }, PARAMETRI);
-    expect(codici(risultato)).toContain("mq_commerciali_mancanti");
-    expect(codici(risultato)).not.toContain("computo_da_verificare");
-    expect(risultato.indicatori.lavoriEuroMq.peggiore).toBeNull();
-  });
-
-  it("ROI e ROE del target sotto gli obiettivi: avvisi", () => {
+describe("Calcolo ROI: obiettivi", () => {
+  it("ROI e ROE del TARGET sotto gli obiettivi: avvisi", () => {
     const risultato = calcolaRoi(BASE, PARAMETRI);
-    expect(risultato.obiettivi.target.roi).toBe(false);
+    expect(risultato.obiettivi.target).toEqual({ roi: false, roeAnnuo: false });
     expect(codici(risultato)).toEqual(expect.arrayContaining(["roi_sotto_obiettivo", "roe_sotto_obiettivo"]));
     const buono = calcolaRoi({ ...BASE, prezzoAcquisto: 60000 }, PARAMETRI);
     expect(buono.obiettivi.target).toEqual({ roi: true, roeAnnuo: true });
     expect(codici(buono)).not.toContain("roi_sotto_obiettivo");
-  });
-
-  it("acconto opere a importo fisso", () => {
-    const parametri: ParametriCalcoloRoi = {
-      ...PARAMETRI,
-      calcolo: { ...PARAMETRI.calcolo, accontoOpere: { tipo: "importo", valore: 50000 } },
-    };
-    const peggiore = calcolaRoi(BASE, parametri).scenari.peggiore;
-    expect(peggiore.lavoriNonAnticipati).toBe(88000 - 50000);
-    expect(peggiore.cashOut).toBeCloseTo(presente(peggiore.speseTotali) - presente(peggiore.voci.provvigioneVendita) - 38000, 9);
   });
 });
 
 describe("Calcolo ROI: prezzo mancante o non valido", () => {
   it("prezzo mancante: gli scenari non si calcolano a prezzo zero; vendite, offerta max e limite sì", () => {
     const risultato = calcolaRoi({ ...BASE, prezzoAcquisto: null }, PARAMETRI);
-    for (const scenario of SCENARI) {
+    for (const scenario of SCENARI_ROI) {
       const conti = risultato.scenari[scenario];
       expect(conti.voci.prezzoAcquisto).toBeNull();
       expect(conti.voci.imposte).toBeNull();
@@ -458,22 +644,24 @@ describe("Calcolo ROI: prezzo mancante o non valido", () => {
     }
     expect(risultato.offertaMax).not.toBeNull();
     expect(risultato.prezzoLimite).not.toBeNull();
-    expect(risultato.indicatori.prezzoAcquistoEuroMq).toBeNull();
-    expect(risultato.controlli.find((controllo) => controllo.codice === "dati_mancanti")?.messaggio).toBe("Manca il prezzo d'acquisto.");
+    expect(risultato.indicatori.prezzoAcquistoEuroMq).toEqual({ target: null, migliore: null });
+    expect(risultato.controlli.find((controllo) => controllo.codice === "dati_mancanti")?.messaggio).toBe(
+      "Manca il prezzo d'acquisto: scenario TARGET e BEST.",
+    );
   });
 
   it("prezzo infinito, testo o negativo: «non valido», non «manca»; niente conti a prezzo zero", () => {
     const casi: [unknown, string][] = [
-      [Number.POSITIVE_INFINITY, "Il prezzo d'acquisto non è un numero valido."],
-      ["centomila", "Il prezzo d'acquisto non è un numero valido."],
-      [-1, "Il prezzo d'acquisto non può essere negativo."],
+      [Number.POSITIVE_INFINITY, "Il prezzo d'acquisto non è un numero valido: scenario TARGET e BEST."],
+      ["centomila", "Il prezzo d'acquisto non è un numero valido: scenario TARGET e BEST."],
+      [-1, "Il prezzo d'acquisto non può essere negativo: scenario TARGET e BEST."],
     ];
     for (const [prezzoAcquisto, messaggio] of casi) {
       const risultato = calcolaRoi({ ...BASE, prezzoAcquisto: prezzoAcquisto as number }, PARAMETRI);
       expect(codici(risultato)).not.toContain("dati_mancanti");
       expect(risultato.controlli).toEqual(expect.arrayContaining([expect.objectContaining({ codice: "dati_non_validi", messaggio })]));
-      expect(risultato.scenari.peggiore.roi).toBeNull();
-      expect(risultato.scenari.target.utile).toBeNull();
+      expect(risultato.scenari.target.roi).toBeNull();
+      expect(risultato.scenari.migliore.utile).toBeNull();
       expect(risultato.esito).toBe("incompleto");
       expect(risultato.offertaMax).not.toBeNull();
     }
@@ -484,19 +672,21 @@ describe("Calcolo ROI: dati scritti male", () => {
   it("rendita negativa o non numerica: errore che lo dice (non «manca la rendita»), imposte non calcolate", () => {
     for (const renditaCatastale of [-100, Number.NaN, "ottocento" as unknown as number]) {
       const risultato = calcolaRoi({ ...BASE, renditaCatastale }, PARAMETRI);
-      const errori = risultato.controlli.filter((controllo) => controllo.livello === "errore");
-      expect(errori).toEqual([
+      expect(risultato.controlli.filter((controllo) => controllo.livello === "errore")).toEqual([
         expect.objectContaining({ codice: "dati_non_validi", messaggio: expect.stringContaining("La rendita catastale non è valida") }),
       ]);
       expect(codici(risultato)).not.toContain("senza_rendita");
       expect(risultato.scenari.target.voci.imposte).toBeNull();
       expect(risultato.scenari.target.roi).toBeNull();
+      expect(risultato.offertaMax).toBeNull();
       expect(risultato.esito).toBe("incompleto");
     }
     // Zero e vuoto vogliono dire che la rendita non c'è: stima sul prezzo, con avviso.
     for (const renditaCatastale of [0, null]) {
       expect(codici(calcolaRoi({ ...BASE, renditaCatastale }, PARAMETRI))).toContain("senza_rendita");
     }
+    // Per l'impresa la rendita non serve: nessun avviso.
+    expect(codici(calcolaRoi({ ...BASE, regime: "impresa_iva", renditaCatastale: null }, PARAMETRI))).not.toContain("senza_rendita");
   });
 
   it("mq commerciali negativi o non numerici: avviso che dice «non validi», non «mancano»", () => {
@@ -504,9 +694,10 @@ describe("Calcolo ROI: dati scritti male", () => {
       const risultato = calcolaRoi({ ...BASE, superfici: { commerciali } }, PARAMETRI);
       expect(codici(risultato)).toContain("mq_commerciali_non_validi");
       expect(codici(risultato)).not.toContain("mq_commerciali_mancanti");
-      expect(risultato.indicatori.lavoriEuroMq.target).toBeNull();
-      expect(risultato.indicatori.prezzoAcquistoEuroMq).toBeNull();
+      expect(risultato.controlliFoglio.lavori.euroMq).toBeNull();
+      expect(risultato.indicatori.prezzoAcquistoEuroMq.target).toBeNull();
     }
+    expect(codici(calcolaRoi({ ...BASE, superfici: {} }, PARAMETRI))).toContain("mq_commerciali_mancanti");
   });
 
   it("unità finali scritte male (null, non un elenco): niente eccezioni, errore che lo dice", () => {
@@ -543,24 +734,38 @@ describe("Calcolo ROI: dati scritti male", () => {
       expect(risultato.esito).toBe("incompleto");
       expect(risultato.offertaMax).toBeNull();
       expect(risultato.prezzoLimite).toBeNull();
-      for (const scenario of SCENARI) expect(risultato.scenari[scenario].speseTotali).toBeNull();
-      // I dati si leggono lo stesso: il target (prezzi attesi) non dipende dai parametri.
+      for (const scenario of SCENARI_ROI) expect(risultato.scenari[scenario].speseTotali).toBeNull();
+      // I dati si leggono lo stesso: il TARGET (i prezzi scritti) non dipende dai parametri.
       expect(risultato.vendite.totali.target).toBe(260000);
     }
     expect(calcolaRoi(BASE, null as unknown as ParametriCalcoloRoi).parametriValidiDal).toEqual({ calcolo: null, vendite: null, imposte: null });
   });
+
+  it("dati arrivati da un salvataggio vecchio (tre scenari, sovrascritture): niente eccezioni", () => {
+    const vecchio = {
+      ...BASE,
+      durataMesi: { peggiore: 15, target: 12, migliore: 10 },
+      imprevisti: { peggiore: 8000, target: 6000, migliore: 4000 },
+      sovrascritture: { imposte: 7000 },
+      vendutoDaPrivatoSenzaAgenzia: true,
+    } as unknown as InputCalcoloRoi;
+    const risultato = calcolaRoi(vecchio, PARAMETRI);
+    expect(errori(risultato)).toEqual([]);
+    expect(risultato.scenari.target.voci.imprevisti).toBe(6000);
+  });
 });
 
 describe("Calcolo ROI: proprietà dell'offerta max e del prezzo limite, su casi a caso ripetibili", () => {
-  it("al prezzo trovato il ROI del peggiore vale la soglia (entro 1e-6); un euro più su è sotto la soglia", () => {
+  it("al prezzo trovato il ROI del TARGET vale la soglia; un euro più su è sotto la soglia", () => {
     const casuale = generatore(2026);
     const tra = (minimo: number, massimo: number): number => minimo + casuale() * (massimo - minimo);
     const intero = (minimo: number, massimo: number): number => Math.floor(tra(minimo, massimo + 1));
     let verificati = 0;
     let conMinimoImposte = 0;
-    for (let prova = 0; prova < 120; prova += 1) {
+    let nonRaggiungibili = 0;
+    for (let prova = 0; prova < 160; prova += 1) {
       const opere = Math.round(tra(0, 160000));
-      // Lavori pagati prima tutti, in parte o per nulla: percentuale 0-100% o importo fisso anche oltre i lavori.
+      // Cantiere pagato prima tutto, in parte o per nulla: percentuale 0-100% o importo fisso anche oltre il cantiere.
       const sceltaAcconto = casuale();
       const accontoOpere: AccontoOpere =
         sceltaAcconto < 0.15
@@ -588,51 +793,54 @@ describe("Calcolo ROI: proprietà dell'offerta max e del prezzo limite, su casi 
       // Rendite piccole (registro sotto il minimo), normali o assenti (stima sul prezzo).
       const sceltaRendita = casuale();
       const renditaCatastale = sceltaRendita < 0.25 ? null : sceltaRendita < 0.45 ? Math.round(tra(20, 80)) : Math.round(tra(200, 2000));
+      // Affari grandi e piccoli: i piccoli fanno scattare il minimo del registro sul prezzo.
+      const piccolo = casuale() < 0.25;
       const unitaFinali = Array.from({ length: intero(1, 3) }, (_, indice) => ({
         nome: `Unità ${indice + 1}`,
-        prezzo: Math.round(tra(20000, 400000)),
+        prezzo: Math.round(piccolo ? tra(8000, 40000) : tra(20000, 400000)),
       }));
       const input: InputCalcoloRoi = {
         ...BASE,
         regime,
         renditaCatastale,
         canale: casuale() < 0.4 ? "asta" : "mercato_libero",
-        vendutoDaPrivatoSenzaAgenzia: casuale() < 0.2,
-        durataMesi: { peggiore: intero(6, 36), target: intero(4, 24), migliore: intero(3, 18) },
+        durataMesi: { target: intero(4, 24), migliore: intero(3, 18) },
         notaioOneriAsta: Math.round(tra(0, 6000)),
-        opere,
-        imprevisti: { peggiore: Math.round(opere * 0.15), target: Math.round(opere * 0.1), migliore: Math.round(opere * 0.05) },
+        opere: piccolo ? Math.round(opere / 20) : opere,
+        imprevisti: { target: Math.round(opere * 0.1), migliore: Math.round(opere * 0.05) },
         tecnicoPratiche: Math.round(tra(0, 12000)),
         unitaFinali,
       };
       const risultato = calcolaRoi(input, parametri);
-      expect(risultato.controlli.filter((controllo) => controllo.livello === "errore")).toEqual([]);
+      expect(errori(risultato)).toEqual([]);
       const roiAl = (prezzo: number): number =>
-        presente(calcolaRoi({ ...input, prezzoAcquisto: prezzo }, parametri).scenari.peggiore.roi, `ROI al prezzo ${prezzo}`);
+        presente(calcolaRoi({ ...input, prezzoAcquisto: prezzo }, parametri).scenari.target.roi, `ROI al prezzo ${prezzo}`);
 
       for (const [trovato, soglia] of [
-        [risultato.offertaMax, roiOffertaMax],
-        [risultato.prezzoLimite, roiPrezzoLimite],
+        [presente(risultato.offertaMax, "offerta max"), roiOffertaMax],
+        [presente(risultato.prezzoLimite, "prezzo limite"), roiPrezzoLimite],
       ] as const) {
-        if (trovato === null) {
-          // Null solo se nemmeno a prezzo zero il peggiore arriva alla soglia.
-          expect(roiAl(0)).toBeLessThan(soglia);
-          expect(codici(risultato)).toContain("soglia_non_raggiungibile");
+        if (trovato <= 0) {
+          // Negativo solo se nemmeno quasi gratis il TARGET arriva alla soglia.
+          expect(roiAl(0.01)).toBeLessThan(soglia);
+          nonRaggiungibili += 1;
           continue;
         }
-        expect(Math.abs(roiAl(trovato) - soglia)).toBeLessThan(1e-6);
+        expect(Math.abs(roiAl(trovato) - soglia)).toBeLessThan(1e-9);
         expect(roiAl(trovato + 1)).toBeLessThan(soglia);
         verificati += 1;
-        const imposte = calcolaRoi({ ...input, prezzoAcquisto: trovato }, parametri).scenari.peggiore.dettaglioImposte;
+        const imposte = calcolaRoi({ ...input, prezzoAcquisto: trovato }, parametri).scenari.target.dettaglioImposte;
         if (imposte?.minimoApplicato === true) conMinimoImposte += 1;
       }
-      if (risultato.offertaMax !== null && risultato.prezzoLimite !== null) {
-        expect(risultato.prezzoLimite).toBeGreaterThanOrEqual(risultato.offertaMax);
-        expect(calcolaRoi({ ...input, prezzoAcquisto: risultato.offertaMax }, parametri).esito).toBe("in_target");
+      expect(presente(risultato.prezzoLimite)).toBeGreaterThanOrEqual(presente(risultato.offertaMax));
+      if (presente(risultato.prezzoLimite) < 0) expect(codici(risultato)).toContain("soglia_non_raggiungibile");
+      if (presente(risultato.offertaMax) > 0) {
+        expect(calcolaRoi({ ...input, prezzoAcquisto: presente(risultato.offertaMax) }, parametri).esito).toBe("in_target");
       }
     }
     // I casi a caso coprono davvero quello che si vuole provare.
-    expect(verificati).toBeGreaterThan(120);
+    expect(verificati).toBeGreaterThan(160);
     expect(conMinimoImposte).toBeGreaterThan(0);
+    expect(nonRaggiungibili).toBeGreaterThan(0);
   });
 });

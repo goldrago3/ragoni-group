@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   AGGIORNAMENTO_ATTIVITA_SECONDI,
+  conPasswordDaAmr,
   controllaSessione,
   DURATA_MASSIMA_SECONDI,
   INATTIVITA_MASSIMA_SECONDI,
@@ -122,6 +123,58 @@ describe("ora dell'accesso da «amr»", () => {
     for (const amr of [undefined, null, "password", [], [{ method: "password" }], [{ timestamp: "1800000000" }], [{ timestamp: -5 }], [null]]) {
       expect(oraAccessoDaAmr(amr)).toBeNull();
     }
+  });
+});
+
+// SICUREZZA.md, lacuna C38: nel gestionale si entra solo con una sessione nata dalla password.
+describe("la sessione è nata dalla password? Lo dice «amr»", () => {
+  it("sì solo se tra i metodi c'è «password», anche dopo il codice dell'app e in qualunque ordine", () => {
+    expect(conPasswordDaAmr([{ method: "password", timestamp: ORA - 600 }])).toBe(true);
+    expect(
+      conPasswordDaAmr([
+        { method: "totp", timestamp: ORA - 60 },
+        { method: "password", timestamp: ORA - 600 },
+      ]),
+    ).toBe(true);
+    // L'ora qui non conta: la scadenza la decide oraAccessoDaAmr, che senza ora chiude la sessione.
+    expect(conPasswordDaAmr([{ method: "password" }])).toBe(true);
+  });
+
+  it("no per il link di un'email e per ogni altro accesso, anche con il codice scritto dopo", () => {
+    for (const metodo of ["otp", "recovery", "invite", "magiclink", "email/signup", "oauth", "sso/saml", "anonymous", "token_refresh", "totp", "web3"]) {
+      expect(conPasswordDaAmr([{ method: metodo, timestamp: ORA - 600 }]), metodo).toBe(false);
+      expect(
+        conPasswordDaAmr([
+          { method: metodo, timestamp: ORA - 600 },
+          { method: "totp", timestamp: ORA - 60 },
+        ]),
+        metodo,
+      ).toBe(false);
+    }
+  });
+
+  it("no senza claim o con un'altra forma: nel dubbio non è dalla password", () => {
+    const strani = [
+      undefined,
+      null,
+      "",
+      "password",
+      0,
+      true,
+      {},
+      { method: "password" },
+      [],
+      ["password"],
+      [null],
+      [undefined],
+      [["password"]],
+      [{ method: "Password" }],
+      [{ method: " password" }],
+      [{ method: ["password"] }],
+      [{ metodo: "password" }],
+      [{ method: null }],
+    ];
+    for (const amr of strani) expect(conPasswordDaAmr(amr), JSON.stringify(amr)).toBe(false);
   });
 });
 
