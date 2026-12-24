@@ -236,6 +236,9 @@ Auth solo su invito con MFA, conti in TypeScript puro, server MCP) non si riapro
 - **Alternative:** consumare il token all'apertura del link.
 - **Motivo:** i filtri antispam e le anteprime delle email aprono i link da soli e brucerebbero il
   token; il codice impedisce che chi legge la casella di posta prenda l'account.
+- **Dopo:** dal 24/12/2026 il pulsante, oltre ad aprire la sessione, scrive il permesso di scegliere
+  la password, che vale solo per quella sessione; scelta la password si rientra con quella nuova
+  (D-077).
 
 ## D-025 · La seconda verifica persa si azzera dall'amministratore
 
@@ -1532,7 +1535,7 @@ tutti, il numero della migrazione con il cambio di nome. Prima del commit sono p
   integrazioni dei moduli toccano ancora: dopo, non si scontrano. Un numero riservato a un modulo o
   a un'integrazione non va preso.
 - **Dopo:** il secondo giro è cominciato il 24/12/2026 dalla seconda verifica (C23, D-076). La sua
-  migrazione è la 0048: la 0047 l'aveva già presa D-074.
+  migrazione è la 0048: la 0047 l'aveva già presa D-074. Poi C24 (D-077), senza migrazioni.
 
 Restano aperti, senza un giro fissato: due schede del browser sullo stesso sopralluogo hanno due
 motori e possono caricare due volte la stessa foto (servirebbe un lucchetto tra le schede, Web
@@ -2627,3 +2630,65 @@ Supera D-011 e D-013, aggiorna D-012.
 - **Resta:** la seconda verifica obbligatoria per tutti (C5) è una scelta di Luca (DA_FARE 21). Il
   controllo a mano con un cookie modificato, contro Supabase vero, è nel §7 di SICUREZZA.md (punto
   16) e si fa su staging prima del lancio.
+
+## D-077 · La password senza quella attuale si sceglie solo dopo un link dell'email (C24)
+
+- **Scelta:** senza scrivere la password attuale la password si sceglie in due soli casi, il
+  recupero e l'invito, e solo nella sessione che il link dell'email ha appena aperto.
+  1. Il permesso. Quando il pulsante della pagina del link apre la sessione (`apriDaLink` in
+     `src/server/auth/accesso.ts`), il server scrive il cookie `rg_permesso_password`
+     (`src/server/auth/permesso-password.ts`): HttpOnly, firmato con `GESTIONALE_SEGRETO`, legato al
+     tipo di link, alla persona e all'id della sessione appena aperta, con la scadenza dentro la
+     firma. Vale 15 minuti dopo il recupero e un'ora dopo l'invito. `scegliPassword` e
+     `accettaInvito` lo chiedono, e così le loro pagine; senza, niente cambio e una riga
+     `permesso_negato` nel registro, al massimo una ogni 10 minuti per persona.
+  2. Chi può. Il recupero è per chi ha un profilo attivo, l'invito per chi non ha ancora un
+     profilo: agli altri la sessione appena aperta si chiude, con la risposta di un link scaduto e
+     `accesso_negato` nel registro. Chi ha già un profilo non cambia la password dall'invito,
+     nemmeno con un invito in attesa per la sua email.
+  3. Dopo. Salvata la password il permesso si toglie, si esce da tutti i dispositivi, anche da
+     quello del link, e si rientra con email e password nuova. La sessione aperta da un link serve
+     a scegliere la password, non a lavorare.
+  4. Il registro. La sessione aperta da un link lascia `accesso` con il metodo (`invito` o
+     `recupero`): prima non lasciava niente.
+  5. Supabase. La conferma del link (`confermaLink`) dice la persona e l'id della sessione, letti
+     dalla risposta di Supabase a quella richiesta. Il cambio da Sicurezza manda a Supabase anche
+     la password attuale (`current_password`), così nel progetto si può accendere «Require current
+     password when updating» (DA_FARE 4, passo 1; SICUREZZA.md, K12).
+- **Alternative:**
+  - Decidere dal claim `amr` del token («questa sessione viene da un link»). Per ogni link
+    confermato con il suo codice Supabase Auth scrive lo stesso metodo, `otp`: invito, recupero e
+    link magico non si distinguono, e una sessione nata da un link resterebbe «di recupero» per
+    tutta la sua vita (fino a 12 ore), non per un quarto d'ora.
+  - Una tabella nel database con i permessi aperti. Vuole una migrazione e una pulizia, per un dato
+    che vive pochi minuti e che il cookie firmato porta da sé; la revoca non serve, perché il
+    permesso muore con la sessione a cui è legato.
+  - Legare il permesso alla sola persona, non alla sessione. Chi ha in mano un'altra sessione della
+    stessa persona userebbe il permesso aperto da lei in quei minuti.
+  - Tenere la sessione del link dopo la scelta, chiudendo solo le altre (come prima per il
+    recupero). L'invitato entrerebbe subito, senza un secondo accesso. Ma resterebbe in vita una
+    sessione che per Supabase è un recupero, cioè una da cui la password si cambia di nuovo senza
+    quella attuale chiamando Supabase direttamente, e il permesso non varrebbe più una volta sola.
+  - Lo stesso tempo per i due link. Un invito lasciato a metà si rifà solo con l'amministratore, un
+    recupero lo richiede la persona da sé in un minuto: per questo l'invito ha un'ora (quanto la
+    sessione resta aperta senza attività) e il recupero un quarto d'ora.
+- **Motivo:** «c'è una sessione» non dice da dove viene. Con una sessione rubata, o trovata su un
+  computer lasciato aperto, bastava chiamare una delle due azioni per cambiare la password e
+  lasciare fuori la persona; l'invito lo faceva anche senza codice e senza chiudere le altre
+  sessioni. Il link dell'email prova che chi lo apre ha la casella di posta: il permesso lega quella
+  prova alla sessione che il link ha aperto, per poco, e a nient'altro.
+- **Costi:** dopo la scelta della password c'è un accesso in più, una volta: l'invitato scrive email
+  e password appena scelte (amministratori e soci attivano lì la seconda verifica). Chi apre il link
+  del recupero e aspetta più di 15 minuti ne chiede uno nuovo; chi apre l'invito e aspetta più di
+  un'ora deve farsi invitare di nuovo. Chi durante il recupero era dentro da un altro dispositivo
+  esce anche da lì.
+- **Prove:** `src/server/auth/permesso-password.test.ts`; «la password senza quella attuale si
+  sceglie solo dopo il link (C24)» in `test/db/accesso.test.ts`; «i link dell'email (invito e
+  recupero)» e «cambio della password» in `src/server/auth/supabase.test.ts`; `src/proxy.test.ts`;
+  nel browser `e2e/password.spec.ts`. Vitest: 2764 prove verdi in 151 file.
+- **Resta:** l'impostazione di Supabase è di Luca (K12). Una sessione aperta da un link di recupero
+  vale ancora come una nata dalla password per chi non ha un'app di autenticazione (C38): si chiude
+  subito dopo, nello stesso giro. `apriDaLink` non ha un limite per IP (C13). Se Supabase non
+  risponde proprio mentre si esce da tutti i dispositivi, la password è già cambiata e la sessione
+  del link resta aperta su quel dispositivo (C31). Il controllo a mano contro Supabase vero è nel §7
+  di SICUREZZA.md, punto 17.

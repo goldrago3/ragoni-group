@@ -121,6 +121,14 @@ Nel pannello di Supabase del progetto (prima staging, poi produzione):
      password già uscite da violazioni note, anche quando qualcuno cambia la password chiamando
      Supabase direttamente; il gestionale controlla solo le 10.000 più comuni (SICUREZZA.md, K3). Se
      resti sul piano gratuito, la lacuna resta aperta.
+   - Email: «Require current password when updating» **acceso** (c'è anche nel piano gratuito). Il
+     gestionale chiede già la password attuale per cambiarla da Sicurezza, e la manda a Supabase;
+     con questa impostazione la pretende anche Supabase da chi lo chiama direttamente con una
+     sessione presa a qualcuno (SICUREZZA.md, K12). Inviti e recupero continuano a funzionare: a chi
+     arriva da un link dell'email Supabase non la chiede. Dopo averla accesa, su staging prova un
+     cambio da Sicurezza, un invito e un recupero (SICUREZZA.md, §7, punto 17). «Secure password
+     change» può restare com'è, acceso o spento: chiede una conferma via email solo alle sessioni
+     più vecchie di 24 ore, e nel gestionale una sessione dura al massimo 12 ore.
    - Email: «Email OTP Expiration» **3600** (secondi: un'ora; il massimo è 86400). È la durata dei
      link d'invito e di recupero; Supabase consiglia di non superare l'ora, e il Security Advisor
      segnala i valori più alti. L'invito del gestionale vale 7 giorni, il link solo un'ora: chi lo
@@ -576,6 +584,10 @@ modifiche piccole.
     6. Con la rete, mentre le foto salgono, vai in un'altra pagina: sotto l'intestazione compare
        «N foto in caricamento», e un tocco riporta al sopralluogo.
     7. Concludi il sopralluogo e guarda il riepilogo con la galleria.
+17. **Dopo un link dell'email si rientra con la password** (D-077): chi sceglie la password da un
+    invito o da un recupero poi scrive email e password nella pagina d'accesso, una volta in più.
+    L'invito aperto vale un'ora, il recupero 15 minuti: oltre, serve un link nuovo (per l'invito,
+    «Revoca» e «Invita una persona» di nuovo). Se preferisci tempi diversi, dimmeli.
 
 ## 22. Dopo la cancellazione dei dati di una persona [quando capita]
 
