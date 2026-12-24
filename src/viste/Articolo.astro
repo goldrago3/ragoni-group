@@ -1,12 +1,12 @@
 ---
 // Un articolo del Journal, scritto in Markdown.
-import { getCollection, render } from "astro:content";
+import { render } from "astro:content";
 import Richiamata from "../components/Richiamata.astro";
 import Apertura from "../components/Apertura.astro";
 import Icona from "../components/Icona.astro";
 import Base from "../layouts/Base.astro";
 import { testi } from "../lib/contenuti";
-import { dataLunga, slugArticolo, type Articolo } from "../lib/dati";
+import { articoliVisibili, dataLunga, slugArticolo, type Articolo } from "../lib/dati";
 import { altraLingua, percorso, percorsoScheda, type Lingua } from "../lib/percorsi";
 import { accorcia, articolo as datiArticolo, assoluto, briciole, organizzazione } from "../lib/seo";
 
@@ -19,12 +19,11 @@ const { lingua, articolo } = Astro.props;
 const j = testi(lingua).journal;
 const { Content } = await render(articolo);
 
-// L'articolo gemello nell'altra lingua, se esiste (stessa «chiave»); altrimenti l'elenco.
+// L'articolo gemello nell'altra lingua (stessa «chiave»), se in questa build si vede; altrimenti l'elenco.
+// Nel sito pubblicato una bozza non si vede, quindi non viene mai collegata.
 const altra = altraLingua(lingua);
 const gemello = articolo.data.chiave
-  ? (await getCollection("journal")).find(
-      (altro) => altro.id.startsWith(`${altra}/`) && altro.data.chiave === articolo.data.chiave && !altro.data.bozza,
-    )
+  ? (await articoliVisibili(altra)).find((altro) => altro.data.chiave === articolo.data.chiave)
   : undefined;
 const qui = percorsoScheda("journal", lingua, slugArticolo(articolo));
 const la = gemello ? percorsoScheda("journal", altra, slugArticolo(gemello)) : percorso("journal", altra);
@@ -56,6 +55,12 @@ const datiPagina = [
 
   <article class="lettura">
     <div class="prosa">
+      {/* La nota sta qui e non nel testo: togliendo «bozza» dall'articolo sparisce da sola. */}
+      {articolo.data.bozza && (
+        <blockquote data-nota-bozza>
+          <p>{[j.bozzaNota, articolo.data.da_controllare].filter(Boolean).join(" ")}</p>
+        </blockquote>
+      )}
       <Content />
     </div>
   </article>

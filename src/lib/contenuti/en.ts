@@ -394,6 +394,7 @@ export const en: Contenuti = {
     intro: "Notes on auctions, renovations and the property market in Sardinia.",
     vuoto: { titolo: "The first articles are being written.", testo: "" },
     bozza: "Draft",
+    bozzaNota: "Draft to review before publishing.",
     tornaAllElenco: "All articles",
     pubblicatoIl: "Published on",
   },

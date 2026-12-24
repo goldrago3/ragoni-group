@@ -108,6 +108,8 @@ const journal = defineCollection({
     /** Lo stesso valore nei due file collega la versione italiana a quella inglese. */
     chiave: z.string().optional(),
     bozza: z.boolean().default(false),
+    /** Che cosa va fatto controllare prima di pubblicare. Si legge in cima alla bozza, mai nell'articolo pubblicato. */
+    da_controllare: z.string().optional(),
   }),
 });
 

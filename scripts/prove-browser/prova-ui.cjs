@@ -1,5 +1,5 @@
 // Prove nel browser sul sito acceso (npm run dev): case, pianta, scheda, moduli,
-// cambio lingua, menu del telefono, fotografie nitide, pagine chiuse bene, accessibilità con axe a 1440 e 390 px.
+// cambio lingua, menu del telefono, fotografie nitide, pagine chiuse bene, articoli del journal, accessibilità con axe a 1440 e 390 px.
 // Uso: npm run prova:browser   (istruzioni in LEGGIMI.md)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -215,6 +215,39 @@ const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
     if (!/<\/html>\s*$/.test(html)) aperte.push(percorso);
   }
   verifica('niente dopo la chiusura della pagina, su 19 pagine', aperte.length === 0, aperte.join(', '));
+
+  // ---------- journal ----------
+  // La nota «Bozza da rivedere» la scrive la pagina finché l'articolo ha «bozza: true»: nel testo
+  // dell'articolo non ci deve essere, altrimenti resterebbe anche dopo la pubblicazione.
+  // Il cambio di lingua porta all'articolo gemello (stessa «chiave»), e il gemello riporta qui.
+  {
+    const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); const a = await c.newPage();
+    const leggi = async (percorso) => {
+      await a.goto(B + percorso, { waitUntil: 'networkidle' });
+      return a.evaluate(() => {
+        const testo = document.querySelector('.prosa').cloneNode(true);
+        const note = testo.querySelectorAll('[data-nota-bozza]');
+        note.forEach((n) => n.remove());
+        const altra = (sigla) => { const l = document.querySelector(`link[rel=alternate][hreflang="${sigla}"]`); return l ? new URL(l.href).pathname : ''; };
+        return { bozza: document.querySelectorAll('.etichetta-esempio').length > 0, note: note.length, nelTesto: /bozza da rivedere|draft to review/i.test(testo.textContent), it: altra('it'), en: altra('en') };
+      });
+    };
+    await a.goto(B + '/journal', { waitUntil: 'networkidle' });
+    const articoli = await a.locator('.articolo-riga').evaluateAll((righe) => righe.map((r) => new URL(r.href).pathname));
+    const guasti = [];
+    for (const percorso of articoli) {
+      const qui = await leggi(percorso);
+      if (qui.note !== (qui.bozza ? 1 : 0)) guasti.push(`${percorso}: ${qui.note} note per una pagina ${qui.bozza ? 'in bozza' : 'pubblicata'}`);
+      if (qui.nelTesto) guasti.push(`${percorso}: la nota della bozza è scritta nel testo`);
+      if (qui.en !== '/en/journal') {
+        const la = await leggi(qui.en);
+        if (la.it !== percorso) guasti.push(`${qui.en} non riporta a ${percorso}`);
+        if (la.nelTesto) guasti.push(`${qui.en}: la nota della bozza è scritta nel testo`);
+      }
+    }
+    verifica(`journal: nota della bozza fuori dal testo e articoli collegati nelle due lingue, su ${articoli.length} articoli`, articoli.length > 0 && guasti.length === 0, guasti.join(' || '));
+    await c.close();
+  }
 
   // ---------- accessibilità (axe) ----------
   for (const w of [1440, 390]) {

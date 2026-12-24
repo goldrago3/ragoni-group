@@ -76,7 +76,7 @@ Per immobili e progetti le immagini si indicano nel file Markdown (`copertina`, 
 
 ## Aggiungere un immobile, un progetto, un articolo
 
-Ogni cartella di `src/content` ha un file `_modello.md` con tutti i campi spiegati. Si copia, si toglie il trattino basso dal nome e si compila. Il nome del file diventa l'indirizzo della pagina.
+Ogni cartella di `src/content` ha un file `_modello.md` con tutti i campi spiegati (per gli articoli è in `journal/it/`). Si copia, si toglie il trattino basso dal nome e si compila. Il nome del file diventa l'indirizzo della pagina.
 
 | Che cosa | Cartella | Indirizzo |
 |---|---|---|
@@ -85,7 +85,8 @@ Ogni cartella di `src/content` ha un file `_modello.md` con tutti i campi spiega
 | Articolo in italiano | `src/content/journal/it/` | `/journal/<nome-file>` |
 | Articolo in inglese | `src/content/journal/en/` | `/en/journal/<nome-file>` |
 
-- `bozza: true` = si vede solo con `npm run dev`, mai nel sito pubblicato.
+- `bozza: true` = si vede solo in locale e nelle anteprime di Vercel, con l'etichetta «Bozza», mai nel sito pubblicato.
+- Un articolo in bozza mostra in cima la nota «Bozza da rivedere prima della pubblicazione», più quello che c'è scritto nel campo `da_controllare`. La nota la scrive la pagina: nel testo dell'articolo non va messa. La versione italiana e quella inglese si collegano tra loro con lo stesso valore in `chiave`.
 - I file `esempio-…` hanno `esempio: true`: servono a vedere com'è fatta la pagina e si vedono solo in locale (`npm run dev` e `npm run copia -- --esempi`) e nelle anteprime di Vercel, con l'etichetta «Esempio». Nel sito pubblicato non compaiono mai. Si possono cancellare quando non servono più.
 - Senza case il sito mostra «Oggi non abbiamo case in vendita» e l'iscrizione alla lista. Con la prima casa compaiono da soli le schede in home e in `/in-vendita` (o `/in-affitto`) e il riquadro accanto alla fotografia di apertura. Le case vendute restano in fondo all'elenco.
 - Più modi di vendere la stessa casa (le unità di un frazionamento, due pacchetti di finitura) si scrivono in `soluzioni`: la scheda mostra «da …» e fa scegliere.

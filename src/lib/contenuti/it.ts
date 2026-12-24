@@ -410,6 +410,7 @@ export const it = {
     intro: "Appunti su aste, ristrutturazioni e mercato immobiliare in Sardegna.",
     vuoto: { titolo: "I primi articoli sono in scrittura.", testo: "" },
     bozza: "Bozza",
+    bozzaNota: "Bozza da rivedere prima della pubblicazione.",
     tornaAllElenco: "Tutti gli articoli",
     pubblicatoIl: "Pubblicato il",
   },
